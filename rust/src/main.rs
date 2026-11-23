@@ -1,5 +1,6 @@
 mod app;
 mod artwork;
+mod audio_analysis;
 mod audio_match;
 mod apple;
 mod cache;
@@ -7,6 +8,7 @@ mod auth;
 mod config;
 mod db;
 mod deezer;
+mod discord_storage;
 mod download;
 mod http;
 mod lastfm;
