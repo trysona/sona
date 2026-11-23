@@ -23,6 +23,10 @@ pub struct AppState {
     /// Présent seulement si la clé ET le secret Last.fm sont posés.
     pub lastfm: Option<Arc<crate::lastfm::Lastfm>>,
     pub playback: Arc<crate::playback::Playback>,
+    pub presence: Arc<crate::presence::Presence>,
+    pub lastfm_sync: Arc<std::sync::Mutex<std::collections::HashMap<i64, crate::routes::LastfmSync>>>,
+    pub tastes: Arc<crate::routes::TasteCache>,
+    pub photos: Arc<crate::artist_photos::PhotoCache>,
 }
 
 pub fn http_client() -> reqwest::Client {
@@ -66,6 +70,8 @@ pub(crate) mod tests {
         // Une seule connexion : chaque connexion `:memory:` est une base à part.
         let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
         sqlx::raw_sql(include_str!("../../app/db/schema.sql")).execute(&db).await.unwrap();
+        // Colonnes ajoutées par les migrations de `app/db/database.py`.
+        sqlx::raw_sql("ALTER TABLE plays ADD COLUMN lat REAL; ALTER TABLE plays ADD COLUMN lon REAL;").execute(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO app_accounts (id, lastfm_username, status, user_id, created_at)
              VALUES (7, 'Lola', 'pending', 70, '2026-01-01T00:00:00')",
@@ -120,7 +126,7 @@ pub(crate) mod tests {
             port: 0,
             upstream: upstream.into(),
         };
-        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())) }
+        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), tastes: Default::default(), photos: Default::default() }
     }
 
     async fn get_json(app: &Router, token: Option<&str>, path: &str) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {

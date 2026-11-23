@@ -1,5 +1,5 @@
 //! Page publique « J'écoute » : un lien secret, activé et révoqué par le compte lui-même.
-//! `GET /p/{token}/now` reste à Python : il lit `presence` (phase 4).
+//! `GET /p/{token}/now` lit la présence en mémoire (`presence.rs`).
 
 use axum::{
     Json, Router,
@@ -22,6 +22,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/public-link", get(read).post(create).delete(delete))
         .route("/p/{token}", get(page))
+        .route("/p/{token}/now", get(now))
 }
 
 #[derive(Serialize)]
@@ -66,4 +67,27 @@ async fn page(State(s): State<AppState>, Path(token): Path<String>) -> Result<Re
         html,
     )
         .into_response())
+}
+
+/// Ce que montre la page : le titre en cours (et où il en est), sinon la dernière écoute.
+async fn now(State(s): State<AppState>, Path(token): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user_id = if (8..=64).contains(&token.chars().count()) { repo::public_link_user(&s.db, &token).await.map_err(ApiError::internal)? } else { None };
+    let Some(user_id) = user_id else { return Err(ApiError::new(StatusCode::NOT_FOUND, "Ce lien n'existe pas (ou plus).")) };
+    let account = repo::account_by_user_id(&s.db, user_id).await.map_err(ApiError::internal)?;
+    let sharing = account.as_ref().is_none_or(|a| a.share_listening);
+    let name = account.as_ref().map_or_else(|| "Sona".to_owned(), |a| a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.lastfm_username.clone()));
+    let playing = if sharing { s.presence.get(user_id) } else { None }.map(|e| {
+        let position = (chrono::Utc::now() - e.started_at).num_milliseconds() as f64 / 1000.0;
+        serde_json::json!({
+            "title": e.track.title, "artist": e.track.artist, "album": e.track.album, "cover_url": e.track.cover_url,
+            "duration": e.track.duration_seconds, "position": (position * 10.0).round_ties_even() / 10.0,
+        })
+    });
+    let mut last = None;
+    if playing.is_none() && sharing {
+        if let Some(p) = repo::plays_recent(&s.db, user_id, 1).await.map_err(ApiError::internal)?.into_iter().next() {
+            last = Some(serde_json::json!({"title": p.title, "artist": p.artist, "album": p.album, "cover_url": p.cover_url, "played_at": p.played_at}));
+        }
+    }
+    Ok(Json(serde_json::json!({"name": name, "avatar_url": account.and_then(|a| a.avatar_url), "playing": playing, "last": last})))
 }

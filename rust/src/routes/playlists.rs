@@ -33,7 +33,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct PlaylistOut {
+pub(super) struct PlaylistOut {
     id: i64,
     name: String,
     description: Option<String>,
@@ -61,7 +61,7 @@ struct PlaylistOut {
 }
 
 impl PlaylistOut {
-    fn new(p: Playlist, viewer: i64, owner_name: Option<String>) -> Self {
+    pub(super) fn new(p: Playlist, viewer: i64, owner_name: Option<String>) -> Self {
         let is_owner = p.user_id == viewer;
         PlaylistOut {
             can_edit: is_owner || p.visibility == "collaborative",

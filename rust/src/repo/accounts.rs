@@ -161,3 +161,13 @@ pub async fn create_session(db: &SqlitePool, account_id: i64) -> Result<String> 
 pub async fn list_admins(db: &SqlitePool) -> Result<Vec<i64>> {
     sqlx::query_scalar("SELECT user_id FROM allowed_users WHERE is_admin=1 ORDER BY added_at ASC").fetch_all(db).await
 }
+
+pub async fn set_account_sharing(db: &SqlitePool, id: i64, enabled: bool) -> Result<()> {
+    sqlx::query("UPDATE app_accounts SET share_listening=? WHERE id=?").bind(enabled).bind(id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn set_account_scrobbling(db: &SqlitePool, id: i64, enabled: bool) -> Result<()> {
+    sqlx::query("UPDATE app_accounts SET scrobble_to_lastfm=? WHERE id=?").bind(enabled).bind(id).execute(db).await?;
+    Ok(())
+}

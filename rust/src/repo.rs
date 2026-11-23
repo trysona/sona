@@ -10,11 +10,13 @@ use crate::models::{Track, TrackInfo};
 mod accounts;
 mod moments;
 mod playback;
+mod plays;
 mod playlists;
 mod shares;
 pub use accounts::*;
 pub use moments::*;
 pub use playback::*;
+pub use plays::*;
 pub use playlists::*;
 pub use shares::*;
 

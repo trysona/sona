@@ -3,10 +3,12 @@
 mod accounts;
 mod browse;
 mod catalog;
+mod friends;
 mod history;
 mod library;
 mod moments;
 mod lyrics;
+mod plays;
 mod playlists;
 mod public;
 mod resolve;
@@ -16,6 +18,8 @@ mod stream;
 mod settings;
 
 pub(crate) use catalog::{src as catalog_src, track_info as catalog_track};
+pub(crate) use friends::TasteCache;
+pub(crate) use plays::LastfmSync;
 
 use axum::{
     Router,
@@ -33,11 +37,13 @@ pub fn router() -> Router<AppState> {
         .merge(accounts::routes())
         .merge(browse::routes())
         .merge(catalog::routes())
+        .merge(friends::routes())
         .merge(history::routes())
         .merge(library::routes())
         .merge(lyrics::routes())
         .merge(moments::routes())
         .merge(playlists::routes())
+        .merge(plays::routes())
         .merge(public::routes())
         .merge(resolve::routes())
         .merge(search::routes())

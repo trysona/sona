@@ -35,7 +35,8 @@ Règles :
 | 1 | Routes qui ne lisent que la base. **Portées** : `/auth/me` (GET), `/auth/config`, `/auth/lastfm/callback`, `/auth/logout`, `/admin/accounts` (GET + décisions), `/settings`, `/history`, `GET /library/{kind}`, `/me/public-link`, `/p/{token}`, `/me/playlists` (liste, création, lecture, modification, suppression, pistes, ordre). **Reportées, avec leur groupe** : `/friends` et `/p/{token}/now` (lisent `presence` → phase 4) ; `/me/shares`, `/shares/{token}`, `/s/{token}` (fournisseurs + cache mémoire vidé à la révocation → phase 2) ; `POST /auth/lastfm[/token]` (client Last.fm → phase 2) ; `PUT /auth/me` (efface `presence` → phase 4) ; `POST/DELETE /library` (fournisseurs + Last.fm → phase 2) ; import de playlists et son rapport (→ phase 5) | **fait** |
 | 2 | Fournisseurs HTTP à API stable : Deezer, iTunes, Spotify (sans API), MusicBrainz, Last.fm (connexion, ♥). **Fait** : catalogue, recherche, suggestions, résolution de liens, crédits, albums d'un artiste, radios, moments, favoris, playlists, partages (gestion), paroles (cache). **Différé, avec la phase qui en dépend** : page publique `/s/{token}` + extraits (le choix d'un extrait réutilise les comparaisons du résolveur → phase 3), SoundCloud et YouTube (scraping, `client_id` changeant → phases 3 et 5), fournisseurs de paroles (course entre sources non déterministe → tests sur faux fournisseurs), `/home` et `/extras` (stats d'écoute + hasard → phase 4), `/djradio` (hasard) | **fait** |
 | 3 | **Groupe lecture** : résolveur, `yt-dlp`, `ytmusicapi`, `/stream`, caches, coffre Drivecord, `/analysis`, `stream_health` + `/health` + `/diagnose`, `youtube_session` | |
-| 4 | **Groupe temps réel** : `stats`/`plays` + `presence`, `party`, `connect`, `tv`, `device_login`, partage public `/s/` `/p/` | |
+| 4a | **Écoutes et présence** (`presence.rs`, `stats.rs`, `artist_photos.rs`, `routes/{plays,friends}.rs`) : `POST /plays`, `POST/DELETE /plays/now`, `GET /plays/recent`, `/stats/live`, `/stats`, `GET /friends`, `/friends/{id}`, `/p/{token}/now`, `PUT /auth/me` (la présence en mémoire est lue par toutes ces routes). Parité réelle : 94 requêtes, **0 écart** | **fait** |
+| 4b | `party`, `connect`, `tv`, `device_login` (temps réel, état partagé) ; `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `stats`, restent à Python en attendant) | à faire |
 | 5 | Exclus, bibliothèque locale, karaoké (`ort`), `/recognize` (Shazam), import de playlists, tâches de nuit (backups, màj yt-dlp, sync) | |
 | 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | |
 | 7 | Bascule : Rust propriétaire du schéma et des migrations, `deploy.sh` + CI + `install_oracle.sh` en cargo, retrait du Python | |
@@ -303,3 +304,17 @@ démarrage, Rust ne sert que le cache et relaie le reste.
 - l'emplacement unique de téléchargement (un à la fois) n'est pas partagé entre les deux processus : un téléchargement
   par processus peut tourner en même temps sur la machine de 1 Go ;
 - page publique `/s/{token}` et ses extraits : toujours Python.
+
+## Phase 4a : écoutes, présence, stats, amis (2026-11-24)
+
+Base d'essai synthétique (`seed4.py` : 1 400 écoutes sur 3 comptes, noms accentués, doublons de casse, durées absentes, comptes
+amis, playlist partagée) car la base locale n'a ni écoutes ni comptes. Mêmes 94 requêtes sur Python et Rust : `/stats` pour
+les 5 périodes x 3 décalages x 4 fuseaux (dont un fuseau inconnu), validations 400/422, `/plays` (doublons ignorés, arrondis
+de `lat`/`lon`, dates avec fuseau), présence (`/plays/now` → `/friends`, `/friends/{id}`, `/stats/live`, `/p/{token}/now`),
+`PUT /auth/me` : **réponses identiques**. Les photos d'artistes passent par le vrai Deezer.
+
+Points d'attention : `plays_first_by_artist` garde le `lower()` de SQLite (ASCII seulement) comme Python, donc les « découvertes »
+d'un artiste à initiale accentuée ne remontent pas, des deux côtés. Le texte d'un 422 sur une date illisible reprend le cas
+courant de pydantic (« invalid character in year ») ; d'autres formes de dates invalides peuvent avoir un autre motif.
+Reste à Python : `/stats/recap`, l'import Last.fm (`/stats/import/lastfm`), `/friends/{id}/blend`, tout ce qui lit `stats`
+sans lire la présence (`/home`, `/extras`).

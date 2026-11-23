@@ -303,3 +303,18 @@ pub async fn playlist_reorder(db: &SqlitePool, playlist_id: i64, entry_ids: &[i6
     sqlx::query("UPDATE playlists SET updated_at=? WHERE id=?").bind(now()).bind(playlist_id).execute(&mut *tx).await?;
     tx.commit().await
 }
+
+/// Playlists qu'un compte a ouvertes à ses amis ou « à plusieurs ».
+pub async fn playlists_shared_by(db: &SqlitePool, user_id: i64) -> Result<Vec<Playlist>> {
+    let rows: Vec<Playlist> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM playlists WHERE user_id=? AND visibility IN ('friends', 'collaborative') ORDER BY updated_at DESC"
+    )))
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for p in rows {
+        out.push(extras(db, p).await?);
+    }
+    Ok(out)
+}

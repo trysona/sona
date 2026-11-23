@@ -1,5 +1,6 @@
 mod app;
 mod artwork;
+mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
@@ -17,6 +18,7 @@ mod media;
 mod musicbrainz;
 mod models;
 mod playback;
+mod presence;
 mod proxy;
 mod preview;
 mod repo;
@@ -24,6 +26,7 @@ mod resolver;
 mod search;
 mod sources;
 mod spotify;
+mod stats;
 mod stream_health;
 mod vault;
 mod versions;
@@ -78,6 +81,10 @@ async fn main() -> anyhow::Result<()> {
         musicbrainz: Arc::new(musicbrainz::MusicBrainz::new(&base("MUSICBRAINZ_API_BASE", "https://musicbrainz.org/ws/2"))),
         lastfm,
         playback: Arc::new(playback),
+        presence: Default::default(),
+        lastfm_sync: Default::default(),
+        tastes: Default::default(),
+        photos: Default::default(),
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.

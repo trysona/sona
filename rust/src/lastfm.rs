@@ -100,6 +100,41 @@ impl Lastfm {
         self.call(method, &[("sk", session_key), ("track", title), ("artist", artist)], true, true).await.map(|_| ())
     }
 
+    /// « En train d'écouter » sur le profil Last.fm (s'efface tout seul à la fin du titre ou au scrobble suivant).
+    pub async fn update_now_playing(&self, session_key: &str, title: &str, artist: &str, album: Option<&str>, duration: Option<i64>) -> Result<(), LastfmError> {
+        let duration = duration.filter(|d| *d != 0).map(|d| d.to_string());
+        let mut params = vec![("sk", session_key), ("track", title), ("artist", artist)];
+        if let Some(a) = album.filter(|a| !a.is_empty()) {
+            params.push(("album", a));
+        }
+        if let Some(d) = &duration {
+            params.push(("duration", d));
+        }
+        self.call("track.updateNowPlaying", &params, true, true).await.map(|_| ())
+    }
+
+    /// Écoutes terminées sur le profil Last.fm, par lots de 50 (le maximum accepté).
+    pub async fn scrobble(&self, session_key: &str, plays: &[crate::repo::Play]) -> Result<(), LastfmError> {
+        for batch in plays.chunks(50) {
+            let mut owned: Vec<(String, String)> = Vec::new();
+            for (i, p) in batch.iter().enumerate() {
+                owned.push((format!("artist[{i}]"), p.artist.clone()));
+                owned.push((format!("track[{i}]"), p.title.clone()));
+                owned.push((format!("timestamp[{i}]"), crate::stats::parse_iso(&p.played_at).timestamp().to_string()));
+                if let Some(a) = p.album.as_deref().filter(|a| !a.is_empty()) {
+                    owned.push((format!("album[{i}]"), a.to_owned()));
+                }
+                if let Some(d) = p.duration_seconds.filter(|d| *d != 0) {
+                    owned.push((format!("duration[{i}]"), d.to_string()));
+                }
+            }
+            let mut params: Vec<(&str, &str)> = vec![("sk", session_key)];
+            params.extend(owned.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+            self.call("track.scrobble", &params, true, true).await?;
+        }
+        Ok(())
+    }
+
     /// Nom et avatar publics ; sans réponse, un profil vide (jamais une erreur).
     pub async fn profile(&self, username: &str) -> LastfmProfile {
         let Ok(body) = self.call("user.getInfo", &[("user", username)], false, false).await else {

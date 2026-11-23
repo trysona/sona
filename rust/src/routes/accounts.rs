@@ -21,7 +21,7 @@ use crate::{
 // Reste à Python : `PUT /auth/me` (efface `presence`, état en mémoire, phase 4).
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/auth/me", get(me))
+        .route("/auth/me", get(me).put(update_me))
         .route("/auth/config", get(config))
         .route("/auth/lastfm/callback", get(lastfm_callback))
         .route("/auth/lastfm/token", post(lastfm_token))
@@ -61,6 +61,42 @@ impl From<Account> for AccountOut {
             share_listening: a.share_listening,
         }
     }
+}
+
+#[derive(serde::Deserialize)]
+struct MeUpdate {
+    scrobble_to_lastfm: Option<bool>,
+    share_listening: Option<bool>,
+}
+
+fn legacy_account(state: &AppState) -> AccountOut {
+    // L'ancien jeton unique (API_TOKEN) : administrateur sans compte Last.fm.
+    AccountOut {
+        id: None,
+        username: state.settings.lastfm_user.clone().unwrap_or_else(|| "admin".into()),
+        display_name: Some("Administrateur".into()),
+        avatar_url: None,
+        status: "approved".into(),
+        is_admin: true,
+        scrobble_to_lastfm: false,
+        created_at: None,
+        share_listening: true,
+    }
+}
+
+async fn update_me(State(state): State<AppState>, caller: Caller, ApiJson(body): ApiJson<MeUpdate>) -> Result<Json<AccountOut>, ApiError> {
+    let Some(account) = caller.account else { return Ok(Json(legacy_account(&state))) };
+    if let Some(v) = body.scrobble_to_lastfm {
+        repo::set_account_scrobbling(&state.db, account.id, v).await.map_err(ApiError::internal)?;
+    }
+    if let Some(v) = body.share_listening {
+        repo::set_account_sharing(&state.db, account.id, v).await.map_err(ApiError::internal)?;
+        if !v {
+            state.presence.clear(caller.user_id);
+        }
+    }
+    let fresh = repo::account_by_id(&state.db, account.id).await.map_err(ApiError::internal)?.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Compte introuvable."))?;
+    Ok(Json(fresh.into()))
 }
 
 /// Accessible même en attente : l'app s'en sert pour savoir si l'accès a été accordé.
