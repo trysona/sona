@@ -1,0 +1,192 @@
+//! Fiches de titres YouTube (`providers/youtube.py::get_video_info`, via yt-dlp) et SoundCloud
+//! (`providers/soundcloud.py::get_track`, API publique avec le `client_id` du site) : ce que `lookup.get_track`
+//! lit pour un titre qui n'existe que là.
+
+#![allow(dead_code)] // branché par le groupe lecture (étape 3b-3)
+
+use std::{sync::LazyLock, time::Duration};
+
+use regex::Regex;
+use serde_json::Value;
+use tokio::sync::Mutex;
+
+use crate::{models::TrackInfo, ytdlp::Ytdlp};
+
+const API_BASE: &str = "https://api-v2.soundcloud.com";
+const SITE: &str = "https://soundcloud.com";
+const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+static SCRIPT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<script[^>]+src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)""#).unwrap());
+static CLIENT_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"client_id\s*:\s*"([0-9a-zA-Z]{32})""#).unwrap());
+/// Mentions de téléchargement gratuit, très courantes dans les titres SoundCloud : « (FREE DL) », « [BUY = FREE DOWNLOAD] »…
+static TITLE_NOISE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\s*[\(\[][^\)\]]*\b(?:free\s*(?:dl|download)|buy\s*(?:=|for)?\s*free|out\s+now)\b[^\)\]]*[\)\]]").unwrap()
+});
+
+#[derive(Debug)]
+pub struct MediaError(pub String);
+
+impl std::fmt::Display for MediaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+fn s(v: &Value, key: &str) -> Option<String> {
+    v.get(key).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_owned)
+}
+
+/// `_track_from_entry` : métadonnées yt-dlp d'une vidéo.
+pub fn track_from_entry(entry: &Value) -> TrackInfo {
+    let cover = entry.get("thumbnails").and_then(Value::as_array).and_then(|t| t.last()).and_then(|t| t.get("url")).and_then(Value::as_str).map(str::to_owned);
+    let year = entry.get("release_year").filter(|y| !y.is_null() && **y != 0).map(|y| y.as_str().map_or_else(|| y.to_string(), str::to_owned));
+    TrackInfo {
+        source: "youtube".into(),
+        source_id: s(entry, "id").unwrap_or_default(),
+        title: s(entry, "track").or_else(|| s(entry, "title")).unwrap_or_else(|| "Titre inconnu".into()),
+        artist: s(entry, "artist").or_else(|| s(entry, "channel")).or_else(|| s(entry, "uploader")).unwrap_or_else(|| "Chaîne inconnue".into()),
+        album: entry.get("album").and_then(Value::as_str).map(str::to_owned),
+        year,
+        duration_seconds: entry.get("duration").and_then(Value::as_f64).filter(|d| *d != 0.0).map(|d| d as i64),
+        cover_url: cover.or_else(|| s(entry, "thumbnail")),
+        artist_source_id: None,
+        album_source_id: None,
+        preview_url: None,
+        isrc: None,
+        bpm: None,
+        disc_number: None,
+        track_number: None,
+        artists: Vec::new(),
+    }
+}
+
+pub async fn youtube_video_info(ytdlp: &Ytdlp, video_id: &str) -> Result<TrackInfo, MediaError> {
+    let entry = ytdlp.info(&format!("https://www.youtube.com/watch?v={video_id}")).await.map_err(|_| MediaError("Vidéo YouTube indisponible.".into()))?;
+    Ok(track_from_entry(&entry))
+}
+
+/// `track_from_api` : titre de l'API SoundCloud. L'artiste vient des métadonnées de l'éditeur, sinon d'un
+/// « Artiste - Titre » dans le titre, sinon du compte qui l'a publié.
+pub fn soundcloud_track(data: &Value) -> TrackInfo {
+    let raw_title = data.get("title").and_then(Value::as_str).unwrap_or("");
+    let cleaned = TITLE_NOISE.replace_all(raw_title, "").trim().to_owned();
+    let mut title = if cleaned.is_empty() { "Titre inconnu".to_owned() } else { cleaned };
+    let meta = data.get("publisher_metadata").filter(|m| m.is_object()).unwrap_or(&Value::Null);
+    let user = data.get("user").filter(|m| m.is_object()).unwrap_or(&Value::Null);
+    let mut artist = s(meta, "artist").map(|a| a.trim().to_owned()).unwrap_or_default();
+    if artist.is_empty() {
+        if let Some((a, t)) = title.split_once(" - ") {
+            artist = a.trim().to_owned();
+            title = t.trim().to_owned();
+        }
+    }
+    if artist.is_empty() {
+        artist = s(user, "username").unwrap_or_else(|| "Artiste inconnu".into());
+    }
+    let artwork = s(data, "artwork_url").or_else(|| s(user, "avatar_url")).map(|a| a.replace("-large.", "-t500x500."));
+    let created = s(data, "release_date").or_else(|| s(data, "created_at")).unwrap_or_default();
+    let year: String = created.chars().take(4).collect();
+    TrackInfo {
+        source: "soundcloud".into(),
+        source_id: data.get("id").filter(|i| !i.is_null() && **i != 0).map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned)).unwrap_or_default(),
+        title,
+        artist,
+        album: s(meta, "album_title"),
+        year: (year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit())).then_some(year),
+        // `round` de Python : au pair le plus proche.
+        duration_seconds: data.get("duration").and_then(Value::as_f64).filter(|d| *d != 0.0).map(|d| (d / 1000.0).round_ties_even() as i64),
+        cover_url: artwork,
+        artist_source_id: None,
+        album_source_id: None,
+        preview_url: None,
+        isrc: s(meta, "isrc"),
+        bpm: None,
+        disc_number: None,
+        track_number: None,
+        artists: Vec::new(),
+    }
+}
+
+/// Client SoundCloud : le `client_id` est celui que le site utilise lui-même (lu dans ses scripts, comme yt-dlp),
+/// gardé, et relu si SoundCloud le refuse (il change de temps en temps).
+pub struct Soundcloud {
+    http: reqwest::Client,
+    client_id: Mutex<Option<String>>,
+    api_base: String,
+    site: String,
+}
+
+impl Soundcloud {
+    pub fn new() -> Self {
+        Self::with_bases(API_BASE, SITE)
+    }
+
+    pub fn with_bases(api_base: &str, site: &str) -> Self {
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(USER_AGENT).build().expect("client SoundCloud");
+        Soundcloud { http, client_id: Mutex::new(None), api_base: api_base.trim_end_matches('/').to_owned(), site: site.trim_end_matches('/').to_owned() }
+    }
+
+    async fn find_client_id(&self) -> Result<String, MediaError> {
+        let unreachable = |e: reqwest::Error| MediaError(format!("SoundCloud injoignable : {}", e.without_url()));
+        let home = self.http.get(format!("{}/", self.site)).send().await.map_err(unreachable)?.text().await.map_err(unreachable)?;
+        for script in SCRIPT.captures_iter(&home).map(|c| c[1].to_owned()).collect::<Vec<_>>().into_iter().rev() {
+            let body = self.http.get(&script).send().await.map_err(unreachable)?.text().await.map_err(unreachable)?;
+            if let Some(m) = CLIENT_ID.captures(&body) {
+                return Ok(m[1].to_owned());
+            }
+        }
+        Err(MediaError("SoundCloud a changé : identifiant d'application introuvable.".into()))
+    }
+
+    async fn api(&self, path: &str) -> Result<Value, MediaError> {
+        for attempt in 1..=2 {
+            let id = {
+                let mut known = self.client_id.lock().await;
+                if known.is_none() {
+                    *known = Some(self.find_client_id().await?);
+                }
+                known.clone().unwrap_or_default()
+            };
+            let resp = self.http.get(format!("{}{path}", self.api_base)).query(&[("client_id", id.as_str())]).send().await.map_err(|e| MediaError(format!("SoundCloud injoignable : {}", e.without_url())))?;
+            match resp.status().as_u16() {
+                401 | 403 if attempt == 1 => {
+                    *self.client_id.lock().await = None; // identifiant périmé : on le relit
+                    continue;
+                }
+                404 => return Err(MediaError("Introuvable sur SoundCloud (privé ou supprimé ?).".into())),
+                200 => return resp.json().await.map_err(|e| MediaError(e.to_string())),
+                other => return Err(MediaError(format!("SoundCloud a répondu {other}"))),
+            }
+        }
+        Err(MediaError("SoundCloud refuse l'accès.".into()))
+    }
+
+    pub async fn track(&self, track_id: &str) -> Result<TrackInfo, MediaError> {
+        Ok(soundcloud_track(&self.api(&format!("/tracks/{track_id}")).await?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn youtube_comme_python() {
+        // Valeurs lues dans `_track_from_entry` de Python.
+        let t = track_from_entry(&json!({"id": "abc", "title": "T", "uploader": "U", "duration": 213.7, "release_year": 2019, "thumbnails": [{"url": "a"}, {"url": "b"}]}));
+        assert_eq!((t.title.as_str(), t.artist.as_str(), t.year.as_deref(), t.duration_seconds, t.cover_url.as_deref()), ("T", "U", Some("2019"), Some(213), Some("b")));
+        let t = track_from_entry(&json!({"id": "x", "track": "Vrai titre", "title": "Clip", "artist": "Art", "channel": "Chaîne", "album": "Alb", "thumbnail": "u"}));
+        assert_eq!((t.title.as_str(), t.artist.as_str(), t.album.as_deref(), t.cover_url.as_deref(), t.year), ("Vrai titre", "Art", Some("Alb"), Some("u"), None));
+        assert_eq!(track_from_entry(&json!({})).title, "Titre inconnu");
+    }
+
+    #[test]
+    fn soundcloud_comme_python() {
+        let t = soundcloud_track(&json!({"id": 12, "title": "Artiste - Mon titre (FREE DL)", "duration": 2500, "created_at": "2021-03-04T10:00:00Z",
+            "artwork_url": "http://i/x-large.jpg", "user": {"username": "compte"}, "publisher_metadata": {"isrc": "FR1"}}));
+        assert_eq!((t.title.as_str(), t.artist.as_str(), t.year.as_deref(), t.duration_seconds, t.cover_url.as_deref(), t.isrc.as_deref()), ("Mon titre", "Artiste", Some("2021"), Some(2), Some("http://i/x-t500x500.jpg"), Some("FR1")));
+        let t = soundcloud_track(&json!({"id": 1, "title": "Sans tiret", "duration": 3500, "user": {"username": "compte", "avatar_url": "http://a-large.png"}, "publisher_metadata": {"artist": " Éditeur ", "album_title": "Alb"}}));
+        assert_eq!((t.artist.as_str(), t.album.as_deref(), t.duration_seconds, t.cover_url.as_deref(), t.year), ("Éditeur", Some("Alb"), Some(4), Some("http://a-t500x500.png"), None));
+    }
+}

@@ -191,6 +191,14 @@ impl Ytdlp {
             .collect()
     }
 
+    /// Métadonnées d'une vidéo (sans télécharger), sans cookies : comme `providers/youtube.get_video_info`.
+    pub async fn info(&self, url: &str) -> Result<Value, String> {
+        let mut cmd = self.command(None, true, &[]);
+        cmd.args(["--skip-download", "--no-playlist", "--dump-single-json", "--socket-timeout", "15"]).arg(url);
+        let (out, _) = Self::run(cmd, Duration::from_secs(90)).await?;
+        serde_json::from_str(&out).map_err(|e| e.to_string())
+    }
+
     /// Flux audio direct de `url` (adresse + en-têtes à renvoyer), pour lire avant la fin du téléchargement.
     pub async fn live_stream(&self, url: &str, cookies: Option<&Path>) -> Option<LiveStream> {
         let mut last_error = None;
