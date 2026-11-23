@@ -1,0 +1,2642 @@
+{
+ "candidates": [
+  {
+   "title": "Alors on danse",
+   "artist": "Stromae",
+   "album": null,
+   "duration": 206,
+   "is_song": true,
+   "video_type": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "title": "Stromae - Alors On Danse (Clip officiel)",
+   "artist": "Stromae",
+   "album": null,
+   "duration": 210,
+   "is_song": false,
+   "video_type": "MUSIC_VIDEO_TYPE_OMV"
+  },
+  {
+   "title": "Stromae - Alors On Danse (Instrumental)",
+   "artist": "Beats",
+   "album": null,
+   "duration": 206,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors On Danse (Featuring Erik Hassle)",
+   "artist": "Stromae",
+   "album": null,
+   "duration": 206,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse - Remix",
+   "artist": "DJ Truc",
+   "album": null,
+   "duration": 230,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse (Lyrics / Paroles)",
+   "artist": "Lyrics Channel",
+   "album": null,
+   "duration": 206,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse",
+   "artist": "StromaeVEVO",
+   "album": null,
+   "duration": 207,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse (slowed + reverb)",
+   "artist": "Chill",
+   "album": null,
+   "duration": 250,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse (live)",
+   "artist": "Stromae",
+   "album": null,
+   "duration": 260,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Au DD",
+   "artist": "PNL",
+   "album": null,
+   "duration": 213,
+   "is_song": true,
+   "video_type": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "title": "PNL - Au DD (Clip Officiel)",
+   "artist": "PNL",
+   "album": null,
+   "duration": 216,
+   "is_song": false,
+   "video_type": "MUSIC_VIDEO_TYPE_OMV"
+  },
+  {
+   "title": "AU DIKI - MC LAMA (PNL - AU DD version DZ)",
+   "artist": "Parodie",
+   "album": null,
+   "duration": 215,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "PNL - Au DD (INSTRUMENTAL)",
+   "artist": "ProdBeats",
+   "album": null,
+   "duration": 213,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Au DD",
+   "artist": "PNL SPAIN",
+   "album": null,
+   "duration": 213,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Au DD",
+   "artist": "PNL - Topic",
+   "album": null,
+   "duration": 214,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Bohemian Rhapsody (Live Aid)",
+   "artist": "Queen Official",
+   "album": null,
+   "duration": 360,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Bohemian Rhapsody (Remastered 2011)",
+   "artist": "Queen Official",
+   "album": null,
+   "duration": 355,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Bohemian Rhapsody",
+   "artist": "Queen",
+   "album": null,
+   "duration": 354,
+   "is_song": true,
+   "video_type": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "title": "Summer (Calvin Harris Remix)",
+   "artist": "Calvin Harris",
+   "album": null,
+   "duration": 215,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Summer",
+   "artist": "Calvin Harris",
+   "album": null,
+   "duration": 222,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Hasta la Vista",
+   "artist": "MC Solaar",
+   "album": null,
+   "duration": 236,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Hasta la Vista",
+   "artist": "Quelqu'un d'autre",
+   "album": null,
+   "duration": 236,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Hasta la Vista - MC Solaar (Audio)",
+   "artist": "Uploader tiers",
+   "album": null,
+   "duration": 237,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Café été",
+   "artist": "Édith Piaf",
+   "album": null,
+   "duration": 180,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Cafe ete",
+   "artist": "Edith Piaf",
+   "album": null,
+   "duration": 181,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Édith Piaf - Café été (HD)",
+   "artist": "Chaîne x",
+   "album": null,
+   "duration": 182,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Blinding Lights",
+   "artist": "The Weeknd",
+   "album": null,
+   "duration": 200,
+   "is_song": true,
+   "video_type": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "title": "The Weeknd - Blinding Lights (Official Video)",
+   "artist": "TheWeekndVEVO",
+   "album": null,
+   "duration": 262,
+   "is_song": false,
+   "video_type": "MUSIC_VIDEO_TYPE_OMV"
+  },
+  {
+   "title": "Blinding Lights (Official Audio)",
+   "artist": "The Weeknd",
+   "album": null,
+   "duration": 201,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Titre sans durée",
+   "artist": "Quelqu'un",
+   "album": null,
+   "duration": null,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Titre sans durée",
+   "artist": "Quelqu'un",
+   "album": null,
+   "duration": 300,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Menace - Santana",
+   "artist": "Une chaîne",
+   "album": null,
+   "duration": 250,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Menacesantana",
+   "artist": "Une chaîne",
+   "album": null,
+   "duration": 250,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Tokyo Drift",
+   "artist": "Teriyaki Boyz",
+   "album": null,
+   "duration": 240,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Tokyo Drift (Fast & Furious)",
+   "artist": "Teriyaki Boyz",
+   "album": null,
+   "duration": 0,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Dernière danse",
+   "artist": "Indila",
+   "album": null,
+   "duration": 213,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Dernière danse - Kendji",
+   "artist": "Kendji Girac",
+   "album": null,
+   "duration": 213,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Ça ira",
+   "artist": "Ibrahim Maalouf",
+   "album": null,
+   "duration": 300,
+   "is_song": true,
+   "video_type": null
+  },
+  {
+   "title": "Ca ira (Reprise)",
+   "artist": "Un fan",
+   "album": null,
+   "duration": 300,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "8D Audio - Ça ira",
+   "artist": "8D Tunes",
+   "album": null,
+   "duration": 300,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "",
+   "artist": "",
+   "album": null,
+   "duration": null,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "Alors on danse Alors on danse Alors on danse Alors on danse Alors on danse Alors on danse ",
+   "artist": "Stromae",
+   "album": null,
+   "duration": 206,
+   "is_song": false,
+   "video_type": null
+  },
+  {
+   "title": "ÅLORS ÖN DANSE",
+   "artist": "Strömae",
+   "album": null,
+   "duration": 206,
+   "is_song": true,
+   "video_type": null
+  }
+ ],
+ "cases": [
+  {
+   "track": {
+    "title": "Alors on danse",
+    "artist": "Stromae",
+    "album": "Cheese",
+    "duration": 206
+   },
+   "pairs": [
+    {
+     "score": 1.3699999999999999,
+     "reason": null
+    },
+    {
+     "score": 0.9400000000000002,
+     "reason": null
+    },
+    {
+     "score": 1.01,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 1.15,
+     "reason": null
+    },
+    {
+     "score": 0.45428571428571435,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.8142857142857143,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.1111111111111112,
+     "reason": null
+    },
+    {
+     "score": 0.39999999999999997,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.9000000000000001,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.40947368421052627,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.062162162162162166,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.36342857142857143,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3565217391304348,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.3394736842105263,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3894736842105263,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03102918586789552,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.08102918586789552,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.191505376344086,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.27,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.15000000000000002,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1214285714285714,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0714285714285714,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.035588972431077726,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.05320855614973259,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0577540106951871,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.015757575757575748,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3968762677484787,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.16,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.30201238390092877,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.29,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08999999999999997,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06554621848739489,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07189542483660127,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16199999999999998,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.362,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.5043956043956044,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4084962406015037,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.13909090909090904,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07582417582417583,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.0098550724637681,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.1400000000000001,
+     "reason": null
+    },
+    {
+     "score": 1.1071428571428572,
+     "reason": null
+    }
+   ],
+   "ranked": [
+    0,
+    3,
+    41,
+    6,
+    42,
+    1
+   ],
+   "variants": [
+    "Stromae Alors on danse",
+    "Stromae Alors on danse Cheese",
+    "Alors on danse"
+   ]
+  },
+  {
+   "track": {
+    "title": "Au DD",
+    "artist": "PNL",
+    "album": "Deux frères",
+    "duration": 213
+   },
+   "pairs": [
+    {
+     "score": 0.40947368421052627,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.18333333333333332,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.18333333333333335,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.18947368421052627,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.144,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.2835913312693498,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.23947368421052628,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08947368421052632,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.039473684210526286,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 1.3699999999999999,
+     "reason": null
+    },
+    {
+     "score": 1.04,
+     "reason": null
+    },
+    {
+     "score": 0.89,
+     "reason": "titre différent"
+    },
+    {
+     "score": 1.01,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.9500000000000001,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.05,
+     "reason": null
+    },
+    {
+     "score": 0.0577540106951871,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.1077540106951871,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2336363636363636,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.35909090909090907,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.2090909090909091,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04298245614035086,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.033684210526315816,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02312373225152131,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09615384615384616,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.046153846153846156,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.027272727272727282,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2915384615384615,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.1338709677419355,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12153846153846154,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.23809523809523808,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03809523809523807,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.012145748987854282,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.07179487179487182,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -1.3877787807814457e-17,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.504093567251462,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3417948717948718,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11262626262626259,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10707070707070704,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.044155844155844115,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10106382978723405,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2263157894736842,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    9,
+    14,
+    10
+   ],
+   "variants": [
+    "PNL Au DD",
+    "PNL Au DD Deux frères",
+    "Au DD"
+   ]
+  },
+  {
+   "track": {
+    "title": "Bohemian Rhapsody (Live Aid)",
+    "artist": "Queen",
+    "album": null,
+    "duration": 360
+   },
+   "pairs": [
+    {
+     "score": 0.191505376344086,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.07948717948717951,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03384615384615383,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": -0.028494623655914,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0036036036036036223,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.033349282296650753,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.05483870967741933,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.04444444444444448,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.15666666666666662,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2336363636363636,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02857142857142861,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02083333333333337,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.004395604395604408,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.02077922077922073,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07077922077922073,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.0105263157894737,
+     "reason": null
+    },
+    {
+     "score": 0.9605263157894738,
+     "reason": null
+    },
+    {
+     "score": 1.2700000000000002,
+     "reason": null
+    },
+    {
+     "score": -0.001207729468599053,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.001207729468599053,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.059999999999999984,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15545454545454546,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07031578947368416,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.054000000000000006,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.04078431372549021,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.028205128205128188,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3348780487804878,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.028682170542635638,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.176,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4103896103896104,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2103896103896104,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11483870967741933,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12000000000000005,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.019841269841269868,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.23844444444444446,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11627565982404693,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09837296620775965,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.005652173913043498,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15545454545454546,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.015384615384615385,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.031446540880503165,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.071505376344086,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    17,
+    15,
+    16
+   ],
+   "variants": [
+    "Queen Bohemian Rhapsody (Live Aid)",
+    "Queen Bohemian Rhapsody",
+    "Bohemian Rhapsody (Live Aid)"
+   ]
+  },
+  {
+   "track": {
+    "title": "Summer (Calvin Harris Remix)",
+    "artist": "Calvin Harris, Rag'n'Bone Man",
+    "album": null,
+    "duration": 215
+   },
+   "pairs": [
+    {
+     "score": 0.4714285714285714,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2543317972350231,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2199134199134199,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.25142857142857145,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3359006211180124,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.23606060606060603,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.34205128205128205,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.048484848484848464,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.1280952380952381,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.4548973607038123,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.271724818959842,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4128571428571428,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.34324324324324323,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.3239557739557739,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.33071253071253065,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.050549450549450564,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.007142857142857131,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1058703312191684,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.103658536585366,
+     "reason": null
+    },
+    {
+     "score": 1.0036585365853659,
+     "reason": null
+    },
+    {
+     "score": 0.11648648648648648,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08666666666666667,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06819047619047619,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.023065015479876175,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.03777089783281734,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03999999999999998,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4298202824133504,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.07636022514071295,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.20421052631578945,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24324324324324323,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04324324324324322,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08526315789473682,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08987854251012145,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0643704680290046,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.33507317073170734,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.42058823529411765,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4031914893617021,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.061627906976744154,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16411764705882353,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": -0.053333333333333344,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.19577639751552794,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.32857142857142857,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    18,
+    19
+   ],
+   "variants": [
+    "Calvin Harris, Rag'n'Bone Man Summer (Calvin Harris Remix)",
+    "Calvin Harris, Rag'n'Bone Man Summer",
+    "Summer (Calvin Harris Remix)"
+   ]
+  },
+  {
+   "track": {
+    "title": "Hasta la Vista",
+    "artist": "MC Solaar",
+    "album": "Prose combat",
+    "duration": 236
+   },
+   "pairs": [
+    {
+     "score": 0.24142857142857138,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.033333333333333354,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12653061224489798,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.021428571428571394,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.27647058823529413,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.04969666329625887,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.051428571428571435,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3142857142857143,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.16818181818181815,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.16298245614035084,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12882882882882882,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10689655172413792,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0111111111111111,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.05964912280701751,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.02076023391812863,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07956521739130434,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.052898550724637686,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0861290322580645,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11545454545454549,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.2554545454545455,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.25,
+     "reason": null
+    },
+    {
+     "score": 0.8423076923076923,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.01,
+     "reason": null
+    },
+    {
+     "score": 0.04330143540669855,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.006698564593301454,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0032085561497325887,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.17762250453720507,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.11363636363636365,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.00762250453720506,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16444444444444445,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.03555555555555556,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.29849624060150376,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.30643274853801167,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.36472727272727273,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.31472727272727274,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.042380952380952366,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02476190476190479,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16333333333333333,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1638095238095238,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.050639386189258284,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.004854368932038833,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03571428571428571,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    20,
+    22
+   ],
+   "variants": [
+    "MC Solaar Hasta la Vista",
+    "MC Solaar Hasta la Vista Prose combat",
+    "Hasta la Vista"
+   ]
+  },
+  {
+   "track": {
+    "title": "Café été",
+    "artist": "Édith Piaf",
+    "album": null,
+    "duration": 180
+   },
+   "pairs": [
+    {
+     "score": 0.17320855614973257,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.12588235294117647,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.06294573643410853,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": -0.046791443850267414,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.020168067226890796,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.04090909090909091,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.014718614718614742,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.037575757575757596,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.05320855614973259,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.21615384615384614,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.09728506787330318,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.001534526854219953,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.02538699690402474,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.026720647773279343,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16093117408906882,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0040000000000000036,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.046,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06599999999999999,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.060230179028133005,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.04565217391304348,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09784688995215308,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.022895622895622858,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.05833333333333335,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.25,
+     "reason": null
+    },
+    {
+     "score": 0.9350000000000002,
+     "reason": "titre différent"
+    },
+    {
+     "score": 1.01,
+     "reason": null
+    },
+    {
+     "score": 0.3943478260869565,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.159846547314578,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.024347826086956514,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.14210526315789473,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.05789473684210528,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04363636363636361,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.051428571428571435,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04588100686498854,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24588100686498854,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.05454545454545455,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06457680250783698,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.18142857142857138,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15714285714285708,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.030065359477124187,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.08114008489993937,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0013368983957219444,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    23,
+    25
+   ],
+   "variants": [
+    "Édith Piaf Café été",
+    "Café été"
+   ]
+  },
+  {
+   "track": {
+    "title": "Blinding Lights (feat. X)",
+    "artist": "The Weeknd",
+    "album": "After Hours",
+    "duration": 200
+   },
+   "pairs": [
+    {
+     "score": 0.5210141987829614,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1562798092209857,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2654954954954955,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.4010141987829614,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.08436974789915969,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.28484848484848485,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3711822660098522,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06022988505747123,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.19117647058823528,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.2915384615384615,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08785425101214572,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.20705882352941177,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2042674253200569,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.14421052631578946,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15210526315789474,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10487804878048784,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.11216216216216214,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.28,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.26039236479321315,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.05807453416149071,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.05762250453720506,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.024776500638569593,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.020512820512820495,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2743478260869565,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.22434782608695653,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.30980392156862746,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.3699999999999999,
+     "reason": null
+    },
+    {
+     "score": 0.6100000000000002,
+     "reason": "durée trop éloignée"
+    },
+    {
+     "score": 1.2,
+     "reason": null
+    },
+    {
+     "score": 0.24244482173174872,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04244482173174871,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04413793103448274,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04857142857142854,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.046655518394648834,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24665551839464883,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.27413793103448275,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24242424242424243,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.028857142857142873,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.02413793103448275,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": -0.061111111111111116,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.22488687782805428,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4010141987829614,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    26,
+    28
+   ],
+   "variants": [
+    "The Weeknd Blinding Lights (feat. X)",
+    "The Weeknd Blinding Lights",
+    "The Weeknd Blinding Lights (feat. X) After Hours",
+    "Blinding Lights (feat. X)"
+   ]
+  },
+  {
+   "track": {
+    "title": "Titre sans durée",
+    "artist": "Artiste inconnu",
+    "album": null,
+    "duration": null
+   },
+   "pairs": [
+    {
+     "score": 0.519090909090909,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.2933014354066985,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.40421052631578946,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.2990909090909091,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.3393939393939394,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.2727586206896552,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.3630769230769231,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.28,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.39909090909090905,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.38587301587301587,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.13644444444444445,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.26158357771261,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.29200000000000004,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.2714285714285714,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.3214285714285714,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.20940438871473355,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.25940438871473354,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.4318181818181818,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.25,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.21883116883116882,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.27666666666666667,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.23500000000000001,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.34793103448275864,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.182,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.182,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.3100621118012422,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.37541935483870964,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.12857142857142853,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.218,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.7,
+     "reason": null
+    },
+    {
+     "score": 0.7,
+     "reason": null
+    },
+    {
+     "score": 0.296,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.2615172413793103,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.342063492063492,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.342063492063492,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.4461904761904762,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.35115115115115114,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.34696969696969693,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.2761904761904762,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.21356521739130435,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.21194805194805194,
+     "reason": "titre différent"
+    },
+    {
+     "score": 0.39909090909090905,
+     "reason": "titre différent"
+    }
+   ],
+   "ranked": [
+    29,
+    30
+   ],
+   "variants": [
+    "Artiste inconnu Titre sans durée",
+    "Titre sans durée"
+   ]
+  },
+  {
+   "track": {
+    "title": "Menace",
+    "artist": "Santana",
+    "album": null,
+    "duration": 250
+   },
+   "pairs": [
+    {
+     "score": 0.14428571428571424,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.028571428571428553,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08095238095238094,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": -0.07571428571428575,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10329670329670329,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.00523809523809525,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.05111111111111111,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.22058823529411764,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.2602857142857143,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.15909090909090906,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.06,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02857142857142861,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.021428571428571408,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.05909090909090908,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0590909090909091,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.005383022774327145,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.04461697722567286,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1931884057971014,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08999999999999998,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.08999999999999998,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.26,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12666666666666665,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1180952380952381,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.017226890756302557,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.018487394957983155,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0026666666666666505,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07420168067226889,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.015,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.07294117647058823,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.21363636363636362,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.013636363636363613,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.01,
+     "reason": null
+    },
+    {
+     "score": 0.8489473684210527,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09000000000000001,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.13,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1515384615384615,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0690058479532164,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.05909090909090907,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04307692307692307,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": -0.06666666666666668,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.035187969924812046,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.024285714285714258,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    31
+   ],
+   "variants": [
+    "Santana Menace",
+    "Menace"
+   ]
+  },
+  {
+   "track": {
+    "title": "Tokyo Drift",
+    "artist": "Teriyaki Boyz",
+    "album": null,
+    "duration": 0
+   },
+   "pairs": [
+    {
+     "score": 0.442,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16181818181818183,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.22705314009661837,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.222,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.31225806451612903,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.23088888888888892,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.29200000000000004,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.23644444444444446,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.33,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.32,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04117647058823529,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.17846153846153848,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.18181818181818182,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.18636363636363637,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2727272727272727,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.21861861861861864,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.24797979797979797,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3001587301587301,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.20883575883575883,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.1821266968325792,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.27836363636363637,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24533333333333335,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.19174603174603175,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2175057208237986,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.1675057208237986,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2761904761904762,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.32050167224080267,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.21767151767151768,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2072049689440994,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2505050505050505,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2505050505050505,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11756521739130435,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11956521739130435,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.1,
+     "reason": null
+    },
+    {
+     "score": 1.1,
+     "reason": null
+    },
+    {
+     "score": 0.23021052631578948,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2085,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.30546218487394955,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.18610526315789472,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.1961904761904762,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.14,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.274,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    33,
+    34
+   ],
+   "variants": [
+    "Teriyaki Boyz Tokyo Drift",
+    "Tokyo Drift"
+   ]
+  },
+  {
+   "track": {
+    "title": "Dernière danse",
+    "artist": "Indila x Kendji",
+    "album": "Mini World",
+    "duration": 213
+   },
+   "pairs": [
+    {
+     "score": 0.6355844155844156,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.42272727272727273,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.38999999999999996,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.4155844155844156,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.35508021390374334,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.425615763546798,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.45439560439560434,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2228571428571428,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.26558441558441553,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.535204678362573,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2954106280193237,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.40309090909090906,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.41666666666666663,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.34298245614035083,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3596491228070175,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07630700778642935,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.12630700778642934,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24354838709677418,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.4657142857142857,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.2557142857142857,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0023809523809523586,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.01428571428571429,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.11324863883847552,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0005454545454545295,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0596363636363636,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.049802371541501966,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.39951724137931033,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.06428571428571431,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.22951724137931034,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.35333333333333333,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15333333333333332,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.15314285714285708,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.11822222222222217,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03171428571428571,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.2620300751879699,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.0785714285714285,
+     "reason": null
+    },
+    {
+     "score": 0.8677777777777779,
+     "reason": null
+    },
+    {
+     "score": 0.05,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.12857142857142856,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.02608695652173909,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.21593115622241837,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.5155844155844156,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    35,
+    36
+   ],
+   "variants": [
+    "Indila x Kendji Dernière danse",
+    "Indila x Kendji Dernière danse Mini World",
+    "Dernière danse"
+   ]
+  },
+  {
+   "track": {
+    "title": "Ça ira",
+    "artist": "Ibrahim Maalouf & Sting",
+    "album": null,
+    "duration": 300
+   },
+   "pairs": [
+    {
+     "score": 0.23571428571428565,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0428571428571429,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06373626373626368,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.015714285714285667,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.004395604395604408,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": -0.0014285714285714596,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.08000000000000002,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.0723076923076923,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.11571428571428567,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.2215151515151515,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.10666666666666669,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.057142857142857106,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09428571428571425,
+     "reason": "version dérivée (instrumental)"
+    },
+    {
+     "score": 0.1515151515151515,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09484848484848483,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.10012422360248446,
+     "reason": "version dérivée (live)"
+    },
+    {
+     "score": 0.15012422360248445,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24023411371237458,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09411764705882351,
+     "reason": "version dérivée (remix)"
+    },
+    {
+     "score": 0.0441176470588235,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.19666666666666666,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06105263157894736,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.07428571428571429,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.09884792626728107,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.04884792626728107,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0008275862068965745,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.16170506912442395,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.17794117647058827,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.008294930875576062,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.24363636363636362,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.3936363636363636,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.03161290322580643,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.02207130730050938,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.06176470588235296,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.26176470588235295,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.03074074074074075,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 0.006060606060606044,
+     "reason": "autre artiste"
+    },
+    {
+     "score": 1.1833333333333333,
+     "reason": null
+    },
+    {
+     "score": 0.7092592592592593,
+     "reason": "version dérivée (reprise)"
+    },
+    {
+     "score": 0.7727586206896552,
+     "reason": "version dérivée (accéléré/ralenti)"
+    },
+    {
+     "score": 0.0,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.06375939849624063,
+     "reason": "autre artiste"
+    },
+    {
+     "score": -0.0042857142857142955,
+     "reason": "autre artiste"
+    }
+   ],
+   "ranked": [
+    37
+   ],
+   "variants": [
+    "Ibrahim Maalouf & Sting Ça ira",
+    "Ça ira"
+   ]
+  }
+ ]
+}

@@ -12,6 +12,7 @@ mod musicbrainz;
 mod models;
 mod proxy;
 mod repo;
+mod resolver;
 mod search;
 mod spotify;
 mod versions;

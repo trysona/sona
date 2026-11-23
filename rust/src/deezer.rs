@@ -5,7 +5,7 @@ use std::{collections::HashSet, future::Future, time::Duration};
 
 use futures_util::{StreamExt, stream};
 use serde_json::Value;
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+use unicode_normalization::{UnicodeNormalization, char::canonical_combining_class};
 
 use crate::{
     cache::{Cache, Cached},
@@ -73,7 +73,7 @@ fn obj<'a>(v: &'a Value, key: &str) -> &'a Value {
 
 /// Nom comparable, sans casse, accents, espaces ni ponctuation.
 pub fn artist_key(name: &str) -> String {
-    name.to_lowercase().nfkd().filter(|c| c.is_alphanumeric() && !is_combining_mark(*c)).collect()
+    name.to_lowercase().nfkd().filter(|c| c.is_alphanumeric() && canonical_combining_class(*c) == 0).collect()
 }
 
 fn year_from_date(date: Option<String>) -> Option<String> {

@@ -225,7 +225,8 @@ n'efface rien dans l'autre. **Tout ce groupe doit donc basculer ensemble**, jama
 | Étape | Contenu | État |
 |-------|---------|------|
 | 3a | `GET /stream` sur **fichier déjà en cache** (ligne `stream_cache` + fichier), `Range` simple, `If-Range`, ETag/Last-Modified comme Starlette ; sans état partagé. Cache manquant, exclusifs, musique locale, `Range` multiple/mal formé → Python | **fait** |
-| 3b | Basculement du groupe : résolveur (826 lignes de notes et de filtres), `yt-dlp` en sous-processus, `live_stream`, `downloader`, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
+| 3b-1 | **Logique de choix du résolveur** (`rust/src/resolver.rs`) : notes, rejets (version dérivée, autre artiste, titre, durée), classement, variantes de requête. Pure, **vérifiée en différentiel** : 12 morceaux x 43 candidats (516 couples dont 3 cas limites : titre vide, durée 0, accents) comparés à `resolver.py` (notes à 1e-9, raisons de rejet, classement, variantes) ; le test casse si on change une constante. Pas encore branchée | **fait** |
+| 3b-2 | Basculement du groupe : recherches (YouTube Music via ytmusicapi réécrit, `yt-dlp` en sous-processus, SoundCloud), `live_stream`, `downloader`, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
 
 **3a, ce qui est vérifié.** Parité réelle sur de vrais fichiers (m4a accentué 300 ko, mp3) : mêmes statuts,
 mêmes `Content-Range`/`Content-Length`/`Content-Disposition` sur 12 requêtes ; octets identiques au fichier ;
@@ -241,3 +242,10 @@ création, pas de modification), pas en silence ici.
 **3b : risque.** Le résolveur n'a pas de sortie déterministe (il dépend de YouTube) : pas de parité
 octet-à-octet possible, il faudra des tests sur de faux candidats et un corpus de titres réels vérifié à
 l'oreille. À faire avec une base et des cookies de test, jamais sur la production en premier.
+
+**3b-1, méthode et limites.** Corpus régénérable : `.venv/Scripts/python rust/tests/gen_resolver_fixture.py`
+(à relancer si `resolver.py` change, puis `cargo test resolver`). Les `(?<!\w)…(?!\w)` de Python deviennent
+`\b…\b` (équivalent : tous les motifs commencent et finissent par un caractère de mot) ; `_mentions` est une
+recherche manuelle. Limites connues : `SequenceMatcher` de Python désactive une heuristique « autojunk » à
+partir de 200 caractères (titres de 200+ caractères non couverts), et `lower()`/`\w` de Python et de Rust
+diffèrent sur quelques caractères rares (aucun écart sur le corpus accentué).
