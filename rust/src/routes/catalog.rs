@@ -1,0 +1,343 @@
+//! Catalogue : fiches Deezer, Apple Music et Spotify (sans API). Les autres sources (YouTube, SoundCloud,
+//! exclusifs) et les routes qui y touchent (crédits, bio, albums d'un artiste, versions, radio
+//! hors Deezer, qui mélange au hasard) restent à Python.
+
+use axum::{
+    Json, Router,
+    extract::{Path, Request, State},
+    http::StatusCode,
+    response::Response,
+    routing::get,
+};
+
+use crate::{
+    app::AppState,
+    versions,
+    auth::{ApiError, Approved},
+    models::{Album, AlbumInfo, Artist, ArtistInfo, Track, TrackInfo},
+    proxy, repo,
+};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/tracks/{source}/{source_id}", get(track))
+        .route("/tracks/{source}/{source_id}/credits", get(credits))
+        .route("/albums/{source}/{source_id}", get(album))
+        .route("/playlists/{source}/{source_id}", get(playlist))
+        .route("/artists/{source}/{source_id}", get(artist))
+        .route("/artists/{source}/{source_id}/top-tracks", get(top_tracks))
+        .route("/artists/{source}/{source_id}/related", get(related))
+        .route("/artists/{source}/{source_id}/radio", get(radio))
+        .route("/artists/{source}/{source_id}/albums", get(artist_albums))
+        .route("/albums/{source}/{source_id}/versions", get(album_versions))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Src {
+    Deezer,
+    Apple,
+    Spotify,
+}
+
+/// Spotify n'est porté que sans identifiants d'API (voir `spotify.rs`) ; sinon Python.
+pub(super) fn src(s: &AppState, source: &str) -> Option<Src> {
+    match source {
+        "deezer" => Some(Src::Deezer),
+        "apple" => Some(Src::Apple),
+        "spotify" if !s.settings.spotify_configured => Some(Src::Spotify),
+        _ => None,
+    }
+}
+
+fn spotify_unavailable() -> ApiError {
+    ApiError::new(StatusCode::BAD_GATEWAY, crate::spotify::NOT_CONFIGURED)
+}
+
+pub(super) fn provider(e: impl std::fmt::Display) -> ApiError {
+    ApiError::new(StatusCode::BAD_GATEWAY, &e.to_string())
+}
+
+/// Servi ici, ou relayé à Python.
+enum Served<T> {
+    Here(Json<T>),
+    Python(Response),
+}
+
+impl<T: serde::Serialize> axum::response::IntoResponse for Served<T> {
+    fn into_response(self) -> Response {
+        match self {
+            Served::Here(j) => j.into_response(),
+            Served::Python(r) => r,
+        }
+    }
+}
+
+/// `let Some(src) = …` ou relais : la source n'est pas portée pour cette route.
+macro_rules! ported {
+    ($s:expr, $source:expr, $req:expr, $($allowed:pat),+) => {
+        match src(&$s, &$source) {
+            Some(v) if matches!(v, $($allowed)|+) => v,
+            _ => return Ok(Served::Python(proxy::fallback(State($s.clone()), $req).await)),
+        }
+    };
+}
+
+pub(super) async fn track_info(s: &AppState, src: Src, id: &str) -> Result<TrackInfo, ApiError> {
+    match src {
+        Src::Deezer => s.deezer.track(id).await.map_err(provider),
+        Src::Apple => s.apple.track(id).await.map_err(provider),
+        Src::Spotify => s.spotify.track(id).await.map_err(provider),
+    }
+}
+
+async fn track(
+    State(s): State<AppState>,
+    Approved(c): Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Track>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let t = track_info(&s, v, &id).await?;
+    let subtitle = match &t.album {
+        Some(a) => format!("{} • {a}", t.artist),
+        None => t.artist.clone(),
+    };
+    repo::history_add(&s.db, c.user_id, &t.source, &t.source_id, &t.title, Some(&subtitle), t.cover_url.as_deref())
+        .await
+        .map_err(ApiError::internal)?;
+    repo::library_fill_track(&s.db, c.user_id, &t).await.map_err(ApiError::internal)?;
+    Ok(Served::Here(Json(t.into())))
+}
+
+async fn album(
+    State(s): State<AppState>,
+    Approved(c): Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Album>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let a: AlbumInfo = match v {
+        Src::Deezer => s.deezer.album(&id).await.map_err(provider)?,
+        Src::Apple => s.apple.album(&id).await.map_err(provider)?,
+        Src::Spotify => return Err(spotify_unavailable()),
+    };
+    repo::history_add(&s.db, c.user_id, &a.source, &a.source_id, &a.title, Some(&a.artist), a.cover_url.as_deref())
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Served::Here(Json(a.into())))
+}
+
+async fn playlist(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Album>, ApiError> {
+    ported!(s, source, req, Src::Deezer);
+    Ok(Served::Here(Json(s.deezer.playlist(&id).await.map_err(provider)?.into())))
+}
+
+async fn artist(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Artist>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let a: ArtistInfo = match v {
+        Src::Deezer => s.deezer.artist(&id).await.map_err(provider)?,
+        Src::Apple => s.apple.artist(&id).await.map_err(provider)?,
+        Src::Spotify => return Err(spotify_unavailable()),
+    };
+    Ok(Served::Here(Json(a.into())))
+}
+
+async fn top_tracks(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Vec<Track>>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let tracks = match v {
+        Src::Deezer => s.deezer.artist_top_tracks(&id).await.map_err(provider)?,
+        Src::Apple => s.apple.artist_top_tracks(&id).await.map_err(provider)?,
+        Src::Spotify => return Err(spotify_unavailable()),
+    };
+    Ok(Served::Here(Json(tracks.into_iter().map(Into::into).collect())))
+}
+
+/// Seul Deezer expose des artistes proches ; Apple renvoie une liste vide (section masquée côté app).
+async fn related(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Vec<Artist>>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    if v != Src::Deezer {
+        return Ok(Served::Here(Json(Vec::new())));
+    }
+    let artists = s.deezer.related_artists(&id).await.map_err(provider)?;
+    Ok(Served::Here(Json(artists.into_iter().map(Into::into).collect())))
+}
+
+async fn radio(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Vec<Track>>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Spotify);
+    if v == Src::Spotify {
+        // Mélange des populaires, qui échouent sans identifiants.
+        return Err(spotify_unavailable());
+    }
+    let tracks = s.deezer.artist_radio(&id).await.map_err(provider)?;
+    Ok(Served::Here(Json(tracks.into_iter().map(Into::into).collect())))
+}
+
+async fn albums_of(s: &AppState, v: Src, artist_id: &str) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>), ApiError> {
+    match v {
+        Src::Deezer => s.deezer.artist_albums(artist_id).await.map_err(provider),
+        Src::Apple => s.apple.artist_albums(artist_id).await.map_err(provider),
+        Src::Spotify => Err(spotify_unavailable()),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ArtistAlbums {
+    albums: Vec<Album>,
+    singles: Vec<Album>,
+    other_versions: Vec<Album>,
+}
+
+/// Albums et singles, du plus récent au plus ancien, une seule édition de chaque ; les éditions
+/// écartées (deluxe, remasterisé…) vont dans `other_versions`.
+async fn artist_albums(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<ArtistAlbums>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let (albums, singles) = albums_of(&s, v, &id).await?;
+    let (main_albums, mut others) = versions::split_versions(albums);
+    let (main_singles, other_singles) = versions::split_versions(singles);
+    others.extend(other_singles);
+    Ok(Served::Here(Json(ArtistAlbums {
+        albums: main_albums.into_iter().map(Into::into).collect(),
+        singles: main_singles.into_iter().map(Into::into).collect(),
+        other_versions: versions::newest_first(others).into_iter().map(Into::into).collect(),
+    })))
+}
+
+/// Autres éditions d'un album (« Autres versions » en bas de sa page) ; ne touche pas à l'historique.
+async fn album_versions(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<Vec<Album>>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let album: AlbumInfo = match v {
+        Src::Deezer => s.deezer.album(&id).await.map_err(provider)?,
+        Src::Apple => s.apple.album(&id).await.map_err(provider)?,
+        Src::Spotify => return Err(spotify_unavailable()),
+    };
+    let Some(artist_id) = album.artist_source_id.clone() else { return Ok(Served::Here(Json(Vec::new()))) };
+    let (albums, singles) = albums_of(&s, v, &artist_id).await?;
+    let catalog = albums.into_iter().chain(singles).collect();
+    Ok(Served::Here(Json(versions::siblings(&album, catalog).into_iter().map(Into::into).collect())))
+}
+
+/// Fiche album (sans toucher à l'historique).
+pub(super) async fn album_info(s: &AppState, v: Src, id: &str) -> Result<AlbumInfo, ApiError> {
+    match v {
+        Src::Deezer => s.deezer.album(id).await.map_err(provider),
+        Src::Apple => s.apple.album(id).await.map_err(provider),
+        Src::Spotify => Err(spotify_unavailable()),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct CreditsOut {
+    artists: Vec<serde_json::Value>,
+    credits: Vec<crate::musicbrainz::Credit>,
+    album: Option<String>,
+    label: Option<String>,
+    release_date: Option<String>,
+    genres: Vec<String>,
+    isrc: Option<String>,
+    disc_number: Option<i64>,
+    track_number: Option<i64>,
+    duration_seconds: Option<i64>,
+}
+
+/// Crédits d'un titre (artistes, label, compositeurs…). Contrairement à `/tracks/...`, ne touche pas
+/// à l'historique : l'app l'appelle à chaque changement de titre. `details=false` : artistes seulement.
+async fn credits(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    req: Request,
+) -> Result<Served<CreditsOut>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let details = match q.get("details") {
+        None => true,
+        Some(raw) => super::parse_bool(raw).ok_or_else(|| {
+            super::invalid(["query", "details"], "bool_parsing", "Input should be a valid boolean, unable to interpret input".into(), serde_json::json!(raw), serde_json::Value::Null)
+        })?,
+    };
+    let track = track_info(&s, v, &id).await?;
+    let (mut label, mut release_date, mut genres, mut written) = (None, None, Vec::new(), Vec::new());
+    if details {
+        let meta = async {
+            match (&track.album_source_id, v) {
+                (Some(album), Src::Deezer) if !album.is_empty() => s.deezer.album_meta(album).await.ok(),
+                _ => None,
+            }
+        };
+        let mb = async {
+            match track.isrc.as_deref().filter(|i| !i.is_empty()) {
+                Some(isrc) => s.musicbrainz.credits_by_isrc(isrc).await.unwrap_or_else(|e| {
+                    tracing::debug!("MusicBrainz indisponible : {}", e.0);
+                    Vec::new()
+                }),
+                None => Vec::new(),
+            }
+        };
+        let (meta, credits) = tokio::join!(meta, mb);
+        if let Some(m) = meta {
+            (label, release_date, genres) = (m.label, m.release_date, m.genres);
+        }
+        written = credits;
+    }
+    let artists = if track.artists.is_empty() {
+        vec![serde_json::json!({"name": track.artist, "source_id": track.artist_source_id, "role": "main"})]
+    } else {
+        track.artists.clone()
+    };
+    Ok(Served::Here(Json(CreditsOut {
+        artists,
+        credits: written,
+        album: track.album.clone(),
+        label,
+        release_date: release_date.or(track.year.clone()),
+        genres,
+        isrc: track.isrc.clone(),
+        disc_number: track.disc_number,
+        track_number: track.track_number,
+        duration_seconds: track.duration_seconds,
+    })))
+}
+
+/// Fiche artiste (sans cache supplémentaire).
+pub(super) async fn artist_info(s: &AppState, v: Src, id: &str) -> Result<ArtistInfo, ApiError> {
+    match v {
+        Src::Deezer => s.deezer.artist(id).await.map_err(provider),
+        Src::Apple => s.apple.artist(id).await.map_err(provider),
+        Src::Spotify => Err(spotify_unavailable()),
+    }
+}

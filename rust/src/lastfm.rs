@@ -1,0 +1,135 @@
+//! Connexion « Se connecter avec Last.fm » (`app/providers/lastfm_auth.py`) : jeton, session
+//! signée, profil. Le scrobbling, ♥ et l'import des titres aimés restent à Python.
+
+use std::{collections::BTreeMap, time::Duration};
+
+use serde_json::Value;
+
+const PLACEHOLDER_IMAGE: &str = "2a96cbd8b46e442fc41c2b86b821562f";
+
+#[derive(Debug)]
+pub struct LastfmError(pub String);
+
+impl std::fmt::Display for LastfmError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Signature Last.fm : paramètres triés, clé+valeur concaténées, secret en suffixe, MD5 —
+/// `format` et `callback` exclus.
+pub fn sign(params: &BTreeMap<String, String>, secret: &str) -> String {
+    let payload: String =
+        params.iter().filter(|(k, _)| !matches!(k.as_str(), "format" | "callback")).map(|(k, v)| format!("{k}{v}")).collect();
+    format!("{:x}", md5::compute(format!("{payload}{secret}")))
+}
+
+pub struct LastfmSession {
+    pub username: String,
+    pub key: String,
+}
+
+pub struct LastfmProfile {
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+pub struct Lastfm {
+    http: reqwest::Client,
+    base: String,
+    api_key: String,
+    secret: String,
+}
+
+impl Lastfm {
+    pub fn new(base: &str, api_key: &str, secret: &str) -> Self {
+        Lastfm {
+            http: reqwest::Client::builder().timeout(Duration::from_secs(20)).build().expect("client Last.fm"),
+            base: base.to_owned(),
+            api_key: api_key.to_owned(),
+            secret: secret.to_owned(),
+        }
+    }
+
+    async fn call(&self, method: &str, params: &[(&str, &str)], signed: bool, post: bool) -> Result<Value, LastfmError> {
+        let mut data: BTreeMap<String, String> = BTreeMap::new();
+        data.insert("method".into(), method.into());
+        data.insert("api_key".into(), self.api_key.clone());
+        data.extend(params.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        if signed {
+            let sig = sign(&data, &self.secret);
+            data.insert("api_sig".into(), sig);
+        }
+        data.insert("format".into(), "json".into());
+        // Pas de contrôle du statut : Last.fm répond ses erreurs en JSON, avec un code 4xx.
+        let body: Value = async {
+            let request = if post { self.http.post(&self.base).form(&data) } else { self.http.get(&self.base).query(&data) };
+            request.send().await?.json().await
+        }
+            .await
+            .map_err(|e: reqwest::Error| LastfmError(format!("Last.fm injoignable : {}", e.without_url())))?;
+        if let Some(error) = body.get("error") {
+            let message = body.get("message").filter(|m| !m.is_null() && *m != "").unwrap_or(error);
+            let message = message.as_str().map_or_else(|| message.to_string(), str::to_owned);
+            return Err(LastfmError(format!("Last.fm : {message}")));
+        }
+        Ok(body)
+    }
+
+    pub async fn get_token(&self) -> Result<String, LastfmError> {
+        let body = self.call("auth.getToken", &[], true, false).await?;
+        match body.get("token").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            Some(t) => Ok(t.to_owned()),
+            None => Err(LastfmError("Last.fm : jeton de connexion invalide.".into())),
+        }
+    }
+
+    pub async fn get_session(&self, token: &str) -> Result<LastfmSession, LastfmError> {
+        let body = self.call("auth.getSession", &[("token", token)], true, false).await?;
+        let session = body.get("session").unwrap_or(&Value::Null);
+        let field = |k: &str| session.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+        match (field("name"), field("key")) {
+            (Some(username), Some(key)) => Ok(LastfmSession { username, key }),
+            _ => Err(LastfmError("Last.fm : session invalide.".into())),
+        }
+    }
+
+    /// ♥ (`loved`) ou retrait du ♥ d'un titre sur le profil Last.fm.
+    pub async fn love(&self, session_key: &str, title: &str, artist: &str, loved: bool) -> Result<(), LastfmError> {
+        let method = if loved { "track.love" } else { "track.unlove" };
+        self.call(method, &[("sk", session_key), ("track", title), ("artist", artist)], true, true).await.map(|_| ())
+    }
+
+    /// Nom et avatar publics ; sans réponse, un profil vide (jamais une erreur).
+    pub async fn profile(&self, username: &str) -> LastfmProfile {
+        let Ok(body) = self.call("user.getInfo", &[("user", username)], false, false).await else {
+            return LastfmProfile { display_name: None, avatar_url: None };
+        };
+        let user = body.get("user").unwrap_or(&Value::Null);
+        let avatar = user
+            .get("image")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i.get("#text").and_then(Value::as_str))
+            .filter(|u| !u.is_empty() && !u.contains(PLACEHOLDER_IMAGE))
+            .last()
+            .map(str::to_owned);
+        let display_name = user.get("realname").and_then(Value::as_str).map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+        LastfmProfile { display_name, avatar_url: avatar }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signature_comme_python() {
+        // Valeur lue dans Python : sign({"method": "auth.getToken", "api_key": "K", "token": "é t", "format": "json", "callback": "x"}, "S")
+        let params: BTreeMap<String, String> = [("method", "auth.getToken"), ("api_key", "K"), ("token", "é t"), ("format", "json"), ("callback", "x")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into();
+        assert_eq!(sign(&params, "S"), "50b5ee238ba3a91fe5dbcdade77c8899");
+    }
+}
