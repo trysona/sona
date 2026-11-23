@@ -1,12 +1,15 @@
 //! Routes portées de `app/api/routers/`. Une route ajoutée ici sort du relais Python.
 
 mod accounts;
+mod browse;
 mod catalog;
 mod history;
 mod library;
+mod moments;
 mod lyrics;
 mod playlists;
 mod public;
+mod resolve;
 mod search;
 mod share;
 mod settings;
@@ -25,12 +28,15 @@ use crate::{app::AppState, auth::ApiError};
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(accounts::routes())
+        .merge(browse::routes())
         .merge(catalog::routes())
         .merge(history::routes())
         .merge(library::routes())
         .merge(lyrics::routes())
+        .merge(moments::routes())
         .merge(playlists::routes())
         .merge(public::routes())
+        .merge(resolve::routes())
         .merge(search::routes())
         .merge(share::routes())
         .merge(settings::routes())

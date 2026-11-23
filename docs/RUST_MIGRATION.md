@@ -204,3 +204,12 @@ interfaces comprises** (le plan initial laissait les clients inchangÃ©s). ConsÃ©
 
 Ordre proposÃ© : serveur et bot (phases 2 Ã  7) â†’ `sona-core` â†’ desktop + web â†’ prototype iOS â†’ iOS â†’
 Android TV. Ordre Ã  confirmer.
+
+### Phase 2, tranche radios, moments et résolution de liens
+
+- `/browse/radios` (liste fixe) et `/radios/{id}/tracks` (`rust/src/routes/browse.rs`) ; `/djradio` reste à Python (chaîne de tempos tirée au hasard).
+- `/moments/*` (`moments.rs`) : emoji posé sur la timeline d'un titre, visible de soi et des amis. Pydantic garde la valeur saisie dans `input` (`-1`, pas `-1.0`) et écrit la borne en flottant (`0.0`) : reproduit.
+- `POST /resolve` et la détection de liens (`links.rs`, mêmes regex que `link_detect.py`, 19 cas vérifiés contre Python, y compris la particularité `pl.u` d'Apple) pour Deezer, Apple, Spotify (sans API). YouTube, SoundCloud et les liens courts (`deezer.page.link`…, qui suivent une redirection) partent chez Python.
+- Parité réelle : radios + moments 19 requêtes, résolution 18 requêtes, identiques.
+
+Reste dans la phase 2 : SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles. `/home` et `/extras` (mixes, titre du jour, défis, carte, DJ vocal) reposent sur les statistiques d'écoute et du hasard : avec la phase 4.

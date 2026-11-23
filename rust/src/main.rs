@@ -7,6 +7,7 @@ mod db;
 mod deezer;
 mod http;
 mod lastfm;
+mod links;
 mod musicbrainz;
 mod models;
 mod proxy;

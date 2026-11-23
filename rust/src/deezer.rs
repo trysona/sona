@@ -395,6 +395,12 @@ impl Deezer {
         data(&d).map(|a| album_from_json(a, Vec::new())).collect()
     }
 
+    /// Titres d'une station thématique : un nouveau tirage à chaque appel, donc jamais gardé.
+    pub async fn radio_tracks(&self, radio_id: &str) -> Result<Vec<TrackInfo>> {
+        let d = self.get(&format!("/radio/{}/tracks", segment(radio_id)), &[("limit", "25".into())]).await?;
+        data(&d).map(track_from_json).collect()
+    }
+
     /// « Mix » de l'artiste : un nouveau tirage à chaque appel, donc jamais gardé.
     pub async fn artist_radio(&self, id: &str) -> Result<Vec<TrackInfo>> {
         let d = self.get(&format!("/artist/{}/radio", segment(id)), &[("limit", "25".into())]).await?;

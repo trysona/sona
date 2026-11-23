@@ -66,6 +66,9 @@ async fn fake_deezer(hits: Arc<AtomicUsize>) -> String {
             })
         }))
         .route("/search/album", get(|| async { Json(json!({"data": [{"id": 5, "title": "Alb", "artist": {"id": 9, "name": "Art"}}, {"id": 6, "title": "Arch", "artist": {"id": 77, "name": "Femtogo"}}]})) }))
+        .route("/radio/{id}/tracks", get(|Path(id): Path<String>| async move {
+            Json(if id == "55" { json!({"data": [{"id": 31, "title": "R1", "artist": {"id": 9, "name": "Art"}}, {"id": 32, "title": "R2", "artist": {"id": 9, "name": "Art"}}]}) } else { json!({"error": {"message": "no data", "code": 800}}) })
+        }))
         .route("/playlist/7", get(|| async {
             Json(json!({"id": 7, "title": "Liste", "creator": {"name": "Moi"}, "picture_xl": "pp",
                 "tracks": {"data": [{"id": 1, "title": "Café", "artist": {"id": 9, "name": "Art"}}]}}))
@@ -676,4 +679,80 @@ async fn favoris_et_coeur_lastfm() {
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Deezer : no data (code 800)")));
     assert_eq!(call(&app, "POST", "tok-ok", "/library/track", Some(r#"{"source":"youtube","source_id":"x"}"#)).await, (StatusCode::OK, "py".to_owned())); // relayé : le faux Python répond
     assert_eq!(json(&call(&app, "POST", "tok-ok", "/library/track", Some(r#"{"source":"deezer"}"#)).await.1)["detail"][0]["loc"][1], "source_id");
+}
+
+#[tokio::test]
+async fn radios_et_moments() {
+    let mut st = state(&fake_python().await).await;
+    st.deezer = Arc::new(Deezer::new(&fake_deezer(Arc::new(AtomicUsize::new(0))).await));
+    let app = router(st);
+
+    // Radios : liste fixe (images du CDN Deezer, sans appel réseau) ; titres d'une station.
+    let (s, raw) = call(&app, "GET", "secret", "/browse/radios", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(raw.starts_with(r#"[{"title":"Rap & Hip-Hop","radios":[{"id":"39021","title":"Rap français","picture_url":"https://api.deezer.com/radio/39021/image?size=xl"}"#), "{raw}");
+    assert_eq!(json(&raw).as_array().unwrap().len(), 9);
+    let (_, raw) = call(&app, "GET", "secret", "/radios/55/tracks", None).await;
+    assert_eq!(json(&raw).as_array().unwrap().len(), 2);
+    let (s, raw) = call(&app, "GET", "secret", "/radios/abc/tracks", None).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Identifiant de radio invalide.")));
+    assert_eq!(call(&app, "GET", "secret", "/radios/9/tracks", None).await.0, StatusCode::BAD_GATEWAY);
+
+    // Moments : posés par soi, vus avec ses amis ; texte blanc → null ; seuls les siens se retirent.
+    let (s, raw) = call(&app, "POST", "tok-ok", "/moments/deezer/1", Some(r#"{"position":12.5,"emoji":"🔥","text":"  ce drop  "}"#)).await;
+    assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"id":1}"#));
+    call(&app, "POST", "tok-admin", "/moments/deezer/1", Some(r#"{"position":3,"emoji":"❤️","text":"   "}"#)).await;
+    let (_, raw) = call(&app, "GET", "tok-ok", "/moments/deezer/1", None).await;
+    assert_eq!(raw, r#"[{"id":2,"position":3.0,"emoji":"❤️","text":null,"name":"Adm","avatar_url":null,"is_me":false},{"id":1,"position":12.5,"emoji":"🔥","text":"ce drop","name":"Max","avatar_url":null,"is_me":true}]"#);
+    let (_, raw) = call(&app, "GET", "secret", "/moments/deezer/1", None).await; // l'ancien jeton : « Toi », sans moment à lui
+    assert_eq!(json(&raw).as_array().unwrap().len(), 2);
+    assert_eq!(call(&app, "DELETE", "tok-ok", "/moments/2", None).await.1, r#"{"deleted":true}"#); // pas le sien : rien ne change
+    assert_eq!(json(&call(&app, "GET", "tok-ok", "/moments/deezer/1", None).await.1).as_array().unwrap().len(), 2);
+    call(&app, "DELETE", "tok-ok", "/moments/1", None).await;
+    assert_eq!(json(&call(&app, "GET", "tok-ok", "/moments/deezer/1", None).await.1).as_array().unwrap().len(), 1);
+    // Validation FastAPI.
+    for (body, kind) in [(r#"{"position":-1,"emoji":"x"}"#, "greater_than_equal"), (r#"{"position":7201,"emoji":"x"}"#, "less_than_equal"), (r#"{"position":1,"emoji":""}"#, "string_too_short"), (r#"{"position":1,"emoji":"x","text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#, "string_too_long")] {
+        assert_eq!(json(&call(&app, "POST", "tok-ok", "/moments/deezer/1", Some(body)).await.1)["detail"][0]["type"], kind, "{body}");
+    }
+    assert_eq!(json(&call(&app, "DELETE", "tok-ok", "/moments/abc", None).await.1)["detail"][0]["loc"][1], "moment_id");
+}
+
+#[tokio::test]
+async fn resolution_de_liens() {
+    let mut st = state(&fake_python().await).await;
+    st.deezer = Arc::new(Deezer::new(&fake_deezer(Arc::new(AtomicUsize::new(0))).await));
+    st.apple = Arc::new(crate::apple::Apple::new(&fake_apple().await));
+    let app = router(st);
+    macro_rules! resolve {
+        ($text:expr) => {
+            call(&app, "POST", "secret", "/resolve", Some(&json!({ "text": $text }).to_string()))
+        };
+    }
+
+    // Titre, album, artiste, playlist Deezer : le lien est lu au milieu d'un texte libre.
+    let (s, raw) = resolve!("regarde ça https://www.deezer.com/fr/track/1 stp").await;
+    let v = json(&raw);
+    assert_eq!((s, v["kind"].as_str(), v["track"]["title"].as_str(), v["album"].is_null(), v["artist"].is_null()), (StatusCode::OK, Some("track"), Some("Café"), true, true));
+    assert!(raw.starts_with(r#"{"kind":"track","track":{"source":"deezer""#) && raw.ends_with(r#","album":null,"artist":null}"#), "{raw}");
+    assert_eq!(json(&resolve!("https://deezer.com/album/5").await.1)["album"]["title"], "Alb");
+    assert_eq!(json(&resolve!("https://deezer.com/artist/9").await.1)["artist"]["name"], "Art");
+    let v = json(&resolve!("https://deezer.com/playlist/7").await.1);
+    assert_eq!((v["kind"].as_str(), v["album"]["artist"].as_str()), (Some("playlist"), Some("Moi")));
+    // Apple : titre (?i=), album ; une playlist Apple ou Spotify n'est pas supportée ici.
+    assert_eq!(json(&resolve!("https://music.apple.com/fr/album/foo/200?i=100").await.1)["track"]["source_id"], "100");
+    assert_eq!(json(&resolve!("https://music.apple.com/us/album/foo/200").await.1)["album"]["track_count"], 2);
+    let (s, raw) = resolve!("https://music.apple.com/fr/playlist/mix/pl.u-abc").await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Type de contenu non supporté pour apple.")));
+    let (s, raw) = resolve!("https://open.spotify.com/playlist/37i9dQ").await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Type de contenu non supporté pour spotify.")));
+    // Rien de reconnu → 400 ; erreur du fournisseur → 502 ; YouTube, SoundCloud, lien court → Python.
+    for text in ["pas de lien", "https://example.com/x", "https://soundcloud.com/discover"] {
+        let (s, raw) = resolve!(text).await;
+        assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Aucun lien reconnu dans ce texte.")), "{text}");
+    }
+    assert_eq!(resolve!("https://www.deezer.com/track/404").await.0, StatusCode::BAD_GATEWAY);
+    for text in ["https://youtu.be/abcdefg", "https://soundcloud.com/user/track", "https://link.deezer.com/s/abc"] {
+        assert_eq!(resolve!(text).await.0, StatusCode::NOT_FOUND, "{text}"); // le faux Python n'a pas la route
+    }
+    assert_eq!(json(&call(&app, "POST", "secret", "/resolve", Some("{}")).await.1)["detail"][0]["loc"][1], "text");
 }
