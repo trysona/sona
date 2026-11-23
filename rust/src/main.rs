@@ -8,6 +8,7 @@ mod cache;
 mod auth;
 mod config;
 mod db;
+mod device_login;
 mod deezer;
 mod discord_storage;
 mod download;
@@ -85,6 +86,7 @@ async fn main() -> anyhow::Result<()> {
         lastfm_sync: Default::default(),
         tastes: Default::default(),
         photos: Default::default(),
+        devices: Default::default(),
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.

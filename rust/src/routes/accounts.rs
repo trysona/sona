@@ -35,7 +35,7 @@ const LASTFM_AUTH_URL: &str = "https://www.last.fm/api/auth/";
 const APP_CALLBACK: &str = "encre://lastfm";
 
 #[derive(Serialize)]
-struct AccountOut {
+pub(super) struct AccountOut {
     id: Option<i64>,
     username: String,
     display_name: Option<String>,
