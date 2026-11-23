@@ -157,7 +157,7 @@ fn channel_names(c: &Candidate) -> Vec<String> {
 }
 
 /// La chaîne du résultat est l'artiste du morceau (« Queen Official » oui, « PNL SPAIN » non).
-fn is_by_artist(track: &TrackInfo, c: &Candidate) -> bool {
+pub(crate) fn is_by_artist(track: &TrackInfo, c: &Candidate) -> bool {
     let channels = channel_names(c);
     artist_names(track).iter().any(|name| channels.iter().any(|ch| ch == name || ratio(name, ch) >= ARTIST_SIMILARITY))
 }
@@ -280,6 +280,39 @@ pub fn rank_candidates<'a>(track: &TrackInfo, candidates: &'a [Candidate]) -> Ve
         .collect();
     eligible.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then(b.2.cmp(&a.2)));
     eligible.into_iter().map(|(c, ..)| c).collect()
+}
+
+/// Comme `rank_candidates`, mais en possédant les candidats.
+pub fn rank_owned(track: &TrackInfo, candidates: &[Candidate]) -> Vec<Candidate> {
+    rank_candidates(track, candidates).into_iter().cloned().collect()
+}
+
+/// Candidat d'une source déjà retenue pour ce morceau, d'après son seul identifiant (`video_id`). Une source
+/// SoundCloud (« soundcloud:123 ») redevient une adresse SoundCloud : prise pour une vidéo YouTube, elle
+/// échouerait à coup sûr.
+pub fn known_source(track: &TrackInfo, video_id: &str) -> Candidate {
+    let (platform, track_id) = video_id.split_once(':').unwrap_or((video_id, ""));
+    let soundcloud = platform == "soundcloud" && !track_id.is_empty() && track_id.bytes().all(|b| b.is_ascii_digit());
+    Candidate {
+        video_id: video_id.to_owned(),
+        title: track.title.clone(),
+        artist: track.artist.clone(),
+        album: track.album.clone(),
+        duration_seconds: track.duration_seconds,
+        cover_url: track.cover_url.clone(),
+        is_song: !soundcloud,
+        video_type: None,
+        artist_id: None,
+        platform: if soundcloud { "soundcloud" } else { "youtube" }.into(),
+        url: soundcloud.then(|| format!("https://api.soundcloud.com/tracks/{track_id}")),
+    }
+}
+
+impl Candidate {
+    /// Adresse à passer à yt-dlp pour télécharger ce candidat.
+    pub fn source_url(&self) -> String {
+        self.url.clone().unwrap_or_else(|| format!("https://www.youtube.com/watch?v={}", self.video_id))
+    }
 }
 
 /// Plusieurs formulations : une seule requête rate régulièrement un morceau connu sous un libellé voisin.

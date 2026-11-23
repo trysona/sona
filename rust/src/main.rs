@@ -18,6 +18,7 @@ mod preview;
 mod repo;
 mod resolver;
 mod search;
+mod sources;
 mod spotify;
 mod versions;
 mod ytdlp;
