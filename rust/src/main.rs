@@ -1,5 +1,6 @@
 mod app;
 mod artwork;
+mod audio_match;
 mod apple;
 mod cache;
 mod auth;
@@ -13,6 +14,7 @@ mod links;
 mod musicbrainz;
 mod models;
 mod proxy;
+mod preview;
 mod repo;
 mod resolver;
 mod search;

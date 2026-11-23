@@ -372,6 +372,17 @@ impl Deezer {
         .await
     }
 
+    /// Morceau portant ce code ISRC, ou `None` s'il n'est pas au catalogue (Deezer répond « no data » : ce n'est pas une panne).
+    pub async fn track_by_isrc(&self, isrc: &str) -> Result<Option<TrackInfo>> {
+        match self.get(&format!("/track/isrc:{}", segment(isrc)), &[]).await {
+            Ok(d) => Ok(if truthy_id(d.get("id")).is_some() { Some(track_from_json(&d)?) } else { None }),
+            Err(e) => {
+                tracing::info!("Aucun morceau Deezer pour l'ISRC {isrc} : {e}");
+                Ok(None)
+            }
+        }
+    }
+
     /// Titres de la recherche et leur total (`order` : « RANKING » = les plus écoutés d'abord).
     pub async fn search_tracks(&self, query: &str, index: usize, limit: usize, order: Option<&str>) -> Result<(Vec<TrackInfo>, i64)> {
         let mut params = vec![("q", query.to_owned()), ("index", index.to_string()), ("limit", limit.to_string())];
