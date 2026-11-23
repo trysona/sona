@@ -127,7 +127,8 @@ class MusicBrainzClient:
             self._cache.move_to_end(key)
             return self._cache[key]
 
-        found = await self._get(f"/isrc/{key}", {"inc": "recordings"})
+        # Sans `inc` : MusicBrainz refuse `inc=recordings` sur /isrc (400) et rend déjà les enregistrements.
+        found = await self._get(f"/isrc/{key}", {})
         recordings = (found or {}).get("recordings") or []
         credits: list[dict] = []
         if recordings and recordings[0].get("id"):
