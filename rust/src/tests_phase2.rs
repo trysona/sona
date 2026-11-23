@@ -756,3 +756,65 @@ async fn resolution_de_liens() {
     }
     assert_eq!(json(&call(&app, "POST", "secret", "/resolve", Some("{}")).await.1)["detail"][0]["loc"][1], "text");
 }
+
+#[tokio::test]
+async fn flux_depuis_le_cache() {
+    use axum::{body::{Body, to_bytes}, http::{Request, header}};
+    let dir = std::env::temp_dir().join(format!("sona-stream-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Café été.m4a");
+    let data: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&file, &data).unwrap();
+
+    let st = state(&fake_python().await).await;
+    for (src, id, fmt, q, path) in [("deezer", "1", "auto", "best", file.to_str().unwrap()), ("deezer", "2", "auto", "best", "/nexiste/pas.mp3")] {
+        sqlx::query("INSERT INTO stream_cache VALUES (?, ?, ?, ?, ?, 'audio/mp4', 'x')").bind(src).bind(id).bind(fmt).bind(q).bind(path).execute(&st.db).await.unwrap();
+    }
+    let app = router(st);
+    let get = |path: &str, range: Option<&str>, extra: Option<(&str, &str)>| {
+        let mut r = Request::get(path).header(header::AUTHORIZATION, "Bearer secret");
+        if let Some(v) = range { r = r.header(header::RANGE, v); }
+        if let Some((k, v)) = extra { r = r.header(k, v); }
+        tower::ServiceExt::oneshot(app.clone(), r.body(Body::empty()).unwrap())
+    };
+
+    // Fichier entier : mêmes en-têtes que FileResponse (nom encodé, étiquette, Accept-Ranges).
+    let resp = get("/stream/deezer/1", None, None).await.unwrap();
+    let h = resp.headers().clone();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!((h["content-type"].to_str().unwrap(), h["content-length"].to_str().unwrap(), h["accept-ranges"].to_str().unwrap()), ("audio/mp4", "1000", "bytes"));
+    assert_eq!(h["content-disposition"], "attachment; filename*=utf-8''Caf%C3%A9%20%C3%A9t%C3%A9.m4a");
+    assert!(h["etag"].to_str().unwrap().starts_with('"') && h["last-modified"].to_str().unwrap().ends_with(" GMT"));
+    assert_eq!(&to_bytes(resp.into_body(), usize::MAX).await.unwrap()[..], &data[..]);
+    let etag = h["etag"].to_str().unwrap().to_owned();
+
+    // Intervalles : début-fin, ouvert, fin de fichier (-n), borne au-delà de la taille.
+    for (range, (a, b)) in [("bytes=0-9", (0, 10)), ("bytes=990-", (990, 1000)), ("bytes=-5", (995, 1000)), ("bytes=10-5000", (10, 1000))] {
+        let resp = get("/stream/deezer/1", Some(range), None).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT, "{range}");
+        assert_eq!(resp.headers()["content-range"].to_str().unwrap(), format!("bytes {a}-{}/1000", b - 1), "{range}");
+        assert_eq!(resp.headers()["content-length"].to_str().unwrap(), (b - a).to_string());
+        assert_eq!(&to_bytes(resp.into_body(), usize::MAX).await.unwrap()[..], &data[a..b], "{range}");
+    }
+    // `If-Range` qui ne correspond pas : fichier entier. NB : chaque lecture « touche » le fichier (comme Python),
+    // donc l'étiquette de la réponse précédente est déjà périmée à la lecture suivante, ici comme chez Python.
+    assert_eq!(get("/stream/deezer/1", Some("bytes=0-9"), Some(("if-range", "\"autre\""))).await.unwrap().status(), StatusCode::OK);
+    let _ = etag;
+
+    // Tout ce qui n'est pas un cas simple part chez Python (le faux Python n'a pas la route → 404).
+    for (p, range) in [("/stream/deezer/1", Some("bytes=0-1,5-6")), ("/stream/deezer/1", Some("bytes=5000-")), ("/stream/deezer/1", Some("octets=0-1")),
+        ("/stream/deezer/2", None), ("/stream/deezer/9", None), ("/stream/exclusive/x", None), ("/stream/local/x", None), ("/stream/deezer/1?format=mp3", None)] {
+        assert_eq!(get(p, range, None).await.unwrap().status(), StatusCode::NOT_FOUND, "{p} {range:?}");
+    }
+    // Validation FastAPI, jeton dans l'adresse pour une balise <audio>, sans jeton.
+    let (s, raw) = call(&app, "GET", "secret", "/stream/deezer/1?quality=hifi", None).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Qualité inconnue : hifi")));
+    let (_, raw) = call(&app, "GET", "secret", "/stream/deezer/1?format=ogg", None).await;
+    assert_eq!(json(&raw)["detail"], "Format inconnu : ogg");
+    assert_eq!(call(&app, "GET", "secret", "/stream/deezer/1?live=zz", None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let resp = tower::ServiceExt::oneshot(app.clone(), Request::get("/stream/deezer/1?token=secret").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let resp = tower::ServiceExt::oneshot(app.clone(), Request::get("/stream/deezer/1").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    std::fs::remove_dir_all(&dir).ok();
+}

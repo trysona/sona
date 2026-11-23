@@ -96,6 +96,7 @@ pub(crate) mod tests {
             api_user_id: 1,
             lastfm_user: None,
             spotify_configured: false,
+            local_music_dir: false,
             share_base_url: None,
             bot_token: None,
             admin_lastfm_users: vec!["boss".into()],

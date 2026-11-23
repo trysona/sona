@@ -213,3 +213,31 @@ Android TV. Ordre à confirmer.
 - Parit� r�elle : radios + moments 19 requ�tes, r�solution 18 requ�tes, identiques.
 
 Reste dans la phase 2 : SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles. `/home` et `/extras` (mixes, titre du jour, d�fis, carte, DJ vocal) reposent sur les statistiques d'�coute et du hasard : avec la phase 4.
+
+## Phase 3 : la lecture (découpage et état)
+
+**Constat de lecture (2026-11-23).** `/stream`, `/stream/.../prepare`, `/wrong-version`, `/diagnose`,
+la file de lecture, `/health` et même l'import de playlists partagent de l'**état en mémoire Python** :
+`_failures` (pannes mémorisées), `_live` (flux directs résolus), `_locks` (un téléchargement à la fois),
+`_unfaithful`, `_warming`, `stream_health`, `youtube_session`. Un `wrong-version` servi par un processus
+n'efface rien dans l'autre. **Tout ce groupe doit donc basculer ensemble**, jamais route par route.
+
+| Étape | Contenu | État |
+|-------|---------|------|
+| 3a | `GET /stream` sur **fichier déjà en cache** (ligne `stream_cache` + fichier), `Range` simple, `If-Range`, ETag/Last-Modified comme Starlette ; sans état partagé. Cache manquant, exclusifs, musique locale, `Range` multiple/mal formé → Python | **fait** |
+| 3b | Basculement du groupe : résolveur (826 lignes de notes et de filtres), `yt-dlp` en sous-processus, `live_stream`, `downloader`, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
+
+**3a, ce qui est vérifié.** Parité réelle sur de vrais fichiers (m4a accentué 300 ko, mp3) : mêmes statuts,
+mêmes `Content-Range`/`Content-Length`/`Content-Disposition` sur 12 requêtes ; octets identiques au fichier ;
+Rust sert seul quand Python est éteint. Écarts sans conséquence : frontière aléatoire d'un `Range` multiple
+(relayé à Python), libellé du statut 416 (« Range Not Satisfiable », forme canonique de hyper).
+
+**Particularité du Python reprise telle quelle** : chaque lecture « touche » le fichier (pour que le nettoyage
+du cache garde les titres écoutés récemment), donc `ETag` et `Last-Modified` changent à chaque requête et un
+`If-Range` renvoyé avec l'étiquette de la réponse précédente est toujours périmé → réponse entière (200) au
+lieu de 206. C'est un défaut préexistant à corriger **plus tard, des deux côtés** (étiquette sur la date de
+création, pas de modification), pas en silence ici.
+
+**3b : risque.** Le résolveur n'a pas de sortie déterministe (il dépend de YouTube) : pas de parité
+octet-à-octet possible, il faudra des tests sur de faux candidats et un corpus de titres réels vérifié à
+l'oreille. À faire avec une base et des cookies de test, jamais sur la production en premier.

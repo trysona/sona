@@ -12,6 +12,7 @@ mod public;
 mod resolve;
 mod search;
 mod share;
+mod stream;
 mod settings;
 
 use axum::{
@@ -39,6 +40,7 @@ pub fn router() -> Router<AppState> {
         .merge(resolve::routes())
         .merge(search::routes())
         .merge(share::routes())
+        .merge(stream::routes())
         .merge(settings::routes())
 }
 

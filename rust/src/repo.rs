@@ -311,3 +311,14 @@ pub async fn library_remove(db: &SqlitePool, user_id: i64, kind: &str, source: &
         .await?;
     Ok(())
 }
+
+/// `(chemin du fichier, type)` d'un morceau déjà préparé pour ce format et cette qualité.
+pub async fn stream_cache_get(db: &SqlitePool, source: &str, source_id: &str, format: &str, quality: &str) -> Result<Option<(String, String)>> {
+    sqlx::query_as("SELECT file_path, content_type FROM stream_cache WHERE source=? AND source_id=? AND format=? AND quality=?")
+        .bind(source)
+        .bind(source_id)
+        .bind(format)
+        .bind(quality)
+        .fetch_optional(db)
+        .await
+}
