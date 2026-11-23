@@ -226,7 +226,8 @@ n'efface rien dans l'autre. **Tout ce groupe doit donc basculer ensemble**, jama
 |-------|---------|------|
 | 3a | `GET /stream` sur **fichier déjà en cache** (ligne `stream_cache` + fichier), `Range` simple, `If-Range`, ETag/Last-Modified comme Starlette ; sans état partagé. Cache manquant, exclusifs, musique locale, `Range` multiple/mal formé → Python | **fait** |
 | 3b-1 | **Logique de choix du résolveur** (`rust/src/resolver.rs`) : notes, rejets (version dérivée, autre artiste, titre, durée), classement, variantes de requête. Pure, **vérifiée en différentiel** : 12 morceaux x 43 candidats (516 couples dont 3 cas limites : titre vide, durée 0, accents) comparés à `resolver.py` (notes à 1e-9, raisons de rejet, classement, variantes) ; le test casse si on change une constante. Pas encore branchée | **fait** |
-| 3b-2 | Basculement du groupe : recherches (YouTube Music via ytmusicapi réécrit, `yt-dlp` en sous-processus, SoundCloud), `live_stream`, `downloader`, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
+| 3b-2 | **Briques réseau** : client YouTube Music (`ytmusic.rs`, remplace `ytmusicapi`), `yt-dlp` en sous-processus (`ytdlp.rs` : recherche, flux direct, téléchargement en cascade de clients), téléchargement + tags + pochette + vignette (`download.rs`), `artwork.rs`. Vérifiées en réel, pas encore branchées | **fait** |
+| 3b-3 | Basculement du groupe : SoundCloud, assemblage `live_stream` + cache + verrous, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
 
 **3a, ce qui est vérifié.** Parité réelle sur de vrais fichiers (m4a accentué 300 ko, mp3) : mêmes statuts,
 mêmes `Content-Range`/`Content-Length`/`Content-Disposition` sur 12 requêtes ; octets identiques au fichier ;
@@ -249,3 +250,26 @@ l'oreille. À faire avec une base et des cookies de test, jamais sur la producti
 recherche manuelle. Limites connues : `SequenceMatcher` de Python désactive une heuristique « autojunk » à
 partir de 200 caractères (titres de 200+ caractères non couverts), et `lower()`/`\w` de Python et de Rust
 diffèrent sur quelques caractères rares (aucun écart sur le corpus accentué).
+
+**3b-2, ce qui est vérifié (2026-11-23, vrais services, cookies de `data/cookies.txt` jamais affichés).**
+
+- *YouTube Music* : `ytmusicapi` utilise `YTMusic()` **sans authentification** (les cookies ne servent pas à la
+  recherche). 12 vraies réponses enregistrées (`tests/gen_ytmusic_fixture.py`, 2,2 Mo) : le parseur Rust retrouve
+  exactement les candidats de `ytmusicapi` + `_candidate_from_ytmusic` (identifiant, titre, artistes, album, durée,
+  pochette en 1000 px, type de vidéo, artiste). La première page renvoie **20 résultats même avec `limit=8`** (le Python
+  ne tronque pas) : reproduit. Appel réel comparé en direct : mêmes résultats, même ordre.
+- *yt-dlp* : recherche (8 résultats identiques à Python), flux direct (répond en `206` avec `Range`), téléchargement.
+  Cascade de 4 tentatives (client par défaut, `tv`, `web_safari`+`mweb`, sans cookies) : sur une vidéo indisponible,
+  Python et Rust échouent à l'identique après les 4 tentatives. Piège trouvé : `--ffmpeg-location` veut un chemin
+  réel (le Python passe `shutil.which`) → `resolve_ffmpeg()`.
+- *Fichier produit* (Big Buck Bunny, licence CC, 10 min) : même codec AAC, même durée (634,62 s), mêmes tags
+  (titre, artiste, album, année), pochette intégrée, vignette 320x320 **identique octet pour octet** ; taille à 11 ko
+  près (disposition des tags : `lofty` contre `mutagen`).
+
+Tests réels à lancer à la main (marqués `#[ignore]`) : `cargo test live_ -- --ignored --nocapture`
+(`SONA_LIVE_OUT=<dossier>` pour le téléchargement).
+
+**Reste à brancher (3b-3).** SoundCloud, assemblage de `live_stream` (cache d'adresses, verrou d'extraction unique,
+`warm`), `ensure_file` (verrous par morceau, pannes mémorisées, coffre Drivecord, nettoyage du cache, analyse),
+vérification acoustique (`audio_match`, chromaprint), `/prepare`, `/wrong-version`, `/diagnose`, santé et cookies,
+page `/s/{token}`. Puis bascule du groupe entier et mise hors service du Python pour ces routes.

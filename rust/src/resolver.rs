@@ -79,6 +79,12 @@ pub struct Candidate {
     pub cover_url: Option<String>,
     pub is_song: bool,
     pub video_type: Option<String>,
+    /// Identifiant YouTube Music de l'artiste principal (ouvre une vraie fiche artiste).
+    pub artist_id: Option<String>,
+    /// « youtube » ou « soundcloud ».
+    pub platform: String,
+    /// Adresse à passer à yt-dlp ; à défaut, la vidéo YouTube.
+    pub url: Option<String>,
 }
 
 impl Candidate {
@@ -342,6 +348,9 @@ mod tests {
                 cover_url: None,
                 is_song: c["is_song"].as_bool().unwrap(),
                 video_type: c["video_type"].as_str().map(str::to_owned),
+                artist_id: None,
+                platform: "youtube".into(),
+                url: None,
             })
             .collect();
         let (mut pairs, mut rejected) = (0, 0);

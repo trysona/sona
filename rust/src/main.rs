@@ -1,10 +1,12 @@
 mod app;
+mod artwork;
 mod apple;
 mod cache;
 mod auth;
 mod config;
 mod db;
 mod deezer;
+mod download;
 mod http;
 mod lastfm;
 mod links;
@@ -16,6 +18,8 @@ mod resolver;
 mod search;
 mod spotify;
 mod versions;
+mod ytdlp;
+mod ytmusic;
 mod routes;
 
 use std::sync::Arc;
