@@ -29,7 +29,7 @@ pub struct TrackInfo {
 }
 
 /// `Track` : ce que l'API renvoie (ordre des champs = celui de pydantic).
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Track {
     pub source: String,
     pub source_id: String,
@@ -44,6 +44,7 @@ pub struct Track {
     pub bpm: Option<f64>,
     pub disc_number: Option<i64>,
     pub track_number: Option<i64>,
+    #[serde(default)]
     pub artists: Vec<Value>,
 }
 

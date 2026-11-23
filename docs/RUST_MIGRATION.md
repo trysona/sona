@@ -36,7 +36,7 @@ Règles :
 | 2 | Fournisseurs HTTP à API stable : Deezer, iTunes, Spotify (sans API), MusicBrainz, Last.fm (connexion, ♥). **Fait** : catalogue, recherche, suggestions, résolution de liens, crédits, albums d'un artiste, radios, moments, favoris, playlists, partages (gestion), paroles (cache). **Différé, avec la phase qui en dépend** : page publique `/s/{token}` + extraits (le choix d'un extrait réutilise les comparaisons du résolveur → phase 3), SoundCloud et YouTube (scraping, `client_id` changeant → phases 3 et 5), fournisseurs de paroles (course entre sources non déterministe → tests sur faux fournisseurs), `/home` et `/extras` (stats d'écoute + hasard → phase 4), `/djradio` (hasard) | **fait** |
 | 3 | **Groupe lecture** : résolveur, `yt-dlp`, `ytmusicapi`, `/stream`, caches, coffre Drivecord, `/analysis`, `stream_health` + `/health` + `/diagnose`, `youtube_session` | |
 | 4a | **Écoutes et présence** (`presence.rs`, `stats.rs`, `artist_photos.rs`, `routes/{plays,friends}.rs`) : `POST /plays`, `POST/DELETE /plays/now`, `GET /plays/recent`, `/stats/live`, `/stats`, `GET /friends`, `/friends/{id}`, `/p/{token}/now`, `PUT /auth/me` (la présence en mémoire est lue par toutes ces routes). Parité réelle : 94 requêtes, **0 écart** | **fait** |
-| 4b | `party`, `connect`, `tv`, `device_login` (temps réel, état partagé) ; `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `stats`, restent à Python en attendant) | à faire |
+| 4b | **Fait** : `device_login` (QR code d'appareil, 21 étapes sans écart) et `connect` (Sona Connect : synchro, commandes, transfert, appareils enregistrés, 44 étapes, 1 écart connu). **À faire** : `party`, `tv` ; `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `stats`, restent à Python en attendant) | à faire |
 | 5 | Exclus, bibliothèque locale, karaoké (`ort`), `/recognize` (Shazam), import de playlists, tâches de nuit (backups, màj yt-dlp, sync) | |
 | 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | |
 | 7 | Bascule : Rust propriétaire du schéma et des migrations, `deploy.sh` + CI + `install_oracle.sh` en cargo, retrait du Python | |
@@ -318,3 +318,12 @@ d'un artiste à initiale accentuée ne remontent pas, des deux côtés. Le texte
 courant de pydantic (« invalid character in year ») ; d'autres formes de dates invalides peuvent avoir un autre motif.
 Reste à Python : `/stats/recap`, l'import Last.fm (`/stats/import/lastfm`), `/friends/{id}/blend`, tout ce qui lit `stats`
 sans lire la présence (`/home`, `/extras`).
+
+## Phase 4b : connexion d'appareil et Sona Connect (2026-11-24)
+
+`device_login.rs` + `routes/device_login.rs` et `connect.rs` + `routes/connect.rs` (+ `repo/connect.rs`). Parité réelle contre Python
+(mêmes bases d'essai, scénarios `cmp5.py` / `cmp6.py` : sync de plusieurs appareils, `claim`, `transfer`, `play_tracks`, plafond de
+20 commandes, attente `wait`, appareils enregistrés, renommage, 422 imbriqués) : tout est identique sauf un point connu, déjà noté
+pour la phase 1 : **pydantic liste tous les champs manquants d'un titre, Rust n'en rapporte que le premier**.
+Piège trouvé : `sync_wait` doit s'abonner au réveil *après* le `sync` de l'appareil, sinon ses propres changements le réveillent aussitôt.
+`rand` 0.10 : `fill` et `random_range` sont dans `RngExt`, pas `Rng`.

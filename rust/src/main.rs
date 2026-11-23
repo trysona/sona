@@ -7,6 +7,7 @@ mod apple;
 mod cache;
 mod auth;
 mod config;
+mod connect;
 mod db;
 mod device_login;
 mod deezer;
@@ -87,6 +88,7 @@ async fn main() -> anyhow::Result<()> {
         tastes: Default::default(),
         photos: Default::default(),
         devices: Default::default(),
+        connect: Default::default(),
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.

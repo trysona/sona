@@ -3,6 +3,7 @@
 mod accounts;
 mod browse;
 mod catalog;
+mod connect;
 mod device_login;
 mod friends;
 mod history;
@@ -38,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .merge(accounts::routes())
         .merge(browse::routes())
         .merge(catalog::routes())
+        .merge(connect::routes())
         .merge(device_login::routes())
         .merge(friends::routes())
         .merge(history::routes())

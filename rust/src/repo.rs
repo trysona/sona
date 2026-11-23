@@ -8,12 +8,14 @@ use sqlx::SqlitePool;
 use crate::models::{Track, TrackInfo};
 
 mod accounts;
+mod connect;
 mod moments;
 mod playback;
 mod plays;
 mod playlists;
 mod shares;
 pub use accounts::*;
+pub use connect::*;
 pub use moments::*;
 pub use playback::*;
 pub use plays::*;
