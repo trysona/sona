@@ -74,6 +74,7 @@ pub async fn reject_source(db: &SqlitePool, source: &str, source_id: &str, video
     tx.commit().await
 }
 
+#[allow(dead_code)] // `use-source` (admin), encore chez Python
 pub async fn unreject_source(db: &SqlitePool, source: &str, source_id: &str, video_id: &str) -> Result<()> {
     sqlx::query("DELETE FROM rejected_sources WHERE source=? AND source_id=? AND video_id=?").bind(source).bind(source_id).bind(video_id).execute(db).await?;
     Ok(())
@@ -233,4 +234,9 @@ pub async fn vault_missing(db: &SqlitePool, limit: i64) -> Result<Vec<MissingRow
     .bind(limit)
     .fetch_all(db)
     .await
+}
+
+/// Réautorise toutes les sources écartées d'un titre ; renvoie leur nombre.
+pub async fn unreject_sources(db: &SqlitePool, source: &str, source_id: &str) -> Result<u64> {
+    Ok(sqlx::query("DELETE FROM rejected_sources WHERE source=? AND source_id=?").bind(source).bind(source_id).execute(db).await?.rows_affected())
 }

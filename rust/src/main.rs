@@ -16,6 +16,7 @@ mod links;
 mod media;
 mod musicbrainz;
 mod models;
+mod playback;
 mod proxy;
 mod preview;
 mod repo;
@@ -24,6 +25,7 @@ mod search;
 mod sources;
 mod spotify;
 mod stream_health;
+mod vault;
 mod versions;
 mod ytdlp;
 mod ytmusic;
@@ -50,6 +52,20 @@ async fn main() -> anyhow::Result<()> {
         _ => None,
     };
     let base = |var: &str, default: &str| std::env::var(var).unwrap_or_else(|_| default.into());
+    for dir in [&settings.downloads_dir, &settings.stream_cache_dir] {
+        std::fs::create_dir_all(dir)?;
+    }
+    let ytdlp = ytdlp::Ytdlp::locate(&settings.root, &settings.ffmpeg_path);
+    if ytdlp.is_none() {
+        tracing::warn!("yt-dlp introuvable : la lecture reste à Python.");
+    }
+    let playback = playback::Playback::new(
+        ytdlp,
+        ytmusic::YtMusic::new(&base("YTMUSIC_API_BASE", "https://music.youtube.com")),
+        media::Soundcloud::new(),
+        vault::Vault::new(db.clone(), settings.vault_webhook.as_deref(), settings.audio_vault, settings.audio_vault_backfill),
+        playback::server_version(&settings.root),
+    );
     let state = app::AppState {
         queries: Default::default(),
         suggest: Default::default(),
@@ -61,7 +77,13 @@ async fn main() -> anyhow::Result<()> {
         spotify: Arc::new(spotify::Spotify::new(&base("SPOTIFY_WEB_BASE", "https://open.spotify.com"))),
         musicbrainz: Arc::new(musicbrainz::MusicBrainz::new(&base("MUSICBRAINZ_API_BASE", "https://musicbrainz.org/ws/2"))),
         lastfm,
+        playback: Arc::new(playback),
     };
+    tokio::spawn(playback::watch_streaming(state.clone()));
+    // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.
+    if std::env::var("SONA_RUST_VAULT_BACKFILL").is_ok_and(|v| v == "1") {
+        tokio::spawn(state.playback.vault.clone().backfill_loop());
+    }
     axum::serve(tokio::net::TcpListener::bind(&addr).await?, app::router(state)).await?;
     Ok(())
 }
@@ -71,3 +93,6 @@ mod tests_phase1;
 
 #[cfg(test)]
 mod tests_phase2;
+
+#[cfg(test)]
+mod tests_phase3;

@@ -15,6 +15,8 @@ mod share;
 mod stream;
 mod settings;
 
+pub(crate) use catalog::{src as catalog_src, track_info as catalog_track};
+
 use axum::{
     Router,
     body::Bytes,

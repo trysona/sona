@@ -131,11 +131,11 @@ approximatif, brut, instrumental, mixte, absence, périmé, 422, 401) : identiqu
 
 ### Phase 2, tranche Apple/iTunes
 
-Client iTunes (`rust/src/apple.rs`) : `/tracks`, `/albums`, `/artists` (+ `top-tracks`, `related` = liste vide) pour `source=apple`, et iTunes dans la cascade de `/search` (Deezer, artiste Deezer, iTunes ; YouTube chez Python). Cache de fiches factoris� (`cache.rs`). Parit� contre le vrai iTunes : 12 requ�tes, 1 �cart (texte d'une erreur HTTP, httpx vs reqwest). Restent � Python : pages de playlists Apple (phase 5), `/artists/apple/*/radio` (m�lange au hasard), albums d'un artiste.
+Client iTunes (`rust/src/apple.rs`) : `/tracks`, `/albums`, `/artists` (+ `top-tracks`, `related` = liste vide) pour `source=apple`, et iTunes dans la cascade de `/search` (Deezer, artiste Deezer, iTunes ; YouTube chez Python). Cache de fiches factorisé (`cache.rs`). Parité contre le vrai iTunes : 12 requêtes, 1 écart (texte d'une erreur HTTP, httpx vs reqwest). Restent à Python : pages de playlists Apple (phase 5), `/artists/apple/*/radio` (mélange au hasard), albums d'un artiste.
 
 ### Phase 2, tranche Spotify (sans API)
 
-Spotify n'est servi en Rust que **sans identifiants** (`SPOTIFY_CLIENT_ID`/`SECRET` absents ou vides) : titre par oEmbed + balises d'aper�u de la page publique ; albums, artistes, populaires, radio = 502 � Identifiants de l'API Spotify absents � ; proches = `[]`. Avec des identifiants, tout Spotify part chez Python (jeton, refus, d�lai d'une heure non port�s). Piege : le `.env` local contient des identifiants, une comparaison de parit� doit les vider (`SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET=`) sinon Rust relaie tout et la parit� ne prouve rien. `rust/src/http.rs` reproduit le message de `raise_for_status` d'httpx : Deezer, Apple et Spotify sont identiques � Python, erreurs HTTP comprises (Apple 12 requ�tes, Spotify 10, vrais services).
+Spotify n'est servi en Rust que **sans identifiants** (`SPOTIFY_CLIENT_ID`/`SECRET` absents ou vides) : titre par oEmbed + balises d'aperçu de la page publique ; albums, artistes, populaires, radio = 502 « Identifiants de l'API Spotify absents » ; proches = `[]`. Avec des identifiants, tout Spotify part chez Python (jeton, refus, délai d'une heure non portés). Piege : le `.env` local contient des identifiants, une comparaison de parité doit les vider (`SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET=`) sinon Rust relaie tout et la parité ne prouve rien. `rust/src/http.rs` reproduit le message de `raise_for_status` d'httpx : Deezer, Apple et Spotify sont identiques à Python, erreurs HTTP comprises (Apple 12 requêtes, Spotify 10, vrais services).
 
 ### Phase 2, tranche connexion Last.fm
 
@@ -150,7 +150,7 @@ Restent à Python : scrobbling, ♥, import des titres aimés (phases 4-5).
 
 ### Phase 2, tranche albums d'un artiste
 
-`GET /artists/{source}/{id}/albums` et `/albums/{source}/{id}/versions` pour Deezer, Apple (Spotify sans API : 502), avec `album_versions` port� (`rust/src/versions.rs` : tri stable, regroupement des �ditions). Parit� r�elle : 10 requ�tes, identiques.
+`GET /artists/{source}/{id}/albums` et `/albums/{source}/{id}/versions` pour Deezer, Apple (Spotify sans API : 502), avec `album_versions` porté (`rust/src/versions.rs` : tri stable, regroupement des éditions). Parité réelle : 10 requêtes, identiques.
 
 ### Phase 2, tranche partages
 
@@ -177,9 +177,9 @@ limitait mon adresse (503) après mes essais, donc les crédits réels sont à r
 
 ### Phase 2, tranche favoris
 
-`POST /library/{kind}` et `DELETE /library/{kind}/{source}/{source_id}` : titres, albums, artistes Deezer/Apple/Spotify (sans API) ; autres sources relay�es (le corps est lu puis rejou�) ; ? / retrait du ? Last.fm en t�che de fond (formulaire sign�, v�rifi� sur faux Last.fm). Parit� r�elle : 20 requ�tes identiques. Cr�dits MusicBrainz r�els rev�rifi�s une fois le service remis (identiques : auteurs-compositeurs et producteurs de Discovery).
+`POST /library/{kind}` et `DELETE /library/{kind}/{source}/{source_id}` : titres, albums, artistes Deezer/Apple/Spotify (sans API) ; autres sources relayées (le corps est lu puis rejoué) ; ? / retrait du ? Last.fm en tâche de fond (formulaire signé, vérifié sur faux Last.fm). Parité réelle : 20 requêtes identiques. Crédits MusicBrainz réels revérifiés une fois le service remis (identiques : auteurs-compositeurs et producteurs de Discovery).
 
-Restent dans la phase 2 : `/resolve` + d�tection de liens, SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles, `/home`, `/browse`, `/djradio`, `/extras`.
+Restent dans la phase 2 : `/resolve` + détection de liens, SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles, `/home`, `/browse`, `/djradio`, `/extras`.
 
 ## Clients : tout en Rust (décision du 2026-11-23)
 
@@ -205,14 +205,14 @@ interfaces comprises** (le plan initial laissait les clients inchangés). Consé
 Ordre proposé : serveur et bot (phases 2 à 7) → `sona-core` → desktop + web → prototype iOS → iOS →
 Android TV. Ordre à confirmer.
 
-### Phase 2, tranche radios, moments et r�solution de liens
+### Phase 2, tranche radios, moments et résolution de liens
 
-- `/browse/radios` (liste fixe) et `/radios/{id}/tracks` (`rust/src/routes/browse.rs`) ; `/djradio` reste � Python (cha�ne de tempos tir�e au hasard).
-- `/moments/*` (`moments.rs`) : emoji pos� sur la timeline d'un titre, visible de soi et des amis. Pydantic garde la valeur saisie dans `input` (`-1`, pas `-1.0`) et �crit la borne en flottant (`0.0`) : reproduit.
-- `POST /resolve` et la d�tection de liens (`links.rs`, m�mes regex que `link_detect.py`, 19 cas v�rifi�s contre Python, y compris la particularit� `pl.u` d'Apple) pour Deezer, Apple, Spotify (sans API). YouTube, SoundCloud et les liens courts (`deezer.page.link`�, qui suivent une redirection) partent chez Python.
-- Parit� r�elle : radios + moments 19 requ�tes, r�solution 18 requ�tes, identiques.
+- `/browse/radios` (liste fixe) et `/radios/{id}/tracks` (`rust/src/routes/browse.rs`) ; `/djradio` reste à Python (chaîne de tempos tirée au hasard).
+- `/moments/*` (`moments.rs`) : emoji posé sur la timeline d'un titre, visible de soi et des amis. Pydantic garde la valeur saisie dans `input` (`-1`, pas `-1.0`) et écrit la borne en flottant (`0.0`) : reproduit.
+- `POST /resolve` et la détection de liens (`links.rs`, mêmes regex que `link_detect.py`, 19 cas vérifiés contre Python, y compris la particularité `pl.u` d'Apple) pour Deezer, Apple, Spotify (sans API). YouTube, SoundCloud et les liens courts (`deezer.page.link`, qui suivent une redirection) partent chez Python.
+- Parité réelle : radios + moments 19 requêtes, résolution 18 requêtes, identiques.
 
-Reste dans la phase 2 : SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles. `/home` et `/extras` (mixes, titre du jour, d�fis, carte, DJ vocal) reposent sur les statistiques d'�coute et du hasard : avec la phase 4.
+Reste dans la phase 2 : SoundCloud, page publique `/s/{token}` et extraits, fournisseurs de paroles. `/home` et `/extras` (mixes, titre du jour, défis, carte, DJ vocal) reposent sur les statistiques d'écoute et du hasard : avec la phase 4.
 
 ## Phase 3 : la lecture (découpage et état)
 
@@ -227,7 +227,7 @@ n'efface rien dans l'autre. **Tout ce groupe doit donc basculer ensemble**, jama
 | 3a | `GET /stream` sur **fichier déjà en cache** (ligne `stream_cache` + fichier), `Range` simple, `If-Range`, ETag/Last-Modified comme Starlette ; sans état partagé. Cache manquant, exclusifs, musique locale, `Range` multiple/mal formé → Python | **fait** |
 | 3b-1 | **Logique de choix du résolveur** (`rust/src/resolver.rs`) : notes, rejets (version dérivée, autre artiste, titre, durée), classement, variantes de requête. Pure, **vérifiée en différentiel** : 12 morceaux x 43 candidats (516 couples dont 3 cas limites : titre vide, durée 0, accents) comparés à `resolver.py` (notes à 1e-9, raisons de rejet, classement, variantes) ; le test casse si on change une constante. Pas encore branchée | **fait** |
 | 3b-2 | **Briques réseau** : client YouTube Music (`ytmusic.rs`, remplace `ytmusicapi`), `yt-dlp` en sous-processus (`ytdlp.rs` : recherche, flux direct, téléchargement en cascade de clients), téléchargement + tags + pochette + vignette (`download.rs`), `artwork.rs`. Vérifiées en réel, pas encore branchées | **fait** |
-| 3b-3 | Basculement du groupe : SoundCloud, assemblage `live_stream` + cache + verrous, vérification acoustique (`audio_match`, chromaprint), coffre Drivecord, pannes/santé, `/prepare`, `/wrong-version`, `/diagnose`, page publique `/s/{token}` et ses extraits | à faire |
+| 3b-3 | **Basculement du groupe lecture** (`playback.rs`, `vault.rs`, `routes/stream.rs`) : `GET /stream` complet (cache, flux direct relayé avec `Range`, repli sur le téléchargement), `POST /prepare`, `GET /analysis`, `POST /wrong-version`, `/health`, `POST /admin/diagnose/{source}/{id}` et `/unreject`, coffre Drivecord, santé + alertes Telegram aux admins. Parité réelle vérifiée (voir ci-dessous) | **fait** |
 
 **3a, ce qui est vérifié.** Parité réelle sur de vrais fichiers (m4a accentué 300 ko, mp3) : mêmes statuts,
 mêmes `Content-Range`/`Content-Length`/`Content-Disposition` sur 12 requêtes ; octets identiques au fichier ;
@@ -269,7 +269,37 @@ diffèrent sur quelques caractères rares (aucun écart sur le corpus accentué)
 Tests réels à lancer à la main (marqués `#[ignore]`) : `cargo test live_ -- --ignored --nocapture`
 (`SONA_LIVE_OUT=<dossier>` pour le téléchargement).
 
-**Reste à brancher (3b-3).** SoundCloud, assemblage de `live_stream` (cache d'adresses, verrou d'extraction unique,
-`warm`), `ensure_file` (verrous par morceau, pannes mémorisées, coffre Drivecord, nettoyage du cache, analyse),
-vérification acoustique (`audio_match`, chromaprint), `/prepare`, `/wrong-version`, `/diagnose`, santé et cookies,
-page `/s/{token}`. Puis bascule du groupe entier et mise hors service du Python pour ces routes.
+**3b-3, ce qui est vérifié (2026-11-24, vrais services : Deezer, YouTube Music, yt-dlp, SoundCloud, cookies de `data/cookies.txt`).**
+Deux serveurs côte à côte (Python :8001, Rust :8000, bases et caches séparés, coffre coupé), mêmes requêtes sur les deux :
+
+- *Préparation d'un titre Deezer jamais lu* (Tame Impala, « Dracula ») : mêmes sources essayées dans le même ordre, mêmes
+  verdicts (« écartée : écart d'empreinte 0.280 », SoundCloud « DRM protected », puis la version retenue), même
+  fichier (AAC, 209,72 s, mêmes tags) et **même analyse AutoMix** (`-6.2 / 0.1 / 202.2 / 205.2 / 209.7`).
+  Le compte rendu de diagnostic (`/admin/diagnose`) est identique, clés dans le même ordre.
+  Seul écart : la liste `found` peut compter un résultat YouTube Music de plus d'un appel à l'autre (les résultats de
+  YouTube varient ; `ytmusicapi` le voit aussi sur un appel direct) — scores et décision inchangés.
+- *Titre YouTube* (`jNQXAC9IVRw`) : compte rendu identique, même analyse. *Lecture directe* : même `206`, mêmes
+  en-têtes (`content-range`, `accept-ranges`, `audio/mp4`), mêmes octets.
+- *« Mauvaise version ? »* puis nouveau diagnostic : même identifiant écarté (`6KjVYeQ9SRw`), mêmes tentatives, même
+  message final (« Aucune version fidèle… »), analyse et cache supprimés des deux côtés.
+- *Erreurs* : 400 (qualité/format), 422 (`live`), 502 « Morceau introuvable : Deezer : no data (code 800) », 401, 404 :
+  textes identiques. Vidéo YouTube introuvable : même message, mémorisé de la même façon.
+
+**Qui est propriétaire de l'état.** Les échecs récents, verrous, flux directs, sources écartées et comptes rendus vivent
+en mémoire : un titre n'a donc qu'un seul propriétaire. Rust sert Deezer, Apple, Spotify (sans API), YouTube, SoundCloud ;
+Python garde exclusifs, musique locale (et **tout** dès que `LOCAL_MUSIC_DIR` est posé : le lossless prime sur le cache),
+Spotify avec identifiants d'API, sources inconnues, et tout ce qui n'est pas un `GET` simple. Sans yt-dlp trouvé au
+démarrage, Rust ne sert que le cache et relaie le reste.
+
+**Écarts connus pendant la cohabitation** (à fermer avec les phases 5-7, quand `youtube_session` et `ytdlp_updater` sont portés) :
+- restent à Python, donc **sans effet sur l'état de Rust** : `POST /admin/youtube-cookies` (les échecs mémorisés, 2 min au
+  plus, restent ; les cookies, eux, sont relus à chaque téléchargement), `use-source`, `/admin/streaming`,
+  `/admin/streaming/selftest`, `/admin/ytdlp/update`. `/admin/streaming` affiche donc l'état de santé de **Python**, pas celui de Rust ;
+- la vérification de session YouTube déclenchée par un mur anti-bot (`youtube_session`) reste dans Python : Rust se contente
+  de journaliser ;
+- « Mauvaise version ? » efface les pistes karaoké sur disque mais ne vide pas la file de tâches de Python ;
+- le rattrapage du coffre (`backfill_loop`) tourne côté Python ; celui de Rust reste éteint tant que
+  `SONA_RUST_VAULT_BACKFILL=1` n'est pas posé (pour ne pas envoyer deux fois le même titre) ;
+- l'emplacement unique de téléchargement (un à la fois) n'est pas partagé entre les deux processus : un téléchargement
+  par processus peut tourner en même temps sur la machine de 1 Go ;
+- page publique `/s/{token}` et ses extraits : toujours Python.

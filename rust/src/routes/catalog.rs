@@ -33,14 +33,14 @@ pub fn routes() -> Router<AppState> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Src {
+pub(crate) enum Src {
     Deezer,
     Apple,
     Spotify,
 }
 
 /// Spotify n'est porté que sans identifiants d'API (voir `spotify.rs`) ; sinon Python.
-pub(super) fn src(s: &AppState, source: &str) -> Option<Src> {
+pub(crate) fn src(s: &AppState, source: &str) -> Option<Src> {
     match source {
         "deezer" => Some(Src::Deezer),
         "apple" => Some(Src::Apple),
@@ -82,7 +82,7 @@ macro_rules! ported {
     };
 }
 
-pub(super) async fn track_info(s: &AppState, src: Src, id: &str) -> Result<TrackInfo, ApiError> {
+pub(crate) async fn track_info(s: &AppState, src: Src, id: &str) -> Result<TrackInfo, ApiError> {
     match src {
         Src::Deezer => s.deezer.track(id).await.map_err(provider),
         Src::Apple => s.apple.track(id).await.map_err(provider),

@@ -22,6 +22,7 @@ pub struct AppState {
     pub musicbrainz: Arc<crate::musicbrainz::MusicBrainz>,
     /// Présent seulement si la clé ET le secret Last.fm sont posés.
     pub lastfm: Option<Arc<crate::lastfm::Lastfm>>,
+    pub playback: Arc<crate::playback::Playback>,
 }
 
 pub fn http_client() -> reqwest::Client {
@@ -106,11 +107,20 @@ pub(crate) mod tests {
             lastfm_api_secret: Some("S".into()),
             root: concat!(env!("CARGO_MANIFEST_DIR"), "/..").into(),
             database_path: ":memory:".into(),
+            downloads_dir: std::env::temp_dir().join("sona-test-cache"),
+            stream_cache_dir: std::env::temp_dir().join("sona-test-stream"),
+            stream_cache_max_mb: 2048,
+            karaoke_dir: std::env::temp_dir().join("sona-test-karaoke"),
+            ffmpeg_path: "ffmpeg".into(),
+            youtube_cookies_file: None,
+            audio_vault: false,
+            audio_vault_backfill: false,
+            vault_webhook: None,
             host: "127.0.0.1".into(),
             port: 0,
             upstream: upstream.into(),
         };
-        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db, http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None }
+        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())) }
     }
 
     async fn get_json(app: &Router, token: Option<&str>, path: &str) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {

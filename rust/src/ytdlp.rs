@@ -32,6 +32,8 @@ pub struct DownloadError {
     /// Toutes les tentatives ont buté sur le mur anti-bot : le problème vient de la session YouTube
     /// (cookies), pas du morceau.
     pub bot_wall: bool,
+    /// Dernière erreur de yt-dlp (`__cause__` de Python) : c'est elle qui explique l'échec à l'admin.
+    pub cause: Option<String>,
 }
 
 impl std::fmt::Display for DownloadError {
@@ -41,7 +43,7 @@ impl std::fmt::Display for DownloadError {
 }
 
 fn fail(message: &str) -> DownloadError {
-    DownloadError { message: message.to_owned(), bot_wall: false }
+    DownloadError { message: message.to_owned(), bot_wall: false, cause: None }
 }
 
 /// Une tentative de téléchargement : YouTube casse régulièrement l'un ou l'autre de ses clients ;
@@ -264,7 +266,7 @@ impl Ytdlp {
             }
         }
         tracing::debug!("dernière erreur : {last_error}");
-        Err(DownloadError { message: "Téléchargement audio impossible.".into(), bot_wall: bot_walls == attempts.len() })
+        Err(DownloadError { message: "Téléchargement audio impossible.".into(), bot_wall: bot_walls == attempts.len(), cause: Some(last_error) })
     }
 }
 

@@ -25,6 +25,20 @@ pub struct Settings {
     pub lastfm_api_secret: Option<String>,
     pub root: PathBuf,
     pub database_path: PathBuf,
+    /// Téléchargements en cours (un sous-dossier par téléchargement) et cache des fichiers préparés.
+    pub downloads_dir: PathBuf,
+    pub stream_cache_dir: PathBuf,
+    pub stream_cache_max_mb: u64,
+    /// Pistes du karaoké (Python) : « Mauvaise version ? » les efface aussi.
+    pub karaoke_dir: PathBuf,
+    pub ffmpeg_path: String,
+    /// Fichier de cookies YouTube : `YOUTUBE_COOKIES_FILE`, sinon `data/cookies.txt` s'il existe.
+    pub youtube_cookies_file: Option<PathBuf>,
+    /// Coffre audio Drivecord : copie de secours des titres préparés (`AUDIO_VAULT=0` le coupe).
+    pub audio_vault: bool,
+    pub audio_vault_backfill: bool,
+    /// Webhook du coffre : `AUDIO_VAULT_WEBHOOK`, sinon celui des exclusifs (`DISCORD_STORAGE_WEBHOOK`).
+    pub vault_webhook: Option<String>,
     pub host: String,
     pub port: u16,
     /// API Python encore en service : reçoit tout ce que Rust ne sert pas encore.
@@ -33,6 +47,11 @@ pub struct Settings {
 
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
+/// Interrupteur « actif sauf 0 / false / non / no ».
+fn flag(name: &str) -> bool {
+    !matches!(var(name).map(|v| v.to_lowercase()).as_deref(), Some("0" | "false" | "non" | "no"))
 }
 
 /// Racine du dépôt : `SONA_ROOT`, sinon le dossier courant (ou son parent
@@ -74,6 +93,19 @@ pub fn load() -> Settings {
         lastfm_api_key: var("LASTFM_API_KEY"),
         lastfm_api_secret: var("LASTFM_API_SECRET"),
         database_path: if db.is_absolute() { db } else { root.join(db) },
+        downloads_dir: root.join("data").join("cache"),
+        stream_cache_dir: root.join("data").join("stream_cache"),
+        karaoke_dir: var("KARAOKE_DIR").map_or_else(|| root.join("data").join("karaoke"), |d| if Path::new(&d).is_absolute() { d.into() } else { root.join(d) }),
+        stream_cache_max_mb: var("STREAM_CACHE_MAX_MB").and_then(|v| v.parse().ok()).unwrap_or(2048),
+        ffmpeg_path: crate::ytdlp::resolve_ffmpeg(),
+        youtube_cookies_file: {
+            let file = var("YOUTUBE_COOKIES_FILE").map_or_else(|| root.join("data").join("cookies.txt"), PathBuf::from);
+            let file = if file.is_absolute() { file } else { root.join(file) };
+            file.is_file().then_some(file)
+        },
+        audio_vault: flag("AUDIO_VAULT"),
+        audio_vault_backfill: flag("AUDIO_VAULT_BACKFILL"),
+        vault_webhook: var("AUDIO_VAULT_WEBHOOK").or_else(|| var("DISCORD_STORAGE_WEBHOOK")),
         root,
         host: var("API_HOST").unwrap_or_else(|| "127.0.0.1".into()),
         port: var("API_PORT").and_then(|v| v.parse().ok()).unwrap_or(8000),

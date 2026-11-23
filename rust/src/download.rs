@@ -149,7 +149,7 @@ pub async fn download_and_tag(
     let work_dir = tempfile::Builder::new()
         .prefix(TEMP_PREFIX)
         .tempdir_in(downloads_dir)
-        .map_err(|e| DownloadError { message: e.to_string(), bot_wall: false })?
+        .map_err(|e| DownloadError { message: "Téléchargement audio impossible.".into(), bot_wall: false, cause: Some(e.to_string()) })?
         .keep();
     let path = match ytdlp.download(source, &work_dir, &stem, quality, format_pref, cookies).await {
         Ok(p) => p,
