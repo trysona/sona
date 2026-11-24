@@ -46,13 +46,13 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**138 des 166 routes de l'API sont servies par Rust (137 avant `/instrumental`)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+**140 des 166 routes de l'API sont servies par Rust (138 avant les paroles : `/lyrics` hors cache et `/lyrics/prefetch`)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
 | Instrumentale | `GET /instrumental/{source}/{id}` | — | **PORTÉE** (`routes/instrumental.rs`) | — | fait |
 | Page publique de partage | `GET /s/{token}`, `GET /s/{token}/preview/{i}` | `services/share.py` + `preview.py` (323 l.) + routeur | vues, extrait de 30 s (ffmpeg), comparaisons du résolveur déjà portées | **M** | 3 |
-| Paroles (fournisseurs) | `POST /lyrics/prefetch` + tout `GET /lyrics` hors cache (refresh, absence, cache périmé) | `services/lyrics.py` (653 l.) + LRCLIB, Musixmatch, Netease, Genius (≈ 870 l.) | course entre sources à délais de grâce, non déterministe : tests sur faux fournisseurs | **M-L** | 2 (le plus visible) |
+| Paroles (fournisseurs) | — | — | **PORTÉES** (`lyrics/`, `routes/lyrics.rs`) | — | fait |
 | Admin YouTube / yt-dlp | `GET /admin/streaming`, `POST /admin/streaming/selftest`, `/admin/youtube-cookies`, `/admin/ytdlp/update`, `/admin/diagnose/.../use-source` | `youtube_session.py` (243 l.), `ytdlp_updater.py` + `ytdlp_runtime.py` (278 l.) | cookies, version de yt-dlp, cron nocturne ; lit/écrit l'état de lecture de Rust | **M** | 4 |
 | Imports Last.fm | `GET/POST /stats/import/lastfm`, `GET/POST /library/lastfm-loved/import` | `providers/lastfm.py` (134 l.) + routeurs | tâche de fond avec état par compte ; clé API Last.fm absente en local (pas de parité réelle possible, seulement faux serveur) | **M** | 5 |
 | `/dj/intro` | 1 | `services/dj_voice.py` (152 l.) + `edge-tts` | voix neuronale Edge (WebSocket + jeton `Sec-MS-GEC`, protocole non documenté, change) ; texte tiré au hasard | **M**, fragile | 6 |
@@ -480,3 +480,13 @@ YouTube Music puis repli yt-dlp), résultat gardé en mémoire. Test unitaire su
 différentes, 1 « introuvable » identique, erreurs 422/404 identiques. **Les écarts viennent de YouTube, pas du code** : le même Python, relancé dans deux processus
 différents, ne choisit pas la même vidéo pour « One More Time » ni pour « Lose Yourself » (les résultats de YouTube Music changent d'une session à l'autre ;
 dans un même processus ils sont stables) ; la réponse de Rust pour « Lose Yourself » est celle qu'un second Python redonne.
+
+### Phase 5 : paroles (fournisseurs, choix de la meilleure source, cache)
+
+`rust/src/lyrics/` : `model.rs` (types, LRC, correspondance titre/artiste/durée, niveaux, durées de cache, langue), `lrclib.rs` (recherche en 5 étapes, réessais `Retry-After`,
+recherche partagée qui survit à l'appelant pressé), `netease.rs` (yrc mot par mot, crédits filtrés), `musixmatch.rs` (richsync, veille de 30 min sans jeton), `genius.rs`
+(texte brut), `service.rs` (course entre sources avec délais de grâce 0,25 s / 0,9 s, sources lentes qui finissent en arrière-plan, amélioration des paroles périmées, préchauffage
+`POST /lyrics/prefetch`, cache `lyrics_cache` avec les mêmes durées). Vérifié : 8 tests unitaires dont les correspondances, la langue, les clés de cache, le LRC (décalage, refrains,
+mots) et les en-têtes « Artiste - Titre » **comparés à des valeurs calculées par Python** (`src/lyrics/fixtures.json`, régénérable avec `mkfix.py`) ; parité réelle contre LRCLIB
+sur 10 titres (dont un inconnu) : mêmes sources, niveaux, nombres de lignes, langues, mêmes 404 et 422, **mêmes entrées de cache** (clé, source, langue). Non vérifié : les cas où
+NetEase ou Musixmatch l'emportent (mot par mot) — LRCLIB gagnait sur tous les titres essayés ; la course exacte des délais de grâce (non déterministe).
