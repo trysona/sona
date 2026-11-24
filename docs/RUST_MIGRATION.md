@@ -401,3 +401,13 @@ et likes (`media.rs` : `resolve`, complétion par lots de 50, pagination `next_h
 incertain), playlist Spotify inexistante, likes du compte SoundCloud officiel (**870 titres**, 2 incertains), sets inexistants, lien
 non reconnu : **0 écart**, rapports et playlists identiques. Restent à Python : Apple Music, YouTube (ytmusicapi), liens courts,
 Spotify avec API, action `link`.
+
+### Phase 5 : exclus, écriture et lecture du fichier
+
+`audio_probe.rs` (lofty : codec, qualité, durée, pochette intégrée FLAC/MP3/M4A), `routes/exclusives_write.rs` : `POST /exclusives` (le corps
+est le fichier, copié en flux dans un temporaire, 300 Mo max), versions (POST/DELETE), `POST /exclusives/{id}/cover`, `DELETE /exclusives/{id}`,
+et `/stream/exclusive/{id}` + `/prepare` (fichier rassemblé depuis Discord, version/qualité, Range, cache disque `EXCLUSIVES_CACHE_DIR`).
+Parité contre un **faux webhook Discord** (`mock_discord.py`, pas de vrai salon en local) avec de vrais MP3/FLAC 24 bits/M4A/WAV générés par ffmpeg,
+dont des pochettes intégrées : 55 étapes (ajouts, doublon 409, 415/400/422/403, versions, flux + Range + 404, pochettes, suppressions), **0 écart**,
+mêmes libellés de qualité (« MP3 64 kbps », « FLAC 24 bits / 96 kHz », « AAC 121 kbps ») et mêmes octets. Non testé : le vrai Discord (URLs CDN signées
+expirant, 429), le 503 sans webhook. Reste à Python : la musique locale (`/local*`, qui partage `audio_probe` à terme).

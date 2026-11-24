@@ -34,38 +34,53 @@ pub fn routes() -> Router<AppState> {
         .route("/exclusives/cover/{exclusive_id}", get(cover))
         .route("/exclusives/{exclusive_id}/versions", get(versions))
         .route("/exclusives/{exclusive_id}", patch(edit))
+        .merge(super::exclusives_write::routes())
 }
 
-const KINDS: [(&str, &str); 2] = [("exclu", "Exclu"), ("inedit", "Inédit")];
-const MAIN: &str = "main";
+pub(super) const KINDS: [(&str, &str); 2] = [("exclu", "Exclu"), ("inedit", "Inédit")];
+pub(super) const MAIN: &str = "main";
 
-fn internal(e: sqlx::Error) -> ApiError {
+pub(super) fn internal(e: sqlx::Error) -> ApiError {
     ApiError::internal(e)
 }
 
-fn storage(s: &AppState) -> DiscordStorage {
+pub(super) fn storage(s: &AppState) -> DiscordStorage {
     DiscordStorage::new(s.settings.exclusives_webhook.as_deref())
 }
 
-fn not_found() -> ApiError {
+pub(super) fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Exclu inconnu.")
 }
 
 // ── Versions et qualité ──────────────────────────────────────────────────────
 
 /// Une des versions d'un exclu : l'original (`MAIN`) ou une ajoutée.
-struct Version {
-    id: String,
+pub(super) struct Version {
+    pub(super) id: String,
+    mime: String,
+    chunks: String,
     codec: Option<String>,
     lossless: bool,
     bitrate: Option<i64>,
     sample_rate: Option<i64>,
     bit_depth: Option<i64>,
     filename: String,
-    size: i64,
+    pub(super) size: i64,
 }
 
 impl Version {
+    pub(super) fn filename(&self) -> &str {
+        &self.filename
+    }
+
+    pub(super) fn chunks(&self) -> &str {
+        &self.chunks
+    }
+
+    pub(super) fn mime(&self) -> &str {
+        &self.mime
+    }
+
     fn label(&self) -> String {
         // `Path(nom).suffix` : l'extension après le dernier point, ni en tête ni en queue de nom.
         let suffix = self.filename.rsplit(['/', '\\']).next().and_then(|n| n.rfind('.').filter(|i| *i > 0 && *i + 1 < n.len()).map(|i| n[i + 1..].to_uppercase()));
@@ -96,10 +111,10 @@ fn fmt_g(x: f64) -> String {
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
 }
 
-fn versions_of(row: &Exclusive, extras: &[ExclusiveVersion]) -> Vec<Version> {
-    let main = Version { id: MAIN.into(), codec: row.codec.clone(), lossless: row.lossless != 0, bitrate: row.bitrate, sample_rate: row.sample_rate, bit_depth: row.bit_depth, filename: row.filename.clone(), size: row.size };
+pub(super) fn versions_of(row: &Exclusive, extras: &[ExclusiveVersion]) -> Vec<Version> {
+    let main = Version { id: MAIN.into(), mime: row.mime.clone(), chunks: row.chunks.clone(), codec: row.codec.clone(), lossless: row.lossless != 0, bitrate: row.bitrate, sample_rate: row.sample_rate, bit_depth: row.bit_depth, filename: row.filename.clone(), size: row.size };
     std::iter::once(main)
-        .chain(extras.iter().map(|e| Version { id: e.id.clone(), codec: e.codec.clone(), lossless: e.lossless != 0, bitrate: e.bitrate, sample_rate: e.sample_rate, bit_depth: e.bit_depth, filename: e.filename.clone(), size: e.size }))
+        .chain(extras.iter().map(|e| Version { id: e.id.clone(), mime: e.mime.clone(), chunks: e.chunks.clone(), codec: e.codec.clone(), lossless: e.lossless != 0, bitrate: e.bitrate, sample_rate: e.sample_rate, bit_depth: e.bit_depth, filename: e.filename.clone(), size: e.size }))
         .collect()
 }
 
@@ -108,10 +123,22 @@ fn best(versions: &[Version]) -> &Version {
     versions.iter().fold(&versions[0], |top, v| if v.rank() > top.rank() { v } else { top })
 }
 
+/// La version à lire : celle demandée, sinon selon la qualité choisie (`standard` : la plus légère ; sinon la meilleure).
+pub(super) fn pick_version<'a>(versions: &'a [Version], quality: &str, wanted: Option<&str>) -> &'a Version {
+    if let Some(v) = wanted.and_then(|w| versions.iter().find(|v| v.id == w)) {
+        return v;
+    }
+    if quality == "standard" {
+        let key = |v: &Version| (v.rank().0, v.size);
+        return versions.iter().fold(&versions[0], |low, v| if key(v) < key(low) { v } else { low });
+    }
+    best(versions)
+}
+
 // ── Titre au format de l'app ─────────────────────────────────────────────────
 
 #[derive(Serialize)]
-struct ExclusiveTrack {
+pub(super) struct ExclusiveTrack {
     source: &'static str,
     source_id: String,
     title: String,
@@ -141,7 +168,7 @@ fn cover_url(base: &str, row: &Exclusive) -> String {
     format!("{base}/exclusives/cover/{}?v={version}", row.id)
 }
 
-fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) -> ExclusiveTrack {
+pub(super) fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) -> ExclusiveTrack {
     let versions = versions_of(row, extras);
     let top = best(&versions);
     ExclusiveTrack {
@@ -171,7 +198,7 @@ async fn tracks(s: &AppState, base: &str, rows: &[Exclusive]) -> Result<Vec<Excl
     Ok(rows.iter().map(|r| track(base, r, extras.get(&r.id).map_or(&[][..], Vec::as_slice))).collect())
 }
 
-async fn one_track(s: &AppState, base: &str, id: &str) -> Result<ExclusiveTrack, ApiError> {
+pub(super) async fn one_track(s: &AppState, base: &str, id: &str) -> Result<ExclusiveTrack, ApiError> {
     let row = repo::exclusive_get(&s.db, id).await.map_err(internal)?.ok_or_else(not_found)?;
     let extras = repo::exclusive_versions(&s.db, Some(id)).await.map_err(internal)?;
     Ok(track(base, &row, extras.get(id).map_or(&[][..], Vec::as_slice)))

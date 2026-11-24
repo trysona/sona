@@ -75,7 +75,7 @@ pub(crate) mod tests {
         let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
         sqlx::raw_sql(include_str!("../../app/db/schema.sql")).execute(&db).await.unwrap();
         // Colonnes ajoutées par les migrations de `app/db/database.py`.
-        sqlx::raw_sql("ALTER TABLE plays ADD COLUMN lat REAL; ALTER TABLE plays ADD COLUMN lon REAL;").execute(&db).await.unwrap();
+        sqlx::raw_sql("ALTER TABLE plays ADD COLUMN lat REAL; ALTER TABLE plays ADD COLUMN lon REAL; ALTER TABLE exclusives ADD COLUMN persona TEXT; ALTER TABLE exclusives ADD COLUMN album TEXT; ALTER TABLE exclusives ADD COLUMN album_kind TEXT; ALTER TABLE exclusives ADD COLUMN track_number INTEGER; ALTER TABLE exclusives ADD COLUMN release_order INTEGER;").execute(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO app_accounts (id, lastfm_username, status, user_id, created_at)
              VALUES (7, 'Lola', 'pending', 70, '2026-01-01T00:00:00')",
@@ -119,6 +119,7 @@ pub(crate) mod tests {
             database_path: ":memory:".into(),
             downloads_dir: std::env::temp_dir().join("sona-test-cache"),
             stream_cache_dir: std::env::temp_dir().join("sona-test-stream"),
+            exclusives_cache_dir: std::env::temp_dir().join("sona-test-exclusives"),
             stream_cache_max_mb: 2048,
             karaoke_dir: std::env::temp_dir().join("sona-test-karaoke"),
             ffmpeg_path: "ffmpeg".into(),

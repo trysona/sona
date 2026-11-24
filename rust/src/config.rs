@@ -28,6 +28,7 @@ pub struct Settings {
     /// Téléchargements en cours (un sous-dossier par téléchargement) et cache des fichiers préparés.
     pub downloads_dir: PathBuf,
     pub stream_cache_dir: PathBuf,
+    pub exclusives_cache_dir: PathBuf,
     pub stream_cache_max_mb: u64,
     /// Pistes du karaoké (Python) : « Mauvaise version ? » les efface aussi.
     pub karaoke_dir: PathBuf,
@@ -98,6 +99,7 @@ pub fn load() -> Settings {
         database_path: if db.is_absolute() { db } else { root.join(db) },
         downloads_dir: root.join("data").join("cache"),
         stream_cache_dir: root.join("data").join("stream_cache"),
+        exclusives_cache_dir: var("EXCLUSIVES_CACHE_DIR").map_or_else(|| root.join("data").join("exclusives"), |d| if Path::new(&d).is_absolute() { d.into() } else { root.join(d) }),
         karaoke_dir: var("KARAOKE_DIR").map_or_else(|| root.join("data").join("karaoke"), |d| if Path::new(&d).is_absolute() { d.into() } else { root.join(d) }),
         stream_cache_max_mb: var("STREAM_CACHE_MAX_MB").and_then(|v| v.parse().ok()).unwrap_or(2048),
         ffmpeg_path: crate::ytdlp::resolve_ffmpeg(),

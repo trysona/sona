@@ -7,6 +7,7 @@ mod connect;
 mod device_login;
 mod djradio;
 mod exclusives;
+mod exclusives_write;
 mod extras;
 mod friends;
 mod history;

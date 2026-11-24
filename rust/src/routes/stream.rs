@@ -1,7 +1,7 @@
 //! Le groupe lecture (`app/api/routers/stream.py`) : `/stream`, `/prepare`, `/analysis`, `/wrong-version`
 //! et le diagnostic admin. Ils partagent l'état de `playback.rs`, d'où leur bascule d'un bloc.
 //!
-//! Restent chez Python : exclusifs, musique locale (et tout dès que `LOCAL_MUSIC_DIR` est posé : le lossless
+//! Restent chez Python : musique locale (et tout dès que `LOCAL_MUSIC_DIR` est posé : le lossless
 //! prime sur le cache), Spotify avec identifiants d'API, sources inconnues, `HEAD`, `Range` multiple, mal formé
 //! ou insatisfaisable. Chaque titre a ainsi un seul propriétaire de son état en mémoire.
 
@@ -154,6 +154,10 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
             None => return Err(invalid(["query", "live"], "bool_parsing", "Input should be a valid boolean, unable to interpret input".into(), raw.clone().into(), serde_json::Value::Null)),
         }
     }
+    if source == "exclusive" && req.method() == axum::http::Method::GET {
+        let (file, ctype) = super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
+        return serve_file(s, req, file.to_string_lossy().into_owned(), ctype, false).await;
+    }
     if !handled(&s, &source) {
         return Ok(python(s, req).await);
     }
@@ -243,6 +247,10 @@ async fn serve_file(s: AppState, req: Request, file_path: String, content_type: 
 /// réponse trop lente) et pour le morceau suivant (enchaînement instantané).
 async fn prepare(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>, Query(q): Query<Params>, req: Request) -> Result<Response, ApiError> {
     let (quality, format) = check_params(&q)?;
+    if source == "exclusive" {
+        super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
+        return Ok(axum::Json(serde_json::json!({"ready": true})).into_response());
+    }
     if !handled(&s, &source) || s.playback.ytdlp.is_none() {
         return Ok(python(s, req).await);
     }

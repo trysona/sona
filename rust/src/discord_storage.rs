@@ -149,6 +149,21 @@ impl DiscordStorage {
         .await
     }
 
+    /// Envoie des octets en mémoire en morceaux de `CHUNK_SIZE` (pochettes) ; en cas d'échec, rien ne reste dans le salon.
+    pub async fn store_bytes(&self, data: &[u8], filename: &str) -> Result<Vec<Chunk>, StorageError> {
+        let mut chunks: Vec<Chunk> = Vec::new();
+        for part in data.chunks(CHUNK_SIZE) {
+            match self.put_chunk(part.to_vec(), &format!("{filename}.part{}", chunks.len()), chunks.len()).await {
+                Ok(c) => chunks.push(c),
+                Err(e) => {
+                    self.delete(&chunks).await;
+                    return Err(e);
+                }
+            }
+        }
+        Ok(chunks)
+    }
+
     /// Envoie un fichier en morceaux de `CHUNK_SIZE`. En cas d'échec, les morceaux déjà envoyés sont effacés (pas d'orphelins).
     pub async fn store_file(&self, path: &Path, filename: &str) -> Result<Vec<Chunk>, StorageError> {
         let mut file = tokio::fs::File::open(path).await.map_err(|e| StorageError::Other(e.to_string()))?;
