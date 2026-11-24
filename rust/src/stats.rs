@@ -50,9 +50,19 @@ pub struct Range {
     pub label: String,
 }
 
+/// Heure locale `naive` dans le fuseau, comme un `datetime` Python aware (`fold=0` : la première occurrence ; un instant
+/// qui n'existe pas, dans le saut de l'heure d'été, est repris tel quel en UTC).
+pub fn wall(tz: Tz, naive: NaiveDateTime) -> DateTime<Tz> {
+    tz.from_local_datetime(&naive).earliest().or_else(|| tz.from_local_datetime(&naive).latest()).unwrap_or_else(|| tz.from_utc_datetime(&naive))
+}
+
 fn at(tz: Tz, d: NaiveDate) -> DateTime<Tz> {
-    let midnight = d.and_hms_opt(0, 0, 0).expect("minuit");
-    tz.from_local_datetime(&midnight).earliest().or_else(|| tz.from_local_datetime(&midnight).latest()).unwrap_or_else(|| tz.from_utc_datetime(&midnight))
+    wall(tz, d.and_hms_opt(0, 0, 0).expect("minuit"))
+}
+
+/// `now - timedelta(days=n)` sur un `datetime` Python aware : l'écart se fait sur l'heure locale.
+pub fn minus_days(now: DateTime<Tz>, days: i64) -> DateTime<Tz> {
+    wall(now.timezone(), now.naive_local() - Duration::days(days))
 }
 
 /// Période décalée de `offset` (0 = en cours, -1 = précédente), bornes dans le fuseau de `now`.

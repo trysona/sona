@@ -341,3 +341,15 @@ déjà propriété de Rust pour la lecture.
 Parité réelle : 117 requêtes (3 comptes x week/month/year x 4 décalages x 3 fuseaux, plus 409/400/422/401) : **0 écart**.
 Reste à Python en phase 5 : `/friends/{id}/blend` (utilise `random.Random(graine)` de Python : il faut reproduire le Mersenne Twister
 et le `shuffle` pour obtenir le même mélange), `/home`, `/extras`, `tv`.
+
+## Extras sans fournisseur : playlists intelligentes, souvenirs, carte, défis, Blend (2026-11-24)
+
+`routes/extras.rs` : `/smart`, `/smart/{kind}`, `/memories`, `/map`, `/challenges` (badges + classements d'amis), `/friends/{id}/blend`.
+Nouveau `random_py.rs` : `random.Random(graine)` de Python refait à l'identique (Mersenne Twister, graine texte via SHA-512, `random`,
+`choice`, `shuffle`), vérifié contre des valeurs lues dans Python (dont la graine vide) : sert au Blend, et servira au titre du jour,
+aux mixes et au DJ. Les écarts d'heure d'été suivent Python (`datetime - timedelta` se fait sur l'heure locale : `stats::minus_days`).
+
+Parité réelle : 93 requêtes (3 comptes x 3 fuseaux : playlists intelligentes, souvenirs, carte, défis, erreurs) : **89 identiques**.
+Les 4 écarts sont des **Blend** : Python trie les titres communs à égalité de score dans l'ordre d'un `set`, qui dépend du hachage
+des chaînes (graine aléatoire à chaque démarrage de Python) : même Python contre lui-même ne donne pas deux fois la même playlist.
+Rust garde l'ordre d'arrivée (déterministe). Scores de compatibilité, nombre de titres communs et artistes communs sont identiques.

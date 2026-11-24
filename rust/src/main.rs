@@ -22,6 +22,7 @@ mod models;
 mod party;
 mod playback;
 mod presence;
+mod random_py;
 mod recap;
 mod proxy;
 mod preview;

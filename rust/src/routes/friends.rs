@@ -101,7 +101,7 @@ struct FriendProfileOut {
     playlists: Vec<PlaylistOut>,
 }
 
-fn taste_of_plays(plays: &[Play]) -> Taste {
+pub(super) fn taste_of_plays(plays: &[Play]) -> Taste {
     let mut t = Taste::new();
     for p in plays {
         *t.entry(p.artist.to_lowercase()).or_default() += 1;
@@ -110,7 +110,7 @@ fn taste_of_plays(plays: &[Play]) -> Taste {
 }
 
 /// Similarité cosinus des écoutes par artiste, en pourcentage (arrondi au pair le plus proche, comme `round`).
-pub fn compatibility(mine: &Taste, theirs: &Taste) -> Option<i64> {
+pub(super) fn compatibility(mine: &Taste, theirs: &Taste) -> Option<i64> {
     if mine.values().sum::<i64>() < MIN_PLAYS_FOR_TASTE || theirs.values().sum::<i64>() < MIN_PLAYS_FOR_TASTE {
         return None;
     }
