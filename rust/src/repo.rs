@@ -251,6 +251,27 @@ pub async fn lyrics_cache_peek(db: &SqlitePool, key: &str) -> Result<Option<Lyri
     }))
 }
 
+/// `payload` : `None` = on sait qu'il n'y en a pas (absence mémorisée) ; expire dans `ttl`.
+pub async fn lyrics_cache_set(db: &SqlitePool, key: &str, payload: Option<&serde_json::Value>, source: Option<&str>, language: Option<&str>, ttl: std::time::Duration) -> Result<()> {
+    let fetched = Utc::now();
+    let expires = fetched + chrono::Duration::from_std(ttl).unwrap_or_default();
+    let iso = |t: chrono::DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Micros, false);
+    sqlx::query(
+        "INSERT INTO lyrics_cache (cache_key, payload, source, language, fetched_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload, source=excluded.source, language=excluded.language,
+         fetched_at=excluded.fetched_at, expires_at=excluded.expires_at",
+    )
+    .bind(key)
+    .bind(payload.map(|p| p.to_string()))
+    .bind(source)
+    .bind(language)
+    .bind(iso(fetched))
+    .bind(iso(expires))
+    .execute(db)
+    .await
+    .map(|_| ())
+}
+
 impl LibraryItem {
     pub fn title(&self) -> &str {
         &self.title

@@ -1,74 +1,30 @@
-//! Paroles : lecture du cache `lyrics_cache` (`app/services/lyrics.py`, `LyricsService.get`).
-//!
-//! Servi ici : une entrée du cache encore valable (paroles, ou absence connue → 404). Tout le
-//! reste part chez Python : pas d'entrée, entrée périmée (il sert l'ancienne et en cherche de
-//! meilleures en arrière-plan), `refresh=true`, et `POST /lyrics/prefetch`. Les fournisseurs
-//! (LRCLIB, NetEase, Musixmatch, Genius) et le choix de la meilleure réponse n'y sont pas portés.
+//! Paroles (`app/api/routers/lyrics.py`) : `GET /lyrics` et `POST /lyrics/prefetch`. Les fournisseurs, le choix de la meilleure réponse et
+//! le cache sont dans `crate::lyrics`.
 
-use std::sync::LazyLock;
+use std::collections::HashMap;
 
 use axum::{
     Json, Router,
-    extract::{Query, RawQuery, Request, State},
+    body::Bytes,
+    extract::{Query, RawQuery, State},
     http::StatusCode,
-    response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
-use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
-use super::{int_param, parse_bool};
+use super::{body_error, check_items, decode_body, int_param, parse_bool};
 use crate::{
     app::AppState,
     auth::{ApiError, Approved},
-    deezer::artist_key,
-    proxy, repo,
+    lyrics::{
+        model::Lyrics,
+        service::LyricsResult,
+    },
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/lyrics", get(lyrics))
-}
-
-// -- Clé de cache (`cache_key`, `clean_title`, `main_artist`) ------------------------
-
-static TITLE_NOISE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\s*[\(\[][^)\]]*\b(feat|ft|with|remaster\w*|version|edit|live|mono|stereo|deluxe|bonus)\b[^)\]]*[\)\]]|\s+-\s+.*\b(remaster\w*|version|edit|live|mono|stereo)\b.*$",
-    )
-    .unwrap()
-});
-static ARTIST_SEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(?:,|&|\bfeat\.?\s|\bft\.?\s)\s*|\s+x\s+").unwrap());
-
-fn clean_title(title: &str) -> String {
-    let cleaned = TITLE_NOISE.replace_all(title, "");
-    let cleaned = cleaned.trim();
-    if cleaned.is_empty() { title.to_owned() } else { cleaned.to_owned() }
-}
-
-fn main_artist(artist: &str) -> String {
-    let first = ARTIST_SEP.splitn(artist, 2).next().unwrap_or("").trim();
-    if first.is_empty() { artist.to_owned() } else { first.to_owned() }
-}
-
-fn cache_key(title: &str, artist: &str, duration: Option<i64>) -> String {
-    let duration = duration.map(|d| d.to_string()).unwrap_or_default();
-    format!("v2|{}|{}|{duration}", artist_key(&clean_title(title)), artist_key(&main_artist(artist)))
-}
-
-// -- Paroles ---------------------------------------------------------------------
-
-/// Vrai comme `bool(x)` en Python.
-fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(a)) => !a.is_empty(),
-        Some(Value::Object(o)) => !o.is_empty(),
-    }
+    Router::new().route("/lyrics", get(lyrics)).route("/lyrics/prefetch", post(prefetch))
 }
 
 #[derive(Serialize)]
@@ -92,65 +48,34 @@ struct LyricsOut {
     instrumental: bool,
     lines: Vec<LineOut>,
     sync: &'static str,
-    source: Option<String>,
+    source: String,
     language: Option<String>,
     approximate: bool,
 }
 
-/// `lyrics_from_dict` puis `LyricsOut` ; `None` si une ligne ne se relit pas (Python lèverait une erreur).
-fn lyrics_out(payload: &Value, source: Option<String>, language: Option<String>) -> Option<LyricsOut> {
-    let lines: Vec<LineOut> = payload
-        .get("lines")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|line| {
-            let words = match line.get("words").and_then(Value::as_array).filter(|w| !w.is_empty()) {
-                Some(words) => Some(
-                    words
-                        .iter()
-                        .map(|w| Some(WordOut { time: w.get("time")?.as_f64()?, text: w.get("text")?.as_str()?.to_owned(), end: w.get("end").and_then(Value::as_f64) }))
-                        .collect::<Option<Vec<_>>>()?,
-                ),
-                None => None,
-            };
-            Some(LineOut {
-                time: line.get("time").and_then(Value::as_f64),
-                text: line.get("text").and_then(Value::as_str).unwrap_or("").to_owned(),
-                words,
-                end: line.get("end").and_then(Value::as_f64),
+fn out(result: &LyricsResult) -> LyricsOut {
+    let l: &Lyrics = &result.lyrics;
+    LyricsOut {
+        synced: l.synced,
+        instrumental: l.instrumental,
+        lines: l
+            .lines
+            .iter()
+            .map(|x| LineOut {
+                time: x.time,
+                text: x.text.clone(),
+                words: x.words.as_ref().filter(|w| !w.is_empty()).map(|ws| ws.iter().map(|w| WordOut { time: w.time, text: w.text.clone(), end: w.end }).collect()),
+                end: x.end,
             })
-        })
-        .collect::<Option<_>>()?;
-    let synced = truthy(payload.get("synced"));
-    // `sync_level` : mot par mot si au moins la moitié des lignes chantées portent des mots.
-    let timed: Vec<&LineOut> = lines.iter().filter(|l| !l.text.trim().is_empty()).collect();
-    let with_words = timed.iter().filter(|l| l.words.is_some()).count();
-    let sync = if !synced {
-        "none"
-    } else if !timed.is_empty() && with_words * 2 >= timed.len() {
-        "word"
-    } else {
-        "line"
-    };
-    Some(LyricsOut {
-        synced,
-        instrumental: truthy(payload.get("instrumental")),
-        lines,
-        sync,
-        source,
-        language,
-        approximate: truthy(payload.get("approximate")),
-    })
+            .collect(),
+        sync: result.sync(),
+        source: result.source.clone(),
+        language: result.language.clone(),
+        approximate: l.approximate,
+    }
 }
 
-async fn lyrics(
-    State(s): State<AppState>,
-    _: Approved,
-    Query(q): Query<HashMap<String, String>>,
-    RawQuery(raw): RawQuery,
-    req: Request,
-) -> Result<Response, ApiError> {
+async fn lyrics(State(s): State<AppState>, _: Approved, Query(q): Query<HashMap<String, String>>, RawQuery(raw): RawQuery) -> Result<Json<LyricsOut>, ApiError> {
     // Mêmes 422 que FastAPI, tous rapportés ensemble, dans l'ordre des paramètres.
     let mut errors: Vec<Value> = Vec::new();
     for name in ["title", "artist"] {
@@ -182,27 +107,52 @@ async fn lyrics(
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, Value::Array(errors)));
     }
     let (title, artist) = (q["title"].trim(), q["artist"].trim());
-    if refresh == Some(true) || title.is_empty() || artist.is_empty() {
-        return Ok(proxy::fallback(State(s), req).await);
+    let album = q.get("album").map(String::as_str);
+    match s.lyrics.get(title, artist, album, duration, refresh == Some(true)).await {
+        Ok(Some(result)) => Ok(Json(out(&result))),
+        Ok(None) => Err(ApiError::new(StatusCode::NOT_FOUND, "Pas de paroles connues pour ce morceau.")),
+        Err(e) => {
+            tracing::warn!("Paroles indisponibles pour {artist:?} - {title:?} : {e}");
+            Err(ApiError::new(StatusCode::BAD_GATEWAY, &e))
+        }
     }
+}
 
-    let entry = repo::lyrics_cache_peek(&s.db, &cache_key(title, artist, duration)).await.map_err(ApiError::internal)?;
-    match entry {
-        // Pas d'entrée, ou entrée périmée : Python cherche (et sert l'ancienne le cas échéant).
-        None | Some(repo::LyricsCache { expired: true, .. }) => Ok(proxy::fallback(State(s), req).await),
-        Some(repo::LyricsCache { payload, source, language, .. }) => match payload.filter(|p| truthy(Some(p))) {
-            None => Err(ApiError::new(StatusCode::NOT_FOUND, "Pas de paroles connues pour ce morceau.")),
-            Some(payload) => match lyrics_out(&payload, source, language) {
-                Some(out) => Ok(Json(out).into_response()),
-                None => Ok(proxy::fallback(State(s), req).await),
-            },
-        },
+#[derive(Deserialize)]
+struct PrefetchItem {
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct PrefetchBody {
+    #[serde(default)]
+    tracks: Vec<PrefetchItem>,
+}
+
+/// Préchauffe les paroles des prochains titres de la file : la recherche part en arrière-plan et le résultat attend dans le cache.
+async fn prefetch(State(s): State<AppState>, _: Approved, body: Bytes) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let body: PrefetchBody = decode_body(&body)?;
+    check_items("tracks", body.tracks.len(), 0, 8)?;
+    for (i, t) in body.tracks.iter().enumerate() {
+        for (field, value) in [("title", &t.title), ("artist", &t.artist)] {
+            if value.is_empty() {
+                return Err(body_error(vec![json!("body"), json!("tracks"), json!(i), json!(field)], "string_too_short", "String should have at least 1 character".into(), json!(value), json!({ "min_length": 1 })));
+            }
+        }
+        if let Some(d) = t.duration.filter(|d| *d < 1) {
+            return Err(body_error(vec![json!("body"), json!("tracks"), json!(i), json!("duration")], "greater_than_equal", "Input should be greater than or equal to 1".into(), json!(d), json!({ "ge": 1 })));
+        }
     }
+    let items = body.tracks.into_iter().map(|t| (t.title.trim().to_owned(), t.artist.trim().to_owned(), t.album, t.duration)).collect();
+    Ok((StatusCode::ACCEPTED, Json(json!({ "queued": s.lyrics.warm(items) }))))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::lyrics::model::cache_key;
 
     #[test]
     fn cle_comme_python() {

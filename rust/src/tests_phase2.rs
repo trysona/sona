@@ -225,10 +225,14 @@ async fn paroles_depuis_le_cache() {
     // Absence connue : 404 sans rien demander à Python.
     let (s, raw) = call(&app, "GET", "secret", "/lyrics?title=Vide&artist=Art", None).await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::NOT_FOUND, Some("Pas de paroles connues pour ce morceau.")));
-    // Périmée, absente du cache, `refresh` : Python (le faux Python n'a pas la route → 404 relayé, sans « detail » de chez nous).
-    for p in ["/lyrics?title=Vieux&artist=Art", "/lyrics?title=Inconnu&artist=Art", "/lyrics?title=Titre&artist=Art&duration=200&refresh=true"] {
+    // Périmée : l'ancienne est servie tout de suite (de meilleures se cherchent en arrière-plan).
+    let (s, raw) = call(&app, "GET", "secret", "/lyrics?title=Vieux&artist=Art", None).await;
+    assert_eq!((s, json(&raw)["lines"][0]["text"].as_str()), (StatusCode::OK, Some("x")));
+    // Absente du cache, ou `refresh` : les sources sont interrogées (ici injoignables) → 502 comme Python quand aucune ne répond.
+    for p in ["/lyrics?title=Inconnu&artist=Art", "/lyrics?title=Titre&artist=Art&duration=200&refresh=true"] {
         let (s, raw) = call(&app, "GET", "secret", p, None).await;
-        assert_eq!((s, raw.as_str()), (StatusCode::NOT_FOUND, ""), "{p}");
+        assert_eq!(s, StatusCode::BAD_GATEWAY, "{p}");
+        assert!(json(&raw)["detail"].as_str().unwrap().starts_with("lrclib : LRCLIB"), "{raw}");
     }
     // Validation FastAPI : toutes les erreurs ensemble.
     let (s, raw) = call(&app, "GET", "secret", "/lyrics?title=&duration=0&refresh=peutetre", None).await;
@@ -237,8 +241,10 @@ async fn paroles_depuis_le_cache() {
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(kinds, [("title", "string_too_short"), ("artist", "missing"), ("duration", "greater_than_equal"), ("refresh", "bool_parsing")].map(|(a, b)| (a.to_owned(), b.to_owned())));
     assert_eq!(call(&app, "GET", "nope", "/lyrics?title=a&artist=b", None).await.0, StatusCode::UNAUTHORIZED);
-    // Le préchauffage reste à Python.
-    assert_eq!(call(&app, "POST", "secret", "/lyrics/prefetch", Some("{}")).await.0, StatusCode::NOT_FOUND);
+    // Le préchauffage : rien à faire, ou une validation FastAPI.
+    let (s, raw) = call(&app, "POST", "secret", "/lyrics/prefetch", Some("{}")).await;
+    assert_eq!((s, raw.as_str()), (StatusCode::ACCEPTED, r#"{"queued":0}"#));
+    assert_eq!(call(&app, "POST", "secret", "/lyrics/prefetch", Some(r#"{"tracks":[{"title":"","artist":"a"}]}"#)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 async fn fake_apple() -> String {

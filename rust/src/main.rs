@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod lyrics;
 mod local_library;
 mod audio_probe;
 mod import_playlist;
@@ -78,6 +79,7 @@ async fn main() -> anyhow::Result<()> {
         vault::Vault::new(db.clone(), settings.vault_webhook.as_deref(), settings.audio_vault, settings.audio_vault_backfill),
         playback::server_version(&settings.root),
     );
+    let lyrics = lyrics::build(db.clone(), settings.lyrics_extra_sources, settings.musixmatch_token.as_deref(), &|var| std::env::var(var).ok());
     let state = app::AppState {
         queries: Default::default(),
         suggest: Default::default(),
@@ -98,6 +100,7 @@ async fn main() -> anyhow::Result<()> {
         connect: Default::default(),
         parties: Default::default(),
         mixes: Default::default(),
+        lyrics,
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.
