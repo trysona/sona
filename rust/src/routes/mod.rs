@@ -12,6 +12,7 @@ mod extras;
 mod friends;
 mod history;
 mod home;
+mod instrumental;
 mod library;
 mod local;
 mod moments;
@@ -56,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .merge(friends::routes())
         .merge(history::routes())
         .merge(home::routes())
+        .merge(instrumental::routes())
         .merge(library::routes())
         .merge(local::routes())
         .merge(lyrics::routes())

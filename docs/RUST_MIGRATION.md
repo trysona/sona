@@ -46,11 +46,11 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**137 des 166 routes de l'API sont servies par Rust** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+**138 des 166 routes de l'API sont servies par Rust (137 avant `/instrumental`)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
-| Instrumentale | `GET /instrumental/{source}/{id}` | `services/instrumental.py` (63 l.) | cache en mémoire ; réutilise la recherche YouTube Music et yt-dlp déjà portées | **S** | 1 |
+| Instrumentale | `GET /instrumental/{source}/{id}` | — | **PORTÉE** (`routes/instrumental.rs`) | — | fait |
 | Page publique de partage | `GET /s/{token}`, `GET /s/{token}/preview/{i}` | `services/share.py` + `preview.py` (323 l.) + routeur | vues, extrait de 30 s (ffmpeg), comparaisons du résolveur déjà portées | **M** | 3 |
 | Paroles (fournisseurs) | `POST /lyrics/prefetch` + tout `GET /lyrics` hors cache (refresh, absence, cache périmé) | `services/lyrics.py` (653 l.) + LRCLIB, Musixmatch, Netease, Genius (≈ 870 l.) | course entre sources à délais de grâce, non déterministe : tests sur faux fournisseurs | **M-L** | 2 (le plus visible) |
 | Admin YouTube / yt-dlp | `GET /admin/streaming`, `POST /admin/streaming/selftest`, `/admin/youtube-cookies`, `/admin/ytdlp/update`, `/admin/diagnose/.../use-source` | `youtube_session.py` (243 l.), `ytdlp_updater.py` + `ytdlp_runtime.py` (278 l.) | cookies, version de yt-dlp, cron nocturne ; lit/écrit l'état de lecture de Rust | **M** | 4 |
@@ -472,3 +472,11 @@ Décision du 2026-11-24 : le bot n'est pas porté en Rust, il est fermé. Retir�
 redémarrage (deploy.sh). L'API Python fait désormais les sauvegardes quotidiennes même avec `BOT_TOKEN` et lance la vérification de la session 
 YouTube au démarrage (c'était le bot qui s'en chargeait) ; plus de lien « Ouvrir dans Telegram » sur la page de partage. `BOT_TOKEN` reste utile 
 aux alertes aux admins (API Python et Rust). **À faire sur le serveur : arrêter le service PM2 `sona` (le bot).**
+
+### Phase 5 : instrumentale (karaoké YouTube)
+
+`GET /instrumental/{source}/{id}` (`routes/instrumental.rs`) : choix de l'instrumentale (nom marqué « instrumental », pas un remix, même titre, écart de durée ≤ 4 s ;
+YouTube Music puis repli yt-dlp), résultat gardé en mémoire. Test unitaire sur le choix ; comparaison contre Python sur 11 vrais titres : 6 identiques, 4 vidéos
+différentes, 1 « introuvable » identique, erreurs 422/404 identiques. **Les écarts viennent de YouTube, pas du code** : le même Python, relancé dans deux processus
+différents, ne choisit pas la même vidéo pour « One More Time » ni pour « Lose Yourself » (les résultats de YouTube Music changent d'une session à l'autre ;
+dans un même processus ils sont stables) ; la réponse de Rust pour « Lose Yourself » est celle qu'un second Python redonne.
