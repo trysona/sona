@@ -16,6 +16,7 @@ mod moments;
 mod party;
 mod lyrics;
 mod plays;
+mod playlist_import;
 mod playlists;
 mod public;
 mod resolve;
@@ -57,6 +58,7 @@ pub fn router() -> Router<AppState> {
         .merge(lyrics::routes())
         .merge(moments::routes())
         .merge(party::routes())
+        .merge(playlist_import::routes())
         .merge(playlists::routes())
         .merge(plays::routes())
         .merge(public::routes())

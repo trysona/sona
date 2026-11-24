@@ -384,3 +384,12 @@ suppression (sonde `mutagen` + envoi Discord) et `/stream/exclusive`. `decode_bo
 `GET /djradio/{source}/{id}` (`routes/djradio.rs`, chaîne de tempos) : tirage non reproductible comme en Python, donc comparé sur la forme
 (15 titres, mêmes clés, artistes jamais consécutifs, `exclude` respecté) ; `chain`/`tempo_distance` testés à part. Quota Deezer épuisé =
 liste vide des deux côtés.
+
+### Phase 5 : import de playlists (Rust, Deezer + liste de l'app)
+
+`import_playlist.rs` (rapprochement avec Deezer, rapport, corrections, resynchronisation), `repo/imports.rs`, `routes/playlist_import.rs` :
+`POST /me/playlists/import` (liens Deezer), `/import-tracks`, `/{id}/reimport|sync`, `GET /{id}/import[?status=]`, `POST /{id}/import/{item}`
+(accept/remove/replace). Parité réelle (vraie playlist Deezer de 23 titres + 10 titres « iPhone » dont un introuvable, doublon, version
+remastérisée, corrections, erreurs 400/404/422, autre compte) : **0 écart**. Python reçoit encore : autres plateformes (Spotify, Apple,
+YouTube, SoundCloud, liens courts), l'action `link` d'une correction, la resynchronisation d'une playlist non Deezer, et la boucle
+quotidienne de resynchronisation. Le cas « incertain » n'est couvert que par les tests unitaires (aucun titre incertain dans le jeu d'essai).

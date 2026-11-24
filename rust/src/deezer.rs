@@ -297,6 +297,36 @@ impl Deezer {
         })
     }
 
+    /// Playlist complète pour l'import (au-delà des ~400 titres de `/playlist/{id}`), page par page.
+    pub async fn playlist_for_import(&self, id: &str) -> Result<crate::import_playlist::ExternalPlaylist> {
+        const MAX_TRACKS: usize = 1000;
+        let d = self.get(&format!("/playlist/{}", segment(id)), &[]).await?;
+        let mut tracks = Vec::new();
+        let mut index = 0usize;
+        while tracks.len() < MAX_TRACKS {
+            let page = self.get(&format!("/playlist/{}/tracks", segment(id)), &[("index", index.to_string()), ("limit", "100".into())]).await?;
+            let items: Vec<&Value> = data(&page).collect();
+            for t in &items {
+                if truthy_id(t.get("id")).is_some() {
+                    tracks.push(track_from_json(t)?);
+                }
+            }
+            let has_next = page.get("next").is_some_and(|n| !n.is_null() && n.as_str() != Some(""));
+            if items.is_empty() || !has_next {
+                break;
+            }
+            index += items.len();
+        }
+        tracks.truncate(MAX_TRACKS);
+        Ok(crate::import_playlist::ExternalPlaylist {
+            name: text(&d, "title").unwrap_or_else(|| "Playlist Deezer".into()),
+            description: text(&d, "description"),
+            cover_url: largest_image(&d, "picture"),
+            tracks,
+            note: None,
+        })
+    }
+
     pub async fn artist(&self, id: &str) -> Result<ArtistInfo> {
         self.cached("artist", id, |c| if let Cached::Artist(a) = c { Some(a.clone()) } else { None }, Cached::Artist, async {
             artist_from_json(&self.get(&format!("/artist/{}", segment(id)), &[]).await?)

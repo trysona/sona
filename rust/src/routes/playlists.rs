@@ -1,6 +1,6 @@
 //! `/me/playlists` : création, lecture, modification, ajout / retrait / ordre des
-//! morceaux. Restent à Python (phase 5) : `/import`, `/import-tracks`, `/reimport`,
-//! `/sync`, et le rapport d'import `/{id}/import[/{item}]`.
+//! morceaux. L'import (`playlist_import.rs`) est porté pour Deezer et les listes de l'app ;
+//! les autres plateformes restent chez Python.
 
 use std::collections::BTreeSet;
 
@@ -102,7 +102,7 @@ fn not_found() -> ApiError {
 }
 
 /// Playlist du compte appelant (renommer, supprimer…).
-async fn owned(db: &SqlitePool, user_id: i64, id: i64) -> Result<Playlist, ApiError> {
+pub(super) async fn owned(db: &SqlitePool, user_id: i64, id: i64) -> Result<Playlist, ApiError> {
     repo::playlist_get(db, user_id, id).await.map_err(ApiError::internal)?.ok_or_else(not_found)
 }
 
@@ -114,7 +114,7 @@ async fn accessible(db: &SqlitePool, user_id: i64, id: i64, edit: bool) -> Resul
     if p.user_id == user_id || allowed.contains(&p.visibility.as_str()) { Ok(p) } else { Err(not_found()) }
 }
 
-async fn out(db: &SqlitePool, user_id: i64, p: Playlist) -> Result<PlaylistOut, ApiError> {
+pub(super) async fn out(db: &SqlitePool, user_id: i64, p: Playlist) -> Result<PlaylistOut, ApiError> {
     let owner_name = if p.user_id == user_id {
         None
     } else {
