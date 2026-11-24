@@ -199,3 +199,19 @@ pub async fn import_counts(db: &SqlitePool, playlist_id: i64) -> Result<std::col
     let rows: Vec<(String, i64)> = sqlx::query_as("SELECT status, COUNT(*) FROM playlist_import_items WHERE playlist_id=? GROUP BY status").bind(playlist_id).fetch_all(db).await?;
     Ok(rows.into_iter().collect())
 }
+
+/// Playlists importées depuis un lien, pas resynchronisées depuis `synced_before` (ni en cours d'import) : (id, nom, lien d'origine).
+pub async fn playlists_to_sync(db: &SqlitePool, synced_before: &str) -> Result<Vec<(i64, String, String)>> {
+    sqlx::query_as(
+        "SELECT id, name, origin_url FROM playlists WHERE origin_url IS NOT NULL AND import_status != 'importing'
+         AND COALESCE(synced_at, created_at) < ? ORDER BY COALESCE(synced_at, created_at)",
+    )
+    .bind(synced_before)
+    .fetch_all(db)
+    .await
+}
+
+/// Au démarrage : un import resté « en cours » a été coupé par un redémarrage du serveur, il ne reprendra pas.
+pub async fn playlists_fail_interrupted_imports(db: &SqlitePool) -> Result<()> {
+    sqlx::query("UPDATE playlists SET import_status='failed', import_error='Import interrompu (redémarrage du serveur) : relance-le.' WHERE import_status='importing'").execute(db).await.map(|_| ())
+}

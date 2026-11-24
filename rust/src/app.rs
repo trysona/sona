@@ -131,6 +131,7 @@ pub(crate) mod tests {
             downloads_dir: std::env::temp_dir().join("sona-test-cache"),
             stream_cache_dir: std::env::temp_dir().join("sona-test-stream"),
             exclusives_cache_dir: std::env::temp_dir().join("sona-test-exclusives"),
+            backup_dir: std::env::temp_dir().join("sona-test-backups"),
             stream_cache_max_mb: 2048,
             karaoke_dir: std::env::temp_dir().join("sona-test-karaoke"),
             ffmpeg_path: "ffmpeg".into(),

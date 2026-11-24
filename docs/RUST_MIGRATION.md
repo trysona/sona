@@ -509,3 +509,12 @@ de lecture causée par les cookies (au plus une par quart d'heure) : l'écart si
 (`Playback::set_cookies`). Parité contre Python, 22 étapes (état, validations 422/403, essai de lecture réel, `use-source` YouTube/SoundCloud, table `stream_sources`) :
 **0 écart**, y compris le verdict de la session (« déconnectée » avec les cookies de développement). Non lancés (ils modifieraient les vrais cookies ou le venv) : un envoi de cookies
 valides et `/admin/ytdlp/update`.
+
+### Phase 5 : tâches de fond (sauvegardes, resynchronisation, imports interrompus)
+
+`rust/src/tasks.rs`, **éteintes par défaut** (`SONA_RUST_TASKS=1` pour les allumer, uniquement quand Python n'est plus lancé : il garde les siennes et elles se doubleraient) :
+sauvegarde quotidienne de la base (`VACUUM INTO`, droits 0600/0700, 7 conservées, envoi gzip optionnel vers `BACKUP_UPLOAD_URL`, une sauvegarde immédiate si la dernière a plus d'un
+jour), resynchronisation horaire des playlists importées depuis plus de 24 h (seules les sources lues par Rust : Deezer, Spotify sans API, SoundCloud), import resté « en cours »
+marqué en échec au démarrage. Vérifié : test unitaire (ménage, échéance), et un vrai démarrage sur une copie de la base : sauvegarde créée en 20 ms, `integrity_check` « ok », même
+nombre de tables et de playlists, import coupé marqué « Import interrompu (redémarrage du serveur) : relance-le. ». Non vérifié : l'envoi distant (pas de bucket), la boucle de
+resynchronisation (aucune playlist importée assez ancienne en local). Restent à Python : karaoké de nuit, mise à jour nocturne de yt-dlp (cron), resynchronisation des playlists Apple/YouTube.

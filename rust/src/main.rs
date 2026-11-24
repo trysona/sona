@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod tasks;
 mod youtube_session;
 mod lyrics;
 mod local_library;
@@ -107,6 +108,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Une session YouTube morte se voit au démarrage plutôt qu'au premier téléchargement raté.
     youtube_session::schedule_check(&state, "démarrage");
+    tasks::spawn_all(&state);
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.
     if std::env::var("SONA_RUST_VAULT_BACKFILL").is_ok_and(|v| v == "1") {
         tokio::spawn(state.playback.vault.clone().backfill_loop());

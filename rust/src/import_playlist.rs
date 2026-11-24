@@ -326,6 +326,11 @@ pub fn spawn_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, r
     tokio::spawn(async move { run_import(s, playlist_id, link, replace, playlist).await });
 }
 
+/// Import mené jusqu'au bout dans la tâche appelante (resynchronisation automatique, une playlist après l'autre).
+pub async fn run_import_now(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>) {
+    run_import(s, playlist_id, link, replace, playlist).await;
+}
+
 async fn run_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>) {
     let origin = link.as_ref().map_or("appareil", |l| l.source);
     match import(&s, playlist_id, link.as_ref(), replace, playlist, origin).await {
