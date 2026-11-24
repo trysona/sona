@@ -335,14 +335,16 @@ impl Deezer {
         .await
     }
 
-    /// (albums, singles et EP). `/artist/{id}/albums` ne dit pas de qui sont les albums : l'artiste
+    /// (albums, singles et EP). `/artist/{id}/albums` ne dit pas de qui sont les albums : l'artiste (le nom de l'appelant, sinon
     /// (demandé à Deezer au besoin) est reporté sur chacun.
-    pub async fn artist_albums(&self, id: &str) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>)> {
+    pub async fn artist_albums(&self, id: &str, known_name: Option<&str>) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>)> {
         self.cached("albums", id, |c| if let Cached::Albums(a) = c { Some(a.clone()) } else { None }, Cached::Albums, async {
             let d = self.get(&format!("/artist/{}/albums", segment(id)), &[("limit", "100".into())]).await?;
             let entries: Vec<&Value> = data(&d).collect();
             let named = |e: &Value| text(obj(e, "artist"), "name").is_some();
-            let artist_name = if entries.iter().any(|e| !named(e)) {
+            let artist_name = if let Some(n) = known_name.filter(|_| entries.iter().any(|e| !named(e))) {
+                Some(n.to_owned())
+            } else if entries.iter().any(|e| !named(e)) {
                 match self.get(&format!("/artist/{}", segment(id)), &[]).await.and_then(|v| artist_from_json(&v)) {
                     Ok(a) => Some(a.name),
                     Err(_) => None,

@@ -1,6 +1,6 @@
 //! Petits plus de l'app : playlists intelligentes, « il y a un an », carte des écoutes, défis et badges
 //! (`app/api/routers/extras.py` et ses services), et le Blend entre amis (`services/blend.py`).
-//! Restent chez Python : sorties, mixes, titre du jour, humeur, DJ vocal, instrumentale, radio de découverte,
+//! Restent chez Python : DJ vocal, instrumentale,
 //! reconnaissance (ils appellent des fournisseurs de musique).
 
 use std::collections::{HashMap, HashSet};
@@ -33,6 +33,8 @@ pub fn routes() -> Router<AppState> {
         .route("/map", get(map))
         .route("/challenges", get(challenges))
         .route("/friends/{account_id}/blend", get(blend))
+        .route("/releases", get(releases))
+        .route("/discover/radio/{source}/{artist_id}", get(discover_radio))
 }
 
 type Params = HashMap<String, String>;
@@ -405,4 +407,88 @@ async fn blend(State(s): State<AppState>, Approved(c): Approved, Path(account_id
         "shared_artists": shared_artists,
         "tracks": tracks.into_iter().map(full_track).collect::<Vec<_>>(),
     })))
+}
+
+// ── Sorties et radio de découverte (appellent Deezer) ───────────────────────
+
+const RELEASE_WINDOW_DAYS: i64 = 21;
+
+async fn releases(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Vec<Value>>, ApiError> {
+    let since = to_utc_iso(&(Utc::now() - Duration::days(90)));
+    let plays = repo::plays_between(&s.db, c.user_id, Some(&since), None).await.map_err(ApiError::internal)?;
+    let mut ranked = top_artists(&plays, 15);
+    crate::artist_photos::fix(&s, &mut ranked, 15).await;
+    let artists: Vec<(String, String)> = ranked.into_iter().filter(|a| a.source.as_deref() == Some("deezer")).filter_map(|a| a.source_id.filter(|i| !i.is_empty()).map(|i| (a.name, i))).collect();
+
+    let today = chrono::Local::now().date_naive();
+    let oldest = today - Duration::days(RELEASE_WINDOW_DAYS);
+    let gate = tokio::sync::Semaphore::new(4);
+    let groups = futures_util::future::join_all(artists.iter().map(|(name, id)| {
+        let (s, gate) = (&s, &gate);
+        async move {
+            let Ok((albums, singles)) = ({
+                let _permit = gate.acquire().await;
+                s.deezer.artist_albums(id, Some(name)).await
+            }) else {
+                return Vec::new();
+            };
+            albums
+                .into_iter()
+                .chain(singles)
+                .filter_map(|a| {
+                    let date = a.release_date.clone().unwrap_or_default();
+                    let released = NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok().filter(|d| date.len() == 10 && (oldest..=today).contains(d))?;
+                    let _ = released;
+                    let kind = match a.record_type.as_deref().unwrap_or("").to_lowercase().as_str() {
+                        "album" => "Album",
+                        "ep" => "EP",
+                        "single" => "Single",
+                        _ => "Sortie",
+                    };
+                    Some((a.source_id.clone(), date, json!({
+                        "source": a.source, "source_id": a.source_id, "title": a.title,
+                        "artist": if a.artist.is_empty() { name.clone() } else { a.artist },
+                        "artist_source_id": a.artist_source_id.filter(|i| !i.is_empty()).unwrap_or_else(|| id.clone()),
+                        "cover_url": a.cover_url, "release_date": a.release_date, "kind": kind, "track_count": a.track_count,
+                    })))
+                })
+                .collect::<Vec<_>>()
+        }
+    }))
+    .await;
+    // Dictionnaire Python : la 1re position gagne, la dernière valeur écrase.
+    let mut order: Vec<String> = Vec::new();
+    let mut by_id: HashMap<String, (String, Value)> = HashMap::new();
+    for (id, date, v) in groups.into_iter().flatten() {
+        if by_id.insert(id.clone(), (date, v)).is_none() {
+            order.push(id);
+        }
+    }
+    let mut out: Vec<(String, Value)> = order.into_iter().filter_map(|id| by_id.remove(&id)).collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(Json(out.into_iter().map(|(_, v)| v).collect()))
+}
+
+async fn discover_radio(
+    State(s): State<AppState>,
+    Approved(c): Approved,
+    Path((source, artist_id)): Path<(String, String)>,
+    Query(q): Query<Params>,
+) -> Result<Json<Vec<Track>>, ApiError> {
+    match source.as_str() {
+        "deezer" => {}
+        "apple" | "spotify" | "youtube" => return Ok(Json(Vec::new())),
+        _ => return Err(ApiError::new(StatusCode::BAD_REQUEST, &source)),
+    }
+    let related = s.deezer.related_artists(&artist_id).await.map_err(super::catalog::provider)?;
+    let plays = repo::plays_between(&s.db, c.user_id, None, None).await.map_err(ApiError::internal)?;
+    let mut known: HashSet<String> = plays.iter().map(|p| p.artist.to_lowercase()).collect();
+    known.insert(q.get("artist").map(|a| a.to_lowercase()).unwrap_or_default());
+    let fresh: Vec<_> = related.into_iter().filter(|a| !known.contains(&a.name.to_lowercase())).take(10).collect();
+    let batches = futures_util::future::join_all(fresh.iter().map(|a| async { s.deezer.artist_top_tracks(&a.source_id).await.map(|t| t.into_iter().take(3).collect::<Vec<_>>()).unwrap_or_default() })).await;
+    let mut out = Vec::new();
+    for i in 0..3 {
+        out.extend(batches.iter().filter_map(|b| b.get(i)).cloned().map(Track::from));
+    }
+    Ok(Json(out))
 }

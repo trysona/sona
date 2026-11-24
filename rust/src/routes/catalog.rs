@@ -199,7 +199,7 @@ async fn radio(
 
 async fn albums_of(s: &AppState, v: Src, artist_id: &str) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>), ApiError> {
     match v {
-        Src::Deezer => s.deezer.artist_albums(artist_id).await.map_err(provider),
+        Src::Deezer => s.deezer.artist_albums(artist_id, None).await.map_err(provider),
         Src::Apple => s.apple.artist_albums(artist_id).await.map_err(provider),
         Src::Spotify => Err(spotify_unavailable()),
     }

@@ -362,3 +362,10 @@ Parité réelle, vrais artistes et radios Deezer : mêmes mixes (nom, sous-titre
 titre à titre** (mélange des artistes proches reproduit), **même titre du jour** pour deux comptes, même humeur et même météo, mêmes 422.
 Seul le « Mix du jour » ne se compare pas titre à titre : les radios de Deezer sont un nouveau tirage à chaque appel.
 Reste à Python (phase 5) : `/releases`, `/dj/intro`, `/instrumental`, `/discover/radio`, `/recognize`, `tv`.
+
+### Sorties et radio de découverte (Rust)
+
+`GET /releases` et `GET /discover/radio/{source}/{artist_id}` sont portés (`routes/extras.rs`). Comparés à Python sur 12 vrais
+artistes : 11 sorties identiques (même ordre, même JSON), radios identiques ; seul écart ponctuel = quota Deezer (502 des deux côtés).
+`deezer.artist_albums` prend le nom de l'appelant (Python le reporte sur les albums sans artiste). Restent chez Python : `/dj/intro`,
+`/instrumental`, `/recognize`, `tv`.
