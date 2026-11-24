@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod local_library;
 mod audio_probe;
 mod import_playlist;
 mod artist_bio;

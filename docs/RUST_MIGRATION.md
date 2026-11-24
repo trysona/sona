@@ -411,3 +411,13 @@ Parité contre un **faux webhook Discord** (`mock_discord.py`, pas de vrai salon
 dont des pochettes intégrées : 55 étapes (ajouts, doublon 409, 415/400/422/403, versions, flux + Range + 404, pochettes, suppressions), **0 écart**,
 mêmes libellés de qualité (« MP3 64 kbps », « FLAC 24 bits / 96 kHz », « AAC 121 kbps ») et mêmes octets. Non testé : le vrai Discord (URLs CDN signées
 expirant, 429), le 503 sans webhook. Reste à Python : la musique locale (`/local*`, qui partage `audio_probe` à terme).
+
+### Phase 5 : musique locale
+
+`local_library.rs` (tags lofty, empreinte du chemin, `normalize`, scan incrémental, pochette intégrée ou `cover.jpg`), `repo/local.rs`,
+`routes/local.rs` : `/local/status|scan|tracks|tracks/{id}|cover/{id}`, et dans `routes/stream.rs` : `/stream/local/{id}`, le remplacement par
+le fichier local avec la qualité « Lossless » (ISRC puis « artiste titre »), `/prepare` (`local: true`). Avec `LOCAL_MUSIC_DIR` posé, le groupe
+lecture reste donc à Rust (l'ancienne exception « tout chez Python » est levée). Parité : arbre de 11 fichiers (FLAC avec ISRC, MP3 ID3, M4A, WAV
+sans tags, fichier sans tag → artiste/album déduits des dossiers, albumartist seul, accents + `(feat.)`, caché, non audio, corrompu, titre
+blanc), 51 étapes dont recherche, pagination, 422, flux + Range + en-têtes `X-Audio-*`, pochettes (intégrée, dossier, absente), disparition
+d'un fichier, remplacement d'un titre Deezer réel : **0 écart**. `LOCAL_MUSIC_DIR` relatif = relatif à la racine du dépôt, comme Python.

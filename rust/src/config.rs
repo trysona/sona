@@ -13,7 +13,7 @@ pub struct Settings {
     pub lastfm_user: Option<String>,
     pub spotify_configured: bool,
     /// Dossier de musique locale configuré : le fichier lossless prime alors sur le cache, Python tranche.
-    pub local_music_dir: bool,
+    pub local_music_dir: Option<PathBuf>,
     /// Adresse publique de l'API pour fabriquer les liens de partage (sans « / » final).
     pub share_base_url: Option<String>,
     pub bot_token: Option<String>,
@@ -82,7 +82,7 @@ pub fn load() -> Settings {
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
         lastfm_user: var("LASTFM_USER"),
         spotify_configured: var("SPOTIFY_CLIENT_ID").is_some() && var("SPOTIFY_CLIENT_SECRET").is_some(),
-        local_music_dir: var("LOCAL_MUSIC_DIR").is_some(),
+        local_music_dir: var("LOCAL_MUSIC_DIR").map(|d| if Path::new(&d).is_absolute() { PathBuf::from(d) } else { root.join(d) }),
         share_base_url: var("SHARE_BASE_URL").map(|u| u.trim_end_matches('/').to_owned()),
         bot_token: var("BOT_TOKEN"),
         admin_lastfm_users: var("ADMIN_LASTFM_USERS")

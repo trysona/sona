@@ -1,8 +1,7 @@
 //! Le groupe lecture (`app/api/routers/stream.py`) : `/stream`, `/prepare`, `/analysis`, `/wrong-version`
 //! et le diagnostic admin. Ils partagent l'état de `playback.rs`, d'où leur bascule d'un bloc.
 //!
-//! Restent chez Python : musique locale (et tout dès que `LOCAL_MUSIC_DIR` est posé : le lossless
-//! prime sur le cache), Spotify avec identifiants d'API, sources inconnues, `HEAD`, `Range` multiple, mal formé
+//! Restent chez Python : Spotify avec identifiants d'API, sources inconnues, `HEAD`, `Range` multiple, mal formé
 //! ou insatisfaisable. Chaque titre a ainsi un seul propriétaire de son état en mémoire.
 
 use std::{collections::HashMap, io::SeekFrom, path::Path as FsPath, time::SystemTime};
@@ -41,7 +40,7 @@ pub fn routes() -> Router<AppState> {
 
 /// Ce groupe est à Rust pour cette source ; sinon Python, seul propriétaire de son état.
 fn handled(s: &AppState, source: &str) -> bool {
-    !s.settings.local_music_dir && (matches!(source, "youtube" | "soundcloud") || crate::routes::catalog_src(s, source).is_some())
+    (matches!(source, "youtube" | "soundcloud") || crate::routes::catalog_src(s, source).is_some())
 }
 
 type Params = HashMap<String, String>;
@@ -156,13 +155,22 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
     }
     if source == "exclusive" && req.method() == axum::http::Method::GET {
         let (file, ctype) = super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
-        return serve_file(s, req, file.to_string_lossy().into_owned(), ctype, false).await;
+        return serve_file(s, req, file.to_string_lossy().into_owned(), ctype, false, Vec::new()).await;
+    }
+    if req.method() == axum::http::Method::GET {
+        if let Some((path, ctype, row)) = local_file(&s, &source, &source_id, quality).await {
+            let extra = vec![("X-Audio-Quality", crate::local_library::row_quality_label(&row)), ("X-Audio-Lossless", row.lossless.to_string())];
+            return serve_file(s, req, path.to_string_lossy().into_owned(), ctype.to_owned(), false, extra).await;
+        }
+        if source == "local" {
+            return Err(ApiError::new(StatusCode::NOT_FOUND, "Fichier introuvable dans ta musique locale."));
+        }
     }
     if !handled(&s, &source) {
         return Ok(python(s, req).await);
     }
     if let Some((file, ctype)) = playback::cached_file(&s, &source, &source_id, format, quality).await? {
-        return serve_file(s, req, file, ctype, true).await;
+        return serve_file(s, req, file, ctype, true, Vec::new()).await;
     }
     // Pas encore en cache : sans yt-dlp, ou pour un autre verbe que GET, Python.
     if s.playback.ytdlp.is_none() || req.method() != axum::http::Method::GET {
@@ -186,11 +194,28 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
         }
     }
     let (file, ctype) = playback::ensure_file(&s, &source, &source_id, quality, format).await?;
-    serve_file(s, req, file, ctype, false).await
+    serve_file(s, req, file, ctype, false, Vec::new()).await
+}
+
+/// Fichier de ta musique locale à servir tel quel (sans réencodage), ou `None`. Un titre `local` vient forcément de là ; avec la qualité
+/// « Lossless », un titre d'une autre source est remplacé par ton fichier s'il existe (ISRC, sinon artiste + titre).
+async fn local_file(s: &AppState, source: &str, source_id: &str, quality: &str) -> Option<(std::path::PathBuf, &'static str, repo::LocalRow)> {
+    let root = s.settings.local_music_dir.clone()?;
+    let row = if source == "local" {
+        repo::local_get(&s.db, source_id).await.ok()?
+    } else if quality == "lossless" {
+        let track = playback::track_for(s, source, source_id).await.ok()?;
+        repo::local_find(&s.db, &crate::local_library::normalize(&track.artist, &track.title), track.isrc.as_deref()).await.ok()?
+    } else {
+        None
+    }?;
+    let (r, p) = (root, row.clone());
+    let path = tokio::task::spawn_blocking(move || crate::local_library::resolve_path(&r, &p)).await.ok()??;
+    Some((path, crate::local_library::row_media_type(&row), row))
 }
 
 /// Fichier du cache, avec `Range` simple, `ETag`, `Last-Modified` (comme `FileResponse` de Starlette).
-async fn serve_file(s: AppState, req: Request, file_path: String, content_type: String, touch_it: bool) -> Result<Response, ApiError> {
+async fn serve_file(s: AppState, req: Request, file_path: String, content_type: String, touch_it: bool, extra: Vec<(&'static str, String)>) -> Result<Response, ApiError> {
     if touch_it {
         touch(file_path.clone());
     }
@@ -237,6 +262,11 @@ async fn serve_file(s: AppState, req: Request, file_path: String, content_type: 
     set(h, header::CONTENT_LENGTH, &(end - start).to_string());
     set(h, header::LAST_MODIFIED, &last_modified);
     set(h, header::ETAG, &tag);
+    for (name, value) in &extra {
+        if let (Ok(n), Ok(v)) = (header::HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
+            h.insert(n, v);
+        }
+    }
     if status == StatusCode::PARTIAL_CONTENT {
         set(h, header::CONTENT_RANGE, &format!("bytes {start}-{}/{size}", end - 1));
     }
@@ -250,6 +280,12 @@ async fn prepare(State(s): State<AppState>, _: Approved, Path((source, source_id
     if source == "exclusive" {
         super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
         return Ok(axum::Json(serde_json::json!({"ready": true})).into_response());
+    }
+    if local_file(&s, &source, &source_id, quality).await.is_some() {
+        return Ok(axum::Json(serde_json::json!({"ready": true, "local": true})).into_response());
+    }
+    if source == "local" {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Fichier introuvable dans ta musique locale."));
     }
     if !handled(&s, &source) || s.playback.ytdlp.is_none() {
         return Ok(python(s, req).await);
