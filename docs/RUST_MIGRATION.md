@@ -334,3 +334,10 @@ l'hôte, propositions et votes, plafond de 5 par personne, réactions, discussio
 retrait, attente `since`/`wait`) : identique. Seuls écarts : les codes tirés au hasard d'une session créée en fin de scénario.
 `tv` (protocole « Lounge » de YouTube) n'est pas portée : elle ne se vérifie que sur une vraie TV, et elle lit `stream_sources`,
 déjà propriété de Rust pour la lecture.
+
+## `/stats/recap` (2026-11-24)
+
+`recap.rs` : le récap en story (personnalité d'écoute, plus gros jour, premier et titre favori, classement parmi les amis).
+Parité réelle : 117 requêtes (3 comptes x week/month/year x 4 décalages x 3 fuseaux, plus 409/400/422/401) : **0 écart**.
+Reste à Python en phase 5 : `/friends/{id}/blend` (utilise `random.Random(graine)` de Python : il faut reproduire le Mersenne Twister
+et le `shuffle` pour obtenir le même mélange), `/home`, `/extras`, `tv`.

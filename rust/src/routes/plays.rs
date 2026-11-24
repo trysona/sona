@@ -32,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/plays/recent", get(recent))
         .route("/stats/live", get(live))
         .route("/stats", get(get_stats))
+        .route("/stats/recap", get(get_recap))
 }
 
 #[derive(Deserialize)]
@@ -340,4 +341,17 @@ async fn get_stats(State(s): State<AppState>, Approved(c): Approved, RawQuery(ra
     artist_photos::fix(&s, &mut report.top_artists, 12).await;
     artist_photos::fix(&s, &mut report.discoveries, 6).await;
     Ok(Json(report))
+}
+
+/// Récap en story : le récap d'une période sort quand elle est finie.
+async fn get_recap(State(s): State<AppState>, Approved(c): Approved, RawQuery(raw): RawQuery, Query(q): Query<HashMap<String, String>>) -> Result<Json<Value>, ApiError> {
+    let period = q.get("period").map_or("month", String::as_str);
+    let offset = int_param(raw.as_deref(), "offset", 0, -600, Some(0))?;
+    if !["week", "month", "year"].contains(&period) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Période inconnue : {period}")));
+    }
+    if offset >= 0 {
+        return Err(ApiError::new(StatusCode::CONFLICT, &crate::recap::available_message(period)));
+    }
+    Ok(Json(crate::recap::compute(&s, c.user_id, period, offset, q.get("tz").map(String::as_str), None).await.map_err(ApiError::internal)?))
 }

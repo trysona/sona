@@ -22,6 +22,7 @@ mod models;
 mod party;
 mod playback;
 mod presence;
+mod recap;
 mod proxy;
 mod preview;
 mod repo;
