@@ -5,7 +5,13 @@ use axum::{
     http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE},
 };
 use sqlx::SqlitePool;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::{
+    compression::{
+        CompressionLayer,
+        predicate::{NotForContentType, Predicate, SizeAbove},
+    },
+    cors::{Any, CorsLayer},
+};
 
 use crate::{config::Settings, proxy, routes};
 
@@ -49,8 +55,12 @@ pub fn router(state: AppState) -> Router {
         .allow_methods(Any)
         .allow_headers(Any)
         .expose_headers([CONTENT_LENGTH, CONTENT_RANGE, ACCEPT_RANGES]);
+    // gzip des réponses natives, comme `GZipExceptStream` de Python (JSON ≥ 1 Ko) : jamais l'audio, dont les requêtes `Range`
+    // exigent les octets tels quels. Les réponses relayées arrivent déjà compressées (ou non) de Python et ne sont pas touchées.
+    let gzip = CompressionLayer::new().gzip(true).compress_when(SizeAbove::new(1024).and(NotForContentType::new("audio/")).and(NotForContentType::IMAGES));
     routes::router()
         .route_layer(cors)
+        .route_layer(gzip)
         .fallback(proxy::fallback)
         // Chemin porté pour certaines méthodes seulement : les autres restent à Python.
         .method_not_allowed_fallback(proxy::fallback)

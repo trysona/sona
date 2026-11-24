@@ -37,9 +37,52 @@ Règles :
 | 3 | **Groupe lecture** : résolveur, `yt-dlp`, `ytmusicapi`, `/stream`, caches, coffre Drivecord, `/analysis`, `stream_health` + `/health` + `/diagnose`, `youtube_session` | |
 | 4a | **Écoutes et présence** (`presence.rs`, `stats.rs`, `artist_photos.rs`, `routes/{plays,friends}.rs`) : `POST /plays`, `POST/DELETE /plays/now`, `GET /plays/recent`, `/stats/live`, `/stats`, `GET /friends`, `/friends/{id}`, `/p/{token}/now`, `PUT /auth/me` (la présence en mémoire est lue par toutes ces routes). Parité réelle : 94 requêtes, **0 écart** | **fait** |
 | 4b | **Fait** : `device_login`, `connect`, `party` (état en mémoire, parité réelle). **Reporté en phase 5** (sans état mémoire à partager, donc sans risque de cohabitation) : `tv` (protocole Lounge de YouTube, vérifiable seulement sur une vraie TV), `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `plays` et appellent des fournisseurs) | **fait** |
-| 5 | Exclus, bibliothèque locale, karaoké (`ort`), `/recognize` (Shazam), import de playlists, tâches de nuit (backups, màj yt-dlp, sync) | |
+| 5 | Exclus, bibliothèque locale, import de playlists, bio, radios, sorties : **faits** (voir les sections « Phase 5 » plus bas). **Reste** : karaoké (`ort`), `/recognize`, `/dj/intro`, `/instrumental`, `tv`, fournisseurs de paroles, imports Last.fm, admin YouTube/yt-dlp, page `/s/{token}`, tâches de nuit : voir « Point de situation » | **en cours** |
 | 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | **annulée** : bot fermé |
-| 7 | Bascule : Rust propriétaire du schéma et des migrations, `deploy.sh` + CI + `install_oracle.sh` en cargo, retrait du Python | |
+| 7 | Bascule en deux temps (`docs/BASCULE_RUST.md`) : **7a** Rust devant, Python en sidecar sur 8001 (scripts `deploy/rust.sh`, job CI `rust`, `deploy.sh` : **prêt, pas lancé**) ; **7b** retrait du Python (Rust propriétaire du schéma et des tâches de fond) après le reste de la phase 5 | **7a préparée** |
+
+## Point de situation (24/11/2026)
+
+Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
+L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
+
+**137 des 166 routes de l'API sont servies par Rust** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+
+| Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
+|--------|--------|--------------------|----------------------------|--------|---------------|
+| Instrumentale | `GET /instrumental/{source}/{id}` | `services/instrumental.py` (63 l.) | cache en mémoire ; réutilise la recherche YouTube Music et yt-dlp déjà portées | **S** | 1 |
+| Page publique de partage | `GET /s/{token}`, `GET /s/{token}/preview/{i}` | `services/share.py` + `preview.py` (323 l.) + routeur | vues, extrait de 30 s (ffmpeg), comparaisons du résolveur déjà portées | **M** | 3 |
+| Paroles (fournisseurs) | `POST /lyrics/prefetch` + tout `GET /lyrics` hors cache (refresh, absence, cache périmé) | `services/lyrics.py` (653 l.) + LRCLIB, Musixmatch, Netease, Genius (≈ 870 l.) | course entre sources à délais de grâce, non déterministe : tests sur faux fournisseurs | **M-L** | 2 (le plus visible) |
+| Admin YouTube / yt-dlp | `GET /admin/streaming`, `POST /admin/streaming/selftest`, `/admin/youtube-cookies`, `/admin/ytdlp/update`, `/admin/diagnose/.../use-source` | `youtube_session.py` (243 l.), `ytdlp_updater.py` + `ytdlp_runtime.py` (278 l.) | cookies, version de yt-dlp, cron nocturne ; lit/écrit l'état de lecture de Rust | **M** | 4 |
+| Imports Last.fm | `GET/POST /stats/import/lastfm`, `GET/POST /library/lastfm-loved/import` | `providers/lastfm.py` (134 l.) + routeurs | tâche de fond avec état par compte ; clé API Last.fm absente en local (pas de parité réelle possible, seulement faux serveur) | **M** | 5 |
+| `/dj/intro` | 1 | `services/dj_voice.py` (152 l.) + `edge-tts` | voix neuronale Edge (WebSocket + jeton `Sec-MS-GEC`, protocole non documenté, change) ; texte tiré au hasard | **M**, fragile | 6 |
+| `/recognize` | 1 | `services/recognize.py` (69 l.) + `shazamio` | empreinte audio Shazam (FFT, pics, signature) à réécrire ou à reprendre d'une crate | **M-L** | 7 |
+| TV / PS5 | 6 (`/tv/*`) | `services/tv_cast.py` (346 l.) | protocole Lounge de YouTube ; écrans associés en mémoire ; **vérifiable seulement sur une vraie TV** | **M**, non testable ici | 8 |
+| Karaoké | 6 (`/karaoke/*`, `/stream/.../karaoke/{stem}`) | `services/karaoke.py` (640 l.) + `separation.py` (247 l.) | séparation MDX-Net ONNX (STFT numpy → `ort` + FFT en Rust, modèles dans `data/models`), file et tâche de nuit en mémoire ; tests numériques par tolérance | **L** | 9 |
+| Site statique | `GET /web`, `GET /web/{chemin}` | `app/api/main.py` (sert `web/`) | **hors périmètre : le site est géré à part** ; Rust le relaie à Python tant qu'il n'est pas servi autrement | — | — |
+
+Cas relayés **à l'intérieur de routes déjà portées** (à porter avec le groupe de leur source, sinon Python reste indispensable) :
+
+- catalogue (`/tracks`, `/albums`, `/artists`, `/playlists`, radios, crédits…) pour les sources `youtube` et `soundcloud` (yt-dlp / ytmusicapi), et pour Spotify **avec** identifiants d'API ;
+- `/search` côté YouTube, `/resolve` pour les liens YouTube / SoundCloud / courts ; `POST/DELETE /library`, partages et `/stream` pour ces mêmes sources ;
+- import de playlists depuis Apple Music et YouTube (ytmusicapi), liens courts, action « coller un lien », resynchronisation quotidienne.
+
+Tâches de fond qui n'existent que côté Python : sauvegardes quotidiennes (`services/backup.py`, 163 l., portage simple avec `VACUUM INTO`),
+vérification de la session YouTube (`youtube_session.py`), resynchronisation quotidienne des playlists, karaoké de nuit, rattrapage du coffre
+(Rust en a un, éteint), cron yt-dlp, `playlists_fail_interrupted_imports` au démarrage, **schéma et migrations de la base** (`app/db/database.py`).
+
+Dépendances Python à faire disparaître pour retirer le venv : `fastapi`, `uvicorn`, `aiosqlite`, `httpx`, `ytmusicapi`, `mutagen`, `edge-tts`,
+`shazamio`, `numpy`, `onnxruntime`, `yt-dlp` (à installer comme binaire autonome : Rust l'appelle déjà en sous-processus) — plus `deno` pour yt-dlp.
+
+**Retirer Python (7b) suppose donc** : les 9 groupes ci-dessus, les sources `youtube` / `soundcloud` du catalogue, l'import Apple / YouTube,
+les 6 tâches de fond, et le schéma. Ordre proposé : instrumentale → paroles → page de partage → admin YouTube/yt-dlp + sauvegardes + session YouTube
+→ sources YouTube/SoundCloud du catalogue et imports → Last.fm → `/dj/intro` → `/recognize` → TV → karaoké → schéma et migrations.
+Chaque étape garde la méthode : état à un seul propriétaire, parité contre Python (ou faux serveur quand le service externe n'est pas joignable).
+
+**Inconnues à trancher** : garder Python en sidecar de façon permanente pour les 3 groupes les plus coûteux et les moins utilisés (karaoké, TV, Shazam) plutôt que
+de les porter ? Cela revient à rester en 7a pour eux (Rust devant, un petit Python derrière) — à décider avec l'usage réel de ces fonctions.
+
+Vérification Linux : la compilation release et les 62 tests passent sous Ubuntu x86_64 (WSL) ; un serveur `ubuntu-latest` est prévu en CI (`.github/workflows/tests.yml`, job `rust`).
 
 ## Lancer en local
 

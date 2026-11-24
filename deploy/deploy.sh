@@ -31,6 +31,16 @@ main() {
             echo "Redémarré : $name"
         fi
     done
+    # Serveur Rust devant l'API : seulement s'il a été installé (`./deploy/rust.sh enable`, voir docs/BASCULE_RUST.md).
+    # Une compilation ratée laisse l'ancienne version tourner.
+    if pm2 describe sona-rs >/dev/null 2>&1; then
+        if bash deploy/rust.sh build; then
+            pm2 restart sona-rs --update-env >/dev/null
+            echo "Redémarré : sona-rs"
+        else
+            echo "Compilation du serveur Rust échouée : sona-rs garde son ancienne version" >&2
+        fi
+    fi
     echo "Déployé : $(git log -1 --format='%h %s')"
 }
 

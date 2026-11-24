@@ -36,3 +36,30 @@ jobs:
 
       - name: Lancer les tests
         run: python -m pytest -q
+
+  rust:
+    name: rust (tests et compilation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+
+      - name: Tests
+        run: cargo test --locked
+
+      # Le serveur de production est compilé tel quel sur le VPS (deploy/rust.sh) : une erreur de compilation
+      # en mode release doit apparaître ici, pas pendant un déploiement.
+      - name: Compilation (release)
+        run: cargo build --release --locked
