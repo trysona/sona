@@ -27,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .route("/artists/{source}/{source_id}", get(artist))
         .route("/artists/{source}/{source_id}/top-tracks", get(top_tracks))
         .route("/artists/{source}/{source_id}/related", get(related))
+        .route("/artists/{source}/{source_id}/bio", get(bio))
         .route("/artists/{source}/{source_id}/radio", get(radio))
         .route("/artists/{source}/{source_id}/albums", get(artist_albums))
         .route("/albums/{source}/{source_id}/versions", get(album_versions))
@@ -339,5 +340,20 @@ pub(super) async fn artist_info(s: &AppState, v: Src, id: &str) -> Result<Artist
         Src::Deezer => s.deezer.artist(id).await.map_err(provider),
         Src::Apple => s.apple.artist(id).await.map_err(provider),
         Src::Spotify => Err(spotify_unavailable()),
+    }
+}
+
+/// Biographie Wikipédia ; 404 quand aucune page de musicien n'est trouvée.
+async fn bio(
+    State(s): State<AppState>,
+    _: Approved,
+    Path((source, id)): Path<(String, String)>,
+    req: Request,
+) -> Result<Served<serde_json::Value>, ApiError> {
+    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+    let artist = artist_info(&s, v, &id).await?;
+    match crate::artist_bio::get_bio(&artist.name).await {
+        Some(b) => Ok(Served::Here(Json(b))),
+        None => Err(ApiError::new(StatusCode::NOT_FOUND, "Pas de biographie pour cet artiste.")),
     }
 }

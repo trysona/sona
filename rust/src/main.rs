@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod artist_bio;
 mod cache;
 mod auth;
 mod config;

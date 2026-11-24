@@ -5,6 +5,7 @@ mod browse;
 mod catalog;
 mod connect;
 mod device_login;
+mod djradio;
 mod exclusives;
 mod extras;
 mod friends;
@@ -47,6 +48,7 @@ pub fn router() -> Router<AppState> {
         .merge(connect::routes())
         .merge(device_login::routes())
         .merge(exclusives::routes())
+        .merge(djradio::routes())
         .merge(extras::routes())
         .merge(friends::routes())
         .merge(history::routes())
@@ -205,7 +207,7 @@ fn body_error(loc: Vec<Value>, kind: &str, msg: String, input: Value, ctx: Value
 
 /// Encodage de pourcentage de Python (`quote(s, safe="")`), qu'httpx applique aux
 /// paramètres : tout sauf lettres, chiffres et `_ . - ~`.
-fn url_encode(s: &str) -> String {
+pub(crate) fn url_encode(s: &str) -> String {
     s.bytes().fold(String::new(), |mut out, b| {
         if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) {
             out.push(b as char);

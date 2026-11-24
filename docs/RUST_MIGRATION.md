@@ -377,3 +377,10 @@ artistes : 11 sorties identiques (même ordre, même JSON), radios identiques ; 
 Parité : 37 requêtes, 0 écart (qualités FLAC/MP3/WAV, versions ajoutées, identités, discographie, 409/400/422). La lecture de la pochette
 Discord réelle n'est pas testée (pas de webhook local). Restent chez Python : ajout, versions (POST/DELETE), remplacement de pochette,
 suppression (sonde `mutagen` + envoi Discord) et `/stream/exclusive`. `decode_body` traduit maintenant aussi les 422 de liste, de chaîne et d'entier.
+
+### Biographie et radio DJ (Rust)
+
+`GET /artists/{source}/{id}/bio` (`artist_bio.rs`, Wikipédia, cache 24 h) : 6 vrais artistes + 3 cas d'erreur identiques à Python.
+`GET /djradio/{source}/{id}` (`routes/djradio.rs`, chaîne de tempos) : tirage non reproductible comme en Python, donc comparé sur la forme
+(15 titres, mêmes clés, artistes jamais consécutifs, `exclude` respecté) ; `chain`/`tempo_distance` testés à part. Quota Deezer épuisé =
+liste vide des deux côtés.

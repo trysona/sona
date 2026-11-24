@@ -422,7 +422,11 @@ impl Deezer {
 
     /// « Mix » de l'artiste : un nouveau tirage à chaque appel, donc jamais gardé.
     pub async fn artist_radio(&self, id: &str) -> Result<Vec<TrackInfo>> {
-        let d = self.get(&format!("/artist/{}/radio", segment(id)), &[("limit", "25".into())]).await?;
+        self.artist_radio_n(id, 25).await
+    }
+
+    pub async fn artist_radio_n(&self, id: &str, limit: usize) -> Result<Vec<TrackInfo>> {
+        let d = self.get(&format!("/artist/{}/radio", segment(id)), &[("limit", limit.to_string())]).await?;
         data(&d).map(track_from_json).collect()
     }
 }
