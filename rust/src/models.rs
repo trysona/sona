@@ -69,6 +69,30 @@ impl From<TrackInfo> for Track {
     }
 }
 
+impl From<Track> for TrackInfo {
+    /// Un titre de l'API (playlist, corps de requête) : sans extrait officiel ni ISRC.
+    fn from(t: Track) -> Self {
+        TrackInfo {
+            source: t.source,
+            source_id: t.source_id,
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            year: t.year,
+            duration_seconds: t.duration_seconds,
+            cover_url: t.cover_url,
+            artist_source_id: t.artist_source_id,
+            album_source_id: t.album_source_id,
+            preview_url: None,
+            isrc: None,
+            bpm: t.bpm,
+            disc_number: t.disc_number,
+            track_number: t.track_number,
+            artists: t.artists,
+        }
+    }
+}
+
 /// `AlbumInfo` (champs internes compris : date et type servent à classer).
 #[derive(Clone)]
 pub struct AlbumInfo {

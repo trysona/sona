@@ -46,12 +46,12 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**140 des 166 routes de l'API sont servies par Rust (138 avant les paroles : `/lyrics` hors cache et `/lyrics/prefetch`)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+**142 des 166 routes de l'API sont servies par Rust (page publique de partage et extraits en plus)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
 | Instrumentale | `GET /instrumental/{source}/{id}` | — | **PORTÉE** (`routes/instrumental.rs`) | — | fait |
-| Page publique de partage | `GET /s/{token}`, `GET /s/{token}/preview/{i}` | `services/share.py` + `preview.py` (323 l.) + routeur | vues, extrait de 30 s (ffmpeg), comparaisons du résolveur déjà portées | **M** | 3 |
+| Page publique de partage | — | — | **PORTÉE** (`routes/share_page.rs`) | — | fait |
 | Paroles (fournisseurs) | — | — | **PORTÉES** (`lyrics/`, `routes/lyrics.rs`) | — | fait |
 | Admin YouTube / yt-dlp | `GET /admin/streaming`, `POST /admin/streaming/selftest`, `/admin/youtube-cookies`, `/admin/ytdlp/update`, `/admin/diagnose/.../use-source` | `youtube_session.py` (243 l.), `ytdlp_updater.py` + `ytdlp_runtime.py` (278 l.) | cookies, version de yt-dlp, cron nocturne ; lit/écrit l'état de lecture de Rust | **M** | 4 |
 | Imports Last.fm | `GET/POST /stats/import/lastfm`, `GET/POST /library/lastfm-loved/import` | `providers/lastfm.py` (134 l.) + routeurs | tâche de fond avec état par compte ; clé API Last.fm absente en local (pas de parité réelle possible, seulement faux serveur) | **M** | 5 |
@@ -490,3 +490,11 @@ recherche partagée qui survit à l'appelant pressé), `netease.rs` (yrc mot par
 mots) et les en-têtes « Artiste - Titre » **comparés à des valeurs calculées par Python** (`src/lyrics/fixtures.json`, régénérable avec `mkfix.py`) ; parité réelle contre LRCLIB
 sur 10 titres (dont un inconnu) : mêmes sources, niveaux, nombres de lignes, langues, mêmes 404 et 422, **mêmes entrées de cache** (clé, source, langue). Non vérifié : les cas où
 NetEase ou Musixmatch l'emportent (mot par mot) — LRCLIB gagnait sur tous les titres essayés ; la course exacte des délais de grâce (non déterministe).
+
+### Phase 5 : page publique de partage
+
+`routes/share_page.rs` (+ `share_assets.rs`, feuille de style et script extraits tels quels de Python) : `GET /s/{token}` (HTML, aperçu Open Graph, en-têtes de sécurité,
+410 expiré/révoqué, 404 inconnu, 429 au-delà de 120 requêtes / 5 min et par adresse `X-Forwarded-For`) et `GET /s/{token}/preview/{i}` (redirection 302 vers l'extrait officiel
+Deezer, complété par `complete_preview` pour les autres sources). Titres gardés 5 min, compteur de vues. Les contenus d'une source non portée sont relayés à Python.
+Parité contre Python sur 22 étapes (piste, album Deezer, playlist avec HTML spécial dans les titres, lien expiré, révoqué, inconnu, trop court, trop long, extraits valides/hors
+plage/négatifs/non entiers, vues, limitation) : **0 écart**, HTML identique à l'octet près (hors port de l'adresse publique, qui vient de l'en-tête `Host`).

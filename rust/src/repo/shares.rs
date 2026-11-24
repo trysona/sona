@@ -76,6 +76,11 @@ pub async fn share_find_active(db: &SqlitePool, user_id: i64, kind: &str, source
     .await
 }
 
+/// Une vue de plus (page publique).
+pub async fn share_viewed(db: &SqlitePool, token: &str) -> Result<()> {
+    sqlx::query("UPDATE share_links SET views=views+1, last_viewed_at=? WHERE token=?").bind(now()).bind(token).execute(db).await.map(|_| ())
+}
+
 pub async fn share_revoke(db: &SqlitePool, user_id: i64, token: &str) -> Result<bool> {
     let r = sqlx::query("UPDATE share_links SET revoked=1 WHERE token=? AND user_id=? AND revoked=0")
         .bind(token)

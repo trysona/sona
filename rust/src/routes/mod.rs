@@ -25,6 +25,8 @@ mod public;
 mod resolve;
 mod search;
 mod share;
+mod share_assets;
+mod share_page;
 mod stream;
 mod settings;
 
@@ -70,6 +72,7 @@ pub fn router() -> Router<AppState> {
         .merge(resolve::routes())
         .merge(search::routes())
         .merge(share::routes())
+        .merge(share_page::routes())
         .merge(stream::routes())
         .merge(settings::routes())
 }
