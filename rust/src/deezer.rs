@@ -364,6 +364,12 @@ impl Deezer {
         .await
     }
 
+    /// Sans cache, avec la limite voulue (les mixes en lisent 15).
+    pub async fn related_artists_n(&self, id: &str, limit: usize) -> Result<Vec<ArtistInfo>> {
+        let d = self.get(&format!("/artist/{}/related", segment(id)), &[("limit", limit.to_string())]).await?;
+        data(&d).map(artist_from_json).collect()
+    }
+
     pub async fn related_artists(&self, id: &str) -> Result<Vec<ArtistInfo>> {
         self.cached("related", id, |c| if let Cached::Artists(a) = c { Some(a.clone()) } else { None }, Cached::Artists, async {
             let d = self.get(&format!("/artist/{}/related", segment(id)), &[("limit", "20".into())]).await?;

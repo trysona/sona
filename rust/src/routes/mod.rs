@@ -8,6 +8,7 @@ mod device_login;
 mod extras;
 mod friends;
 mod history;
+mod home;
 mod library;
 mod moments;
 mod party;
@@ -23,6 +24,7 @@ mod settings;
 
 pub(crate) use catalog::{src as catalog_src, track_info as catalog_track};
 pub(crate) use friends::TasteCache;
+pub(crate) use home::MixCache;
 pub(crate) use plays::LastfmSync;
 
 use axum::{
@@ -46,6 +48,7 @@ pub fn router() -> Router<AppState> {
         .merge(extras::routes())
         .merge(friends::routes())
         .merge(history::routes())
+        .merge(home::routes())
         .merge(library::routes())
         .merge(lyrics::routes())
         .merge(moments::routes())

@@ -93,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
         devices: Default::default(),
         connect: Default::default(),
         parties: Default::default(),
+        mixes: Default::default(),
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.

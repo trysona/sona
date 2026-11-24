@@ -353,3 +353,12 @@ Parité réelle : 93 requêtes (3 comptes x 3 fuseaux : playlists intelligentes,
 Les 4 écarts sont des **Blend** : Python trie les titres communs à égalité de score dans l'ordre d'un `set`, qui dépend du hachage
 des chaînes (graine aléatoire à chaque démarrage de Python) : même Python contre lui-même ne donne pas deux fois la même playlist.
 Rust garde l'ordre d'arrivée (déterministe). Scores de compatibilité, nombre de titres communs et artistes communs sont identiques.
+
+## Accueil : mixes, titre du jour, humeur (2026-11-24)
+
+`routes/home.rs` : `/home/mixes` (Mix du jour, Découvertes, En boucle ; un calcul par compte et par jour, `?refresh`), `/home/daily`,
+`/home/mood` (humeur d'après l'heure, le jour et la météo Open-Meteo). Le tirage « du jour » vient de `random_py.rs`.
+Parité réelle, vrais artistes et radios Deezer : mêmes mixes (nom, sous-titre, taille), **« Découvertes » et « En boucle » identiques
+titre à titre** (mélange des artistes proches reproduit), **même titre du jour** pour deux comptes, même humeur et même météo, mêmes 422.
+Seul le « Mix du jour » ne se compare pas titre à titre : les radios de Deezer sont un nouveau tirage à chaque appel.
+Reste à Python (phase 5) : `/releases`, `/dj/intro`, `/instrumental`, `/discover/radio`, `/recognize`, `tv`.
