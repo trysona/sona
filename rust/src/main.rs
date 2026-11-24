@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod youtube_session;
 mod lyrics;
 mod local_library;
 mod audio_probe;
@@ -80,6 +81,7 @@ async fn main() -> anyhow::Result<()> {
         playback::server_version(&settings.root),
     );
     let lyrics = lyrics::build(db.clone(), settings.lyrics_extra_sources, settings.musixmatch_token.as_deref(), &|var| std::env::var(var).ok());
+    playback.set_cookies(settings.youtube_cookies_file.clone());
     let state = app::AppState {
         queries: Default::default(),
         suggest: Default::default(),
@@ -103,6 +105,8 @@ async fn main() -> anyhow::Result<()> {
         lyrics,
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
+    // Une session YouTube morte se voit au démarrage plutôt qu'au premier téléchargement raté.
+    youtube_session::schedule_check(&state, "démarrage");
     // Le rattrapage du coffre est aussi fait par Python tant qu'il tourne : un seul des deux à la fois.
     if std::env::var("SONA_RUST_VAULT_BACKFILL").is_ok_and(|v| v == "1") {
         tokio::spawn(state.playback.vault.clone().backfill_loop());

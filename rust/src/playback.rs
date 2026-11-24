@@ -94,6 +94,8 @@ pub struct Playback {
     download_slot: Semaphore,
     extract_slot: Semaphore,
     analysis_slot: Semaphore,
+    /// Fichier de cookies YouTube ; remplaçable depuis l'app (`/admin/youtube-cookies`).
+    cookies: std::sync::RwLock<Option<std::path::PathBuf>>,
 }
 
 impl Playback {
@@ -117,7 +119,16 @@ impl Playback {
             download_slot: Semaphore::new(1),
             extract_slot: Semaphore::new(1),
             analysis_slot: Semaphore::new(1),
+            cookies: Default::default(),
         }
+    }
+
+    pub fn cookies(&self) -> Option<std::path::PathBuf> {
+        self.cookies.read().unwrap().clone()
+    }
+
+    pub fn set_cookies(&self, path: Option<std::path::PathBuf>) {
+        *self.cookies.write().unwrap() = path;
     }
 
     fn lock_for(&self, k: &Key) -> Arc<tokio::sync::Mutex<()>> {
@@ -128,7 +139,6 @@ impl Playback {
         self.failures.lock().unwrap().get(k).filter(|(at, _)| at.elapsed() < FAILURE_TTL).map(|(_, f)| f.clone())
     }
 
-    #[allow(dead_code)] // pour `/admin/youtube-cookies` et `use-source`, encore chez Python
     /// Oublie les échecs récents (cookies renouvelés : on réessaie tout de suite).
     pub fn forget_failures(&self) {
         self.failures.lock().unwrap().clear();
@@ -317,7 +327,7 @@ async fn download_first_faithful(s: &AppState, source: &str, source_id: &str, qu
     let Some(ytdlp) = pb.ytdlp.clone() else { return Err(Fail(StatusCode::BAD_GATEWAY, "Résolution de la source audio impossible.".into())) };
     // Source déjà trouvée (lecture directe précédente) : essayée d'abord, sans nouvelle recherche. Toujours vérifiée.
     let preferred = repo::stream_source_get(&s.db, source, source_id).await.map_err(internal)?;
-    let cookies = s.settings.youtube_cookies_file.clone();
+    let cookies = s.playback.cookies();
     let engines = Engines { ytmusic: pb.ytmusic.clone(), ytdlp: ytdlp.clone(), cookies: cookies.clone() };
     let stream = iter_audio_sources(&engines, track.clone(), excluded.clone(), preferred.clone(), found.clone());
     tokio::pin!(stream);
@@ -529,7 +539,7 @@ pub fn spawn_analysis(s: &AppState, source: &str, source_id: &str, path: PathBuf
 async fn live_resolve(s: &AppState, track: &TrackInfo, excluded: HashSet<String>, preferred: Option<String>) -> Result<Option<LiveSource>, String> {
     let pb = &s.playback;
     let Some(ytdlp) = pb.ytdlp.clone() else { return Ok(None) };
-    let cookies = s.settings.youtube_cookies_file.clone();
+    let cookies = s.playback.cookies();
     let started = Instant::now();
     let engines = Engines { ytmusic: pb.ytmusic.clone(), ytdlp: ytdlp.clone(), cookies: cookies.clone() };
     let stream = iter_audio_sources(&engines, track.clone(), excluded, preferred.clone(), Default::default());
@@ -680,6 +690,9 @@ pub async fn watch_streaming(s: AppState) {
         if let Some(text) = message {
             tracing::warn!("Santé de la lecture : {}", text.lines().next().unwrap_or(""));
             notify_admins(&s, &text).await;
+            if current.cause.as_deref() == Some("cookies") {
+                crate::youtube_session::schedule_check(&s, "panne de lecture");
+            }
         }
     }
 }

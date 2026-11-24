@@ -46,14 +46,14 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**142 des 166 routes de l'API sont servies par Rust (page publique de partage et extraits en plus)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+**147 des 166 routes de l'API sont servies par Rust (admin YouTube/yt-dlp en plus)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
 | Instrumentale | `GET /instrumental/{source}/{id}` | — | **PORTÉE** (`routes/instrumental.rs`) | — | fait |
 | Page publique de partage | — | — | **PORTÉE** (`routes/share_page.rs`) | — | fait |
 | Paroles (fournisseurs) | — | — | **PORTÉES** (`lyrics/`, `routes/lyrics.rs`) | — | fait |
-| Admin YouTube / yt-dlp | `GET /admin/streaming`, `POST /admin/streaming/selftest`, `/admin/youtube-cookies`, `/admin/ytdlp/update`, `/admin/diagnose/.../use-source` | `youtube_session.py` (243 l.), `ytdlp_updater.py` + `ytdlp_runtime.py` (278 l.) | cookies, version de yt-dlp, cron nocturne ; lit/écrit l'état de lecture de Rust | **M** | 4 |
+| Admin YouTube / yt-dlp | — | — | **PORTÉ** (`routes/admin_youtube.rs`, `youtube_session.rs`) ; la mise à jour de yt-dlp lance encore le programme Python | — | fait (reste : mise à jour sans Python en 7b) |
 | Imports Last.fm | `GET/POST /stats/import/lastfm`, `GET/POST /library/lastfm-loved/import` | `providers/lastfm.py` (134 l.) + routeurs | tâche de fond avec état par compte ; clé API Last.fm absente en local (pas de parité réelle possible, seulement faux serveur) | **M** | 5 |
 | `/dj/intro` | 1 | `services/dj_voice.py` (152 l.) + `edge-tts` | voix neuronale Edge (WebSocket + jeton `Sec-MS-GEC`, protocole non documenté, change) ; texte tiré au hasard | **M**, fragile | 6 |
 | `/recognize` | 1 | `services/recognize.py` (69 l.) + `shazamio` | empreinte audio Shazam (FFT, pics, signature) à réécrire ou à reprendre d'une crate | **M-L** | 7 |
@@ -498,3 +498,14 @@ NetEase ou Musixmatch l'emportent (mot par mot) — LRCLIB gagnait sur tous les 
 Deezer, complété par `complete_preview` pour les autres sources). Titres gardés 5 min, compteur de vues. Les contenus d'une source non portée sont relayés à Python.
 Parité contre Python sur 22 étapes (piste, album Deezer, playlist avec HTML spécial dans les titres, lien expiré, révoqué, inconnu, trop court, trop long, extraits valides/hors
 plage/négatifs/non entiers, vues, limitation) : **0 écart**, HTML identique à l'octet près (hors port de l'adresse publique, qui vient de l'en-tête `Host`).
+
+### Phase 5 : admin YouTube / yt-dlp, session YouTube
+
+`GET /admin/streaming`, `POST /admin/youtube-cookies` (validation Netscape, écriture atomique 0600, vérification auprès de YouTube, échecs récents oubliés),
+`POST /admin/streaming/selftest`, `POST /admin/ytdlp/update` (lance `python -m app.services.ytdlp_updater` : le seul morceau resté en Python), `POST /admin/diagnose/.../use-source`
+(`source_from_url` : YouTube, SoundCloud) — **ils agissent maintenant sur l'état de lecture de Rust** (échecs, flux, sources écartées, santé), ce que les routes Python ne pouvaient
+pas faire. `youtube_session.rs` : sonde de la page d'accueil avec les cookies, alertes aux admins (changement d'état, rappel 12 h), vérification au démarrage et après une panne
+de lecture causée par les cookies (au plus une par quart d'heure) : l'écart signalé dans `BASCULE_RUST.md` est donc comblé. Cookies de la lecture modifiables à chaud
+(`Playback::set_cookies`). Parité contre Python, 22 étapes (état, validations 422/403, essai de lecture réel, `use-source` YouTube/SoundCloud, table `stream_sources`) :
+**0 écart**, y compris le verdict de la session (« déconnectée » avec les cookies de développement). Non lancés (ils modifieraient les vrais cookies ou le venv) : un envoi de cookies
+valides et `/admin/ytdlp/update`.

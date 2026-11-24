@@ -1,6 +1,7 @@
 //! Routes portées de `app/api/routers/`. Une route ajoutée ici sort du relais Python.
 
 mod accounts;
+mod admin_youtube;
 mod browse;
 mod catalog;
 mod connect;
@@ -49,6 +50,7 @@ use crate::{app::AppState, auth::ApiError};
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(accounts::routes())
+        .merge(admin_youtube::routes())
         .merge(browse::routes())
         .merge(catalog::routes())
         .merge(connect::routes())

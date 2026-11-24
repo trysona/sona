@@ -72,8 +72,7 @@ existantes avec les mêmes colonnes. Revenir à Python ne demande donc aucune op
   démarrage, resynchronisation quotidienne des playlists, karaoké de nuit, coffre Drivecord (rattrapage), mise à jour nocturne de yt-dlp (cron).
   Rust ne lance que la surveillance de la lecture ; son rattrapage du coffre est **éteint** (`SONA_RUST_VAULT_BACKFILL=1` pour l'allumer, jamais
   en même temps que Python).
-- **Écart connu de la surveillance** : quand la lecture tombe en panne à cause des cookies YouTube, Python relançait une vérification de session ;
-  la panne étant maintenant vue par Rust, la vérification n'est refaite qu'au démarrage de Python (ou à la main : `POST /admin/streaming/selftest`).
+- **Surveillance** : Rust vérifie lui aussi la session YouTube au démarrage et après une panne de lecture due aux cookies (alertes via le jeton du bot s'il existe encore : une même alerte peut donc partir deux fois tant que Python tourne aussi). Les routes admin (`/admin/youtube-cookies`, `selftest`, `use-source`) agissent sur l'état de Rust.
 - **Compression** : les réponses JSON natives (≥ 1 Ko) sont compressées en gzip comme `GZipExceptStream` de Python, jamais l'audio ni les images ;
   les réponses relayées gardent celle de Python.
 - **En-têtes** : `Host` et `X-Forwarded-*` de Caddy traversent le relais ; Python fabrique donc les mêmes liens (`https://…`).

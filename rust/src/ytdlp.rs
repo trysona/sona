@@ -193,6 +193,37 @@ impl Ytdlp {
             .collect()
     }
 
+    /// Version de yt-dlp installée.
+    pub async fn version(&self) -> Option<String> {
+        let mut cmd = Command::new(&self.binary);
+        for name in INHERITED_NODE_IPC {
+            cmd.env_remove(name);
+        }
+        cmd.arg("--version").stdin(Stdio::null()).kill_on_drop(true);
+        Self::run(cmd, Duration::from_secs(30)).await.ok().map(|(out, _)| out.trim().to_owned()).filter(|v| !v.is_empty())
+    }
+
+    /// Essai : yt-dlp trouve-t-il un flux audio pour cette vidéo ? (avec une copie des cookies : yt-dlp réécrit son fichier.)
+    pub async fn selftest(&self, url: &str, cookies: Option<&Path>) -> (bool, String) {
+        let copy = cookies.and_then(|c| {
+            let tmp = tempfile::Builder::new().prefix("sona-selftest-").suffix(".txt").tempfile().ok()?;
+            std::fs::copy(c, tmp.path()).ok()?;
+            Some(tmp)
+        });
+        let mut cmd = self.command(copy.as_ref().map(|t| t.path()), false, &[]);
+        cmd.args(["--skip-download", "--no-playlist", "--dump-single-json", "--socket-timeout", "20"]).arg(url);
+        let outcome = Self::run(cmd, Duration::from_secs(180)).await;
+        drop(copy);
+        match outcome {
+            Err(e) => (false, e.replace("ERROR: ", "").trim().lines().next().unwrap_or("").chars().take(300).collect()),
+            Ok((out, _)) => {
+                let info: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
+                let audio = info.get("formats").and_then(Value::as_array).into_iter().flatten().filter(|f| f.get("acodec").and_then(Value::as_str).is_some_and(|a| a != "none") && f.get("url").and_then(Value::as_str).is_some_and(|u| !u.is_empty())).count();
+                if audio == 0 { (false, "aucun format audio renvoyé".into()) } else { (true, format!("{audio} formats audio")) }
+            }
+        }
+    }
+
     /// Métadonnées d'une vidéo (sans télécharger), sans cookies : comme `providers/youtube.get_video_info`.
     pub async fn info(&self, url: &str) -> Result<Value, String> {
         let mut cmd = self.command(None, true, &[]);

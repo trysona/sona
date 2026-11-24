@@ -78,7 +78,7 @@ async fn find(s: &AppState, source: &str, source_id: &str, title: &str, artist: 
     let mut found = pick(title, duration, &s.playback.ytmusic.search_candidates(&queries).await);
     if found.is_none() {
         if let Some(ytdlp) = &s.playback.ytdlp {
-            found = pick(title, duration, &ytdlp.search_youtube(&queries[0], s.settings.youtube_cookies_file.as_deref()).await);
+            found = pick(title, duration, &ytdlp.search_youtube(&queries[0], s.playback.cookies().as_deref()).await);
         }
     }
     CACHE.lock().unwrap().insert(cache_key, found.clone());
