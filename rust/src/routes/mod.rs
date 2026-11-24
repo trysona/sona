@@ -9,6 +9,7 @@ mod friends;
 mod history;
 mod library;
 mod moments;
+mod party;
 mod lyrics;
 mod plays;
 mod playlists;
@@ -46,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .merge(library::routes())
         .merge(lyrics::routes())
         .merge(moments::routes())
+        .merge(party::routes())
         .merge(playlists::routes())
         .merge(plays::routes())
         .merge(public::routes())
