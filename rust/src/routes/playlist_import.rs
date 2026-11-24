@@ -1,6 +1,6 @@
 //! Import de playlists (`app/api/routers/playlists.py`) : lancer un import, suivre son rapport, corriger un titre,
-//! resynchroniser. Rust lit les playlists Deezer et celles envoyées par l'app (`/import-tracks`) ; les autres plateformes
-//! (Spotify, Apple Music, YouTube, SoundCloud) et l'action `link` d'une correction partent chez Python.
+//! resynchroniser. Rust lit les playlists Deezer, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
+//! par l'app (`/import-tracks`) ; Apple Music, YouTube, les liens courts, Spotify avec API et l'action `link` d'une correction partent chez Python.
 
 use std::collections::HashMap;
 
@@ -69,7 +69,7 @@ async fn import(State(s): State<AppState>, Approved(c): Approved, req: Request) 
     let (parts, bytes) = read_body(req).await?;
     let body: ImportReq = decode_body(&bytes)?;
     check_len("url", &body.url, 1, 2000)?;
-    let Some(link) = import_playlist::native_link(&body.url) else {
+    let Some(link) = import_playlist::native_link(&body.url, !s.settings.spotify_configured) else {
         if crate::links::extract_first_url(&body.url).is_none() {
             return Err(bad("Colle le lien de partage d'une playlist Deezer, Spotify, Apple Music, YouTube ou SoundCloud."));
         }
@@ -133,7 +133,7 @@ async fn reimport(State(s): State<AppState>, Approved(c): Approved, Path(id): Pa
     if playlist.import_status == "importing" {
         return Err(bad("Import déjà en cours."));
     }
-    let Some(link) = import_playlist::native_link(&origin_url) else {
+    let Some(link) = import_playlist::native_link(&origin_url, !s.settings.spotify_configured) else {
         return Ok(proxy::fallback(State(s), req).await);
     };
     repo::playlist_update_fields(

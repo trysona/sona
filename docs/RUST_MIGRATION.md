@@ -393,3 +393,11 @@ liste vide des deux côtés.
 remastérisée, corrections, erreurs 400/404/422, autre compte) : **0 écart**. Python reçoit encore : autres plateformes (Spotify, Apple,
 YouTube, SoundCloud, liens courts), l'action `link` d'une correction, la resynchronisation d'une playlist non Deezer, et la boucle
 quotidienne de resynchronisation. Le cas « incertain » n'est couvert que par les tests unitaires (aucun titre incertain dans le jeu d'essai).
+
+### Import de playlists : Spotify (sans API) et SoundCloud
+
+Même module, sources ajoutées : Spotify sans identifiants (lecteur intégrable, 100 premiers titres, note de plafond), SoundCloud playlists
+et likes (`media.rs` : `resolve`, complétion par lots de 50, pagination `next_href`). Parité réelle : Today's Top Hits (50 titres dont 1
+incertain), playlist Spotify inexistante, likes du compte SoundCloud officiel (**870 titres**, 2 incertains), sets inexistants, lien
+non reconnu : **0 écart**, rapports et playlists identiques. Restent à Python : Apple Music, YouTube (ytmusicapi), liens courts,
+Spotify avec API, action `link`.

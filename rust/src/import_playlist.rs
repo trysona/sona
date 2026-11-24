@@ -56,6 +56,8 @@ pub struct PlaylistLink {
     pub source: &'static str,
     pub reference: String,
     pub url: String,
+    /// `playlist`, ou `likes` (SoundCloud).
+    pub kind: String,
 }
 
 fn source_label(source: &str) -> &str {
@@ -308,11 +310,16 @@ fn origin_key(t: &TrackInfo) -> String {
 
 // ── Tâche de fond ────────────────────────────────────────────────────────────
 
-/// Lien de playlist Deezer dans un texte collé ; `None` : pas de notre ressort (Python lit les autres plateformes).
-pub fn native_link(text: &str) -> Option<PlaylistLink> {
+/// Lien de playlist Deezer, SoundCloud (playlist, likes) ou Spotify (sans identifiants d'API : lecteur intégrable) dans un texte collé ;
+/// `None` : pas de notre ressort (Python lit les autres plateformes, les liens courts, Spotify avec API).
+pub fn native_link(text: &str, spotify_without_api: bool) -> Option<PlaylistLink> {
     let url = crate::links::extract_first_url(text)?.trim_end_matches([')', '.', ',', ';', '»', '"', '\'']);
-    let found = crate::links::parse(url).filter(|l| l.source == "deezer" && l.kind == "playlist")?;
-    Some(PlaylistLink { source: "deezer", reference: found.reference, url: url.to_owned() })
+    let found = crate::links::parse(url).filter(|l| match l.source {
+        "deezer" | "soundcloud" => l.kind == "playlist" || (l.source == "soundcloud" && l.kind == "likes"),
+        "spotify" => spotify_without_api && l.kind == "playlist",
+        _ => false,
+    })?;
+    Some(PlaylistLink { source: found.source, reference: found.reference, url: url.to_owned(), kind: found.kind })
 }
 
 pub fn spawn_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>) {
@@ -342,7 +349,14 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
         Some(p) => p,
         None => {
             let link = link.ok_or_else(|| ("Lien d'import manquant.".to_owned(), false))?;
-            s.deezer.playlist_for_import(&link.reference).await.map_err(|e| (e.to_string(), true))?
+            let user_facing = |e: String| (e, true);
+            match (link.source, link.kind.as_str()) {
+                ("deezer", _) => s.deezer.playlist_for_import(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+                ("spotify", _) => s.spotify.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+                ("soundcloud", "likes") => s.playback.soundcloud.likes(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+                ("soundcloud", _) => s.playback.soundcloud.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+                (other, _) => return Err((format!("Source non prise en charge : {other}"), false)),
+            }
         }
     };
     if playlist.tracks.is_empty() {
@@ -499,9 +513,13 @@ mod tests {
 
     #[test]
     fn lien_deezer() {
-        let l = native_link("regarde https://www.deezer.com/fr/playlist/1234567890).").unwrap();
+        let l = native_link("regarde https://www.deezer.com/fr/playlist/1234567890).", false).unwrap();
         assert_eq!((l.source, l.reference.as_str()), ("deezer", "1234567890"));
-        assert!(native_link("https://open.spotify.com/playlist/abc").is_none());
-        assert!(native_link("pas de lien").is_none());
+        assert!(native_link("https://open.spotify.com/playlist/abc", false).is_none());
+        assert_eq!(native_link("https://open.spotify.com/playlist/abc", true).unwrap().source, "spotify");
+        assert!(native_link("https://open.spotify.com/album/abc", true).is_none());
+        assert_eq!(native_link("https://soundcloud.com/user/likes", false).unwrap().kind, "likes");
+        assert!(native_link("https://music.apple.com/fr/playlist/mix/pl.u-abc", true).is_none());
+        assert!(native_link("pas de lien", false).is_none());
     }
 }

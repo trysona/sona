@@ -10,6 +10,7 @@ use crate::models::TrackInfo;
 #[derive(Clone)]
 pub struct ImportItem {
     pub id: Option<i64>,
+    #[allow(dead_code)]
     pub playlist_id: i64,
     pub position: i64,
     pub origin_key: String,

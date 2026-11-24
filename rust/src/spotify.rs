@@ -95,6 +95,26 @@ impl Spotify {
         Spotify { http, base: base.trim_end_matches('/').to_owned(), cache: Cache::default() }
     }
 
+    /// Playlist publique lue dans le lecteur intégrable (sans identifiants d'API) : les 100 premiers titres, sans ISRC.
+    pub async fn playlist(&self, id: &str) -> Result<crate::import_playlist::ExternalPlaylist, SpotifyError> {
+        let resp = self
+            .http
+            .get(format!("{}/embed/playlist/{id}", self.base))
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8")
+            .send()
+            .await
+            .map_err(|e| SpotifyError(format!("Spotify injoignable : {}", e.without_url())))?;
+        match resp.status().as_u16() {
+            404 => return Err(SpotifyError("Playlist Spotify introuvable (privée ou supprimée ?)".into())),
+            code if code >= 400 => return Err(SpotifyError(format!("Spotify : HTTP {code}"))),
+            _ => {}
+        }
+        let page = resp.text().await.map_err(|e| SpotifyError(e.to_string()))?;
+        parse_embed_playlist(&page)
+    }
+
     pub async fn track(&self, id: &str) -> Result<TrackInfo, SpotifyError> {
         self.cache
             .get_or_load("track", id, |c| if let Cached::Track(t) = c { Some(t.clone()) } else { None }, Cached::Track, async {
@@ -122,6 +142,94 @@ impl Spotify {
             })
             .await
     }
+}
+
+
+const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+/// Le lecteur intégrable public ne liste que les 100 premiers titres d'une playlist.
+const EMBED_PLAYLIST_LIMIT: usize = 100;
+const PLAYLIST_MAX_TRACKS: usize = 1000;
+
+static SCRIPT_TAG: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(r"(?is)<script\b([^>]*)>(.*?)</script>").unwrap());
+static NEXT_DATA_ID: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(r#"(?i)\bid=["']__NEXT_DATA__["']"#).unwrap());
+
+/// Tous les objets d'un document JSON, dans l'ordre du document (parent avant enfants).
+fn walk<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+    match node {
+        Value::Object(map) => {
+            out.push(node);
+            map.values().for_each(|v| walk(v, out));
+        }
+        Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+        _ => {}
+    }
+}
+
+fn largest_source(sources: Option<&Value>) -> Option<String> {
+    let mut best: Option<(&Value, i64)> = None;
+    for s in sources.and_then(Value::as_array).into_iter().flatten().filter(|s| s.get("url").and_then(Value::as_str).is_some_and(|u| !u.is_empty())) {
+        let width = s.get("width").and_then(Value::as_i64).filter(|w| *w != 0).or_else(|| s.get("maxWidth").and_then(Value::as_i64)).unwrap_or(0);
+        if best.is_none_or(|(_, w)| width > w) {
+            best = Some((s, width));
+        }
+    }
+    best.and_then(|(s, _)| s.get("url").and_then(Value::as_str).map(str::to_owned))
+}
+
+/// Playlist lue dans les données `__NEXT_DATA__` du lecteur intégrable : titre, pochette et morceaux (artistes dans `subtitle`, durée en ms).
+pub fn parse_embed_playlist(page: &str) -> Result<crate::import_playlist::ExternalPlaylist, SpotifyError> {
+    let mut entity: Option<Value> = None;
+    for m in SCRIPT_TAG.captures_iter(page) {
+        if !NEXT_DATA_ID.is_match(&m[1]) {
+            continue;
+        }
+        let Ok(doc) = serde_json::from_str::<Value>(&m[2]) else { continue };
+        let mut all = Vec::new();
+        walk(&doc, &mut all);
+        if let Some(found) = all.into_iter().find(|d| d.get("trackList").is_some_and(Value::is_array)) {
+            entity = Some(found.clone());
+            break;
+        }
+    }
+    let entity = entity.ok_or_else(|| SpotifyError("Spotify n'a pas renvoyé cette playlist (privée ou supprimée ?)".into()))?;
+    let list = entity["trackList"].as_array().cloned().unwrap_or_default();
+    let mut tracks = Vec::new();
+    for item in &list {
+        let uri = item.get("uri").and_then(Value::as_str).unwrap_or("");
+        if !uri.starts_with("spotify:track:") {
+            continue; // épisode de podcast, fichier local…
+        }
+        let artist = item.get("subtitle").and_then(Value::as_str).unwrap_or("").replace('\u{a0}', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        tracks.push(TrackInfo {
+            source: "spotify".into(),
+            source_id: uri.rsplit(':').next().unwrap_or("").to_owned(),
+            title: item.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("Titre inconnu").to_owned(),
+            artist: if artist.is_empty() { "Artiste inconnu".into() } else { artist },
+            album: None,
+            year: None,
+            duration_seconds: item.get("duration").and_then(Value::as_i64).filter(|d| *d > 0).map(|d| d / 1000),
+            cover_url: None,
+            artist_source_id: None,
+            album_source_id: None,
+            preview_url: item.pointer("/audioPreview/url").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_owned),
+            isrc: None,
+            bpm: None,
+            disc_number: None,
+            track_number: None,
+            artists: Vec::new(),
+        });
+    }
+    let cover = largest_source(entity.pointer("/coverArt/sources")).or_else(|| largest_source(entity.get("images")));
+    let capped = list.len() >= EMBED_PLAYLIST_LIMIT;
+    tracks.truncate(PLAYLIST_MAX_TRACKS);
+    let name = ["name", "title"].iter().find_map(|k| entity.get(*k).and_then(Value::as_str).filter(|n| !n.is_empty())).unwrap_or("Playlist Spotify").to_owned();
+    Ok(crate::import_playlist::ExternalPlaylist {
+        name,
+        description: None,
+        cover_url: cover,
+        tracks,
+        note: capped.then(|| format!("Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist : les suivants, s'il y en a, n'ont pas pu être importés.")),
+    })
 }
 
 #[cfg(test)]

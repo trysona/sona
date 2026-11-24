@@ -10,7 +10,12 @@ use regex::Regex;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use crate::{models::TrackInfo, ytdlp::Ytdlp};
+use crate::{import_playlist::ExternalPlaylist, models::TrackInfo, ytdlp::Ytdlp};
+
+/// Au-delà, l'import est partiel (et le dit).
+const SC_MAX_TRACKS: usize = 1000;
+/// Titres complétés par requête (`/tracks?ids=`), limite de l'API.
+const SC_BATCH: usize = 50;
 
 const API_BASE: &str = "https://api-v2.soundcloud.com";
 const SITE: &str = "https://soundcloud.com";
@@ -139,6 +144,11 @@ impl Soundcloud {
     }
 
     async fn api(&self, path: &str) -> Result<Value, MediaError> {
+        self.api_q(path, &[]).await
+    }
+
+    /// `path` : chemin de l'API, ou adresse complète (`next_href` d'une page de résultats).
+    async fn api_q(&self, path: &str, params: &[(&str, String)]) -> Result<Value, MediaError> {
         for attempt in 1..=2 {
             let id = {
                 let mut known = self.client_id.lock().await;
@@ -147,7 +157,8 @@ impl Soundcloud {
                 }
                 known.clone().unwrap_or_default()
             };
-            let resp = self.http.get(format!("{}{path}", self.api_base)).query(&[("client_id", id.as_str())]).send().await.map_err(|e| MediaError(format!("SoundCloud injoignable : {}", e.without_url())))?;
+            let url = if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.api_base) };
+            let resp = self.http.get(url).query(params).query(&[("client_id", id.as_str())]).send().await.map_err(|e| MediaError(format!("SoundCloud injoignable : {}", e.without_url())))?;
             match resp.status().as_u16() {
                 401 | 403 if attempt == 1 => {
                     *self.client_id.lock().await = None; // identifiant périmé : on le relit
@@ -163,6 +174,91 @@ impl Soundcloud {
 
     pub async fn track(&self, track_id: &str) -> Result<TrackInfo, MediaError> {
         Ok(soundcloud_track(&self.api(&format!("/tracks/{track_id}")).await?))
+    }
+
+    async fn resolve(&self, url: &str) -> Result<Value, MediaError> {
+        self.api_q("/resolve", &[("url", url.to_owned())]).await
+    }
+
+    /// Les playlists ne donnent le détail que des premiers titres : les autres (identifiant seul) sont complétés par lots.
+    async fn complete(&self, partial: &[Value]) -> Result<Vec<Value>, MediaError> {
+        let has_title = |t: &Value| t.get("title").is_some_and(|v| !v.is_null() && v.as_str() != Some(""));
+        let id_of = |t: &Value| t.get("id").filter(|i| !i.is_null() && **i != 0).map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned));
+        let missing: Vec<String> = partial.iter().filter(|t| !has_title(t)).filter_map(id_of).collect();
+        let mut full: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+        for batch in missing.chunks(SC_BATCH) {
+            let found = self.api_q("/tracks", &[("ids", batch.join(","))]).await?;
+            for item in found.as_array().into_iter().flatten() {
+                if let Some(id) = item.get("id").map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned)) {
+                    full.insert(id, item.clone());
+                }
+            }
+        }
+        Ok(partial
+            .iter()
+            .filter_map(|t| match id_of(t).and_then(|id| full.get(&id)) {
+                Some(f) => Some(f.clone()),
+                None => has_title(t).then(|| t.clone()),
+            })
+            .collect())
+    }
+
+    /// Playlist (« set ») SoundCloud pour l'import.
+    pub async fn playlist(&self, url: &str) -> Result<ExternalPlaylist, MediaError> {
+        let data = self.resolve(url).await?;
+        if !matches!(data.get("kind").and_then(Value::as_str), Some("playlist" | "system-playlist")) {
+            return Err(MediaError("Ce lien SoundCloud n'est pas une playlist.".into()));
+        }
+        let raw: Vec<Value> = data.get("tracks").and_then(Value::as_array).map(|t| t.iter().take(SC_MAX_TRACKS).cloned().collect()).unwrap_or_default();
+        let tracks: Vec<TrackInfo> = self.complete(&raw).await?.iter().map(soundcloud_track).collect();
+        let count = data.get("track_count").and_then(Value::as_i64).filter(|c| *c != 0).unwrap_or(tracks.len() as i64);
+        let artwork = s(&data, "artwork_url").unwrap_or_default().replace("-large.", "-t500x500.");
+        Ok(ExternalPlaylist {
+            name: s(&data, "title").unwrap_or_else(|| "Playlist SoundCloud".into()),
+            description: s(&data, "description"),
+            cover_url: if artwork.is_empty() { tracks.first().and_then(|t| t.cover_url.clone()) } else { Some(artwork) },
+            note: (count > SC_MAX_TRACKS as i64).then(|| format!("Import partiel : les {SC_MAX_TRACKS} premiers titres sur {count}.")),
+            tracks,
+        })
+    }
+
+    /// Titres aimés (publics) d'un compte, du plus récent au plus ancien.
+    pub async fn likes(&self, url: &str) -> Result<ExternalPlaylist, MediaError> {
+        let trimmed = url.split('?').next().unwrap_or("").trim_end_matches('/');
+        let profile = trimmed.strip_suffix("/likes").unwrap_or(trimmed);
+        let user = self.resolve(profile).await?;
+        if user.get("kind").and_then(Value::as_str) != Some("user") {
+            return Err(MediaError("Compte SoundCloud introuvable.".into()));
+        }
+        let user_id = user.get("id").map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned)).unwrap_or_default();
+        let mut tracks: Vec<TrackInfo> = Vec::new();
+        let mut page = Some(self.api_q(&format!("/users/{user_id}/likes"), &[("limit", "200".into())]).await?);
+        let mut truncated = false;
+        while let Some(p) = page {
+            for like in p.get("collection").and_then(Value::as_array).into_iter().flatten() {
+                if let Some(t) = like.get("track").filter(|t| !t.is_null() && !t.as_object().is_some_and(|o| o.is_empty())) {
+                    tracks.push(soundcloud_track(t));
+                }
+            }
+            let next = p.get("next_href").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_owned);
+            if tracks.len() >= SC_MAX_TRACKS {
+                truncated = next.is_some() || tracks.len() > SC_MAX_TRACKS;
+                tracks.truncate(SC_MAX_TRACKS);
+                break;
+            }
+            page = match next {
+                Some(n) => Some(self.api_q(&n, &[]).await?),
+                None => None,
+            };
+        }
+        let avatar = s(&user, "avatar_url").unwrap_or_default().replace("-large.", "-t500x500.");
+        Ok(ExternalPlaylist {
+            name: format!("Likes de {}", s(&user, "username").unwrap_or_else(|| "SoundCloud".into())),
+            description: None,
+            cover_url: (!avatar.is_empty()).then_some(avatar),
+            note: truncated.then(|| format!("Import partiel : les {SC_MAX_TRACKS} likes les plus récents.")),
+            tracks,
+        })
     }
 }
 

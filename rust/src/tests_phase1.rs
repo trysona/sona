@@ -172,6 +172,6 @@ async fn playlists() {
     assert_eq!((s, json(&raw)["detail"][0]["loc"][1].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("playlist_id")));
     assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some("{}")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some(r#"{"url":"sans lien"}"#)).await.0, StatusCode::BAD_REQUEST);
-    // Une autre plateforme que Deezer reste chez Python (relayé : le faux Python ne connaît pas la route).
-    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some(r#"{"url":"https://open.spotify.com/playlist/abc"}"#)).await.0, StatusCode::NOT_FOUND);
+    // Apple Music reste chez Python (relayé : le faux Python ne connaît pas la route).
+    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some(r#"{"url":"https://music.apple.com/fr/playlist/mix/pl.u-abc"}"#)).await.0, StatusCode::NOT_FOUND);
 }
