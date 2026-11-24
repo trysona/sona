@@ -165,10 +165,13 @@ async fn playlists() {
     let (_, raw) = call(&app, "GET", other, "/me/playlists", None).await; // « à plusieurs » : dans la liste de l'autre
     assert_eq!(json(&raw).as_array().unwrap().len(), 1);
 
-    // Suppression ; identifiant non entier → 422 ; l'import reste à Python (relayé).
+    // Suppression ; identifiant non entier → 422 ; l'import hors Deezer reste à Python.
     assert_eq!(call(&app, "DELETE", own, &path, None).await.0, StatusCode::NO_CONTENT);
     assert_eq!(call(&app, "GET", own, &path, None).await.0, StatusCode::NOT_FOUND);
     let (s, raw) = call(&app, "GET", own, "/me/playlists/abc", None).await;
     assert_eq!((s, json(&raw)["detail"][0]["loc"][1].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("playlist_id")));
-    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some("{}")).await.0, StatusCode::NOT_FOUND); // le faux Python ne connaît pas la route
+    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some("{}")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some(r#"{"url":"sans lien"}"#)).await.0, StatusCode::BAD_REQUEST);
+    // Une autre plateforme que Deezer reste chez Python (relayé : le faux Python ne connaît pas la route).
+    assert_eq!(call(&app, "POST", own, "/me/playlists/import", Some(r#"{"url":"https://open.spotify.com/playlist/abc"}"#)).await.0, StatusCode::NOT_FOUND);
 }
