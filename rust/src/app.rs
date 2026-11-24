@@ -126,6 +126,7 @@ pub(crate) mod tests {
             audio_vault: false,
             audio_vault_backfill: false,
             vault_webhook: None,
+            exclusives_webhook: None,
             web_app_url: None,
             host: "127.0.0.1".into(),
             port: 0,

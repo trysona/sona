@@ -60,7 +60,7 @@ struct ShareOut {
 
 /// Adresse de la requête (`request.base_url`) : l'en-tête `Host`, et le schéma transmis par le
 /// reverse proxy local.
-fn request_base(h: &HeaderMap) -> String {
+pub(super) fn request_base(h: &HeaderMap) -> String {
     let get = |n: &str| h.get(n).and_then(|v| v.to_str().ok());
     let scheme = get("x-forwarded-proto").and_then(|p| p.split(',').next()).map_or("http", str::trim);
     format!("{scheme}://{}", get("host").unwrap_or(""))

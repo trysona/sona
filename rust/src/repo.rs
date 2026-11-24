@@ -9,6 +9,7 @@ use crate::models::{Track, TrackInfo};
 
 mod accounts;
 mod connect;
+mod exclusives;
 mod moments;
 mod playback;
 mod plays;
@@ -16,6 +17,7 @@ mod playlists;
 mod shares;
 pub use accounts::*;
 pub use connect::*;
+pub use exclusives::*;
 pub use moments::*;
 pub use playback::*;
 pub use plays::*;

@@ -184,7 +184,7 @@ async fn read(
 
 /// Champ présent mais `null` (`Some(None)`) ≠ champ absent (`None`) : Python
 /// distingue les deux (`exclude_unset`).
-fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+pub(super) fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,

@@ -39,6 +39,7 @@ pub struct Settings {
     pub audio_vault_backfill: bool,
     /// Webhook du coffre : `AUDIO_VAULT_WEBHOOK`, sinon celui des exclusifs (`DISCORD_STORAGE_WEBHOOK`).
     pub vault_webhook: Option<String>,
+    pub exclusives_webhook: Option<String>,
     /// Adresse du site web de Sona (`SONA_WEB_URL`), pour le QR code de connexion d'appareil.
     pub web_app_url: Option<String>,
     pub host: String,
@@ -108,6 +109,7 @@ pub fn load() -> Settings {
         audio_vault: flag("AUDIO_VAULT"),
         audio_vault_backfill: flag("AUDIO_VAULT_BACKFILL"),
         web_app_url: var("SONA_WEB_URL").map(|u| u.trim_end_matches('/').to_owned()),
+        exclusives_webhook: var("DISCORD_STORAGE_WEBHOOK"),
         vault_webhook: var("AUDIO_VAULT_WEBHOOK").or_else(|| var("DISCORD_STORAGE_WEBHOOK")),
         root,
         host: var("API_HOST").unwrap_or_else(|| "127.0.0.1".into()),

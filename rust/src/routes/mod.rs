@@ -5,6 +5,7 @@ mod browse;
 mod catalog;
 mod connect;
 mod device_login;
+mod exclusives;
 mod extras;
 mod friends;
 mod history;
@@ -45,6 +46,7 @@ pub fn router() -> Router<AppState> {
         .merge(catalog::routes())
         .merge(connect::routes())
         .merge(device_login::routes())
+        .merge(exclusives::routes())
         .merge(extras::routes())
         .merge(friends::routes())
         .merge(history::routes())
@@ -184,6 +186,9 @@ fn decode_body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, ApiError> {
                     loc.push(json!(field));
                     body_error(loc, "missing", "Field required".into(), at(&path), json!(null))
                 }
+                None if inner.ends_with("expected a sequence") => body_error(loc, "list_type", "Input should be a valid list".into(), at(&path), json!(null)),
+                None if inner.ends_with("expected a string") => body_error(loc, "string_type", "Input should be a valid string".into(), at(&path), json!(null)),
+                None if inner.starts_with("invalid type: string") && inner.ends_with("expected i64") => body_error(loc, "int_parsing", NOT_AN_INT.into(), at(&path), json!(null)),
                 None => body_error(loc, "value_error", inner, at(&path), json!(null)),
             }
         })

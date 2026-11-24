@@ -369,3 +369,11 @@ Reste à Python (phase 5) : `/releases`, `/dj/intro`, `/instrumental`, `/discove
 artistes : 11 sorties identiques (même ordre, même JSON), radios identiques ; seul écart ponctuel = quota Deezer (502 des deux côtés).
 `deezer.artist_albums` prend le nom de l'appelant (Python le reporte sur les albums sans artiste). Restent chez Python : `/dj/intro`,
 `/instrumental`, `/recognize`, `tv`.
+
+### Phase 5 : exclus (lecture et métadonnées)
+
+`routes/exclusives.rs` + `repo/exclusives.rs` : `/exclusives/status`, `/exclusives`, `/artists/{s}/{id}/{exclusives,personas,discography}`
+(GET + PUT personas), `/exclusives/{id}/versions` (GET), `/exclusives/cover/{id}` (SVG neutre ou pochette lue sur Discord), `PATCH /exclusives/{id}`.
+Parité : 37 requêtes, 0 écart (qualités FLAC/MP3/WAV, versions ajoutées, identités, discographie, 409/400/422). La lecture de la pochette
+Discord réelle n'est pas testée (pas de webhook local). Restent chez Python : ajout, versions (POST/DELETE), remplacement de pochette,
+suppression (sonde `mutagen` + envoi Discord) et `/stream/exclusive`. `decode_body` traduit maintenant aussi les 422 de liste, de chaîne et d'entier.
