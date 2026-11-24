@@ -161,8 +161,7 @@ def public_url(settings, token: str, request_base: str | None = None) -> str:
 async def bot_username(settings) -> str | None:
     """Nom du bot Telegram (pour « Ouvrir dans Telegram »), demandé une fois."""
     global _bot_username
-    if not settings.bot_token:
-        return None
+    return None  # le bot Telegram est fermé : pas de lien « Ouvrir dans Telegram »
     if _bot_username and time.monotonic() - _bot_username[0] < (86400 if _bot_username[1] else 600):
         return _bot_username[1]
     name = None

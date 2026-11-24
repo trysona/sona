@@ -1,11 +1,11 @@
 # Sona v2
 
-Bot Telegram musical privé : recherche et écoute de musique directement dans
-Telegram, avec une interface pensée pour ressembler à une application plutôt
-qu'à une liste de commandes.
+> **Le bot Telegram est fermé** (novembre 2026) : Sona se sert désormais par son API, avec les applis (iPhone, Windows, TV, PWA).
+> `run.py` et le dossier `app/bot` (hors `lookup.py` et `deps.py`, utilisés par l'API) ont été retirés. `BOT_TOKEN` ne sert plus
+> qu'à prévenir les admins par Telegram (nouveaux comptes, panne de lecture, cookies YouTube expirés).
+> Le parcours décrit dans [docs/UX_FLOW.md](docs/UX_FLOW.md) est celui de l'ancien bot.
 
-Voir [docs/UX_FLOW.md](docs/UX_FLOW.md) pour le détail complet du parcours
-utilisateur (écrans, navigation, callbacks).
+Sona : recherche et écoute de musique, avec une API et des applis.
 
 ## Fonctionnement
 
@@ -175,14 +175,11 @@ Même avec cookies + Deno, le déchiffrement échoue parfois de façon
 intermittente (observé en usage réel) ; Sona réessaie automatiquement
 jusqu'à 3 fois avant d'afficher "indisponible".
 
-## Lancer le bot
+## Lancer l'API
 
 ```bash
-.venv\Scripts\python run.py
+.venv\Scripts\python run_api.py
 ```
-
-Le bot tourne en *polling* (pas besoin de serveur public / webhook). Arrête-le
-avec Ctrl+C.
 
 ## Déploiement
 

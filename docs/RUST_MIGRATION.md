@@ -38,7 +38,7 @@ Règles :
 | 4a | **Écoutes et présence** (`presence.rs`, `stats.rs`, `artist_photos.rs`, `routes/{plays,friends}.rs`) : `POST /plays`, `POST/DELETE /plays/now`, `GET /plays/recent`, `/stats/live`, `/stats`, `GET /friends`, `/friends/{id}`, `/p/{token}/now`, `PUT /auth/me` (la présence en mémoire est lue par toutes ces routes). Parité réelle : 94 requêtes, **0 écart** | **fait** |
 | 4b | **Fait** : `device_login`, `connect`, `party` (état en mémoire, parité réelle). **Reporté en phase 5** (sans état mémoire à partager, donc sans risque de cohabitation) : `tv` (protocole Lounge de YouTube, vérifiable seulement sur une vraie TV), `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `plays` et appellent des fournisseurs) | **fait** |
 | 5 | Exclus, bibliothèque locale, karaoké (`ort`), `/recognize` (Shazam), import de playlists, tâches de nuit (backups, màj yt-dlp, sync) | |
-| 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | |
+| 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | **annulée** : bot fermé |
 | 7 | Bascule : Rust propriétaire du schéma et des migrations, `deploy.sh` + CI + `install_oracle.sh` en cargo, retrait du Python | |
 
 ## Lancer en local
@@ -421,3 +421,11 @@ lecture reste donc à Rust (l'ancienne exception « tout chez Python » est lev�
 sans tags, fichier sans tag → artiste/album déduits des dossiers, albumartist seul, accents + `(feat.)`, caché, non audio, corrompu, titre
 blanc), 51 étapes dont recherche, pagination, 422, flux + Range + en-têtes `X-Audio-*`, pochettes (intégrée, dossier, absente), disparition
 d'un fichier, remplacement d'un titre Deezer réel : **0 écart**. `LOCAL_MUSIC_DIR` relatif = relatif à la racine du dépôt, comme Python.
+
+### Bot Telegram : fermé (phase 6 annulée)
+
+Décision du 2026-11-24 : le bot n'est pas porté en Rust, il est fermé. Retirés : `run.py`, `app/bot/*` sauf `lookup.py` et `deps.py` 
+(utilisés par l'API Python, `Deps` n'a plus de champ Telegram), les tests du bot, `aiogram`, le démarrage PM2 `sona` (install_oracle.sh) et son 
+redémarrage (deploy.sh). L'API Python fait désormais les sauvegardes quotidiennes même avec `BOT_TOKEN` et lance la vérification de la session 
+YouTube au démarrage (c'était le bot qui s'en chargeait) ; plus de lien « Ouvrir dans Telegram » sur la page de partage. `BOT_TOKEN` reste utile 
+aux alertes aux admins (API Python et Rust). **À faire sur le serveur : arrêter le service PM2 `sona` (le bot).**

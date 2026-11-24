@@ -25,7 +25,7 @@ main() {
     git reset --hard --quiet origin/master
     .venv/bin/pip install --quiet --upgrade -r requirements.txt
     install_nightly_update
-    for name in sona-api sona; do
+    for name in sona-api; do
         if pm2 describe "$name" >/dev/null 2>&1; then
             pm2 restart "$name" --update-env >/dev/null
             echo "Redémarré : $name"

@@ -99,15 +99,17 @@ async def lifespan(app: FastAPI):
         vault_storage=DiscordStorage(settings.audio_vault_webhook or settings.exclusives_webhook),
     )
     logger.info("API Sona démarrée (utilisateur API #%d)", settings.api_user_id)
-    # Sans bot Telegram (c'est lui qui sauvegarde d'habitude), l'API prend
-    # les sauvegardes quotidiennes en charge — jamais pendant les tests.
+    # L'API fait les sauvegardes quotidiennes (il n'y a plus de bot Telegram) — jamais pendant les tests.
     backups = None
     watcher = None
     syncer = None
     vaulter = None
     if "PYTEST_CURRENT_TEST" not in os.environ:
-        if not settings.bot_token:
-            backups = asyncio.create_task(run_backups(settings.database_path, settings.backup_dir))
+        backups = asyncio.create_task(run_backups(settings.database_path, settings.backup_dir))
+        # En tâche de fond : une session YouTube morte se voit au démarrage plutôt qu'au premier téléchargement raté.
+        if settings.youtube_cookies_file is not None:
+            youtube_session.register_notifier(lambda text: notify_admins(app.state.deps, text))
+            youtube_session.schedule_session_check(settings.youtube_cookies_file, "démarrage")
         watcher = asyncio.create_task(_watch_streaming(app.state.deps))
         # Playlists importées : leurs nouveaux titres, une fois par jour.
         syncer = asyncio.create_task(playlist_import.auto_sync_loop(app.state.deps))
