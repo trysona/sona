@@ -1,6 +1,6 @@
 //! Import de playlists (`app/api/routers/playlists.py`) : lancer un import, suivre son rapport, corriger un titre,
-//! resynchroniser. Rust lit les playlists Deezer, Apple Music, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
-//! par l'app (`/import-tracks`) ; YouTube et Spotify avec API partent chez Python (les liens courts sont suivis ici).
+//! resynchroniser. Rust lit les playlists Deezer, Apple Music, YouTube, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
+//! par l'app (`/import-tracks`) ; seul Spotify avec API part chez Python (les liens courts sont suivis ici).
 
 use std::collections::HashMap;
 
@@ -71,10 +71,17 @@ async fn import(State(s): State<AppState>, Approved(c): Approved, req: Request) 
     let body: ImportReq = decode_body(&bytes)?;
     check_len("url", &body.url, 1, 2000)?;
     let Some(link) = import_playlist::detect_link(&body.url, !s.settings.spotify_configured).await else {
-        if crate::links::extract_first_url(&body.url).is_none() {
+        let Some(url) = crate::links::extract_first_url(&body.url) else {
             return Err(bad("Colle le lien de partage d'une playlist Deezer, Spotify, Apple Music, YouTube ou SoundCloud."));
+        };
+        // Spotify avec identifiants d'API (et ses liens courts) : chez Python.
+        if s.settings.spotify_configured && url.contains("spotify") {
+            return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
         }
-        return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
+        return Err(bad(match crate::links::expand(url.trim_end_matches([')', '.', ',', ';', '»', '"', '\''])).await {
+            Some(_) => "Ce lien n'est pas celui d'une playlist.",
+            None => "Lien non reconnu : seules les playlists Deezer, Spotify, Apple Music, YouTube (Music) et SoundCloud (playlists et likes) s'importent.",
+        }));
     };
     let id = repo::playlist_create_import(&s.db, c.user_id, "Import en cours…", link.source, Some(&link.url)).await.map_err(internal)?;
     import_playlist::spawn_import(s.clone(), id, Some(link), false, None);

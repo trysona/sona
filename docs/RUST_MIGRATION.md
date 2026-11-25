@@ -65,7 +65,7 @@ Cas relayés **à l'intérieur de routes déjà portées** (à porter avec le gr
 
 - catalogue (`/tracks`, `/albums`, `/artists`, `/playlists`, radios, crédits…) pour les sources `youtube` et `soundcloud` (yt-dlp / ytmusicapi), et pour Spotify **avec** identifiants d'API ;
 - `/search` côté YouTube, `/resolve` pour les liens YouTube sans yt-dlp ; `POST/DELETE /library`, partages et `/stream` pour ces mêmes sources ;
-- import de playlists depuis YouTube (ytmusicapi), resynchronisation quotidienne (les liens courts sont suivis par Rust) (« coller un lien » est porté).
+- resynchronisation quotidienne (les liens courts sont suivis par Rust) (« coller un lien » est porté).
 
 Tâches de fond qui n'existent que côté Python : sauvegardes quotidiennes (`services/backup.py`, 163 l., portage simple avec `VACUUM INTO`),
 vérification de la session YouTube (`youtube_session.py`), resynchronisation quotidienne des playlists, karaoké de nuit, rattrapage du coffre
@@ -447,6 +447,10 @@ Spotify avec API.
 
 Apple Music est porté depuis (`apple_playlist.rs`) : vraie playlist de 50 titres, 0 écart. Le jeton du lecteur web est introuvable des
 deux côtés (au 26/11/2026) : au-delà de 300 titres, l'import s'arrête à ceux de la page, avec une note.
+
+YouTube est porté aussi (`ytmusic.rs`, repli yt-dlp) : playlist officielle de 50 titres, 0 écart ; playlist communautaire de 144 entrées,
+Rust en lit 133 (le reste est indisponible), `ytmusicapi` s'arrête à 96 sans le dire. L'import n'est plus relayé que pour Spotify avec
+identifiants d'API.
 
 ### Phase 5 : exclus, écriture et lecture du fichier
 

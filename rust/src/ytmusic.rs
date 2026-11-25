@@ -91,6 +91,62 @@ impl YtMusic {
         parse_artist(&response, channel_id)
     }
 
+    /// Playlist publique (`get_playlist` de ytmusicapi), titres nettoyés, jusqu'à `max` (lue par pages d'une centaine).
+    pub async fn playlist(&self, id: &str, max: usize) -> Result<crate::import_playlist::ExternalPlaylist, YtMusicError> {
+        let browse = if id.starts_with("VL") { id.to_owned() } else { format!("VL{id}") };
+        let response = self.send("browse", json!({ "browseId": browse })).await?;
+        let page = response.pointer("/contents/twoColumnBrowseResultsRenderer").ok_or_else(|| YtMusicError("playlist sans contenu".into()))?;
+        let header = page.pointer("/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicResponsiveHeaderRenderer").unwrap_or(&Value::Null);
+        let mut items = page
+            .pointer("/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer/contents")
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or_else(|| YtMusicError("playlist sans titres".into()))?;
+        let mut tracks = Vec::new();
+        loop {
+            tracks.extend(items.iter().filter_map(|i| i.get("musicResponsiveListItemRenderer")).filter_map(playlist_song));
+            let token = items
+                .last()
+                .and_then(|i| i.pointer("/continuationItemRenderer/continuationEndpoint"))
+                .and_then(|e| e.pointer("/continuationCommand/token").or_else(|| e.pointer("/commandExecutorCommand/commands/1/continuationCommand/token")))
+                .and_then(Value::as_str);
+            let Some(token) = token.filter(|_| tracks.len() <= max) else { break };
+            let next = self.send("browse", json!({ "continuation": token })).await?;
+            match next.pointer("/onResponseReceivedActions/0/appendContinuationItemsAction/continuationItems").and_then(Value::as_array) {
+                Some(more) if !more.is_empty() => items = more.clone(),
+                _ => break,
+            }
+        }
+        // « 237 songs » dans le sous-titre : sert seulement à dire qu'on n'a pas tout pris.
+        let announced = header
+            .pointer("/secondSubtitle/runs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r["text"].as_str())
+            .find(|t| t.contains("song") || t.contains("track"))
+            .and_then(|t| t.chars().filter(char::is_ascii_digit).collect::<String>().parse::<usize>().ok())
+            .unwrap_or(0);
+        let count = announced.max(tracks.len());
+        tracks.truncate(max);
+        let name = header.pointer("/title/runs/0/text").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("Playlist YouTube").to_owned();
+        let description: String = header
+            .pointer("/description/musicDescriptionShelfRenderer/description/runs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r["text"].as_str())
+            .collect();
+        let cover_url = last_thumbnail(header).or_else(|| tracks.first().and_then(|t| t.cover_url.clone()));
+        Ok(crate::import_playlist::ExternalPlaylist {
+            name,
+            description: (!description.is_empty()).then_some(description),
+            cover_url,
+            note: (count > max).then(|| format!("Import partiel : les {max} premiers titres sur {count}.")),
+            tracks,
+        })
+    }
+
     async fn send(&self, endpoint: &str, mut body: Value) -> Result<Value, YtMusicError> {
         let visitor = self.visitor_id().await?;
         body["context"] = json!({
@@ -317,6 +373,27 @@ fn artist_song(item: &Value, artist_name: &str, channel_id: &str) -> Option<Trac
         track_number: None,
         artists: Vec::new(),
     })
+}
+
+fn last_thumbnail(node: &Value) -> Option<String> {
+    node.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails").and_then(Value::as_array).and_then(|t| t.last()).and_then(|t| t["url"].as_str()).map(str::to_owned)
+}
+
+/// Une ligne de playlist (`_track_from_ytmusic`) : pochette telle quelle, et pour la vidéo d'un particulier le titre contient souvent
+/// « Artiste - Titre ».
+fn playlist_song(item: &Value) -> Option<TrackInfo> {
+    if item["musicItemRendererDisplayPolicy"] == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT" {
+        return None; // indisponible
+    }
+    let mut track = artist_song(item, "", "")?;
+    track.cover_url = last_thumbnail(item);
+    track.artist_source_id = None;
+    let video_type = item.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType");
+    if video_type.is_some_and(|v| v == "MUSIC_VIDEO_TYPE_UGC") || track.artist.is_empty() {
+        let channel = track.artist.split(", ").next().unwrap_or("").to_owned();
+        (track.title, track.artist) = crate::media::split_video_title(&track.title, &channel);
+    }
+    Some(track)
 }
 
 pub fn parse_artist(response: &Value, channel_id: &str) -> Result<ArtistPage, YtMusicError> {

@@ -65,6 +65,32 @@ pub fn track_from_entry(entry: &Value) -> TrackInfo {
     }
 }
 
+/// Playlist YouTube à importer : YouTube Music d'abord (titre, artistes et album propres), sinon yt-dlp.
+pub async fn youtube_playlist_for_import(ytmusic: &crate::ytmusic::YtMusic, ytdlp: Option<&Ytdlp>, id: &str) -> Result<ExternalPlaylist, MediaError> {
+    const MAX: usize = 1000;
+    match ytmusic.playlist(id, MAX).await {
+        Ok(p) if !p.tracks.is_empty() => return Ok(p),
+        Ok(_) => {}
+        Err(e) => tracing::info!("Playlist {id} illisible via YouTube Music ({e}) : essai avec yt-dlp"),
+    }
+    let empty = || MediaError("Playlist YouTube vide, privée ou introuvable.".into());
+    let album = youtube_playlist_info(ytdlp.ok_or_else(empty)?, id).await?;
+    let tracks: Vec<TrackInfo> = album
+        .tracks
+        .into_iter()
+        .take(MAX)
+        .filter(|t| !t.source_id.is_empty())
+        .map(|mut t| {
+            (t.title, t.artist) = split_video_title(&t.title, &t.artist);
+            t
+        })
+        .collect();
+    if tracks.is_empty() {
+        return Err(empty());
+    }
+    Ok(ExternalPlaylist { name: album.title, description: None, cover_url: album.cover_url, tracks, note: None })
+}
+
 /// « Artiste - Titre (Clip officiel) » publié par « ArtisteVEVO » → (« Titre », « Artiste ») : ce qu'il faut pour retrouver le morceau.
 pub fn split_video_title(title: &str, channel: &str) -> (String, String) {
     static NOISE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
