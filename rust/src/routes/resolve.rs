@@ -1,5 +1,5 @@
 //! `POST /resolve` (`app/api/routers/search.py`) : un lien collé dans l'app → le titre, l'album, l'artiste
-//! ou la playlist. Deezer, Apple et Spotify (sans API) ici ; YouTube, SoundCloud et les liens courts (qui
+//! ou la playlist. Deezer, Apple, Spotify (sans API) et YouTube ici ; SoundCloud et les liens courts (qui
 //! demandent une redirection) partent chez Python.
 
 use axum::{
@@ -62,6 +62,17 @@ async fn resolve(State(s): State<AppState>, _: Approved, req: Request) -> Result
         }
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Aucun lien reconnu dans ce texte."));
     };
+    if found.source == "youtube" {
+        // Vidéo ou playlist YouTube : lues avec yt-dlp, comme `lookup` côté Python.
+        let Some(y) = &s.playback.ytdlp else { return to_python(s).await };
+        let id = found.reference.as_str();
+        let out = match found.kind.as_str() {
+            "track" => ResolvedLink { track: Some(crate::media::youtube_video_info(y, id).await.map_err(provider)?.into()), ..resolved("track") },
+            "playlist" => ResolvedLink { album: Some(crate::media::youtube_playlist_info(y, id).await.map_err(provider)?.into()), ..resolved("playlist") },
+            _ => return to_python(s).await,
+        };
+        return Ok(Json(out).into_response());
+    }
     let Some(v) = src(&s, found.source) else { return to_python(s).await };
     let unsupported = || ApiError::new(StatusCode::BAD_REQUEST, &format!("Type de contenu non supporté pour {}.", found.source));
     let id = found.reference.as_str();
@@ -69,7 +80,7 @@ async fn resolve(State(s): State<AppState>, _: Approved, req: Request) -> Result
         ("track", v) => ResolvedLink { track: Some(track_info(&s, v, id).await?.into()), ..resolved("track") },
         ("album", v) => ResolvedLink { album: Some(album_info(&s, v, id).await?.into()), ..resolved("album") },
         ("artist", v) => ResolvedLink { artist: Some(artist_info(&s, v, id).await?.into()), ..resolved("artist") },
-        // Seules les playlists Deezer (et YouTube, chez Python) se résolvent ; Apple et Spotify : « non supporté ».
+        // Seules les playlists Deezer (et YouTube, plus haut) se résolvent ; Apple et Spotify : « non supporté ».
         ("playlist", Src::Deezer) => ResolvedLink { album: Some(s.deezer.playlist(id).await.map_err(provider)?.into()), ..resolved("playlist") },
         ("playlist", Src::Apple | Src::Spotify) => return Err(unsupported()),
         _ => return to_python(s).await,

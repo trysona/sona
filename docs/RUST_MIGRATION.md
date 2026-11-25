@@ -524,3 +524,5 @@ resynchronisation (aucune playlist importée assez ancienne en local). Restent �
 `/tracks/{exclusive,youtube,soundcloud}/{id}`, `/albums/youtube/{id}` et `/playlists/youtube/{id}` (yt-dlp « à plat »), `/artists/youtube/{id}/related` et `/albums` (listes vides
 comme Python). Parité réelle, 12 requêtes et l'historique : identiques, à la signature `?sqp=` des miniatures YouTube près (elle change d'un appel à l'autre ; 182 titres
 identiques sans elle). Restent relayés : artiste / populaires / radio YouTube, fiches d'artiste SoundCloud, crédits et bio de ces sources, recherche et résolution YouTube.
+
+`POST /resolve` : les liens YouTube (vidéo, playlist) sont lus en Rust ; parité réelle 7 liens, 0 écart. SoundCloud et les liens courts restent relayés.
