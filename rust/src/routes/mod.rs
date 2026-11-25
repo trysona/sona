@@ -6,6 +6,7 @@ mod browse;
 mod catalog;
 mod connect;
 mod device_login;
+mod dj;
 mod djradio;
 mod exclusives;
 mod exclusives_write;
@@ -56,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .merge(connect::routes())
         .merge(device_login::routes())
         .merge(exclusives::routes())
+        .merge(dj::routes())
         .merge(djradio::routes())
         .merge(extras::routes())
         .merge(friends::routes())
