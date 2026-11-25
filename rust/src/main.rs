@@ -4,6 +4,7 @@ mod artist_photos;
 mod audio_analysis;
 mod audio_match;
 mod apple;
+mod apple_playlist;
 mod tasks;
 mod youtube_session;
 mod lyrics;

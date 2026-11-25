@@ -320,10 +320,15 @@ fn origin_key(t: &TrackInfo) -> String {
 
 // ── Tâche de fond ────────────────────────────────────────────────────────────
 
-/// Lien de playlist Deezer, SoundCloud (playlist, likes) ou Spotify (sans identifiants d'API : lecteur intégrable) dans un texte collé ;
+/// Lien de playlist Deezer, Apple Music, SoundCloud (playlist, likes) ou Spotify (sans identifiants d'API : lecteur intégrable) dans un texte collé ;
 /// `None` : pas de notre ressort (Python lit les autres plateformes, les liens courts, Spotify avec API).
 pub fn native_link(text: &str, spotify_without_api: bool) -> Option<PlaylistLink> {
+    static APPLE_PLAYLIST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)https?://(?:[a-z]+\.)?music\.apple\.com/[a-z]{2}/playlist/[^\s?#]+").unwrap());
     let url = crate::links::extract_first_url(text)?.trim_end_matches([')', '.', ',', ';', '»', '"', '\'']);
+    // Apple Music : c'est l'adresse de la page qui sert à la lire.
+    if let Some(page) = APPLE_PLAYLIST.find(url) {
+        return Some(PlaylistLink { source: "apple", reference: page.as_str().to_owned(), url: url.to_owned(), kind: "playlist".into() });
+    }
     let found = crate::links::parse(url).filter(|l| match l.source {
         "deezer" | "soundcloud" => l.kind == "playlist" || (l.source == "soundcloud" && l.kind == "likes"),
         "spotify" => spotify_without_api && l.kind == "playlist",
@@ -385,6 +390,7 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
                 ("spotify", _) => s.spotify.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
                 ("soundcloud", "likes") => s.playback.soundcloud.likes(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
                 ("soundcloud", _) => s.playback.soundcloud.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+                ("apple", _) => crate::apple_playlist::playlist(&s.apple, &link.reference).await.map_err(|e| user_facing(e.to_string()))?,
                 (other, _) => return Err((format!("Source non prise en charge : {other}"), false)),
             }
         }
@@ -549,7 +555,8 @@ mod tests {
         assert_eq!(native_link("https://open.spotify.com/playlist/abc", true).unwrap().source, "spotify");
         assert!(native_link("https://open.spotify.com/album/abc", true).is_none());
         assert_eq!(native_link("https://soundcloud.com/user/likes", false).unwrap().kind, "likes");
-        assert!(native_link("https://music.apple.com/fr/playlist/mix/pl.u-abc", true).is_none());
+        assert_eq!(native_link("https://music.apple.com/fr/playlist/mix/pl.u-abc?l=en", true).unwrap().reference, "https://music.apple.com/fr/playlist/mix/pl.u-abc");
+        assert!(native_link("https://music.apple.com/fr/album/x/123", true).is_none());
         assert!(native_link("pas de lien", false).is_none());
     }
 }

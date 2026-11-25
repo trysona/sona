@@ -1,5 +1,5 @@
 //! Client iTunes / Apple Music (API publique de recherche et de lookup), porté de
-//! `app/providers/apple.py`. Les pages de playlists (lecture du lecteur web) restent à Python.
+//! `app/providers/apple.py`. Les pages de playlists sont lues par `apple_playlist.rs`.
 
 use std::{future::Future, time::Duration};
 
@@ -90,6 +90,25 @@ impl Apple {
             search_url: format!("{base}/search"),
             cache: Cache::default(),
         }
+    }
+
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    /// Morceaux par identifiants, dans l'ordre demandé (lots de 150).
+    pub async fn lookup_tracks(&self, ids: &[String], country: &str) -> Result<Vec<TrackInfo>> {
+        let mut found = std::collections::HashMap::new();
+        for chunk in ids.chunks(150) {
+            let params = [("id", chunk.join(",")), ("country", country.to_owned()), ("entity", "song".to_owned())];
+            for r in self.results(&self.lookup_url, &params).await? {
+                if r["wrapperType"] == "track" && r["trackId"].is_u64() {
+                    let track = track_from_json(&r)?;
+                    found.insert(track.source_id.clone(), track);
+                }
+            }
+        }
+        Ok(ids.iter().filter_map(|i| found.get(i).cloned()).collect())
     }
 
     async fn results(&self, url: &str, params: &[(&str, String)]) -> Result<Vec<Value>> {

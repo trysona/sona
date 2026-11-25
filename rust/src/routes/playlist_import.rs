@@ -1,6 +1,6 @@
 //! Import de playlists (`app/api/routers/playlists.py`) : lancer un import, suivre son rapport, corriger un titre,
-//! resynchroniser. Rust lit les playlists Deezer, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
-//! par l'app (`/import-tracks`) ; Apple Music, YouTube, les liens courts, Spotify avec API partent chez Python (les liens courts sont suivis ici).
+//! resynchroniser. Rust lit les playlists Deezer, Apple Music, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
+//! par l'app (`/import-tracks`) ; YouTube et Spotify avec API partent chez Python (les liens courts sont suivis ici).
 
 use std::collections::HashMap;
 
