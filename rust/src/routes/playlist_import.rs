@@ -1,6 +1,6 @@
 //! Import de playlists (`app/api/routers/playlists.py`) : lancer un import, suivre son rapport, corriger un titre,
 //! resynchroniser. Rust lit les playlists Deezer, SoundCloud (playlists et likes), Spotify sans API (les 100 premiers titres) et celles envoyées
-//! par l'app (`/import-tracks`) ; Apple Music, YouTube, les liens courts, Spotify avec API et l'action `link` d'une correction partent chez Python.
+//! par l'app (`/import-tracks`) ; Apple Music, YouTube, les liens courts, Spotify avec API partent chez Python.
 
 use std::collections::HashMap;
 
@@ -25,6 +25,7 @@ use crate::{
     import_playlist::{self, ExternalPlaylist},
     models::{Track, TrackInfo},
     proxy,
+    routes::admin_youtube::source_from_url,
     repo::{self, ImportItem, Val},
 };
 
@@ -192,19 +193,45 @@ fn track_to_info(t: Track) -> TrackInfo {
     TrackInfo { source: t.source, source_id: t.source_id, title: t.title, artist: t.artist, album: t.album, year: t.year, duration_seconds: t.duration_seconds, cover_url: t.cover_url, artist_source_id: t.artist_source_id, album_source_id: t.album_source_id, preview_url: None, isrc: None, bpm: None, disc_number: t.disc_number, track_number: t.track_number, artists: t.artists }
 }
 
-/// Corrige un titre importé : le valider, le retirer, en choisir un autre dans la recherche. Coller un lien YouTube / SoundCloud
-/// (`link`) reste chez Python.
+/// Lien YouTube / SoundCloud collé pour un titre importé. Pour un admin, sur un titre du catalogue : le lien devient la source audio
+/// du titre (comme « Choisir la source » du diagnostic), pour tout le monde — la fiche, les paroles et la radio restent. Sinon : le titre
+/// du lien prend sa place dans la playlist.
+async fn fix_with_link(s: &AppState, is_admin: bool, playlist_id: i64, item_id: i64, url: &str) -> Result<ImportItem, ApiError> {
+    let item = repo::import_item(&s.db, playlist_id, item_id).await.map_err(ApiError::internal)?.ok_or_else(|| bad("Ce titre n'est pas dans le rapport d'import."))?;
+    let catalogue = item.matched.as_ref().filter(|m| is_admin && !matches!(m.source.as_str(), "youtube" | "soundcloud"));
+    let found = source_from_url(s, url).await.map_err(|m| bad(&m))?;
+    let fixed = if let Some(m) = catalogue {
+        repo::unreject_source(&s.db, &m.source, &m.source_id, &found).await.map_err(ApiError::internal)?;
+        repo::stream_source_set(&s.db, &m.source, &m.source_id, &found).await.map_err(ApiError::internal)?;
+        s.playback.allow_source(&m.source, &m.source_id, &found);
+        tracing::info!("Source {found} choisie à l'import pour {}:{}", m.source, m.source_id);
+        import_playlist::fix_item(s, playlist_id, item_id, "accept", None).await
+    } else {
+        // Il se lira depuis cet audio-là.
+        let mut track = match (found.strip_prefix("soundcloud:"), &s.playback.ytdlp) {
+            (Some(id), _) => s.playback.soundcloud.track(id).await.map_err(|e| bad(&e.0))?,
+            (None, Some(y)) => crate::media::youtube_video_info(y, &found).await.map_err(|e| bad(&e.0))?,
+            (None, None) => return Err(bad("Vidéo YouTube indisponible.")),
+        };
+        (track.title, track.artist) = crate::media::split_video_title(&track.title, &track.artist);
+        import_playlist::fix_item(s, playlist_id, item_id, "replace", Some(track)).await
+    };
+    fixed.map_err(|e| bad(&e.0))
+}
+
+/// Corrige un titre importé : le valider, le retirer, en choisir un autre dans la recherche, ou coller un lien YouTube / SoundCloud.
 async fn fix(State(s): State<AppState>, Approved(c): Approved, Path((id, item)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
     let (id, item) = (path_id(&id, "playlist_id")?, path_id(&item, "item_id")?);
-    let (parts, bytes) = read_body(req).await?;
+    let (_, bytes) = read_body(req).await?;
     let body: FixReq = decode_body(&bytes)?;
     if let Some(u) = &body.url {
         check_len("url", u, 0, 500)?;
     }
-    if body.action == "link" {
-        return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
-    }
     owned(&s.db, c.user_id, id).await?;
+    if body.action == "link" {
+        let fixed = fix_with_link(&s, c.is_admin, id, item, body.url.as_deref().unwrap_or("").trim()).await?;
+        return Ok(Json(ItemOut::from(fixed)).into_response());
+    }
     let fixed = match body.action.as_str() {
         "replace" => {
             let track = body.track.ok_or_else(|| bad("Choisis le titre à mettre à la place."))?;
@@ -218,4 +245,28 @@ async fn fix(State(s): State<AppState>, Approved(c): Approved, Path((id, item)):
     };
     let fixed = fixed.map_err(|e| bad(&e.0))?;
     Ok(Json(ItemOut::from(fixed)).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Admin, titre du catalogue : le lien collé devient la source audio du titre, sans le remplacer.
+    #[tokio::test]
+    async fn lien_colle_par_un_admin() {
+        let s = crate::app::tests::state("http://127.0.0.1:1").await;
+        let matched = r#"{"source":"deezer","source_id":"5","title":"Layla","artist":"PNL","album":null,"year":null,"duration_seconds":null,"cover_url":null}"#;
+        sqlx::query("INSERT INTO playlists (id, user_id, name, created_at, updated_at) VALUES (1, 1, 'P', 'x', 'x')").execute(&s.db).await.unwrap();
+        sqlx::query("INSERT INTO playlist_import_items (id, playlist_id, position, origin_key, original, status, matched, updated_at) VALUES (9, 1, 0, 'k', ?, 'uncertain', ?, 'x')")
+            .bind(matched)
+            .bind(matched)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        let item = fix_with_link(&s, true, 1, 9, "https://youtu.be/abcdefghijk").await.unwrap_or_else(|e| panic!("{}", e.1));
+        assert_eq!((item.status.as_str(), item.matched.unwrap().source.as_str()), ("found", "deezer"));
+        let source: String = sqlx::query_scalar("SELECT video_id FROM stream_sources WHERE source='deezer' AND source_id='5'").fetch_one(&s.db).await.unwrap();
+        assert_eq!(source, "abcdefghijk");
+        assert!(fix_with_link(&s, true, 1, 9, "https://example.com/x").await.is_err());
+    }
 }

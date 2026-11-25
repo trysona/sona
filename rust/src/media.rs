@@ -65,6 +65,32 @@ pub fn track_from_entry(entry: &Value) -> TrackInfo {
     }
 }
 
+/// « Artiste - Titre (Clip officiel) » publié par « ArtisteVEVO » → (« Titre », « Artiste ») : ce qu'il faut pour retrouver le morceau.
+pub fn split_video_title(title: &str, channel: &str) -> (String, String) {
+    static NOISE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\s*[\(\[][^\)\]]*\b(?:official|officiel(?:le)?|clip|video|vidéo|lyrics?|paroles|audio|visuali[sz]er|hd|4k|mv)\b[^\)\]]*[\)\]]").unwrap()
+    });
+    let clean = NOISE.replace_all(title, "").trim().to_owned();
+    let title = match (clean.is_empty(), title.is_empty()) {
+        (false, _) => clean,
+        (true, false) => title.to_owned(),
+        (true, true) => "Titre inconnu".to_owned(),
+    };
+    if let Some((left, right)) = title.split_once(" - ") {
+        let (left, right) = (left.trim(), right.trim());
+        if !left.is_empty() && !right.is_empty() {
+            return (right.to_owned(), left.to_owned());
+        }
+    }
+    let channel = channel.trim();
+    let artist = match channel.strip_suffix("Topic").map(str::trim_end).and_then(|c| c.strip_suffix('-')) {
+        Some(c) => c.trim_end(),
+        None => channel,
+    };
+    let artist = artist.strip_suffix("VEVO").unwrap_or(artist).trim();
+    (title, if artist.is_empty() { "Artiste inconnu".to_owned() } else { artist.to_owned() })
+}
+
 pub async fn youtube_video_info(ytdlp: &Ytdlp, video_id: &str) -> Result<TrackInfo, MediaError> {
     let entry = ytdlp.info(&format!("https://www.youtube.com/watch?v={video_id}")).await.map_err(|_| MediaError("Vidéo YouTube indisponible.".into()))?;
     Ok(track_from_entry(&entry))
@@ -330,5 +356,19 @@ mod tests {
         assert_eq!((t.title.as_str(), t.artist.as_str(), t.year.as_deref(), t.duration_seconds, t.cover_url.as_deref(), t.isrc.as_deref()), ("Mon titre", "Artiste", Some("2021"), Some(2), Some("http://i/x-t500x500.jpg"), Some("FR1")));
         let t = soundcloud_track(&json!({"id": 1, "title": "Sans tiret", "duration": 3500, "user": {"username": "compte", "avatar_url": "http://a-large.png"}, "publisher_metadata": {"artist": " Éditeur ", "album_title": "Alb"}}));
         assert_eq!((t.artist.as_str(), t.album.as_deref(), t.duration_seconds, t.cover_url.as_deref(), t.year), ("Éditeur", Some("Alb"), Some(4), Some("http://a-t500x500.png"), None));
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::split_video_title as split;
+
+    #[test]
+    fn titres_de_videos_comme_python() {
+        let s = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(split("Stromae - Papaoutai (Clip officiel)", "StromaeVEVO"), s("Papaoutai", "Stromae"));
+        assert_eq!(split("Layla [Official Video]", "PNL - Topic"), s("Layla", "PNL"));
+        assert_eq!(split("(Audio)", "ZiakVEVO"), s("(Audio)", "Ziak"));
+        assert_eq!(split("", ""), s("Titre inconnu", "Artiste inconnu"));
     }
 }

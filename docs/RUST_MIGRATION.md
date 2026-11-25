@@ -65,7 +65,7 @@ Cas relayés **à l'intérieur de routes déjà portées** (à porter avec le gr
 
 - catalogue (`/tracks`, `/albums`, `/artists`, `/playlists`, radios, crédits…) pour les sources `youtube` et `soundcloud` (yt-dlp / ytmusicapi), et pour Spotify **avec** identifiants d'API ;
 - `/search` côté YouTube, `/resolve` pour les liens YouTube / SoundCloud / courts ; `POST/DELETE /library`, partages et `/stream` pour ces mêmes sources ;
-- import de playlists depuis Apple Music et YouTube (ytmusicapi), liens courts, action « coller un lien », resynchronisation quotidienne.
+- import de playlists depuis Apple Music et YouTube (ytmusicapi), liens courts, resynchronisation quotidienne (« coller un lien » est porté).
 
 Tâches de fond qui n'existent que côté Python : sauvegardes quotidiennes (`services/backup.py`, 163 l., portage simple avec `VACUUM INTO`),
 vérification de la session YouTube (`youtube_session.py`), resynchronisation quotidienne des playlists, karaoké de nuit, rattrapage du coffre
