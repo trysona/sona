@@ -193,6 +193,14 @@ impl Ytdlp {
             .collect()
     }
 
+    /// Playlist YouTube « à plat » (`extract_flat`) : le dictionnaire de la playlist, entrées comprises.
+    pub async fn playlist_flat(&self, playlist_id: &str) -> Result<Value, String> {
+        let mut cmd = self.command(None, true, &[]);
+        cmd.args(["--skip-download", "--flat-playlist", "--dump-single-json", "--socket-timeout", "15"]).arg(format!("https://www.youtube.com/playlist?list={playlist_id}"));
+        let (out, _) = Self::run(cmd, Duration::from_secs(120)).await?;
+        serde_json::from_str(&out).map_err(|e| e.to_string())
+    }
+
     /// Version de yt-dlp installée.
     pub async fn version(&self) -> Option<String> {
         let mut cmd = Command::new(&self.binary);

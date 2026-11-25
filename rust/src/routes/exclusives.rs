@@ -193,6 +193,27 @@ pub(super) fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) ->
     }
 }
 
+/// `GET /tracks/exclusive/{id}` : la fiche de l'API (`Track`), sans les champs propres aux exclus.
+pub(super) async fn api_track(s: &AppState, headers: &HeaderMap, id: &str) -> Result<crate::models::Track, ApiError> {
+    let row = repo::exclusive_get(&s.db, id).await.map_err(internal)?.ok_or_else(not_found)?;
+    Ok(crate::models::Track {
+        source: "exclusive".into(),
+        source_id: row.id.clone(),
+        title: row.title.clone(),
+        artist: row.artist.clone(),
+        album: row.album.clone(),
+        year: row.year.clone(),
+        duration_seconds: row.duration_seconds,
+        cover_url: Some(cover_url(&request_base(headers), &row)),
+        artist_source_id: row.artist_source_id.clone(),
+        album_source_id: None,
+        bpm: None,
+        disc_number: None,
+        track_number: row.track_number,
+        artists: Vec::new(),
+    })
+}
+
 async fn tracks(s: &AppState, base: &str, rows: &[Exclusive]) -> Result<Vec<ExclusiveTrack>, ApiError> {
     let extras = repo::exclusive_versions(&s.db, None).await.map_err(internal)?;
     Ok(rows.iter().map(|r| track(base, r, extras.get(&r.id).map_or(&[][..], Vec::as_slice))).collect())

@@ -477,9 +477,11 @@ async fn albums_d_un_artiste() {
     // Autres éditions d'un album : sa jumelle seulement.
     let (_, raw) = call(&app, "GET", "secret", "/albums/deezer/5/versions", None).await;
     assert_eq!(ids(&json(&raw)), ["6"]);
-    // Spotify sans identifiants : 502 ; autres sources : Python.
+    // Spotify sans identifiants : 502 ; YouTube : pas d'albums (comme Python) ; SoundCloud : Python.
     assert_eq!(call(&app, "GET", "secret", "/artists/spotify/x/albums", None).await.0, StatusCode::BAD_GATEWAY);
-    assert_eq!(call(&app, "GET", "secret", "/artists/youtube/x/albums", None).await.0, StatusCode::NOT_FOUND);
+    let (s, raw) = call(&app, "GET", "secret", "/artists/youtube/x/albums", None).await;
+    assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"albums":[],"singles":[],"other_versions":[]}"#));
+    assert_eq!(call(&app, "GET", "secret", "/artists/soundcloud/x/albums", None).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

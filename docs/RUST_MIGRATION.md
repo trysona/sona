@@ -46,7 +46,7 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**147 des 166 routes de l'API sont servies par Rust (admin YouTube/yt-dlp en plus)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
+**146 des 166 routes de l'API sont servies par Rust (recompté : 20 restantes — karaoké 6, TV 6, imports Last.fm 4, `/dj/intro`, `/recognize`, `/web` 2)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les 29 autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
@@ -518,3 +518,9 @@ jour), resynchronisation horaire des playlists importées depuis plus de 24 h (s
 marqué en échec au démarrage. Vérifié : test unitaire (ménage, échéance), et un vrai démarrage sur une copie de la base : sauvegarde créée en 20 ms, `integrity_check` « ok », même
 nombre de tables et de playlists, import coupé marqué « Import interrompu (redémarrage du serveur) : relance-le. ». Non vérifié : l'envoi distant (pas de bucket), la boucle de
 resynchronisation (aucune playlist importée assez ancienne en local). Restent à Python : karaoké de nuit, mise à jour nocturne de yt-dlp (cron), resynchronisation des playlists Apple/YouTube.
+
+### Catalogue : exclus, titres YouTube / SoundCloud, playlists YouTube
+
+`/tracks/{exclusive,youtube,soundcloud}/{id}`, `/albums/youtube/{id}` et `/playlists/youtube/{id}` (yt-dlp « à plat »), `/artists/youtube/{id}/related` et `/albums` (listes vides
+comme Python). Parité réelle, 12 requêtes et l'historique : identiques, à la signature `?sqp=` des miniatures YouTube près (elle change d'un appel à l'autre ; 182 titres
+identiques sans elle). Restent relayés : artiste / populaires / radio YouTube, fiches d'artiste SoundCloud, crédits et bio de ces sources, recherche et résolution YouTube.

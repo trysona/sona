@@ -70,6 +70,52 @@ pub async fn youtube_video_info(ytdlp: &Ytdlp, video_id: &str) -> Result<TrackIn
     Ok(track_from_entry(&entry))
 }
 
+/// Playlist YouTube comme un album (`youtube.get_playlist_info`) : les titres de la page, sans nettoyage.
+pub async fn youtube_playlist_info(ytdlp: &Ytdlp, playlist_id: &str) -> Result<crate::models::AlbumInfo, MediaError> {
+    let entry = ytdlp.playlist_flat(playlist_id).await.map_err(|_| MediaError("Playlist YouTube indisponible.".into()))?;
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+    let tracks: Vec<TrackInfo> = entry
+        .get("entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|i| i.is_object())
+        .map(|item| TrackInfo {
+            source: "youtube".into(),
+            source_id: text(item, "id").unwrap_or_default(),
+            title: text(item, "title").unwrap_or_else(|| "Titre inconnu".into()),
+            artist: text(item, "uploader").or_else(|| text(item, "channel")).unwrap_or_else(|| "Chaîne inconnue".into()),
+            album: None,
+            year: None,
+            duration_seconds: item.get("duration").and_then(Value::as_f64).filter(|d| *d != 0.0).map(|d| d as i64),
+            cover_url: item.get("thumbnails").and_then(Value::as_array).filter(|t| !t.is_empty()).and_then(|t| t.last()).and_then(|t| t.get("url")).and_then(Value::as_str).map(str::to_owned),
+            artist_source_id: None,
+            album_source_id: None,
+            preview_url: None,
+            isrc: None,
+            bpm: None,
+            disc_number: None,
+            track_number: None,
+            artists: Vec::new(),
+        })
+        .collect();
+    let total: i64 = tracks.iter().map(|t| t.duration_seconds.unwrap_or(0)).sum();
+    Ok(crate::models::AlbumInfo {
+        source: "youtube".into(),
+        source_id: playlist_id.to_owned(),
+        title: text(&entry, "title").unwrap_or_else(|| "Playlist YouTube".into()),
+        artist: text(&entry, "uploader").or_else(|| text(&entry, "channel")).unwrap_or_else(|| "YouTube".into()),
+        artist_source_id: None,
+        year: None,
+        cover_url: tracks.first().and_then(|t| t.cover_url.clone()),
+        track_count: Some(tracks.len() as i64),
+        duration_seconds: (total != 0).then_some(total),
+        tracks,
+        record_type: None,
+        release_date: None,
+    })
+}
+
 /// `track_from_api` : titre de l'API SoundCloud. L'artiste vient des métadonnées de l'éditeur, sinon d'un
 /// « Artiste - Titre » dans le titre, sinon du compte qui l'a publié.
 pub fn soundcloud_track(data: &Value) -> TrackInfo {

@@ -1,6 +1,5 @@
-//! Catalogue : fiches Deezer, Apple Music et Spotify (sans API). Les autres sources (YouTube, SoundCloud,
-//! exclusifs) et les routes qui y touchent (crédits, bio, albums d'un artiste, versions, radio
-//! hors Deezer, qui mélange au hasard) restent à Python.
+//! Catalogue : fiches Deezer, Apple Music, Spotify (sans API), exclus, titres YouTube et SoundCloud, playlists YouTube. Le reste (artistes YouTube,
+//! radios et populaires YouTube/SoundCloud, crédits et bio de ces sources) est relayé à Python.
 
 use axum::{
     Json, Router,
@@ -97,8 +96,19 @@ async fn track(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Track>, ApiError> {
-    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
-    let t = track_info(&s, v, &id).await?;
+    if source == "exclusive" {
+        return Ok(Served::Here(Json(super::exclusives::api_track(&s, req.headers(), &id).await?)));
+    }
+    let t = if source == "soundcloud" || (source == "youtube" && s.playback.ytdlp.is_some()) {
+        // Titres d'une plateforme de vidéo / de sons : lus ici comme côté Python (`lookup._get_track`).
+        match (source.as_str(), &s.playback.ytdlp) {
+            ("youtube", Some(y)) => crate::media::youtube_video_info(y, &id).await.map_err(provider)?,
+            _ => s.playback.soundcloud.track(&id).await.map_err(provider)?,
+        }
+    } else {
+        let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
+        track_info(&s, v, &id).await?
+    };
     let subtitle = match &t.album {
         Some(a) => format!("{} • {a}", t.artist),
         None => t.artist.clone(),
@@ -116,11 +126,13 @@ async fn album(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Album>, ApiError> {
-    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
-    let a: AlbumInfo = match v {
-        Src::Deezer => s.deezer.album(&id).await.map_err(provider)?,
-        Src::Apple => s.apple.album(&id).await.map_err(provider)?,
-        Src::Spotify => return Err(spotify_unavailable()),
+    let a: AlbumInfo = match (source.as_str(), &s.playback.ytdlp) {
+        ("youtube", Some(y)) => crate::media::youtube_playlist_info(y, &id).await.map_err(provider)?,
+        _ => match ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify) {
+            Src::Deezer => s.deezer.album(&id).await.map_err(provider)?,
+            Src::Apple => s.apple.album(&id).await.map_err(provider)?,
+            Src::Spotify => return Err(spotify_unavailable()),
+        },
     };
     repo::history_add(&s.db, c.user_id, &a.source, &a.source_id, &a.title, Some(&a.artist), a.cover_url.as_deref())
         .await
@@ -134,6 +146,9 @@ async fn playlist(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Album>, ApiError> {
+    if let (true, Some(y)) = (source == "youtube", &s.playback.ytdlp) {
+        return Ok(Served::Here(Json(crate::media::youtube_playlist_info(y, &id).await.map_err(provider)?.into())));
+    }
     ported!(s, source, req, Src::Deezer);
     Ok(Served::Here(Json(s.deezer.playlist(&id).await.map_err(provider)?.into())))
 }
@@ -175,6 +190,10 @@ async fn related(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Vec<Artist>>, ApiError> {
+    if source == "youtube" {
+        // Seul Deezer expose des artistes proches : liste vide ailleurs (section masquée côté app).
+        return Ok(Served::Here(Json(Vec::new())));
+    }
     let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
     if v != Src::Deezer {
         return Ok(Served::Here(Json(Vec::new())));
@@ -221,8 +240,12 @@ async fn artist_albums(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<ArtistAlbums>, ApiError> {
-    let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
-    let (albums, singles) = albums_of(&s, v, &id).await?;
+    // YouTube Music n'expose pas d'albums exploitables ici : une fiche d'artiste sans albums reste plus honnête que des vignettes qui cassent.
+    let (albums, singles) = if source == "youtube" {
+        (Vec::new(), Vec::new())
+    } else {
+        albums_of(&s, ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify), &id).await?
+    };
     let (main_albums, mut others) = versions::split_versions(albums);
     let (main_singles, other_singles) = versions::split_versions(singles);
     others.extend(other_singles);
