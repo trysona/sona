@@ -532,3 +532,5 @@ identiques sans elle). Restent relayés : artiste / populaires / radio YouTube, 
 `ytmusic.rs::parse_artist` (`get_artist` : nom, photo, étagère « Titres ») → `/artists/youtube/{id}`, `/top-tracks`, `/radio` (titres mélangés). Test sur de vraies pages
 enregistrées (`tests/fixtures/ytmusic_artist.json`, 6 artistes) comparées à `ytmusicapi` + `_track_from_ytmusic_song` ; parité en direct sur 6 autres artistes et un
 identifiant faux (fiche, populaires, radio comparée comme ensemble) : 21 requêtes, **0 écart**.
+
+`POST /library/{kind}` : favoris des titres YouTube et SoundCloud, playlists et artistes YouTube, ajoutés en Rust ; parité 7 ajouts (dont 3 erreurs 502) et les 3 listes : 0 écart.

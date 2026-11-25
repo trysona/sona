@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use super::{
     Page,
-    catalog::{album_info, artist_info, src, track_info},
+    catalog::{album_info, artist_info, provider, src, track_info},
     decode_body, int_param,
 };
 use crate::{
@@ -70,18 +70,37 @@ struct AddBody {
     source_id: String,
 }
 
+/// Titre, playlist ou artiste d'une plateforme de vidéo / de sons, comme `lookup` côté Python ; `None` : pas de ce ressort.
+async fn video_item(s: &AppState, kind: &str, source: &str, id: &str) -> Result<Option<NewItem>, ApiError> {
+    Ok(match (kind, source, &s.playback.ytdlp) {
+        ("track", "youtube", Some(y)) => Some(NewItem::Track(crate::media::youtube_video_info(y, id).await.map_err(provider)?)),
+        ("track", "soundcloud", _) => Some(NewItem::Track(s.playback.soundcloud.track(id).await.map_err(provider)?)),
+        ("album", "youtube", Some(y)) => Some(NewItem::Album(crate::media::youtube_playlist_info(y, id).await.map_err(provider)?)),
+        ("artist", "youtube", _) => {
+            let page = s.playback.ytmusic.artist(id).await.map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Artiste YouTube Music introuvable."))?;
+            Some(NewItem::Artist(crate::models::ArtistInfo { source: "youtube".into(), source_id: id.to_owned(), name: page.name, picture_url: page.picture_url, fans: None }))
+        }
+        _ => None,
+    })
+}
+
 async fn add(State(s): State<AppState>, Approved(c): Approved, Path(kind): Path<String>, req: Request) -> Result<Response, ApiError> {
     let (parts, body) = req.into_parts();
     let bytes = to_bytes(body, 1 << 20).await.map_err(ApiError::internal)?;
     let b: AddBody = decode_body(&bytes)?;
     check_kind(&kind)?;
-    let Some(v) = src(&s, &b.source) else {
-        return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
-    };
-    let item = match kind.as_str() {
-        "track" => NewItem::Track(track_info(&s, v, &b.source_id).await?),
-        "album" => NewItem::Album(album_info(&s, v, &b.source_id).await?),
-        _ => NewItem::Artist(artist_info(&s, v, &b.source_id).await?),
+    let item = match video_item(&s, &kind, &b.source, &b.source_id).await? {
+        Some(item) => item,
+        None => {
+            let Some(v) = src(&s, &b.source) else {
+                return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
+            };
+            match kind.as_str() {
+                "track" => NewItem::Track(track_info(&s, v, &b.source_id).await?),
+                "album" => NewItem::Album(album_info(&s, v, &b.source_id).await?),
+                _ => NewItem::Artist(artist_info(&s, v, &b.source_id).await?),
+            }
+        }
     };
     let love = match &item {
         NewItem::Track(t) => Some((t.title.clone(), t.artist.clone())),
