@@ -332,6 +332,21 @@ pub fn native_link(text: &str, spotify_without_api: bool) -> Option<PlaylistLink
     Some(PlaylistLink { source: found.source, reference: found.reference, url: url.to_owned(), kind: found.kind })
 }
 
+/// `native_link`, en suivant d'abord les liens courts (Deezer, SoundCloud, Spotify).
+pub async fn detect_link(text: &str, spotify_without_api: bool) -> Option<PlaylistLink> {
+    if let Some(link) = native_link(text, spotify_without_api) {
+        return Some(link);
+    }
+    let url = crate::links::extract_first_url(text)?.trim_end_matches([')', '.', ',', ';', '»', '"', '\'']);
+    let host = url.split("//").nth(1)?.split(['/', '?', '#']).next()?.to_lowercase();
+    if !crate::links::SHORT_HOSTS.contains(&host.as_str()) && !["spotify.link", "spotify.app.link"].contains(&host.as_str()) {
+        return None;
+    }
+    let target = crate::links::follow(url).await?;
+    // L'adresse collée reste celle qu'on garde (sauf Spotify, comme Python) : elle se suivra de nouveau à la resynchronisation.
+    native_link(&target, spotify_without_api).map(|l| PlaylistLink { url: if host.starts_with("spotify") { target.clone() } else { url.to_owned() }, ..l })
+}
+
 pub fn spawn_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>) {
     tokio::spawn(async move { run_import(s, playlist_id, link, replace, playlist).await });
 }

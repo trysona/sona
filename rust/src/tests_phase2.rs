@@ -756,15 +756,16 @@ async fn resolution_de_liens() {
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Type de contenu non supporté pour apple.")));
     let (s, raw) = resolve!("https://open.spotify.com/playlist/37i9dQ").await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Type de contenu non supporté pour spotify.")));
-    // Rien de reconnu → 400 ; erreur du fournisseur → 502 ; YouTube, SoundCloud, lien court → Python.
+    // Rien de reconnu → 400 ; erreur du fournisseur → 502 ; YouTube sans yt-dlp → Python.
     for text in ["pas de lien", "https://example.com/x", "https://soundcloud.com/discover"] {
         let (s, raw) = resolve!(text).await;
         assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Aucun lien reconnu dans ce texte.")), "{text}");
     }
     assert_eq!(resolve!("https://www.deezer.com/track/404").await.0, StatusCode::BAD_GATEWAY);
-    for text in ["https://youtu.be/abcdefg", "https://soundcloud.com/user/track", "https://link.deezer.com/s/abc"] {
-        assert_eq!(resolve!(text).await.0, StatusCode::NOT_FOUND, "{text}"); // le faux Python n'a pas la route
-    }
+    assert_eq!(resolve!("https://youtu.be/abcdefg").await.0, StatusCode::NOT_FOUND); // le faux Python n'a pas la route
+    assert_eq!(resolve!("https://soundcloud.com/user/track").await.0, StatusCode::BAD_GATEWAY); // SoundCloud injoignable ici
+    let (s, raw) = resolve!("https://soundcloud.com/user/sets/mix").await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Type de contenu non supporté pour soundcloud.")));
     assert_eq!(json(&call(&app, "POST", "secret", "/resolve", Some("{}")).await.1)["detail"][0]["loc"][1], "text");
 }
 

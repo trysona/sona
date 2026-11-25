@@ -248,6 +248,14 @@ impl Soundcloud {
         Ok(soundcloud_track(&self.api(&format!("/tracks/{track_id}")).await?))
     }
 
+    pub async fn track_by_url(&self, url: &str) -> Result<TrackInfo, MediaError> {
+        let data = self.resolve(url).await?;
+        if data.get("kind").and_then(Value::as_str) != Some("track") {
+            return Err(MediaError("Ce lien SoundCloud n'est pas un titre.".into()));
+        }
+        Ok(soundcloud_track(&data))
+    }
+
     async fn resolve(&self, url: &str) -> Result<Value, MediaError> {
         self.api_q("/resolve", &[("url", url.to_owned())]).await
     }

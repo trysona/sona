@@ -184,7 +184,7 @@ async fn auto_sync_loop(s: AppState) {
             }
         };
         for (id, name, origin_url) in due {
-            let Some(link) = import_playlist::native_link(&origin_url, !s.settings.spotify_configured) else {
+            let Some(link) = import_playlist::detect_link(&origin_url, !s.settings.spotify_configured).await else {
                 tracing::debug!("Resynchronisation de « {name} » : source non lue par Rust, ignorée");
                 continue;
             };

@@ -1,5 +1,5 @@
 //! Détection d'un lien musical dans un texte libre (`app/providers/link_detect.py`). Les liens courts
-//! (`deezer.page.link`…) se suivent par une requête : ils restent à Python.
+//! (`deezer.page.link`…) se suivent par une requête.
 
 use std::sync::LazyLock;
 
@@ -40,6 +40,25 @@ const SOUNDCLOUD_PAGES: [&str; 8] = ["tracks", "albums", "reposts", "followers",
 
 /// Seuls ces sites sont suivis : sinon un lien piégé ferait contacter n'importe quelle adresse au serveur.
 pub const SHORT_HOSTS: [&str; 3] = ["deezer.page.link", "link.deezer.com", "on.soundcloud.com"];
+
+/// Adresse finale d'un lien court, après ses redirections.
+pub async fn follow(url: &str) -> Option<String> {
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().ok()?;
+    Some(client.head(url).send().await.ok()?.url().to_string())
+}
+
+fn host_of(url: &str) -> String {
+    url.split("//").nth(1).and_then(|r| r.split(['/', '?', '#', ':']).next()).unwrap_or("").to_lowercase()
+}
+
+/// `parse`, en suivant d'abord un lien court d'un site connu.
+pub async fn expand(url: &str) -> Option<DetectedLink> {
+    match parse(url) {
+        Some(found) => Some(found),
+        None if SHORT_HOSTS.contains(&host_of(url).as_str()) => parse(&follow(url).await?),
+        None => None,
+    }
+}
 
 pub fn extract_first_url(text: &str) -> Option<&str> {
     URL.find(text).map(|m| m.as_str())

@@ -54,14 +54,20 @@ async fn resolve(State(s): State<AppState>, _: Approved, req: Request) -> Result
     let Some(url) = links::extract_first_url(&b.text) else {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Aucun lien reconnu dans ce texte."));
     };
-    let Some(found) = links::parse(url) else {
-        // Lien court : Python suit la redirection ; sinon, rien de reconnu.
-        let host = url.split("//").nth(1).and_then(|r| r.split(['/', '?', '#', ':']).next()).unwrap_or("").to_lowercase();
-        if links::SHORT_HOSTS.contains(&host.as_str()) {
-            return to_python(s).await;
-        }
+    let Some(found) = links::expand(url).await else {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Aucun lien reconnu dans ce texte."));
     };
+    if found.source == "soundcloud" {
+        return match found.kind.as_str() {
+            // La référence est l'adresse de la page : SoundCloud la traduit en titre.
+            "track" => {
+                let track = s.playback.soundcloud.track_by_url(&found.reference).await.map_err(provider)?;
+                Ok(Json(ResolvedLink { track: Some(track.into()), ..resolved("track") }).into_response())
+            }
+            "playlist" => Err(ApiError::new(StatusCode::BAD_REQUEST, "Type de contenu non supporté pour soundcloud.")),
+            _ => Err(ApiError::new(StatusCode::BAD_REQUEST, "Lien non supporté.")),
+        };
+    }
     if found.source == "youtube" {
         // Vidéo ou playlist YouTube : lues avec yt-dlp, comme `lookup` côté Python.
         let Some(y) = &s.playback.ytdlp else { return to_python(s).await };
