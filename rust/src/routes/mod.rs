@@ -15,6 +15,7 @@ mod friends;
 mod history;
 mod home;
 mod instrumental;
+mod lastfm_import;
 mod library;
 mod local;
 mod moments;
@@ -35,6 +36,7 @@ mod settings;
 pub(crate) use catalog::{src as catalog_src, track_info as catalog_track};
 pub(crate) use friends::TasteCache;
 pub(crate) use home::MixCache;
+pub(crate) use lastfm_import::LastfmImports;
 pub(crate) use plays::LastfmSync;
 
 use axum::{
@@ -64,6 +66,7 @@ pub fn router() -> Router<AppState> {
         .merge(history::routes())
         .merge(home::routes())
         .merge(instrumental::routes())
+        .merge(lastfm_import::routes())
         .merge(library::routes())
         .merge(local::routes())
         .merge(lyrics::routes())

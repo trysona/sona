@@ -30,6 +30,7 @@ pub struct AppState {
     pub lastfm: Option<Arc<crate::lastfm::Lastfm>>,
     pub playback: Arc<crate::playback::Playback>,
     pub presence: Arc<crate::presence::Presence>,
+    pub lastfm_imports: Arc<crate::routes::LastfmImports>,
     pub lastfm_sync: Arc<std::sync::Mutex<std::collections::HashMap<i64, crate::routes::LastfmSync>>>,
     pub tastes: Arc<crate::routes::TasteCache>,
     pub photos: Arc<crate::artist_photos::PhotoCache>,
@@ -147,7 +148,7 @@ pub(crate) mod tests {
             port: 0,
             upstream: upstream.into(),
         };
-        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), parties: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
+        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), lastfm_imports: Default::default(), tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), parties: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
     }
 
     async fn get_json(app: &Router, token: Option<&str>, path: &str) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {

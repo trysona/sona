@@ -89,3 +89,12 @@ pub async fn plays_first_by_artist(db: &SqlitePool, user_id: i64) -> Result<std:
 pub async fn plays_days(db: &SqlitePool, user_id: i64) -> Result<Vec<String>> {
     sqlx::query_scalar("SELECT played_at FROM plays WHERE user_id=? ORDER BY played_at").bind(user_id).fetch_all(db).await
 }
+
+/// Horodatage de la dernière écoute venue de `origin`.
+pub async fn plays_latest(db: &SqlitePool, user_id: i64, origin: &str) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT MAX(played_at) FROM plays WHERE user_id=? AND origin=?").bind(user_id).bind(origin).fetch_one(db).await
+}
+
+pub async fn plays_timestamps(db: &SqlitePool, user_id: i64, origin: &str) -> Result<std::collections::HashSet<String>> {
+    Ok(sqlx::query_scalar("SELECT played_at FROM plays WHERE user_id=? AND origin=?").bind(user_id).bind(origin).fetch_all(db).await?.into_iter().collect())
+}

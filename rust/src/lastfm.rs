@@ -1,5 +1,5 @@
 //! Connexion « Se connecter avec Last.fm » (`app/providers/lastfm_auth.py`) : jeton, session
-//! signée, profil. Le scrobbling, ♥ et l'import des titres aimés restent à Python.
+//! signée, profil. Aussi : scrobbling, ♥ et lecture de l'historique pour les imports.
 
 use std::{collections::BTreeMap, time::Duration};
 
@@ -135,6 +135,45 @@ impl Lastfm {
         Ok(())
     }
 
+    /// Une page de l'historique (200 écoutes) à partir de `since` (secondes), et le nombre de pages. Une clé API suffit.
+    pub async fn recent_tracks(&self, user: &str, page: i64, since: Option<i64>) -> Result<(Vec<crate::repo::Play>, i64), LastfmError> {
+        let (page, since) = (page.to_string(), since.map(|s| s.to_string()));
+        let mut params = vec![("user", user), ("limit", "200"), ("page", page.as_str())];
+        if let Some(s) = &since {
+            params.push(("from", s));
+        }
+        let body = self.call("user.getrecenttracks", &params, false, false).await?;
+        let recent = &body["recenttracks"];
+        // Une seule écoute : Last.fm renvoie un objet au lieu d'une liste.
+        let tracks = match &recent["track"] {
+            Value::Array(a) => a.clone(),
+            v @ Value::Object(_) => vec![v.clone()],
+            _ => Vec::new(),
+        };
+        Ok((tracks.iter().filter_map(play_from_json).collect(), number(&recent["@attr"]["totalPages"]).unwrap_or(0)))
+    }
+
+    /// Titres aimés du profil, du plus récent au plus ancien : (titre, artiste, date du ♥).
+    pub async fn loved_tracks(&self, username: &str) -> Result<Vec<(String, String, Option<i64>)>, LastfmError> {
+        const MAX: usize = 2000;
+        let mut loved = Vec::new();
+        let (mut page, mut total_pages) = (1, 1);
+        while page <= total_pages && loved.len() < MAX {
+            let current = page.to_string();
+            let body = self.call("user.getLovedTracks", &[("user", username), ("limit", "200"), ("page", &current)], false, false).await?;
+            let block = &body["lovedtracks"];
+            total_pages = number(&block["@attr"]["totalPages"]).unwrap_or(1);
+            for item in block["track"].as_array().into_iter().flatten() {
+                if let (Some(title), Some(artist)) = (text(&item["name"]), text(&item["artist"])) {
+                    loved.push((title, artist, number(&item["date"]["uts"])));
+                }
+            }
+            page += 1;
+        }
+        loved.truncate(MAX);
+        Ok(loved)
+    }
+
     /// Nom et avatar publics ; sans réponse, un profil vide (jamais une erreur).
     pub async fn profile(&self, username: &str) -> LastfmProfile {
         let Ok(body) = self.call("user.getInfo", &[("user", username)], false, false).await else {
@@ -153,6 +192,42 @@ impl Lastfm {
         let display_name = user.get("realname").and_then(Value::as_str).map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
         LastfmProfile { display_name, avatar_url: avatar }
     }
+}
+
+/// Last.fm met ses nombres entre guillemets.
+fn number(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_str()?.parse().ok())
+}
+
+/// `"x"`, `{"#text": "x"}` ou `{"name": "x"}` selon la méthode.
+fn text(v: &Value) -> Option<String> {
+    let v = if v.is_object() { v.get("#text").filter(|t| t.as_str().is_some_and(|s| !s.is_empty())).unwrap_or(&v["name"]) } else { v };
+    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+fn play_from_json(d: &Value) -> Option<crate::repo::Play> {
+    if d["@attr"]["nowplaying"] == "true" {
+        return None; // en cours d'écoute : pas encore une écoute terminée
+    }
+    let played_at = chrono::DateTime::from_timestamp(number(&d["date"]["uts"])?, 0)?;
+    // L'étoile grise que Last.fm renvoie à la place des pochettes depuis 2019 : autant ne rien stocker.
+    let cover = d["image"].as_array().into_iter().flatten().filter_map(|i| i["#text"].as_str()).filter(|u| !u.is_empty() && !u.contains(PLACEHOLDER_IMAGE)).last();
+    Some(crate::repo::Play {
+        played_at: crate::stats::to_utc_iso(&played_at),
+        title: text(&d["name"])?,
+        artist: text(&d["artist"])?,
+        album: text(&d["album"]),
+        cover_url: cover.map(str::to_owned),
+        origin: "lastfm".into(),
+        source: None,
+        source_id: None,
+        artist_source_id: None,
+        album_source_id: None,
+        duration_seconds: None,
+        listened_seconds: None,
+        lat: None,
+        lon: None,
+    })
 }
 
 #[cfg(test)]

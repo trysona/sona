@@ -37,7 +37,7 @@ Règles :
 | 3 | **Groupe lecture** : résolveur, `yt-dlp`, `ytmusicapi`, `/stream`, caches, coffre Drivecord, `/analysis`, `stream_health` + `/health` + `/diagnose`, `youtube_session` | |
 | 4a | **Écoutes et présence** (`presence.rs`, `stats.rs`, `artist_photos.rs`, `routes/{plays,friends}.rs`) : `POST /plays`, `POST/DELETE /plays/now`, `GET /plays/recent`, `/stats/live`, `/stats`, `GET /friends`, `/friends/{id}`, `/p/{token}/now`, `PUT /auth/me` (la présence en mémoire est lue par toutes ces routes). Parité réelle : 94 requêtes, **0 écart** | **fait** |
 | 4b | **Fait** : `device_login`, `connect`, `party` (état en mémoire, parité réelle). **Reporté en phase 5** (sans état mémoire à partager, donc sans risque de cohabitation) : `tv` (protocole Lounge de YouTube, vérifiable seulement sur une vraie TV), `/home`, `/extras`, `/stats/recap`, `/friends/{id}/blend` (lisent `plays` et appellent des fournisseurs) | **fait** |
-| 5 | Exclus, bibliothèque locale, import de playlists, bio, radios, sorties : **faits** (voir les sections « Phase 5 » plus bas). **Reste** : karaoké (`ort`), `/recognize`, `tv`, fournisseurs de paroles, imports Last.fm, admin YouTube/yt-dlp, page `/s/{token}`, tâches de nuit : voir « Point de situation » | **en cours** |
+| 5 | Exclus, bibliothèque locale, import de playlists, bio, radios, sorties : **faits** (voir les sections « Phase 5 » plus bas). **Reste** : karaoké (`ort`), `/recognize`, `tv`, admin YouTube/yt-dlp, page `/s/{token}`, tâches de nuit : voir « Point de situation » | **en cours** |
 | 6 | Bot Telegram (`teloxide`) : 12 modules + 16 handlers, mêmes écrans/callbacks (`docs/UX_FLOW.md`) | **annulée** : bot fermé |
 | 7 | Bascule en deux temps (`docs/BASCULE_RUST.md`) : **7a** Rust devant, Python en sidecar sur 8001 (scripts `deploy/rust.sh`, job CI `rust`, `deploy.sh` : **prêt, pas lancé**) ; **7b** retrait du Python (Rust propriétaire du schéma et des tâches de fond) après le reste de la phase 5 | **7a préparée** |
 
@@ -46,7 +46,7 @@ Règles :
 Le bot Telegram est fermé : la phase 6 est annulée (code retiré, `run.py` et `app/bot/*` supprimés sauf `lookup.py` et `deps.py`, `aiogram` retiré).
 L'API Python fait maintenant elle-même les sauvegardes et la vérification de la session YouTube.
 
-**147 des 166 routes de l'API sont servies par Rust (19 restantes : karaoké 6, TV 6, imports Last.fm 4, `/recognize`, `/web` 2)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les autres :
+**151 des 166 routes de l'API sont servies par Rust (15 restantes : karaoké 6, TV 6, `/recognize`, `/web` 2)** (compté sur l'application FastAPI : 170 entrées dont 4 de documentation). Les autres :
 
 | Groupe | Routes | Python à remplacer | État mémoire / dépendances | Taille | Ordre proposé |
 |--------|--------|--------------------|----------------------------|--------|---------------|
@@ -54,7 +54,7 @@ L'API Python fait maintenant elle-même les sauvegardes et la vérification de l
 | Page publique de partage | — | — | **PORTÉE** (`routes/share_page.rs`) | — | fait |
 | Paroles (fournisseurs) | — | — | **PORTÉES** (`lyrics/`, `routes/lyrics.rs`) | — | fait |
 | Admin YouTube / yt-dlp | — | — | **PORTÉ** (`routes/admin_youtube.rs`, `youtube_session.rs`) ; la mise à jour de yt-dlp lance encore le programme Python | — | fait (reste : mise à jour sans Python en 7b) |
-| Imports Last.fm | `GET/POST /stats/import/lastfm`, `GET/POST /library/lastfm-loved/import` | `providers/lastfm.py` (134 l.) + routeurs | tâche de fond avec état par compte ; clé API Last.fm absente en local (pas de parité réelle possible, seulement faux serveur) | **M** | 5 |
+| Imports Last.fm | — | — | **PORTÉS** (`routes/lastfm_import.rs`) : vérifiés contre un faux serveur seulement (pas de clé API en local) | — | fait |
 | `/dj/intro` | — | — | **PORTÉE** (`routes/dj.rs`) : même texte que Python (300 tirages vérifiés) ; la voix passe par le programme `edge-tts` (celui du venv, ou `EDGE_TTS_PATH`) : en 7b, le garder installé | — | fait |
 | `/recognize` | 1 | `services/recognize.py` (69 l.) + `shazamio` | empreinte audio Shazam (FFT, pics, signature) à réécrire ou à reprendre d'une crate | **M-L** | 7 |
 | TV / PS5 | 6 (`/tv/*`) | `services/tv_cast.py` (346 l.) | protocole Lounge de YouTube ; écrans associés en mémoire ; **vérifiable seulement sur une vraie TV** | **M**, non testable ici | 8 |
@@ -76,7 +76,7 @@ Dépendances Python à faire disparaître pour retirer le venv : `fastapi`, `uvi
 
 **Retirer Python (7b) suppose donc** : les 9 groupes ci-dessus, les sources `youtube` / `soundcloud` du catalogue, l'import Apple / YouTube,
 les 6 tâches de fond, et le schéma. Ordre proposé : instrumentale → paroles → page de partage → admin YouTube/yt-dlp + sauvegardes + session YouTube
-→ sources YouTube/SoundCloud du catalogue et imports → Last.fm → `/recognize` → TV → karaoké → schéma et migrations.
+→ sources YouTube/SoundCloud du catalogue et imports → `/recognize` → TV → karaoké → schéma et migrations.
 Chaque étape garde la méthode : état à un seul propriétaire, parité contre Python (ou faux serveur quand le service externe n'est pas joignable).
 
 **Inconnues à trancher** : garder Python en sidecar de façon permanente pour les 3 groupes les plus coûteux et les moins utilisés (karaoké, TV, Shazam) plutôt que

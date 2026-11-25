@@ -291,6 +291,24 @@ pub enum NewItem {
 
 /// Ajoute à la bibliothèque ; faux si l'élément y était déjà.
 pub async fn library_add(db: &SqlitePool, user_id: i64, kind: &str, item: &NewItem) -> Result<bool> {
+    library_add_at(db, user_id, kind, item, None).await
+}
+
+/// Un titre de même nom et même artiste est-il déjà dans la bibliothèque (quelle que soit sa source) ?
+pub async fn library_has_title(db: &SqlitePool, user_id: i64, title: &str, artist: &str) -> Result<bool> {
+    let found: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM library WHERE user_id=? AND kind='track' AND lower(title)=lower(?) AND lower(subtitle) LIKE lower(?) || '%' LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(title)
+    .bind(artist)
+    .fetch_optional(db)
+    .await?;
+    Ok(found.is_some())
+}
+
+/// Comme `library_add`, avec la date d'ajout d'origine (import des titres aimés).
+pub async fn library_add_at(db: &SqlitePool, user_id: i64, kind: &str, item: &NewItem, added_at: Option<&str>) -> Result<bool> {
     let (source, source_id, title, subtitle, cover, data) = match item {
         NewItem::Track(t) => {
             let subtitle = match &t.album {
@@ -313,7 +331,7 @@ pub async fn library_add(db: &SqlitePool, user_id: i64, kind: &str, item: &NewIt
     .bind(title)
     .bind(subtitle)
     .bind(cover.filter(|c| !c.is_empty()))
-    .bind(now())
+    .bind(added_at.map_or_else(now, str::to_owned))
     .bind(data)
     .execute(db)
     .await?;

@@ -20,7 +20,7 @@ use crate::{
     repo::{self, LibraryItem, NewItem, VALID_KINDS},
 };
 
-// Restent à Python : `/library/lastfm-loved/import` (import des titres aimés, phase 5).
+// `/library/lastfm-loved/import` : voir `lastfm_import.rs`.
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/library/{kind}", get(list).post(add))

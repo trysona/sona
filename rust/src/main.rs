@@ -97,6 +97,7 @@ async fn main() -> anyhow::Result<()> {
         playback: Arc::new(playback),
         presence: Default::default(),
         lastfm_sync: Default::default(),
+        lastfm_imports: Default::default(),
         tastes: Default::default(),
         photos: Default::default(),
         devices: Default::default(),

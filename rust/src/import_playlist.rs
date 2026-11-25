@@ -178,7 +178,7 @@ fn ambiguity(wanted: &TrackInfo, candidates: &[TrackInfo]) -> Option<String> {
 }
 
 /// Espace les requêtes : au plus `rate` par seconde, toutes tâches confondues.
-struct Throttle {
+pub(crate) struct Throttle {
     interval: Duration,
     next: tokio::sync::Mutex<Instant>,
 }
@@ -238,6 +238,16 @@ async fn deezer_candidates(s: &AppState, track: &TrackInfo, throttle: &Throttle)
         }
     }
     Ok(Vec::new())
+}
+
+/// Débit et parallélisme à respecter pour rapprocher une liste de titres avec Deezer.
+pub(crate) fn deezer_pace() -> (Throttle, usize) {
+    (Throttle::new(DEEZER_REQUESTS_PER_SECOND), MATCH_CONCURRENCY)
+}
+
+/// Le meilleur équivalent Deezer du titre, s'il y en a un.
+pub(crate) async fn match_on_deezer(s: &AppState, track: &TrackInfo, throttle: &Throttle) -> Result<Option<TrackInfo>, DeezerError> {
+    Ok(deezer_candidates(s, track, throttle).await?.into_iter().next())
 }
 
 struct Match {

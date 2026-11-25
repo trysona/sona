@@ -1,6 +1,6 @@
 //! Écoutes, « en train d'écouter » et stats (`app/api/routers/stats.py`). La présence vit en mémoire
 //! (`presence.rs`) et est lue par `/friends`, `/p/{token}/now` et `/stats/live` : ces routes vont ensemble.
-//! Restent chez Python : `/stats/recap` et l'import de l'historique Last.fm (état propre à Python).
+//! L'import de l'historique Last.fm est dans `lastfm_import.rs`.
 
 use std::collections::HashMap;
 
