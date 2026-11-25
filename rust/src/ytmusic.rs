@@ -10,6 +10,7 @@ use std::{sync::LazyLock, time::Duration};
 
 use chrono::Utc;
 use regex::Regex;
+use crate::models::TrackInfo;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
@@ -80,18 +81,25 @@ impl YtMusic {
     }
 
     async fn search_page(&self, query: &str, filter: Filter) -> Result<Value, YtMusicError> {
+        self.send("search", json!({ "query": query, "params": filter.params() })).await
+    }
+
+    /// Page d'un artiste : nom, photo et « Titres » les plus écoutés.
+    pub async fn artist(&self, channel_id: &str) -> Result<ArtistPage, YtMusicError> {
+        let id = channel_id.strip_prefix("MPLA").unwrap_or(channel_id);
+        let response = self.send("browse", json!({ "browseId": id })).await?;
+        parse_artist(&response, channel_id)
+    }
+
+    async fn send(&self, endpoint: &str, mut body: Value) -> Result<Value, YtMusicError> {
         let visitor = self.visitor_id().await?;
-        let body = json!({
-            "query": query,
-            "params": filter.params(),
-            "context": {
-                "client": { "clientName": "WEB_REMIX", "clientVersion": format!("1.{}.01.00", Utc::now().format("%Y%m%d")), "hl": "en" },
-                "user": {},
-            },
+        body["context"] = json!({
+            "client": { "clientName": "WEB_REMIX", "clientVersion": format!("1.{}.01.00", Utc::now().format("%Y%m%d")), "hl": "en" },
+            "user": {},
         });
         let resp = self
             .http
-            .post(format!("{}/youtubei/v1/search?alt=json&key={API_KEY}", self.base))
+            .post(format!("{}/youtubei/v1/{endpoint}?alt=json&key={API_KEY}", self.base))
             .header("accept", "*/*")
             .header("origin", DOMAIN)
             .header("X-Goog-Visitor-Id", visitor.as_str())
@@ -222,6 +230,149 @@ pub fn parse_search(contents: &Value, filter: Filter) -> Result<Vec<Candidate>, 
         }
     }
     Ok(out)
+}
+
+/// Page d'un artiste YouTube Music (`get_artist` de ytmusicapi, ce que Sona en lit).
+pub struct ArtistPage {
+    pub name: String,
+    pub picture_url: Option<String>,
+    pub songs: Vec<TrackInfo>,
+}
+
+/// Textes des fragments pairs d'une colonne (les impairs sont les séparateurs), avec leur identifiant de navigation.
+fn column_runs(item: &Value, index: usize) -> Option<&Vec<Value>> {
+    item.get("flexColumns")?.get(index)?.pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")?.as_array()
+}
+
+/// `parse_playlist_item` + `_track_from_ytmusic_song` : une ligne de l'étagère « Titres ».
+fn artist_song(item: &Value, artist_name: &str, channel_id: &str) -> Option<TrackInfo> {
+    let video_id = item
+        .pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
+        .and_then(Value::as_str)?;
+    let columns = item.get("flexColumns")?.as_array()?.len();
+    let (mut title_at, mut artist_at, mut album_at, mut unrecognized, mut channel_at) = (None, None, None, None, None);
+    for index in 0..columns {
+        let run = column_runs(item, index).and_then(|r| r.first());
+        let Some(endpoint) = run.and_then(|r| r.get("navigationEndpoint")) else {
+            if run.and_then(|r| r.get("text")).is_some() {
+                unrecognized = unrecognized.or(Some(index));
+            }
+            continue;
+        };
+        if endpoint.get("watchEndpoint").is_some() {
+            title_at = Some(index);
+        } else {
+            match endpoint.pointer("/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType").and_then(Value::as_str) {
+                Some("MUSIC_PAGE_TYPE_ARTIST" | "MUSIC_PAGE_TYPE_UNKNOWN") => artist_at = Some(index),
+                Some("MUSIC_PAGE_TYPE_ALBUM") => album_at = Some(index),
+                Some("MUSIC_PAGE_TYPE_USER_CHANNEL") => channel_at = Some(index),
+                Some("MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE") => title_at = Some(index),
+                _ => {}
+            }
+        }
+    }
+    let artist_at = artist_at.or(unrecognized).or(channel_at);
+    let first_text = |index: usize| column_runs(item, index).and_then(|r| r.first()).and_then(|r| r.get("text")).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+    let title = title_at.and_then(first_text);
+    if title.as_deref() == Some("Song deleted") {
+        return None;
+    }
+    let artists: Vec<(String, Option<String>)> = artist_at
+        .and_then(|i| column_runs(item, i))
+        .map(|runs| {
+            runs.iter()
+                .step_by(2)
+                .map(|r| (r.get("text").and_then(Value::as_str).unwrap_or("").to_owned(), r.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str).map(str::to_owned)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let duration = item
+        .pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text")
+        .and_then(|t| t.get("simpleText").and_then(Value::as_str).or_else(|| t.pointer("/runs/0/text").and_then(Value::as_str)))
+        .map(|d| d.split(':').rev().zip([1i64, 60, 3600]).map(|(part, mult)| part.replace(',', "").parse::<i64>().unwrap_or(0) * mult).sum());
+    let cover = item
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(Value::as_array)
+        .and_then(|t| t.last())
+        .and_then(|t| t.get("url"))
+        .and_then(Value::as_str)
+        .map(|u| resize_url(u, DISPLAY_SIZE));
+    let joined = artists.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ");
+    Some(TrackInfo {
+        source: "youtube".into(),
+        source_id: video_id.to_owned(),
+        title: title.unwrap_or_else(|| "Titre inconnu".into()),
+        artist: if joined.is_empty() { artist_name.to_owned() } else { joined },
+        album: album_at.and_then(first_text),
+        year: None,
+        duration_seconds: duration,
+        cover_url: cover,
+        // `artists[0]` peut être un invité : à défaut d'identifiant, celui de la fiche reste un meilleur repère que rien.
+        artist_source_id: Some(artists.first().and_then(|(_, id)| id.clone()).filter(|i| !i.is_empty()).unwrap_or_else(|| channel_id.to_owned())),
+        album_source_id: None,
+        preview_url: None,
+        isrc: None,
+        bpm: None,
+        disc_number: None,
+        track_number: None,
+        artists: Vec::new(),
+    })
+}
+
+pub fn parse_artist(response: &Value, channel_id: &str) -> Result<ArtistPage, YtMusicError> {
+    let header = response
+        .get("header")
+        .and_then(|h| h.get("musicImmersiveHeaderRenderer").or_else(|| h.get("musicVisualHeaderRenderer")))
+        .ok_or_else(|| YtMusicError("page d'artiste sans en-tête".into()))?;
+    let name = header.pointer("/title/runs/0/text").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("Artiste inconnu").to_owned();
+    let picture_url = header
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(Value::as_array)
+        .and_then(|t| t.last())
+        .and_then(|t| t.get("url"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let songs = response
+        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicShelfRenderer/contents")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.get("musicResponsiveListItemRenderer"))
+        .take(25)
+        .filter_map(|item| artist_song(item, &name, channel_id))
+        .collect();
+    Ok(ArtistPage { name, picture_url, songs })
+}
+
+#[cfg(test)]
+mod tests_artist {
+    use super::*;
+
+    /// Vraies pages enregistrées : mêmes nom, photo et titres que `ytmusicapi` + `_track_from_ytmusic_song`.
+    #[test]
+    fn identique_a_ytmusicapi() {
+        let corpus: Value = serde_json::from_str(include_str!("../tests/fixtures/ytmusic_artist.json")).unwrap();
+        let mut total = 0;
+        for case in corpus["cases"].as_array().unwrap() {
+            let page = parse_artist(&case["response"], case["channel"].as_str().unwrap()).unwrap();
+            assert_eq!(page.name, case["name"].as_str().unwrap());
+            assert_eq!(page.picture_url.as_deref(), case["picture"].as_str(), "{}", page.name);
+            let want = case["tracks"].as_array().unwrap();
+            assert_eq!(page.songs.len(), want.len(), "{}", page.name);
+            for (g, w) in page.songs.iter().zip(want) {
+                let s = |k: &str| w[k].as_str().map(str::to_owned);
+                assert_eq!(g.source_id, w["source_id"].as_str().unwrap(), "{}", page.name);
+                assert_eq!(g.title, w["title"].as_str().unwrap());
+                assert_eq!(g.artist, w["artist"].as_str().unwrap(), "{}", g.title);
+                assert_eq!(g.album, s("album"), "{}", g.title);
+                assert_eq!(g.duration_seconds, w["duration_seconds"].as_i64(), "{}", g.title);
+                assert_eq!(g.cover_url, s("cover_url"), "{}", g.title);
+                assert_eq!(g.artist_source_id, s("artist_source_id"), "{}", g.title);
+                total += 1;
+            }
+        }
+        assert!(total >= 25, "{total} titres");
+    }
 }
 
 #[cfg(test)]

@@ -110,10 +110,13 @@ async fn catalogue_deezer_et_relais() {
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Deezer : no data (code 800)")));
 
     // Autre source, ou exclu : relayé à Python (le faux Python n'a pas la route → 404 de chez lui).
-    for p in ["/tracks/youtube/abc", "/tracks/exclusive/3", "/albums/youtube/1", "/artists/youtube/x/radio"] {
+    for p in ["/tracks/youtube/abc", "/tracks/exclusive/3", "/albums/youtube/1", "/artists/soundcloud/x/radio"] {
         let (s, _) = call(&app, "GET", "secret", p, None).await;
         assert_eq!(s, StatusCode::NOT_FOUND, "{p}");
     }
+    // La radio d'un artiste YouTube est servie ici (YouTube Music injoignable en test → 502, comme Python).
+    let (s, raw) = call(&app, "GET", "secret", "/artists/youtube/x/radio", None).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Artiste YouTube Music introuvable.")));
     // Sans jeton : refus avant toute requête.
     assert_eq!(call(&app, "GET", "nope", "/tracks/spotify/abc", None).await.0, StatusCode::UNAUTHORIZED);
 

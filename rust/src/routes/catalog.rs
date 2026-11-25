@@ -159,6 +159,10 @@ async fn artist(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Artist>, ApiError> {
+    if source == "youtube" {
+        let page = youtube_artist(&s, &id).await?;
+        return Ok(Served::Here(Json(ArtistInfo { source: "youtube".into(), source_id: id, name: page.name, picture_url: page.picture_url, fans: None }.into())));
+    }
     let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
     let a: ArtistInfo = match v {
         Src::Deezer => s.deezer.artist(&id).await.map_err(provider)?,
@@ -174,6 +178,9 @@ async fn top_tracks(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Vec<Track>>, ApiError> {
+    if source == "youtube" {
+        return Ok(Served::Here(Json(youtube_artist(&s, &id).await?.songs.into_iter().map(Into::into).collect())));
+    }
     let v = ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify);
     let tracks = match v {
         Src::Deezer => s.deezer.artist_top_tracks(&id).await.map_err(provider)?,
@@ -208,6 +215,12 @@ async fn radio(
     Path((source, id)): Path<(String, String)>,
     req: Request,
 ) -> Result<Served<Vec<Track>>, ApiError> {
+    if source == "youtube" {
+        // Pas de « mix » chez YouTube Music : les titres populaires, mélangés.
+        let mut songs = youtube_artist(&s, &id).await?.songs;
+        rand::seq::SliceRandom::shuffle(songs.as_mut_slice(), &mut rand::rng());
+        return Ok(Served::Here(Json(songs.into_iter().map(Into::into).collect())));
+    }
     let v = ported!(s, source, req, Src::Deezer, Src::Spotify);
     if v == Src::Spotify {
         // Mélange des populaires, qui échouent sans identifiants.
@@ -215,6 +228,13 @@ async fn radio(
     }
     let tracks = s.deezer.artist_radio(&id).await.map_err(provider)?;
     Ok(Served::Here(Json(tracks.into_iter().map(Into::into).collect())))
+}
+
+async fn youtube_artist(s: &AppState, channel_id: &str) -> Result<crate::ytmusic::ArtistPage, ApiError> {
+    s.playback.ytmusic.artist(channel_id).await.map_err(|e| {
+        tracing::info!("Artiste YouTube Music {channel_id} : {e}");
+        ApiError::new(StatusCode::BAD_GATEWAY, "Artiste YouTube Music introuvable.")
+    })
 }
 
 async fn albums_of(s: &AppState, v: Src, artist_id: &str) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>), ApiError> {

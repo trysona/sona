@@ -526,3 +526,9 @@ comme Python). Parité réelle, 12 requêtes et l'historique : identiques, à la
 identiques sans elle). Restent relayés : artiste / populaires / radio YouTube, fiches d'artiste SoundCloud, crédits et bio de ces sources, recherche et résolution YouTube.
 
 `POST /resolve` : les liens YouTube (vidéo, playlist) sont lus en Rust ; parité réelle 7 liens, 0 écart. SoundCloud et les liens courts restent relayés.
+
+### Pages d'artiste YouTube Music
+
+`ytmusic.rs::parse_artist` (`get_artist` : nom, photo, étagère « Titres ») → `/artists/youtube/{id}`, `/top-tracks`, `/radio` (titres mélangés). Test sur de vraies pages
+enregistrées (`tests/fixtures/ytmusic_artist.json`, 6 artistes) comparées à `ytmusicapi` + `_track_from_ytmusic_song` ; parité en direct sur 6 autres artistes et un
+identifiant faux (fiche, populaires, radio comparée comme ensemble) : 21 requêtes, **0 écart**.
