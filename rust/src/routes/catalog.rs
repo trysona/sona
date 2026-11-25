@@ -49,6 +49,32 @@ pub(crate) fn src(s: &AppState, source: &str) -> Option<Src> {
     }
 }
 
+/// Sources que seul Python sait lire pour l'instant : Spotify avec identifiants d'API, YouTube quand yt-dlp manque.
+pub(super) fn needs_python(s: &AppState, source: &str) -> bool {
+    (source == "spotify" && s.settings.spotify_configured) || (source == "youtube" && s.playback.ytdlp.is_none())
+}
+
+fn unknown_source(source: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_GATEWAY, &format!("Source inconnue : {source}"))
+}
+
+/// Fiche d'un titre, quelle que soit sa plateforme (`lookup.get_track`).
+pub(super) async fn any_track(s: &AppState, source: &str, id: &str) -> Result<TrackInfo, ApiError> {
+    match (source, &s.playback.ytdlp) {
+        ("youtube", Some(y)) => crate::media::youtube_video_info(y, id).await.map_err(provider),
+        ("soundcloud", _) => s.playback.soundcloud.track(id).await.map_err(provider),
+        _ => track_info(s, src(s, source).ok_or_else(|| unknown_source(source))?, id).await,
+    }
+}
+
+/// Fiche d'un album (une playlist, chez YouTube), quelle que soit sa plateforme (`lookup.get_album`).
+pub(super) async fn any_album(s: &AppState, source: &str, id: &str) -> Result<AlbumInfo, ApiError> {
+    match (source, &s.playback.ytdlp) {
+        ("youtube", Some(y)) => crate::media::youtube_playlist_info(y, id).await.map_err(provider),
+        _ => album_info(s, src(s, source).ok_or_else(|| unknown_source(source))?, id).await,
+    }
+}
+
 fn spotify_unavailable() -> ApiError {
     ApiError::new(StatusCode::BAD_GATEWAY, crate::spotify::NOT_CONFIGURED)
 }

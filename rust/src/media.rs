@@ -91,6 +91,29 @@ pub async fn youtube_playlist_for_import(ytmusic: &crate::ytmusic::YtMusic, ytdl
     Ok(ExternalPlaylist { name: album.title, description: None, cover_url: album.cover_url, tracks, note: None })
 }
 
+/// Résultat de la recherche YouTube brute (`_search_tracks_ytdlp_sync`) : métadonnées plus pauvres que YouTube Music.
+pub fn track_from_search(entry: &Value) -> Option<TrackInfo> {
+    let text = |k: &str| entry[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    Some(TrackInfo {
+        source: "youtube".into(),
+        source_id: text("id")?,
+        title: text("title").unwrap_or_else(|| "Titre inconnu".into()),
+        artist: text("channel").or_else(|| text("uploader")).unwrap_or_else(|| "Chaîne inconnue".into()),
+        album: None,
+        year: None,
+        duration_seconds: entry["duration"].as_f64().filter(|d| *d != 0.0).map(|d| d as i64),
+        cover_url: entry["thumbnails"].as_array().and_then(|t| t.last()).and_then(|t| t["url"].as_str()).map(str::to_owned),
+        artist_source_id: text("channel_id").or_else(|| text("uploader_id")),
+        album_source_id: None,
+        preview_url: None,
+        isrc: None,
+        bpm: None,
+        disc_number: None,
+        track_number: None,
+        artists: Vec::new(),
+    })
+}
+
 /// « Artiste - Titre (Clip officiel) » publié par « ArtisteVEVO » → (« Titre », « Artiste ») : ce qu'il faut pour retrouver le morceau.
 pub fn split_video_title(title: &str, channel: &str) -> (String, String) {
     static NOISE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {

@@ -1,7 +1,6 @@
 //! Liens de partage d'un titre, d'un album ou d'une playlist (`app/api/routers/share.py`,
-//! `app/services/share.py`) : lister, créer, révoquer, ouvrir dans Sona. La page publique
-//! `/s/{token}` et les extraits de 30 s restent à Python, ainsi que tout contenu d'une source
-//! non portée (YouTube, SoundCloud, exclusifs).
+//! `app/services/share.py`) : lister, créer, révoquer, ouvrir dans Sona. La page publique est dans `share_page.rs` ; seul un contenu
+//! Spotify avec identifiants d'API est relayé à Python.
 
 use axum::{
     Json, Router,
@@ -18,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{
-    catalog::{Src, album_info, src, track_info},
+    catalog::{any_album, any_track, needs_python},
     check_len, decode_body, invalid,
 };
 use crate::{
@@ -113,15 +112,15 @@ fn shared_error(detail: &str) -> ApiError {
 
 /// Titre, sous-titre et pochette du contenu partagé (vérifie qu'il existe et, pour une playlist,
 /// que le compte y a accès).
-async fn describe(s: &AppState, user_id: i64, kind: &str, v: Option<Src>, id: &str) -> Result<(String, Option<String>, Option<String>), ApiError> {
+async fn describe(s: &AppState, user_id: i64, kind: &str, source: &str, id: &str) -> Result<(String, Option<String>, Option<String>), ApiError> {
     let unavailable = |_| shared_error("Contenu introuvable : impossible de le partager.");
-    match (kind, v) {
-        ("track", Some(v)) => {
-            let t = track_info(s, v, id).await.map_err(unavailable)?;
+    match kind {
+        "track" => {
+            let t = any_track(s, source, id).await.map_err(unavailable)?;
             Ok((t.title, Some(t.artist), t.cover_url))
         }
-        ("album", Some(v)) => {
-            let a = album_info(s, v, id).await.map_err(unavailable)?;
+        "album" => {
+            let a = any_album(s, source, id).await.map_err(unavailable)?;
             Ok((a.title, Some(a.artist), a.cover_url))
         }
         _ => {
@@ -174,12 +173,11 @@ async fn create(State(s): State<AppState>, Approved(c): Approved, req: Request) 
             return Ok((StatusCode::CREATED, Json(out(&s, &base, existing))).into_response());
         }
     }
-    let v = src(&s, &source);
-    if b.kind != "playlist" && v.is_none() {
+    if b.kind != "playlist" && needs_python(&s, &source) {
         // Source non portée : Python décrit le contenu.
         return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
     }
-    let (title, subtitle, cover) = describe(&s, c.user_id, &b.kind, v, &b.id).await?;
+    let (title, subtitle, cover) = describe(&s, c.user_id, &b.kind, &source, &b.id).await?;
     let now = Utc::now();
     let mut token = [0u8; 16];
     rand::rng().fill_bytes(&mut token);
@@ -223,12 +221,12 @@ struct ShareContentOut {
 }
 
 /// Titres du contenu partagé (les 50 premiers) ; illisible : liste vide, comme côté Python.
-async fn tracks_of(s: &AppState, link: &ShareLink, v: Option<Src>) -> Vec<Track> {
+async fn tracks_of(s: &AppState, link: &ShareLink) -> Vec<Track> {
     let found: Result<Vec<Track>, String> = async {
-        match (link.kind.as_str(), v) {
-            ("track", Some(v)) => Ok(vec![track_info(s, v, &link.ref_).await.map_err(|e| e.1.to_string())?.into()]),
-            ("album", Some(v)) => Ok(album_info(s, v, &link.ref_).await.map_err(|e| e.1.to_string())?.tracks.into_iter().map(Into::into).collect()),
-            ("playlist", _) => {
+        match link.kind.as_str() {
+            "track" => Ok(vec![any_track(s, &link.source, &link.ref_).await.map_err(|e| e.1.to_string())?.into()]),
+            "album" => Ok(any_album(s, &link.source, &link.ref_).await.map_err(|e| e.1.to_string())?.tracks.into_iter().map(Into::into).collect()),
+            "playlist" => {
                 let id: i64 = link.ref_.parse().map_err(|_| "identifiant illisible".to_owned())?;
                 Ok(repo::playlist_tracks(&s.db, id).await.map_err(|e| e.to_string())?.into_iter().map(|e| e.track).collect())
             }
@@ -254,11 +252,10 @@ async fn open(State(s): State<AppState>, _: Approved, Path(token): Path<String>,
     let Some(link) = link else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Ce lien n'existe pas, a expiré ou a été révoqué."));
     };
-    let v = src(&s, &link.source);
-    if link.kind != "playlist" && v.is_none() {
+    if link.kind != "playlist" && needs_python(&s, &link.source) {
         return Ok(proxy::fallback(State(s), req).await);
     }
-    let tracks = tracks_of(&s, &link, v).await;
+    let tracks = tracks_of(&s, &link).await;
     Ok(Json(ShareContentOut {
         kind: link.kind,
         source: link.source,

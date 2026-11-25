@@ -147,6 +147,12 @@ impl YtMusic {
         })
     }
 
+    /// Artistes trouvés (`search(filter="artists")`), première page.
+    pub async fn search_artists(&self, query: &str, limit: usize) -> Result<Vec<crate::models::ArtistInfo>, YtMusicError> {
+        let page = self.send("search", json!({ "query": query, "params": "EgWKAQIgAWoMEA4QChADEAQQCRAF" })).await?;
+        Ok(parse_artists(&page, limit))
+    }
+
     async fn send(&self, endpoint: &str, mut body: Value) -> Result<Value, YtMusicError> {
         let visitor = self.visitor_id().await?;
         body["context"] = json!({
@@ -373,6 +379,23 @@ fn artist_song(item: &Value, artist_name: &str, channel_id: &str) -> Option<Trac
         track_number: None,
         artists: Vec::new(),
     })
+}
+
+fn parse_artists(page: &Value, limit: usize) -> Vec<crate::models::ArtistInfo> {
+    page.pointer("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|section| section.pointer("/musicShelfRenderer/contents").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|c| c.get("musicResponsiveListItemRenderer"))
+        .filter_map(|item| {
+            let id = text(item, "/navigationEndpoint/browseEndpoint/browseId").filter(|i| !i.is_empty())?;
+            let name = column_runs(item, 0)?.first()?["text"].as_str().filter(|n| !n.is_empty())?;
+            Some(crate::models::ArtistInfo { source: "youtube".into(), source_id: id.to_owned(), name: name.to_owned(), picture_url: last_thumbnail(item), fans: None })
+        })
+        .take(limit)
+        .collect()
 }
 
 fn last_thumbnail(node: &Value) -> Option<String> {

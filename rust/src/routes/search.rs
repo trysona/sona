@@ -70,8 +70,15 @@ async fn search_artists(
         Vec::new()
     });
     if found.is_empty() {
-        // Repli YouTube Music : chez Python.
-        return Ok(proxy::fallback(State(s), req).await);
+        if s.playback.ytdlp.is_none() {
+            return Ok(proxy::fallback(State(s), req).await);
+        }
+        // Repli YouTube Music : les artistes confidentiels n'existent parfois que là.
+        let artists = s.playback.ytmusic.search_artists(&text, limit as usize).await.unwrap_or_else(|e| {
+            tracing::warn!("Recherche d'artistes YouTube Music échouée pour {text:?}: {e}");
+            Vec::new()
+        });
+        return Ok(Json(artists.into_iter().map(Artist::from).collect::<Vec<_>>()).into_response());
     }
     let artists = search::rank_artists(&text, archives(&s).await?.keep_artists(found));
     Ok(Json(artists.into_iter().map(Artist::from).collect::<Vec<_>>()).into_response())
@@ -165,11 +172,50 @@ enum Outcome {
     Down,
 }
 
-/// Cascade de `search_tracks` : Deezer, artiste Deezer, iTunes ; YouTube Music reste à Python.
+// shortcut: première page seulement (une vingtaine de titres, Python en demande 40) ; suivre la continuation si la 5e page manque.
+async fn youtube_titles(s: &AppState, text: &str, index: usize, limit: usize) -> (Vec<TrackInfo>, i64) {
+    let found = s.playback.ytmusic.search(text, crate::ytmusic::Filter::Songs).await.unwrap_or_else(|e| {
+        tracing::warn!("Recherche YouTube Music échouée pour {text:?}: {e}");
+        Vec::new()
+    });
+    let total = found.len() as i64;
+    let tracks = found.into_iter().skip(index).take(limit).map(|c| TrackInfo {
+        source: "youtube".into(),
+        source_id: c.video_id,
+        title: c.title,
+        artist: if c.artist.is_empty() { "Artiste inconnu".into() } else { c.artist },
+        album: c.album,
+        year: None,
+        duration_seconds: c.duration_seconds,
+        cover_url: c.cover_url,
+        artist_source_id: c.artist_id,
+        album_source_id: None,
+        preview_url: None,
+        isrc: None,
+        bpm: None,
+        disc_number: None,
+        track_number: None,
+        artists: Vec::new(),
+    });
+    (tracks.collect(), total)
+}
+
+/// Le moteur YouTube général tolère mieux les requêtes tronquées ou mal orthographiées.
+async fn youtube_raw_titles(ytdlp: &crate::ytdlp::Ytdlp, text: &str, index: usize, limit: usize) -> (Vec<TrackInfo>, i64) {
+    let data = ytdlp.search_flat(text, FALLBACK_POOL).await.unwrap_or_else(|e| {
+        tracing::warn!("Recherche YouTube (yt-dlp) échouée pour {text:?}: {e}");
+        serde_json::Value::Null
+    });
+    let found: Vec<TrackInfo> = data["entries"].as_array().into_iter().flatten().filter_map(crate::media::track_from_search).collect();
+    let total = found.len() as i64;
+    (found.into_iter().skip(index).take(limit).collect(), total)
+}
+
+/// Cascade de `search_tracks` : Deezer, artiste Deezer, iTunes, YouTube Music puis YouTube. Sans yt-dlp, YouTube reste à Python.
 async fn cascade(s: &AppState, query: &CachedQuery, index: usize, limit: usize) -> Outcome {
     let order: &[&'static str] = match query.provider {
         Some(p) => &[p],
-        None => &["deezer", "deezer_artist", "apple"],
+        None => &["deezer", "deezer_artist", "apple", "youtube", "youtube_raw"],
     };
     let mut failures = 0;
     for &name in order {
@@ -177,7 +223,11 @@ async fn cascade(s: &AppState, query: &CachedQuery, index: usize, limit: usize) 
             "deezer" => s.deezer.search_tracks(&query.text, index, limit, Some(POPULAR)).await.map_err(|e| e.to_string()),
             "deezer_artist" => artist_titles(s, &query.text, index, limit).await.map_err(|e| e.to_string()),
             "apple" => apple_titles(s, &query.text, index, limit).await.map_err(|e| e.to_string()),
-            _ => return Outcome::Python, // source retenue par Python (YouTube) : jamais dans notre cache
+            _ => match &s.playback.ytdlp {
+                None => return Outcome::Python,
+                Some(y) if name == "youtube_raw" => Ok(youtube_raw_titles(y, &query.text, index, limit).await),
+                Some(_) => Ok(youtube_titles(s, &query.text, index, limit).await),
+            },
         };
         match tried {
             Ok((tracks, total)) if !tracks.is_empty() => return Outcome::Found(name, tracks, total),
@@ -189,7 +239,7 @@ async fn cascade(s: &AppState, query: &CachedQuery, index: usize, limit: usize) 
             }
         }
     }
-    if query.provider.is_some() && failures == order.len() { Outcome::Down } else { Outcome::Python }
+    if failures == order.len() { Outcome::Down } else { Outcome::Empty(0) }
 }
 
 /// La recherche de morceaux Deezer ne tolère pas les fautes, celle d'artistes si : quand la saisie

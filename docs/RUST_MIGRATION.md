@@ -452,6 +452,9 @@ YouTube est porté aussi (`ytmusic.rs`, repli yt-dlp) : playlist officielle de 5
 Rust en lit 133 (le reste est indisponible), `ytmusicapi` s'arrête à 96 sans le dire. L'import n'est plus relayé que pour Spotify avec
 identifiants d'API.
 
+Recherche et partages YouTube / SoundCloud (26/11) : replis de recherche YouTube Music puis yt-dlp et artistes YouTube Music (première
+page seulement : 20 titres au lieu de 25), partages de toute source (identiques à Python, ouverture comprise).
+
 ### Phase 5 : exclus, écriture et lecture du fichier
 
 `audio_probe.rs` (lofty : codec, qualité, durée, pochette intégrée FLAC/MP3/M4A), `routes/exclusives_write.rs` : `POST /exclusives` (le corps

@@ -1,6 +1,6 @@
 //! Page publique d'un lien de partage (`app/api/routers/share.py`, `services/share.py`) : `GET /s/{token}` (pochette, titres, aperçu riche pour
 //! les messageries) et `GET /s/{token}/preview/{index}` (extrait officiel de 30 s, redirection vers le fichier de Deezer). Jamais l'audio complet :
-//! Sona est privé. Les contenus d'une source non portée (YouTube, SoundCloud, Spotify avec API) sont relayés à Python.
+//! Sona est privé. Les contenus d'une source non portée (Spotify avec API) sont relayés à Python.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -16,7 +16,7 @@ use axum::{
     routing::get,
 };
 use super::{
-    catalog::{Src, album_info, src, track_info},
+    catalog::{any_album, any_track, needs_python},
     path_id,
     share_assets::{PLAY_ICON, SCRIPT, STYLE},
 };
@@ -99,17 +99,17 @@ async fn resolve(s: &AppState, token: &str) -> Result<Option<ShareLink>, ApiErro
 }
 
 /// Titres du contenu partagé (les 50 premiers), gardés quelques minutes : chaque extrait écouté sur la page les redemande.
-async fn tracks(s: &AppState, link: &ShareLink, v: Option<Src>) -> Vec<TrackInfo> {
+async fn tracks(s: &AppState, link: &ShareLink) -> Vec<TrackInfo> {
     if let Some((at, found)) = TRACKS.lock().unwrap().get(&link.token) {
         if at.elapsed() < TRACKS_TTL {
             return found.clone();
         }
     }
     let found: Result<Vec<TrackInfo>, String> = async {
-        match (link.kind.as_str(), v) {
-            ("track", Some(v)) => Ok(vec![track_info(s, v, &link.ref_).await.map_err(|e| e.1.to_string())?]),
-            ("album", Some(v)) => Ok(album_info(s, v, &link.ref_).await.map_err(|e| e.1.to_string())?.tracks),
-            ("playlist", _) => {
+        match link.kind.as_str() {
+            "track" => Ok(vec![any_track(s, &link.source, &link.ref_).await.map_err(|e| e.1.to_string())?]),
+            "album" => Ok(any_album(s, &link.source, &link.ref_).await.map_err(|e| e.1.to_string())?.tracks),
+            "playlist" => {
                 let id: i64 = link.ref_.parse().map_err(|_| "identifiant illisible".to_owned())?;
                 Ok(repo::playlist_tracks(&s.db, id).await.map_err(|e| e.to_string())?.into_iter().map(|e| e.track.into()).collect())
             }
@@ -304,12 +304,11 @@ async fn page(State(s): State<AppState>, Path(token): Path<String>, req: Request
         let status = if known.is_some() { StatusCode::GONE } else { StatusCode::NOT_FOUND };
         return Ok(html_response(status, message_page(title, "La personne qui l'a partagé l'a peut-être retiré. Demande-lui un nouveau lien."), &[]));
     };
-    let v = src(&s, &link.source);
-    if link.kind != "playlist" && v.is_none() {
+    if link.kind != "playlist" && needs_python(&s, &link.source) {
         return Ok(proxy::fallback(State(s), req).await);
     }
     repo::share_viewed(&s.db, &token).await.map_err(ApiError::internal)?;
-    let found = tracks(&s, &link, v).await;
+    let found = tracks(&s, &link).await;
     let body = share_page(&link, &found, &public_url(&s, &headers, &token), s.settings.web_app_url.as_deref());
     Ok(html_response(StatusCode::OK, body, &[("cache-control", "public, max-age=60")]))
 }
@@ -324,11 +323,10 @@ async fn preview(State(s): State<AppState>, Path((token, index)): Path<(String, 
     let Some(link) = resolve(&s, &token).await? else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Lien inconnu."));
     };
-    let v = src(&s, &link.source);
-    if link.kind != "playlist" && v.is_none() {
+    if link.kind != "playlist" && needs_python(&s, &link.source) {
         return Ok(proxy::fallback(State(s), req).await);
     }
-    let found = tracks(&s, &link, v).await;
+    let found = tracks(&s, &link).await;
     let Some(mut track) = usize::try_from(index).ok().and_then(|i| found.get(i).cloned()) else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Pas d'extrait pour ce titre."));
     };
