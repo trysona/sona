@@ -34,6 +34,9 @@ enum LookAccent: String, CaseIterable, Identifiable {
 enum Look {
     static let accentKey = "sona.look.accent"
     static let tintKey = "sona.look.tint"
+    static let immersiveKey = "sona.look.immersive"
+    static let gtaKey = "sona.look.gtavi"
+    static let archiveKey = "sona.look.archive"
 
     static var tintEnabled: Bool {
         UserDefaults.standard.object(forKey: tintKey) as? Bool ?? true
@@ -43,13 +46,31 @@ enum Look {
 struct AppearanceView: View {
     @AppStorage(Look.accentKey) private var accent = LookAccent.neutre.rawValue
     @AppStorage(Look.tintKey) private var tint = true
+    @AppStorage(Look.immersiveKey) private var immersive = true
+    @AppStorage(Look.gtaKey) private var gta = true
+    @AppStorage(Look.archiveKey) private var archive = true
 
     var body: some View {
         Form {
             Section {
+                Toggle("Thème GTA VI", isOn: $gta)
+            } footer: {
+                Text("Sur la page de Grand Theft Auto VI, et dès qu'un titre de l'album joue, Sona devient Vice City : ciel violet, soleil rayé, rose néon.")
+            }
+            Section {
+                Toggle("Thème archive", isOn: $archive)
+            } footer: {
+                Text("Quand un titre d'un artiste à identités (FEMTOGO…) joue, Sona prend l'esprit archive : monospace, noir, pochettes en noir et blanc et un seul accent doré.")
+            }
+            Section {
                 Toggle("Teinte de la pochette", isOn: $tint)
             } footer: {
-                Text("Les pages d'album et le lecteur plein écran prennent la couleur de la pochette. Désactivée : fond noir uni.")
+                Text("Les pages d'album, d'artiste et le lecteur plein écran prennent la couleur de la pochette. Désactivée : fond noir uni.")
+            }
+            Section {
+                Toggle("Lecteur immersif", isOn: $immersive)
+            } footer: {
+                Text("La pochette occupe toute la largeur du lecteur, sous la barre d'état. Désactivé : pochette centrée.")
             }
             Section {
                 ForEach(LookAccent.allCases) { option in
@@ -75,5 +96,7 @@ struct AppearanceView: View {
         }
         .navigationTitle("Apparence")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: gta) { _, _ in GtaTheme.shared.refresh() }
+        .onChange(of: archive) { _, _ in ArchiveTheme.shared.refresh() }
     }
 }

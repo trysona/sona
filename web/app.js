@@ -21,100 +21,38 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
 };
-// ── Apparence : logo, couleur, formes, menu (gardés sur cet appareil) ──────────
-// Six logos en verre liquide, dessinés dans un carré de 64 ; le choix remplace le symbole #sona-mark.
-const { LOGOS, logoSvg } = (() => {
-// Logos de Sona : six propositions en verre liquide, dessinées dans un carré de 64.
-// Chaque logo renvoie { defs, body } ; `p` préfixe les identifiants (plusieurs logos sur une même page).
-const stop = (off, o) => `<stop offset="${off}" stop-color="#fff" stop-opacity="${o}"/>`;
-const rimGrad = (p, x1 = 12, y1 = 8, x2 = 52, y2 = 58) =>
-  `<linearGradient id="${p}-rim" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stop(0, 1)}${stop(.4, .42)}${stop(.68, .26)}${stop(1, .85)}</linearGradient>`;
-const bodyGrad = (p, x1 = 18, y1 = 8, x2 = 46, y2 = 58) =>
-  `<linearGradient id="${p}-body" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stop(0, .36)}${stop(.55, .1)}${stop(1, .2)}</linearGradient>`;
-const blur = (p, id, sd) => `<filter id="${p}-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${sd}"/></filter>`;
-const orbGrad = (p) => `<radialGradient id="${p}-orb" cx=".34" cy=".28" r=".9">${stop(0, .62)}${stop(.5, .16)}${stop(1, .06)}</radialGradient>`;
-const SPATH = "M40.7 17A10 10 0 1 0 32 32A10 10 0 1 1 23.3 47";
-
-const LOGOS = {
-  orbe: { name: "Orbe", build: (p) => ({
-    defs: orbGrad(p) + rimGrad(p) + blur(p, "g", 3) + blur(p, "s", 1.1),
-    body: `<circle cx="32" cy="32" r="22" fill="#fff" fill-opacity=".14" filter="url(#${p}-g)"/>
-      <circle cx="32" cy="32" r="22" fill="url(#${p}-orb)"/>
-      <circle cx="32" cy="32" r="22" fill="none" stroke="url(#${p}-rim)" stroke-width="1.5"/>
-      <ellipse cx="24.5" cy="21.5" rx="8.5" ry="4.4" transform="rotate(-34 24.5 21.5)" fill="#fff" fill-opacity=".72" filter="url(#${p}-s)"/>
-      <path d="M44.5 44.5A17 17 0 0 1 31 50" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/>` }) },
-
-  barres: { name: "Barres", build: (p) => {
-    const bars = [[14, 24], [27.5, 40], [41, 30]];
-    return { defs: bodyGrad(p, 0, 8, 0, 58) + rimGrad(p, 10, 8, 54, 58) + blur(p, "g", 3),
-      body: bars.map(([x, h]) => { const y = 32 - h / 2;
-        return `<rect x="${x}" y="${y}" width="9" height="${h}" rx="4.5" fill="#fff" fill-opacity=".12" filter="url(#${p}-g)"/>
-        <rect x="${x}" y="${y}" width="9" height="${h}" rx="4.5" fill="url(#${p}-body)"/>
-        <rect x="${x}" y="${y}" width="9" height="${h}" rx="4.5" fill="none" stroke="url(#${p}-rim)" stroke-width="1.4"/>
-        <path d="M${x + 2.6} ${y + 6}V${y + h * .42}" stroke="#fff" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round"/>`; }).join("") }; } },
-
-  disque: { name: "Disque", build: (p) => ({
-    defs: orbGrad(p) + rimGrad(p) + blur(p, "g", 3),
-    body: `<circle cx="32" cy="32" r="24" fill="#fff" fill-opacity=".1" filter="url(#${p}-g)"/>
-      <circle cx="32" cy="32" r="24" fill="url(#${p}-orb)"/>
-      <circle cx="32" cy="32" r="24" fill="none" stroke="url(#${p}-rim)" stroke-width="1.5"/>
-      <circle cx="32" cy="32" r="18.4" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width=".8"/>
-      <circle cx="32" cy="32" r="14" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width=".8"/>
-      <circle cx="32" cy="32" r="7.4" fill="#fff" fill-opacity=".16"/>
-      <circle cx="32" cy="32" r="7.4" fill="none" stroke="url(#${p}-rim)" stroke-width="1"/>
-      <circle cx="32" cy="32" r="1.7" fill="#fff" fill-opacity=".95"/>
-      <path d="M15.2 22.5A19.5 19.5 0 0 1 23 14.6" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.7" stroke-linecap="round"/>
-      <path d="M48.8 41.5A19.5 19.5 0 0 1 41 49.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.7" stroke-linecap="round"/>` }) },
-
-  trait: { name: "Trait", build: (p) => ({
-    defs: `<linearGradient id="${p}-ln" gradientUnits="userSpaceOnUse" x1="22" y1="12" x2="44" y2="54">${stop(0, 1)}${stop(.6, .72)}${stop(1, .42)}</linearGradient>` + blur(p, "g", 2.2),
-    body: `<path d="${SPATH}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="3.4" stroke-linecap="round" filter="url(#${p}-g)"/>
-      <path d="${SPATH}" fill="none" stroke="url(#${p}-ln)" stroke-width="3.2" stroke-linecap="round"/>
-      <circle cx="46" cy="50.5" r="2.3" fill="#fff" fill-opacity=".95"/>` }) },
-
-  orbite: { name: "Orbite", build: (p) => {
-    // Anneau incliné autour d'une sphère de verre. L'arrière de l'anneau est découpé derrière la sphère (rien ne
-    // transparaît à travers) ; l'avant repasse par-dessus, avec la même épaisseur et le même dégradé : pas de couture.
-    const R = 12.5, BACK = "M4 32A28 10 0 0 1 60 32", FRONT = "M4 32A28 10 0 0 0 60 32", TILT = "rotate(-22 32 32)";
-    return {
-      defs: orbGrad(p) + rimGrad(p, 12, 8, 52, 58) + blur(p, "g", 2.8) + blur(p, "s", .9) + blur(p, "h", 1.5)
-        + `<linearGradient id="${p}-ring" gradientUnits="userSpaceOnUse" x1="4" y1="26" x2="60" y2="38">${stop(0, .95)}${stop(.3, .5)}${stop(.62, .34)}${stop(1, .9)}</linearGradient>`
-        + `<mask id="${p}-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle cx="32" cy="32" r="${R + .6}" fill="#000"/></mask>`
-        + `<clipPath id="${p}-ball"><circle cx="32" cy="32" r="${R}"/></clipPath>`,
-      body: `<g transform="${TILT}" mask="url(#${p}-cut)"><path d="${BACK}" fill="none" stroke="url(#${p}-ring)" stroke-width="2.1" stroke-linecap="round"/></g>
-        <circle cx="32" cy="32" r="${R}" fill="#fff" fill-opacity=".08" filter="url(#${p}-g)"/>
-        <circle cx="32" cy="32" r="${R}" fill="url(#${p}-orb)"/>
-        <g clip-path="url(#${p}-ball)"><g transform="${TILT}"><path d="${FRONT}" fill="none" stroke="#000" stroke-opacity=".42" stroke-width="5" transform="translate(0 2.2)" filter="url(#${p}-h)"/></g></g>
-        <circle cx="32" cy="32" r="${R}" fill="none" stroke="url(#${p}-rim)" stroke-width="1.3"/>
-        <ellipse cx="27.6" cy="26.8" rx="4.8" ry="2.5" transform="rotate(-34 27.6 26.8)" fill="#fff" fill-opacity=".72" filter="url(#${p}-s)"/>
-        <g transform="${TILT}"><path d="${FRONT}" fill="none" stroke="url(#${p}-ring)" stroke-width="2.1" stroke-linecap="round"/>
-          <circle cx="9.2" cy="37.5" r="2.2" fill="url(#${p}-orb)"/><circle cx="9.2" cy="37.5" r="2.2" fill="#fff" fill-opacity=".35"/><circle cx="9.2" cy="37.5" r="2.2" fill="none" stroke="url(#${p}-rim)" stroke-width=".8"/></g>` };
-  } },
-
-  lecture: { name: "Lecture", build: (p) => {
-    const P = "M23.5 16.5L23.5 47.5L49 32Z";
-    return { defs: rimGrad(p, 14, 10, 52, 56) + blur(p, "g", 3)
-        + `<mask id="${p}-m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><path d="${P}" fill="#fff" stroke="#fff" stroke-width="10.4" stroke-linejoin="round"/><path d="${P}" fill="#000" stroke="#000" stroke-width="8.8" stroke-linejoin="round"/></mask>`,
-      body: `<g fill="#fff" stroke="#fff" stroke-width="9" stroke-linejoin="round" opacity=".16" filter="url(#${p}-g)"><path d="${P}"/></g>
-        <g fill="#fff" stroke="#fff" stroke-width="8.8" stroke-linejoin="round" opacity=".2"><path d="${P}"/></g>
-        <path d="${P}" fill="none" stroke="url(#${p}-rim)" stroke-width="10.4" stroke-linejoin="round" mask="url(#${p}-m)"/>
-        <path d="M24.6 22.5V30" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/>` }; } },
-};
-const logoSvg = (id, p = "x") => { const { defs, body } = LOGOS[id].build(p); return `<defs>${defs}</defs>${body}`; };
-  return { LOGOS, logoSvg };
-})();
+// ── Apparence : couleur, formes, menu (gardés sur cet appareil) ──────────
+// ── Thème GTA VI : Vice City, Leonida ─────────────────────────────────────────
+// Sur la fiche de Grand Theft Auto VI (artiste, album) et quand un titre de l'album
+// joue, tout Sona prend les couleurs du jeu (classe `gtavi` sur <html>, voir app.css).
+const GTA_ARTISTS = new Set(["deezer:237278551", "youtube:UCJ97ksybdciBBv7xsFSK6HA"]);
+/** « (from GTAVI: The Album) », « [From GTAVI: Original Score] », « Grand Theft Auto VI: The Album »
+    — mais pas « GTA VI » de n'importe quel rappeur : il faut les deux-points du titre officiel. */
+const GTA_TAG = /(?:\bgtavi|grand theft auto vi)\s*:/i;
+const gtaName = (n) => words(n) === " grand theft auto vi ";
+const isGtaArtist = (a) => !!a && (GTA_ARTISTS.has(`${a.source}:${a.source_id}`) || gtaName(a.name));
+const isGtaAlbum = (a) => !!a && (gtaName(a.artist) || GTA_TAG.test(a.title || "") || GTA_ARTISTS.has(`${a.source}:${a.artist_source_id}`));
+const isGtaTrack = (t) => !!t && (gtaName(t.artist) || GTA_ARTISTS.has(`${t.artist_source || t.source}:${t.artist_source_id}`)
+  || GTA_TAG.test(t.album || "") || GTA_TAG.test(t.title || "") || (t.artists || []).some((a) => gtaName(a?.name)));
+/** `route` : la page affichée est celle de GTA VI ; `pending` : verdict de la page en cours de chargement ; `on` : thème actif. */
+const gta = { route: false, pending: false, on: false };
+const currentTrackNow = () => { const r = remoteDevice(); return r ? deviceNow(r).track : state.queue[state.index]; };
+/** Allume ou éteint le thème selon la page affichée et le titre en cours. */
+function syncGta(track) {
+  const t = track !== undefined ? track : currentTrackNow();
+  const want = look.gtavi !== false && (gta.route || isGtaTrack(t));
+  if (want === gta.on) return;
+  gta.on = want;
+  document.documentElement.classList.toggle("gtavi", want);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", want ? "#1b0536" : "#08080a");
+  applyLook();
+  if (want) toast("Bienvenue à Leonida 🌴");
+}
 const ACCENTS = { neutre: ["Neutre", null], ciel: ["Ciel", "#8cc8ff"], menthe: ["Menthe", "#7ee0b0"], rose: ["Rose", "#ff9bb8"], ambre: ["Ambre", "#ffc46b"], violet: ["Violet", "#b9a4ff"] };
-const LOOK_DEFAULT = { logo: "orbite", accent: "neutre", tint: true, shape: "arrondi", menu: "rail", lyrAuto: true, lyrBlur: true, lyrOffset: 0 };
+const LOOK_DEFAULT = { accent: "neutre", tint: true, gtavi: true, shape: "arrondi", menu: "rail", lyrAuto: true, lyrBlur: true, lyrOffset: 0 };
 let look = (() => { try { return { ...LOOK_DEFAULT, ...JSON.parse(store.get("sona.look") || "{}") }; } catch { return { ...LOOK_DEFAULT }; } })();
 function applyLook() {
   const root = document.documentElement;
-  const sym = document.getElementById("sona-mark");
-  if (sym && LOGOS[look.logo]) sym.innerHTML = logoSvg(look.logo, "sm");
-  const fav = document.querySelector('link[rel="icon"]');
-  if (fav && LOGOS[look.logo]) {
-    fav.type = "image/svg+xml"; fav.removeAttribute("sizes");
-    fav.href = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#0b0b0c"/>${logoSvg(look.logo, "fv")}</svg>`);
-  }
   for (const k of ["--accent", "--accent-2", "--accent-soft", "--on-accent"]) root.style.removeProperty(k);
   const c = ACCENTS[look.accent]?.[1];
   if (c) {
@@ -199,7 +137,7 @@ function since(iso) {
 // mini-lecteur, zone de notification…). Voir « Sona pour Windows » plus bas.
 const desktop = window.sonaDesktop || null;
 // Page de téléchargement de l'installateur Windows (version « Sona pour Windows » du dépôt).
-const WINDOWS_PAGE = "https://github.com/LeVraiLunatix/sona/releases/tag/windows";
+const WINDOWS_PAGE = "https://github.com/trysona/sona/releases/tag/windows";
 if (desktop) {
   document.documentElement.classList.add("desktop", `desktop-${desktop.platform}`);
   const link = document.createElement("link");
@@ -304,6 +242,7 @@ const icons = {
   calendar: ic("M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zM4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9z"),
   trophy: ic("M7 3h10a1 1 0 0 1 1 1v1h2a1 1 0 0 1 1 1v2a4 4 0 0 1-3.8 4 6 6 0 0 1-4.2 3.9V18h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.1A6 6 0 0 1 6.8 12 4 4 0 0 1 3 8V6a1 1 0 0 1 1-1h2V4a1 1 0 0 1 1-1zM5 7v1a2 2 0 0 0 1.1 1.8A6 6 0 0 1 6 9V7zm13 0v2c0 .3 0 .5-.1.8A2 2 0 0 0 19 8V7z"),
   headphones: ic("M12 3a9 9 0 0 1 9 9v5.5a3.5 3.5 0 0 1-3.5 3.5H16a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h3v-.9a7 7 0 0 0-14 0v.9h3a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5A3.5 3.5 0 0 1 3 17.5V12a9 9 0 0 1 9-9z"),
+  headset: ic("M20 6H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4.6a2 2 0 0 0 1.8-1.1l.4-.9h2.4l.4.9a2 2 0 0 0 1.8 1.1H20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm0 10h-4.2l-.6-1.2a2 2 0 0 0-1.8-1.1h-2.8a2 2 0 0 0-1.8 1.1L8.2 16H4V8h16v8z"),
   tv: ic("M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7v1h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-1H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v10h16V6z"),
   moon: ic("M12.3 2.1a1 1 0 0 1 .3 1.1 7 7 0 0 0 8.2 9.1 1 1 0 0 1 1.2 1.3A10 10 0 1 1 11.2 2a1 1 0 0 1 1.1.1z"),
   flag: ic("M5 2a1 1 0 0 1 1 1v.3C7.2 2.8 8.5 2.5 10 2.9c1.4.4 2.4 1.1 3.6 1.4 1.3.3 2.8.2 4.9-.8A1 1 0 0 1 20 4.4v9.2a1 1 0 0 1-.6.9c-2.6 1.2-4.6 1.4-6.3 1-1.4-.4-2.4-1.1-3.6-1.4-1-.3-2-.2-3.5.4V21a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1z"),
@@ -328,9 +267,24 @@ const bars = () => `<span class="bars ${audio.paused ? "paused" : ""}"><i></i><i
 
 // ── Connexion ──────────────────────────────────────────────────────────────
 
+/** Sona ne s'utilise plus dans un onglet : il faut l'installer (app Windows, ou ajout à l'écran d'accueil).
+    Passent quand même : l'app installée et l'app Windows, le développement local, et les liens techniques
+    dont les apps ont besoin (retour Last.fm, jumelage d'une TV). Sans page de présentation à cette adresse
+    (serveur de l'API), rien ne change. */
+async function webClosed(params) {
+  if (standalone || desktop || ["localhost", "127.0.0.1"].includes(location.hostname)) return false;
+  if (params.has("token") || params.has("handoff") || params.has("link")) return false;
+  try {
+    const res = await fetch("presentation", { method: "HEAD", cache: "no-store" });
+    if (res.ok) { location.replace("presentation"); return true; }
+  } catch { /* réseau coupé : on laisse l'app (copie en cache) */ }
+  return false;
+}
+
 async function boot() {
   registerServiceWorker();
   const params = new URLSearchParams(location.search);
+  if (await webClosed(params)) return;
   const lastfmToken = params.get("token");
   const handoff = params.get("handoff");
   if (lastfmToken || params.has("source") || params.has("party") || params.has("link")) {
@@ -615,7 +569,7 @@ function renderShell() {
   const name = account.display_name || account.username;
   $("#root").innerHTML = `<div class="app">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg></span><span class="wordmark">Sona</span></div>
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg></span><span class="wordmark" aria-label="Sona">ona</span></div>
       <label class="side-search">${icons.search}<input id="side-q" type="search" placeholder="Rechercher" autocomplete="off"></label>
       <div class="side-list scroll">
         ${SIDE_NAV.map(([id, label, icon]) => `<a class="side-link" href="#/${id}" data-nav="${id}">${icon}${label}</a>`).join("")}
@@ -902,9 +856,15 @@ async function route() {
   };
   const view = views[parts[0]] || viewHome;
   const token_ = (route.seq = (route.seq || 0) + 1);
+  // Thème GTA VI : la fiche d'artiste est reconnue tout de suite (son identifiant est dans l'adresse),
+  // un album seulement une fois chargé (ses pages disent `gta.pending`).
+  gta.pending = parts[0] === "artist" && GTA_ARTISTS.has(`${parts[1]}:${parts[2]}`);
+  if (gta.pending && !gta.route) { gta.route = true; syncGta(); }
   try {
     const html = await view();
     if (token_ !== route.seq || html == null) return;
+    gta.route = gta.pending;
+    syncGta();
     content.innerHTML = html;
     const pageEl = $(".page", content);
     if (pageEl && direction !== "none" && isMobile()) pageEl.classList.add(direction === "push" ? "push" : "pop");
@@ -916,6 +876,8 @@ async function route() {
   } catch (e) {
     coverFlight.cancel();
     if (token_ !== route.seq) return;
+    gta.route = false;
+    syncGta();
     content.innerHTML = page(`<div class="empty"><div class="big">⚠︎</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
   }
   const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content)?.textContent || "";
@@ -1719,7 +1681,11 @@ async function runSearch(q) {
   searchUI.abort?.abort();
   const ctrl = (searchUI.abort = new AbortController());
   const opts = { signal: ctrl.signal };
-  searchUI.data = null;
+  box.classList.remove("refreshing");
+  // Une nouvelle recherche garde les résultats précédents à l'écran (estompés) au lieu de les
+  // remplacer par un squelette : plus de clignotement à chaque pause de frappe.
+  const keep = !!(q && searchUI.data && box.querySelector(".top-result, .shelf, .grid, .tracks"));
+  if (!keep) searchUI.data = null;
   if (!q) {
     // Rien de tapé : les radios, comme l'onglet Rechercher de l'app.
     const groups = await radioGroups().catch(() => []);
@@ -1744,7 +1710,7 @@ async function runSearch(q) {
       return;
     }
   }
-  box.innerHTML = searchSkeleton();
+  if (keep) box.classList.add("refreshing"); else box.innerHTML = searchSkeleton();
   const [songs, artists, albums, lib] = await Promise.all([
     api(`/search?q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}`, opts).then((r) => r.tracks).catch(() => []),
     api(`/search/artists?q=${encodeURIComponent(q)}&limit=12`, opts).catch(() => []),
@@ -1760,6 +1726,7 @@ async function runSearch(q) {
 }
 
 function drawResults(box) {
+  box.classList.remove("refreshing");
   const { q, songs, artists, albums, lib } = searchUI.data;
   const libCount = lib.tracks.length + lib.playlists.length;
   const counts = { songs: songs.length, artists: artists.length, albums: albums.length, library: libCount };
@@ -1780,7 +1747,14 @@ function drawResults(box) {
   const songOpts = { solo: true, hl: q };
   let body = "";
   if (f === "all") {
-    const top = artists[0] && songs[0] && artists[0].name.toLowerCase() === songs[0].artist.toLowerCase() ? artists[0] : null;
+    // L'artiste en grande carte seulement si la saisie est son nom (connu, ou celui du premier titre),
+    // ou le début / une faute de frappe de son nom quand le premier titre est de lui. Sinon, le premier
+    // titre : « music sounds better with you » ne mène plus à un petit artiste de même nom, ni
+    // « daft punk one more time » à la fiche de Daft Punk.
+    const fold = (x) => words(x).replace(/ /g, "");
+    const a0 = artists[0], nm = a0 ? fold(a0.name) : "", wanted = fold(q);
+    const ofFirst = !!(a0 && songs[0] && fold(songs[0].artist.split(",")[0]) === nm);
+    const top = a0 && ((nm === wanted && ((a0.fans || 0) >= 20000 || ofFirst)) || (ofFirst && wanted.length <= nm.length)) ? a0 : null;
     const topHtml = top
       ? `<a class="top-card" href="#/artist/${top.source}/${top.source_id}"><img class="round" src="${esc(top.picture_url || "")}" alt=""><div class="t">${hlHtml(top.name, q)}</div><div class="s">Artiste</div></a>`
       : songs[0] ? `<button class="top-card" data-top><img src="${esc(big(songs[0].cover_url, 300))}" alt=""><div class="t">${hlHtml(songs[0].title, q)}</div><div class="s">Titre · ${esc(songs[0].artist)}</div></button>` : "";
@@ -1924,6 +1898,7 @@ function addSongsSheet(p, existing = []) {
 async function viewAlbum(source, id, isPlaylist = false) {
   $("#content").innerHTML = skeleton("");
   const album = await api(`/${isPlaylist ? "playlists" : "albums"}/${encodeURIComponent(source)}/${encodeURIComponent(id)}`);
+  gta.pending = !isPlaylist && isGtaAlbum(album);
   const tracks = (album.tracks || []).map((t) => isPlaylist ? t : ({ ...t, cover_url: t.cover_url || album.cover_url, album: t.album || album.title, album_source_id: t.album_source_id || album.source_id }));
   const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
   const list = register(tracks, album.title);
@@ -2127,6 +2102,7 @@ async function viewArtist(source, id) {
   // Exclus de l'artiste (ajoutés à la main) : tout en haut de sa page, avec l'année et le tag.
   const exclusives = (await api(`${base}/exclusives?name=${encodeURIComponent(artist.name)}`).catch(() => ({ tracks: [] }))).tracks;
   const list = register(top, artist.name);
+  gta.pending = isGtaArtist(artist);
   // Discographie : filtre (tout / albums / singles) et tri (récent / ancien / A-Z).
   const disco = { filter: "all", sort: "recent" };
   const year = (a) => a.year || "0";
@@ -2772,6 +2748,8 @@ function playAt(index, { position = 0 } = {}) {
   const t = state.queue[index];
   if (!t) { audio.pause(); return; }
   state.index = index;
+  audioRetry.count = 0;
+  audioRetry.pausedAt = 0;
   Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, lyrics: null, lastLyric: -1, startedAt: new Date().toISOString() });
   state.connect.claim = true;
   const seekTo = () => {
@@ -2845,6 +2823,31 @@ function prev() {
   else playAt(state.index - 1);
 }
 
+/** Pause assez longue pour que la connexion au flux soit morte (le serveur a pu
+    renouveler l'adresse du titre entre-temps). */
+const STALE_PAUSE_MS = 3 * 60 * 1000;
+const audioRetry = { count: 0, pausedAt: 0 };
+
+/** Recharge le titre en cours au même endroit (nouvelle connexion au serveur). */
+function reloadAudio(position, play) {
+  const t = state.queue[state.index];
+  if (!t || !audio.src || isSilence() || audio.src.startsWith("blob:")) return false;
+  audio.addEventListener("loadedmetadata", () => { if (position > 1) audio.currentTime = position; }, { once: true });
+  audio.src = streamUrl(t);
+  if (play) audio.play().catch(() => {});
+  return true;
+}
+
+/** Lecture après une pause : si elle a duré, on repart d'une connexion neuve
+    plutôt que d'attendre l'erreur « titre introuvable » d'un flux périmé. */
+function resumePlayback() {
+  const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
+  if (stale && reloadAudio(audio.currentTime, true)) return;
+  audio.play().catch(() => {});
+}
+audio.addEventListener("pause", () => { audioRetry.pausedAt = Date.now(); });
+audio.addEventListener("playing", () => { audioRetry.count = 0; audioRetry.pausedAt = 0; });
+
 function toggle() {
   if (partyIntercept("toggle")) return;
   const remote = remoteDevice();
@@ -2852,7 +2855,7 @@ function toggle() {
   // rapprochés ne s'annulent pas.
   if (remote) return sendCommand(remote.id, deviceNow(remote).paused ? "play" : "pause");
   if (!audio.src) return state.connect.session ? resumeHere() : null;
-  if (audio.paused) { state.connect.claim = true; audio.play(); } else audio.pause();
+  if (audio.paused) { state.connect.claim = true; resumePlayback(); } else audio.pause();
 }
 
 async function toggleLike(t, button) {
@@ -2895,6 +2898,7 @@ function renderTopbar() {
   const remote = remoteDevice();
   const rnow = deviceNow(remote);
   const t = remote ? rnow.track : state.queue[state.index];
+  syncGta(t);
   const liked = t && state.liked.has(`${t.source}:${t.source_id}`);
   const playingIcon = remote ? (rnow.paused ? icons.play : icons.pause) : audio.paused ? icons.play : icons.pause;
   const volumeShown = remote ? (state.connect.pendingVolume ?? remote.volume ?? 1) : vol.level;
@@ -2909,7 +2913,7 @@ function renderTopbar() {
     ${grip()}
     ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" src="${esc(big(t.cover_url, 120))}" alt="">
       <div class="meta" data-act="${remote ? "devices" : "open"}"><div class="t">${esc(t.title)}</div>
-        <div class="a">${remote ? `<span class="on-device">${remote.kind === "iphone" ? icons.phone : icons.laptop} Sur ${esc(remote.name)}</span>` : `${artistHtml(t)}${t.album ? ` — ${albumHtml(t)}` : ""}`}</div></div>
+        <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : `${artistHtml(t)}${t.album ? ` — ${albumHtml(t)}` : ""}`}</div></div>
       <div class="progress" data-act="seek"><div class="fill" id="lcd-fill"></div></div>
       <span class="tm cur" id="lcd-cur">0:00</span><span class="tm rem" id="lcd-rem">-0:00</span></div>`
       : `<div class="lcd idle"><span>${icons.note}</span></div>`}
@@ -3022,12 +3026,13 @@ function renderMini() {
   document.body.classList.toggle("has-mini", !!t);
   // Un titre d'un artiste à identités (FEMTOGO…) : tout Sona prend l'esprit « archive ».
   document.documentElement.classList.toggle("archive", !!(t && t.persona));
+  syncGta(t);
   if (!t) { mp.innerHTML = ""; return; }
   const paused = remote ? rnow.paused : audio.paused;
   mp.innerHTML = `<div class="mp-inner" data-mp="open" style="--mp-cover:url('${esc(big(t.cover_url, 120))}')">
     <img src="${esc(big(t.cover_url, 120))}" alt="">
     <div class="mp-meta"><div class="t">${esc(t.title)}</div>
-      <div class="a">${remote ? `<span class="on-device">${remote.kind === "iphone" ? icons.phone : icons.laptop} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
+      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
     <button class="mp-btn" data-mp="toggle" aria-label="Lecture/Pause">${paused ? icons.play : icons.pause}</button>
     <button class="mp-btn" data-mp="next" aria-label="Suivant">${icons.next}</button>
     <div class="mp-progress"><div class="fill" id="mp-fill"></div></div></div>`;
@@ -5453,6 +5458,9 @@ function setControl(id) {
   renderTopbar();
 }
 
+/** Icône d'un appareil Sona Connect : téléphone, casque VR (Meta Quest) ou ordinateur. */
+const kindIcon = (kind) => (kind === "iphone" ? icons.phone : kind === "quest" ? icons.headset : icons.laptop);
+
 function localState() {
   if (!state.queue.length || state.index < 0) return null;
   const start = Math.max(0, state.index - 20);
@@ -5499,6 +5507,7 @@ async function connectSync(wait = 0) {
     }
   }
   Object.assign(state.connect, { devices: data.devices, session: data.session, active: data.active_device_id, receivedAt: Date.now() });
+  showLoginRequests(data.login_requests || []);
   for (const command of data.commands || []) runCommand(command);
   // Pas de rafraîchissement pendant qu'on fait glisser un curseur de volume.
   const dragging = document.activeElement?.matches?.('#vol, input[data-dc="volume"], input[data-dev-vol]') && state.connect.pointerDown;
@@ -5511,6 +5520,25 @@ async function connectSync(wait = 0) {
   if (state.connect.open && !dragging) renderDevices();
   if (!dragging) renderDevicesPage();
   return true;
+}
+
+// Un appareil posé sur le même réseau (casque Meta Quest, TV…) demande l'accès à ton
+// compte : on te le propose ici, un appui sur « Autoriser » remplace le QR code.
+const shownLoginRequests = new Set();
+function showLoginRequests(list) {
+  const req = list.find((r) => !shownLoginRequests.has(r.user_code));
+  if (!req || $("[data-login-req]")) return;
+  shownLoginRequests.add(req.user_code);
+  const answer = async (path, done) => {
+    try { await api(path, { method: "POST", body: JSON.stringify({ user_code: req.user_code }) }); toast(done); }
+    catch (e) { toast(e.message || "Impossible pour le moment."); }
+  };
+  const wrap = openSheet(`<div data-login-req>
+    <h2 class="sheet-title">${esc(req.name)} veut se connecter</h2>
+    <p class="muted">Un appareil sur ton réseau demande l'accès à ton compte Sona. Le code affiché sur son écran doit être <b>${esc(req.user_code)}</b>. Si tu ne reconnais pas l'appareil, refuse.</p>
+    <div class="pill-row"><button class="btn ghost" data-no>Refuser</button><button class="btn" data-yes>Autoriser</button></div></div>`);
+  $("[data-yes]", wrap).onclick = async () => { wrap.close(); await answer("/auth/device/approve", `${req.name} est connecté à ton compte`); };
+  $("[data-no]", wrap).onclick = async () => { wrap.close(); await answer("/auth/device/deny", "Connexion refusée"); };
 }
 
 function startConnect() {
@@ -5542,17 +5570,29 @@ function startConnect() {
 /** Lecture demandée à distance : le navigateur peut la bloquer tant que la
     page n'a pas été touchée — un clic n'importe où la lance alors. */
 function remotePlay() {
-  audio.play().catch(() => {
+  audio.play().catch((e) => {
+    // Seul le refus du navigateur (pas de geste sur la page) mérite ce message :
+    // un titre qui change pendant le démarrage (AbortError) ou un flux qui ne
+    // se charge pas (NotSupportedError, traité par l'événement « error ») ne
+    // demandent rien à l'utilisateur.
+    if (e?.name !== "NotAllowedError") return;
     toast(isMobile() ? "Touche l'écran pour lancer la lecture" : "Clique sur la page Sona pour autoriser la lecture à distance");
     document.addEventListener("click", () => audio.play().catch(() => {}), { once: true });
   });
 }
 
+/** Commande « lecture » d'un autre appareil : même reprise rafraîchie qu'un clic ici. */
+function remotePlayResume() {
+  const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
+  if (stale && reloadAudio(audio.currentTime, false)) return remotePlay();
+  remotePlay();
+}
+
 function runCommand(c) {
   switch (c.action) {
-    case "play": if (audio.src) remotePlay(); break;
+    case "play": if (audio.src) remotePlayResume(); break;
     case "pause": if (!audio.paused) { audio.pause(); if (c.from) toast(`Lecture passée sur ${c.from}`); } break;
-    case "toggle": if (audio.src) (audio.paused ? remotePlay() : audio.pause()); break;
+    case "toggle": if (audio.src) (audio.paused ? remotePlayResume() : audio.pause()); break;
     case "next": next(); break;
     case "previous": prev(); break;
     case "seek": if (c.position != null) audio.currentTime = c.position; break;
@@ -5675,7 +5715,7 @@ function renderDevices() {
       <input type="range" class="slider" data-dc="volume" min="0" max="1" step="0.05" value="${remote.volume ?? 1}" style="--p:${(remote.volume ?? 1) * 100}%" aria-label="Volume à distance">
     </div>` : ""}
     ${devices.map((d) => `<button class="dp-device ${d.playing ? "playing" : ""}" data-device="${esc(d.id)}">
-      <span class="dp-icon">${d.kind === "iphone" ? icons.phone : icons.laptop}</span>
+      <span class="dp-icon">${kindIcon(d.kind)}</span>
       <span style="min-width:0"><span class="n">${d.is_me ? (isMobile() ? "Ce téléphone" : "Cet ordinateur") : esc(d.name)}</span>
         <span class="st">${d.playing ? `${bars()} ${esc(d.track?.title || "En lecture")}` : d.is_me ? esc(d.name) : "Connecté"}</span></span>
       <span class="go">${d.is_me ? (remote || (session && !audio.src) ? "Écouter ici" : "") : "Écouter dessus"}</span></button>`).join("")}
@@ -5730,7 +5770,7 @@ function devicesList() {
   return { saved, others };
 }
 
-const deviceIcon = (d) => (d.kind === "iphone" ? icons.phone : icons.laptop);
+const deviceIcon = (d) => (kindIcon(d.kind));
 
 function deviceStatus(d) {
   if (!d.online) {
@@ -6188,7 +6228,7 @@ function trackMenu(t, ctx = null, index = -1) {
       toast("Retiré de la playlist"); route();
     } },
     ...otherDevices().filter((d) => d.kind !== "iphone" || d.id === state.connect.control).map((d) => ({
-      icon: d.kind === "iphone" ? icons.phone : icons.laptop, label: `Écouter sur ${d.name}`,
+      icon: kindIcon(d.kind), label: `Écouter sur ${d.name}`,
       sub: "Le titre se lance sur cet appareil", run: () => playOnDevice(d, ctx?.tracks?.length ? ctx.tracks : [t], ctx?.tracks?.length ? Math.max(0, index) : 0, ctx?.name),
     })),
     offline.supported && { icon: icons.download, label: offlineHas(t) ? "Supprimer le téléchargement" : "Télécharger pour l'écoute hors ligne",
@@ -7466,15 +7506,13 @@ const linkRow = (attrs, icon, title, sub = "") => `<a class="set-row" ${attrs}><
 
 function viewAppearance() {
   const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}">${label}</button>`;
-  const logos = Object.entries(LOGOS).map(([id, l]) => `<button class="look-logo${look.logo === id ? " on" : ""}" data-logo="${id}" aria-label="${esc(l.name)}">
-    <svg viewBox="0 0 64 64" aria-hidden="true">${logoSvg(id, "lk" + id)}</svg><span>${esc(l.name)}</span></button>`).join("");
   const accents = Object.entries(ACCENTS).map(([id, [name, c]]) => `<button class="look-sw${look.accent === id ? " on" : ""}" data-accent="${id}" style="--c:${c || "#f2f5fb"}" aria-label="${esc(name)}"><span>${esc(name)}</span></button>`).join("");
   setTimeout(bindAppearance);
   return page(`<h1 class="page-title">Apparence</h1>
-    <p class="page-sub">Choisis le logo, la couleur et les formes de Sona. Les changements sont immédiats et restent sur cet appareil.</p>
-    <h3 class="set-head">Logo</h3><div class="look-logos">${logos}</div>
+    <p class="page-sub">Choisis la couleur et les formes de Sona. Les changements sont immédiats et restent sur cet appareil.</p>
     <h3 class="set-head">Couleur</h3><div class="look-accents">${accents}</div>
     <h3 class="set-head">Interface</h3><div class="set-group">
+      <label class="switch-row"><span><b>Thème GTA VI</b><small>Sur la page de Grand Theft Auto VI, et quand un titre de l'album joue, Sona devient Vice City.</small></span><input type="checkbox" data-look-gtavi ${look.gtavi !== false ? "checked" : ""}><i></i></label>
       <label class="switch-row"><span><b>Teinte de la pochette</b><small>Les pages d'album, de playlist et d'artiste prennent la couleur de leur pochette.</small></span><input type="checkbox" data-look-tint ${look.tint ? "checked" : ""}><i></i></label>
       <div class="set-row look-seg"><span class="set-text"><b>Formes</b><small>Les coins des cartes, des panneaux et des boutons.</small></span><span class="chips">${chip("shape", "arrondi", "Arrondies", look.shape === "arrondi")}${chip("shape", "net", "Nettes", look.shape === "net")}</span></div>
       <div class="set-row look-seg"><span class="set-text"><b>Menu</b><small>Un rail d'icônes qui s'ouvre au survol, ou toujours ouvert.</small></span><span class="chips">${chip("menu", "rail", "Rail", look.menu === "rail")}${chip("menu", "ouvert", "Ouvert", look.menu === "ouvert")}</span></div>
@@ -7492,29 +7530,32 @@ function bindAppearance() {
   const root = $(".page");
   if (!root) return;
   const mark = () => {
-    $$("[data-logo]", root).forEach((b) => b.classList.toggle("on", b.dataset.logo === look.logo));
     $$("[data-accent]", root).forEach((b) => b.classList.toggle("on", b.dataset.accent === look.accent));
     $$("[data-shape]", root).forEach((b) => b.classList.toggle("on", b.dataset.shape === look.shape));
     $$("[data-menu]", root).forEach((b) => b.classList.toggle("on", b.dataset.menu === look.menu));
     const tint = $("[data-look-tint]", root);
     if (tint) tint.checked = look.tint;
+    const gtaBox = $("[data-look-gtavi]", root);
+    if (gtaBox) gtaBox.checked = look.gtavi !== false;
     const auto = $("[data-look-lyrauto]", root), blur = $("[data-look-lyrblur]", root), glob = $("#lyr-global", root);
     if (auto) auto.checked = look.lyrAuto;
     if (blur) blur.checked = look.lyrBlur;
     if (glob) glob.textContent = offsetLabel(Number(look.lyrOffset) || 0);
   };
   root.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-logo], [data-accent], [data-shape], [data-menu], [data-look-reset]");
-    if (!b) return;
+    const b = e.target.closest("[data-accent], [data-shape], [data-menu], [data-look-reset]");
+    // `<html>` porte aussi data-shape et data-menu : sans ce test, un clic sur n'importe quel
+    // interrupteur de la page remontait jusque-là et lui remettait son ancienne valeur.
+    if (!b || !root.contains(b)) return;
     haptic();
     if (b.dataset.lookReset !== undefined) setLook({ ...LOOK_DEFAULT });
-    else if (b.dataset.logo) setLook({ logo: b.dataset.logo });
     else if (b.dataset.accent) setLook({ accent: b.dataset.accent });
     else if (b.dataset.shape) setLook({ shape: b.dataset.shape });
     else if (b.dataset.menu) setLook({ menu: b.dataset.menu });
     mark();
   });
   $("[data-look-tint]", root)?.addEventListener("change", (e) => setLook({ tint: e.target.checked }));
+  $("[data-look-gtavi]", root)?.addEventListener("change", (e) => { setLook({ gtavi: e.target.checked }); syncGta(); });
   $("[data-look-lyrauto]", root)?.addEventListener("change", (e) => setLook({ lyrAuto: e.target.checked }));
   $("[data-look-lyrblur]", root)?.addEventListener("change", (e) => setLook({ lyrBlur: e.target.checked }));
   // Décalage global des paroles : 0,05 s par appui, borné à ±1,5 s.
@@ -7743,6 +7784,18 @@ async function explainPlaybackError(src) {
 
 audio.addEventListener("error", async () => {
   if (!audio.src || isSilence()) return;
+  // Flux coupé (longue pause, adresse renouvelée, coupure passagère) : on recharge
+  // le titre au même endroit, deux fois au plus, avant d'afficher une erreur ou
+  // de passer au suivant.
+  const current = state.queue[state.index];
+  if (current && !partyGuest() && !audio.src.startsWith("blob:") && audioRetry.count < 2) {
+    audioRetry.count++;
+    const at = audio.currentTime, playing = !audio.paused;
+    await new Promise((r) => setTimeout(r, 600 * audioRetry.count));
+    if (state.queue[state.index] !== current) return; // le titre a changé entre-temps
+    reloadAudio(at, playing);
+    return;
+  }
   const reason = await explainPlaybackError(audio.src);
   if (partyGuest()) return toast(`${reason} — l'hôte continue`);
   toast(`${reason} — passage au suivant`);
@@ -7777,7 +7830,7 @@ audio.addEventListener("timeupdate", () => {
 
 if ("mediaSession" in navigator) {
   const handlers = {
-    play: () => (partyGuest() ? party.localPause && partyToggleLocal() : audio.play()),
+    play: () => (partyGuest() ? party.localPause && partyToggleLocal() : resumePlayback()),
     pause: () => (partyGuest() ? !party.localPause && partyToggleLocal() : audio.pause()),
     nexttrack: () => next(), previoustrack: () => prev(),
     seekto: (d) => { audio.currentTime = d.seekTime; },

@@ -169,7 +169,7 @@ struct ExclusivesView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(Tone.background)
+        .pageBackground()
         .navigationTitle("Exclus")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, prompt: "Chercher un artiste")
@@ -266,7 +266,7 @@ struct ExclusiveArtistView: View {
                             SPKSeal(size: 84)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("EXCLUS · ARCHIVES").font(Typo.caption).tracking(0.6).foregroundStyle(Tone.tertiary)
-                                Text(group.label).font(Typo.largeTitle).foregroundStyle(Tone.primary)
+                                Text(group.label).font(Typo.largeTitle).foregroundStyle(Tone.primary).themeTitle(size: 32)
                                 Text("(archives)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
                             }
                         }
@@ -320,7 +320,7 @@ struct ExclusiveArtistView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(Tone.background)
+        .pageBackground()
         .navigationTitle(group.isArchive ? "" : group.label)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Chercher un titre, un album…")

@@ -1,11 +1,11 @@
 # Sona (app iOS)
 
-App SwiftUI native branchée sur l'[API privée de Sona](../../README.md#api-backend-pour-une-app-iphone).
+App SwiftUI native branchée sur l'[API privée de Sona](../../docs/GUIDE.md#api-backend-pour-une-app-iphone).
 Usage strictement personnel, comme le reste du projet.
 
 L'app s'appelle **Sona** sur l'iPhone (nom affiché et icône) ; le projet
 Xcode garde son nom interne `Encre` (dossier `ios/Encre`, cible `Encre`), sans
-effet visible. Icône et logo de lancement : `python Scripts/make_icon.py`.
+effet visible. Icône (`AppIcon.png`) et logo de lancement (`LaunchLogo.png`) : le pack de logos « Fin » ; le « S » dessiné en SwiftUI (`SonaMark`) en vient aussi.
 
 ## Direction artistique
 
@@ -14,6 +14,21 @@ transparence, police système (SF Pro). Aucune couleur d'interface — la
 couleur vient des pochettes (fond vivant du lecteur, halo des fiches
 album). Les jetons sont dans `DesignSystem/Theme.swift` (`Tone`, `Typo`,
 `Motion`), les composants dans `DesignSystem/Components.swift`.
+
+**Thème GTA VI** (Réglages › Apparence › Thème GTA VI, activé par défaut) : sur la
+fiche de Grand Theft Auto VI (artiste Deezer `237278551` ou YouTube Music
+`UCJ97ksybdciBBv7xsFSK6HA`, albums et singles « GTAVI: … ») et dès qu'un titre
+de l'album joue, toute l'app passe à Vice City — ciel violet, soleil rayé,
+grille et palmiers (`GtaBackdrop`), titres en Pricedown avec halo néon, accent
+rose — puis redevient noire. Les morceaux « GTA VI » d'autres artistes ne
+l'activent pas. Détection : `GtaVI`, état : `GtaTheme` (`DesignSystem/GtaTheme.swift`) ;
+la police est `Resources/Fonts/Pricedown.otf` (licence : voir `docs/GUIDE.md`).
+
+**Thème archive** (Réglages › Apparence › Thème archive, activé par défaut) : quand
+un titre d'un artiste à identités (FEMTOGO…) joue, l'app prend l'esprit trois.id
+comme le site — monospace, noir bleuté, pochettes en noir et blanc aux angles
+droits, titres dorés (`ArchiveTheme`, `DesignSystem/ArchiveTheme.swift`). Le
+thème GTA VI a priorité s'il est actif.
 
 Animations : transitions zoom système (la pochette tapée devient la fiche,
 le lecteur grandit depuis le mini-lecteur), apparition en cascade des
@@ -51,7 +66,7 @@ symboles qui rebondissent, retours haptiques.
 - **Fiches** album/playlist (halo de couleur, Lecture/Aléatoire, ajout à la
   bibliothèque) et artiste (photo étirable en parallaxe, populaires, radio,
   albums, singles, artistes similaires, suivre).
-- **Lecteur plein écran** : fond maillé animé aux couleurs de la pochette,
+- **Lecteur plein écran** (mode immersif par défaut, réglable dans Apparence : pochette pleine largeur fondue dans le fond) : fond maillé animé aux couleurs de la pochette,
   pochette qui se rétracte en pause, barre de progression qui s'épaissit
   sous le doigt, paroles synchronisées (LRCLIB) floutées autour de la ligne
   chantée, file d'attente, menu (artiste, album, radio de l'artiste).

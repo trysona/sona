@@ -31,6 +31,7 @@ struct FullPlayerView: View {
     @State private var editingExclusive: ExclusiveEditorRequest?
     @State private var momentRequest: MomentRequest?
     @State private var moments: [TrackMoment] = []
+    @State private var motionURL: URL?
     @ObservedObject private var gestures = HeadGestures.shared
     /// Paroles : commandes du bas masquées après quelques secondes sans
     /// toucher l'écran (comme Musique) ; un tap les ramène.
@@ -38,9 +39,12 @@ struct FullPlayerView: View {
     @State private var activity = 0
     @State private var scrubbing = false
     @AppStorage("encre.visualizer") private var visualizer = false
+    @AppStorage(Look.immersiveKey) private var immersive = true
     /// Musique sur un autre appareil (PC…) : le lecteur devient sa télécommande.
     @ObservedObject private var remote = RemoteFlag.shared
     @ObservedObject private var cast = CastManager.shared
+    @ObservedObject private var gta = GtaTheme.shared
+    @ObservedObject private var archive = ArchiveTheme.shared
     @Namespace private var hero
 
     private struct AutoHideKey: Equatable {
@@ -61,9 +65,29 @@ struct FullPlayerView: View {
 
     private var localPlayer: some View {
         ZStack {
-            LivingBackground(colors: palette, animated: player.isPlaying, reactive: true, tempo: player.current?.bpm)
-                .id(palette)
-                .transition(.opacity)
+            if gta.on {
+                // Thème GTA VI : le coucher de soleil de Vice City à la place du fond vivant.
+                GtaBackdrop(veil: 0.22).transition(.opacity)
+            } else if archive.on {
+                // Thème archive : un aplat noir bleuté, sans fond vivant.
+                ArchiveColor.canvas.ignoresSafeArea().transition(.opacity)
+            } else {
+                LivingBackground(colors: palette, animated: player.isPlaying, reactive: true, tempo: player.current?.bpm)
+                    .id(palette)
+                    .transition(.opacity)
+            }
+
+            // Mode immersif : la pochette prend toute la largeur, sous la barre
+            // d'état, et se fond dans le fond vivant (comme Musique).
+            ZStack {
+                if immersive, panel == .artwork, let track = player.current {
+                    ImmersiveArtwork(url: track.coverURL, playing: player.isPlaying, tempo: track.bpm, videoURL: motionURL)
+                        .id(track.id)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.smooth, value: player.current?.id)
+            .allowsHitTesting(false)
 
             if let track = player.current {
                 VStack(spacing: 0) {
@@ -105,6 +129,11 @@ struct FullPlayerView: View {
         }
         .task(id: player.current?.id) { await refreshLikeState() }
         .task(id: player.current?.id) { await loadMoments() }
+        // Pochette animée Apple Music de l'album (si elle existe).
+        .task(id: player.current?.albumSourceId) {
+            motionURL = nil
+            if let track = player.current { motionURL = await MotionStore.albumURL(for: track) }
+        }
         // Visualiseur : le traitement du son mesure les niveaux seulement
         // quand il est affiché ; branché sur le titre en cours au besoin.
         .onAppear { syncVisualizer() }
@@ -189,11 +218,12 @@ struct FullPlayerView: View {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
                 sleepBadge
                 if player.isMixing {
-                    // Enchaînement AutoMix en cours (tempo calé si différent).
+                    // Enchaînement AutoMix en cours : sa façon (harmonique, filtre, écho) et le
+                    // tempo calé s'il a fallu l'ajuster.
                     Label(
                         player.mixTempoRatio == 1
-                            ? "AutoMix"
-                            : String(format: "AutoMix · tempo %+.0f %%", (player.mixTempoRatio - 1) * 100),
+                            ? player.mixStyle.label
+                            : String(format: "\(player.mixStyle.label) · tempo %+.0f %%", (player.mixTempoRatio - 1) * 100),
                         systemImage: "arrow.triangle.merge"
                     )
                     .font(Typo.caption)
@@ -270,6 +300,26 @@ struct FullPlayerView: View {
 
     private func artworkPanel(_ track: Track) -> some View {
         VStack(spacing: 0) {
+            if immersive {
+                // La pochette est derrière (voir `ImmersiveArtwork`) : on ne
+                // garde que le titre, calé en bas.
+                Spacer(minLength: 0)
+                if visualizer {
+                    VisualizerBars(isPlaying: player.isPlaying)
+                        .frame(height: 44)
+                        .padding(.bottom, 16)
+                        .transition(.opacity)
+                }
+                titleRow(track, compact: false)
+                    .padding(.bottom, 18)
+            } else {
+                classicArtwork(track)
+            }
+        }
+    }
+
+    private func classicArtwork(_ track: Track) -> some View {
+        VStack(spacing: 0) {
             Spacer(minLength: 16)
             GeometryReader { proxy in
                 let side = min(proxy.size.width, proxy.size.height)
@@ -333,6 +383,7 @@ struct FullPlayerView: View {
                     Text(track.title)
                         .font(.system(size: compact ? 17 : 22, weight: .bold))
                         .foregroundStyle(Tone.primary)
+                        .themeTitle(size: compact ? 18 : 24)
                         .lineLimit(1)
                     ExclusiveTag(track: track, compact: compact)
                 }
@@ -766,6 +817,58 @@ struct EdgeFade: View {
             ],
             startPoint: .top, endPoint: .bottom
         )
+    }
+}
+
+/// Pochette immersive : pleine largeur (légèrement plus haute que large),
+/// sous la barre d'état, fondue vers le bas dans le fond vivant. Elle respire
+/// et dérive en continu pendant la lecture (`livingImage`), bat avec les
+/// basses, se fige en pause.
+private struct ImmersiveArtwork: View {
+    let url: String?
+    let playing: Bool
+    var tempo: Double? = nil
+    /// Pochette animée Apple Music, quand l'album en a une : elle apparaît en
+    /// fondu par-dessus la pochette fixe.
+    var videoURL: URL? = nil
+
+    @State private var pulse = PulseFollower()
+
+    var body: some View {
+        // Avec les basses mesurées (ou le tempo), la pochette bat avec le son.
+        let beats = playing && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = width * 1.15
+            ZStack {
+                Artwork(url: url, cornerRadius: 0)
+                    .frame(width: width, height: height)
+                    .livingImage(running: playing, energy: beats ? { pulse.energy(at: $0, tempo: tempo) } : nil)
+                if let videoURL {
+                    MotionOverlay(url: videoURL, playing: playing)
+                        .frame(width: width, height: height)
+                }
+            }
+            .frame(width: width, height: height)
+            .clipped()
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.6),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .overlay(alignment: .top) {
+                    // Les boutons du haut restent lisibles sur une pochette claire.
+                    LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 150)
+                }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(edges: .top)
     }
 }
 

@@ -650,6 +650,11 @@ final class APIClient {
         try await send(try request("/releases"))
     }
 
+    /// Sorties annoncées chez tes artistes, la plus proche d'abord.
+    func upcomingReleases() async throws -> [Album] {
+        try await send(try request("/releases/upcoming"))
+    }
+
     func memories() async throws -> [Memory] {
         try await send(try request("/memories", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
     }
@@ -1164,6 +1169,35 @@ extension APIClient {
     /// Biographie (Wikipédia) ; 404 quand aucune page de musicien n'est trouvée.
     func artistBio(source: String, id: String) async throws -> ArtistBio {
         try await send(try request("/artists/\(source)/\(id)/bio"))
+    }
+
+    /// Pochette animée Apple Music d'un album ; 404 quand il n'y en a pas.
+    func albumMotion(source: String, id: String) async throws -> MotionVideo {
+        try await send(try request("/albums/\(source)/\(id)/motion"))
+    }
+
+    /// Boucle d'un album en MP4 (`tall` 3:4 ou `square` 1:1, convertie par le
+    /// serveur), gardée dans les caches : l'écran verrouillé n'accepte qu'un fichier local.
+    func albumMotionFile(source: String, id: String, kind: String) async throws -> URL {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AnimatedArtwork", isDirectory: true)
+        let name = "\(source)-\(id)-\(kind)".replacingOccurrences(of: "/", with: "_")
+        let file = folder.appendingPathComponent("\(name).mp4")
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        var req = try request("/albums/\(source)/\(id)/motion/\(kind).mp4")
+        req.timeoutInterval = 120
+        let (data, response) = try await perform(req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw APIError.invalidResponse
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+        return file
+    }
+
+    /// Portrait animé Apple Music d'un artiste ; 404 quand il n'y en a pas.
+    func artistMotion(source: String, id: String) async throws -> MotionVideo {
+        try await send(try request("/artists/\(source)/\(id)/motion"))
     }
 
     func diagnose(source: String, id: String) async throws -> DiagnoseReport {

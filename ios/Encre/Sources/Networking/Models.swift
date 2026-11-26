@@ -76,10 +76,15 @@ struct Track: Codable, Identifiable, Hashable {
     var versions: Int? = nil
     /// Identité sous laquelle un exclu est sorti (artiste à identités, ex. FEMTOGO).
     var persona: String? = nil
+    /// Pas encore sorti (album annoncé) : grisé et impossible à lire. `releaseDate` :
+    /// le jour de sa sortie (AAAA-MM-JJ). Absents = sorti.
+    var released: Bool? = nil
+    var releaseDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case source, title, artist, album, year, bpm, artists
-        case tag, exclusive, quality, lossless, versions, persona
+        case tag, exclusive, quality, lossless, versions, persona, released
+        case releaseDate = "release_date"
         case artistSource = "artist_source"
         case discNumber = "disc_number"
         case trackNumber = "track_number"
@@ -95,6 +100,7 @@ struct Track: Codable, Identifiable, Hashable {
     /// Source de la fiche artiste : celle du titre, sauf pour un exclu.
     var artistRouteSource: String { artistSource ?? source }
     var isExclusive: Bool { exclusive == true || source == "exclusive" }
+    var isReleased: Bool { released ?? true }
 
     var durationLabel: String {
         guard let s = durationSeconds else { return "--:--" }
@@ -103,6 +109,24 @@ struct Track: Codable, Identifiable, Hashable {
 }
 
 // MARK: - Biographie, diagnostic de lecture, connexion d'appareil
+
+/// Boucles vidéo Apple Music (flux HLS) et logo d'artiste (PNG transparent) :
+/// selon l'album ou l'artiste, l'un ou l'autre peut manquer.
+struct MotionVideo: Codable {
+    var square: String?
+    var tall: String?
+    var wide: String?
+    var logo: String?
+    /// Couleur de marque de l'artiste (celle de son logo), en hexadécimal.
+    var accent: String?
+    /// Logo trop sombre pour le fond noir : on le dessine en blanc.
+    var darkLogo: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case square, tall, wide, logo, accent
+        case darkLogo = "dark_logo"
+    }
+}
 
 struct ArtistBio: Codable {
     var text: String
@@ -358,17 +382,30 @@ struct Album: Codable, Identifiable, Hashable {
     var trackCount: Int?
     var durationSeconds: Int?
     var tracks: [Track]
+    /// Album annoncé : `releaseAt` est l'instant de sortie (ISO 8601, minuit à Paris),
+    /// pour le compte à rebours.
+    var releaseDate: String? = nil
+    var upcoming: Bool? = nil
+    var releaseAt: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case source, title, artist, year, tracks
+        case source, title, artist, year, tracks, upcoming
         case sourceId = "source_id"
         case artistSourceId = "artist_source_id"
         case coverURL = "cover_url"
         case trackCount = "track_count"
         case durationSeconds = "duration_seconds"
+        case releaseDate = "release_date"
+        case releaseAt = "release_at"
     }
 
     var id: String { "\(source):\(sourceId)" }
+
+    /// Instant de sortie tant qu'il est à venir ; `nil` une fois l'album sorti.
+    var releaseMoment: Date? {
+        guard upcoming == true, let date = releaseAt.flatMap(ReleaseClock.parse), date > Date() else { return nil }
+        return date
+    }
 }
 
 struct Artist: Codable, Identifiable, Hashable {
@@ -473,13 +510,15 @@ struct ResolvedLink: Codable {
 }
 
 struct ArtistAlbums: Codable {
+    /// Sorties annoncées, de la plus proche à la plus lointaine.
+    var upcoming: [Album]? = nil
     var albums: [Album]
     var singles: [Album]
     /// Éditions écartées des deux listes (deluxe, remasterisé…).
     var otherVersions: [Album]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case albums, singles
+        case upcoming, albums, singles
         case otherVersions = "other_versions"
     }
 }
@@ -1421,10 +1460,24 @@ struct TrackAnalysis: Codable, Hashable {
     var mixOut: Double
     var end: Double
     var duration: Double
+    /// Tempo mesuré dans l'audio, un temps et un premier temps de mesure (secondes
+    /// depuis le début du fichier) : de quoi poser deux titres sur la même grille.
+    var bpm: Double? = nil
+    var beatOffset: Double? = nil
+    var downbeat: Double? = nil
+    /// Tonalité en code Camelot (« 8A ») et en toutes lettres (« A minor »).
+    var key: String? = nil
+    var keyName: String? = nil
+    var keyConfidence: Double? = nil
+    var tempoConfidence: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case loudness, start, end, duration
+        case loudness, start, end, duration, bpm, downbeat, key
         case mixOut = "mix_out"
+        case beatOffset = "beat_offset"
+        case keyName = "key_name"
+        case keyConfidence = "key_confidence"
+        case tempoConfidence = "tempo_confidence"
     }
 }
 
@@ -1543,10 +1596,37 @@ struct ConnectSyncResponse: Codable {
     var activeDeviceId: String?
     var session: ConnectSession?
     var commands: [ConnectCommand]
+    /// Appareils posés sur le même réseau qui demandent l'accès au compte (casque Quest, TV…).
+    var loginRequests: [DeviceLoginRequest]?
 
     enum CodingKeys: String, CodingKey {
         case devices, session, commands
         case activeDeviceId = "active_device_id"
+        case loginRequests = "login_requests"
+    }
+}
+
+/// Un appareil voisin qui veut se connecter : « Autoriser » remplace le QR code.
+struct DeviceLoginRequest: Codable, Hashable, Identifiable {
+    var userCode: String
+    var name: String
+    var expiresIn: Int?
+
+    var id: String { userCode }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case userCode = "user_code"
+        case expiresIn = "expires_in"
+    }
+}
+
+/// Symbole d'un appareil Sona Connect : iPhone, casque (Meta Quest) ou ordinateur.
+func connectDeviceSymbol(_ kind: String) -> String {
+    switch kind {
+    case "iphone": return "iphone"
+    case "quest": return "visionpro"
+    default: return "laptopcomputer"
     }
 }
 

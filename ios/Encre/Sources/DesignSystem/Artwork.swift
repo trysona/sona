@@ -9,6 +9,10 @@ struct Artwork: View {
     let url: String?
     var cornerRadius: CGFloat = 8
     var symbol: String = "music.note"
+    @ObservedObject private var archive = ArchiveTheme.shared
+
+    /// Thème archive : angles droits et pochettes en noir et blanc.
+    private var radius: CGFloat { archive.on ? 0 : cornerRadius }
 
     var body: some View {
         GeometryReader { proxy in
@@ -17,18 +21,18 @@ struct Artwork: View {
                 if let url, let imageURL = URL(string: url) {
                     AsyncImage(url: imageURL, transaction: Transaction(animation: .easeOut(duration: 0.35))) { phase in
                         if case .success(let image) = phase {
-                            image.resizable().scaledToFill().transition(.opacity)
+                            image.resizable().scaledToFill().grayscale(archive.on ? 1 : 0).transition(.opacity)
                         }
                     }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(
             // Filet presque invisible : détache une pochette noire du fond noir.
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(archive.on ? ArchiveColor.line : Color.white.opacity(0.06), lineWidth: 0.5)
         )
     }
 
@@ -42,6 +46,45 @@ struct Artwork: View {
                 .font(.system(size: max(12, min(size.width, size.height) * 0.3), weight: .light))
                 .foregroundStyle(Tone.tertiary)
         }
+    }
+}
+
+/// Pochette en haute définition. Les CDN (Deezer, Apple, YouTube Music)
+/// encodent la taille dans l'adresse : une pochette arrivée en 250 px d'une
+/// liste est redemandée en 1000 px pour l'écran verrouillé et les pages plein
+/// cadre. Si la grande taille n'existe pas, l'adresse d'origine sert.
+enum SharpArtwork {
+    private static let patterns: [(regex: String, template: String)] = [
+        (#"/\d+x\d+(-[0-9a-f]{6}-\d+-\d+-\d+\.(?:jpg|png))$"#, "/%dx%d$1"),  // Deezer
+        (#"/\d+x\d+bb\."#, "/%dx%dbb."),  // Apple
+        (#"=w\d+-h\d+"#, "=w%d-h%d"),  // YouTube Music
+    ]
+
+    static func url(_ string: String, size: Int = 1000) -> String {
+        for (regex, template) in patterns {
+            guard let expression = try? NSRegularExpression(pattern: regex),
+                  let match = expression.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)),
+                  let range = Range(match.range, in: string) else { continue }
+            let replacement = expression.replacementString(
+                for: match, in: string, offset: 0,
+                template: String(format: template, size, size)
+            )
+            return string.replacingCharacters(in: range, with: replacement)
+        }
+        return string
+    }
+
+    /// L'image en grande taille, à défaut telle que donnée par le serveur.
+    static func image(_ string: String?) async -> UIImage? {
+        guard let string else { return nil }
+        for candidate in [url(string), string] {
+            guard let link = URL(string: candidate),
+                  let (data, response) = try? await URLSession.shared.data(from: link),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                  let image = UIImage(data: data) else { continue }
+            return image
+        }
+        return nil
     }
 }
 
@@ -264,5 +307,39 @@ final class PulseFollower {
         let rate = target > smoothed ? 16.0 : 3.5
         smoothed += (target - smoothed) * min(1, rate * elapsed)
         return smoothed
+    }
+}
+
+/// Image « vivante » façon Musique : zoom et dérive lents et continus (le
+/// zoom ne descend jamais sous 1,05, la dérive ne découvre donc jamais un
+/// bord). `energy` ajoute un gonflement sur les temps forts. Figée quand
+/// `running` est faux ou l'app en arrière-plan ; immobile avec « Réduire les
+/// animations ».
+struct LivingImage: ViewModifier {
+    var running = true
+    var energy: ((Double) -> Double)? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content.scaleEffect(1.05)
+        } else {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !running || scenePhase != .active)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let bump = energy?(t) ?? 0
+                content
+                    .scaleEffect(1.08 + 0.03 * sin(t * 0.23) + 0.04 * bump)
+                    .offset(x: 8 * sin(t * 0.17), y: 6 * cos(t * 0.21))
+            }
+        }
+    }
+}
+
+extension View {
+    func livingImage(running: Bool = true, energy: ((Double) -> Double)? = nil) -> some View {
+        modifier(LivingImage(running: running, energy: energy))
     }
 }

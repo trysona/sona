@@ -18,3 +18,6 @@ data/models/
 desktop/node_modules/
 desktop/dist/
 /bin/
+
+# Scripts locaux de déploiement
+*-oracle.bat
