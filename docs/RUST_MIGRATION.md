@@ -84,6 +84,16 @@ de les porter ? Cela revient à rester en 7a pour eux (Rust devant, un petit Pyt
 
 Vérification Linux : la compilation release et les 62 tests passent sous Ubuntu x86_64 (WSL) ; un serveur `ubuntu-latest` est prévu en CI (`.github/workflows/tests.yml`, job `rust`).
 
+## À rattraper depuis `master` (fusionné le 26/11, base précédente : 13/11)
+
+**La phase 7a ne doit pas être lancée avant** : les routes déjà portées répondent encore comme l'ancien Python.
+
+- Routes nouvelles (relayées à Python, donc fonctionnelles) : pochettes et portraits animés (`/albums|artists/…/motion`, `apple_motion.py`),
+  `/releases/upcoming` (`upcoming.py`), `/nearby` (connexion sans QR code).
+- Routes **portées qui ont changé côté Python** : fiches album (titres `released`, `upcoming`, `release_at`), recherche (Deezer retenté et limité
+  en débit, tube devant un titre exact obscur), discographie d'artiste YouTube, Connect et connexion d'appareil (`clientip.py`), page de partage,
+  `/stream` et analyse audio (tempo, grille, tonalité : `audio_features.py`, 8 colonnes de plus dans `track_analysis`), likes SoundCloud.
+
 ## Lancer en local
 
 ```powershell

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 const API_URL: &str = "https://fr.wikipedia.org/w/api.php";
 const SUMMARY_URL: &str = "https://fr.wikipedia.org/api/rest_v1/page/summary/";
 const CACHE_TTL: Duration = Duration::from_secs(24 * 3600);
-const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/LeVraiLunatix/sona)";
+const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/trysona/sona)";
 
 /// Une page de musicien le dit dans son résumé : garde-fou contre un homonyme.
 static MUSIC: LazyLock<Regex> = LazyLock::new(|| {

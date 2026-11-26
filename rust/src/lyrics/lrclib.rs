@@ -15,7 +15,7 @@ use super::model::{Line, Lyrics, clean_title, main_artist, parse_lrc};
 
 const API_BASE: &str = "https://lrclib.net/api";
 /// LRCLIB demande un User-Agent qui identifie l'application.
-const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/LeVraiLunatix/sona)";
+const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/trysona/sona)";
 /// Écart de durée toléré entre notre morceau et une entrée LRCLIB : au-delà, c'est probablement une autre version.
 const DURATION_TOLERANCE: f64 = 3.0;
 /// Écart jusqu'auquel les paroles synchronisées d'une autre version valent mieux que le texte brut.

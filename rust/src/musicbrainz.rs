@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::time::Instant;
 
-const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/LeVraiLunatix/sona)";
+const USER_AGENT: &str = "Sona/1.0 (bot musical prive; https://github.com/trysona/sona)";
 const MIN_INTERVAL: Duration = Duration::from_millis(1100);
 const CACHE_SIZE: usize = 512;
 
