@@ -23,6 +23,20 @@ pub enum Denied {
     Unavailable,
 }
 
+/// Ce qu'un ami autorise (calculé par la base des comptes).
+#[derive(Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Relation {
+    pub friend: bool,
+    pub blocked: bool,
+    pub visible: bool,
+    pub presence: bool,
+    pub history: bool,
+    pub stats: bool,
+    pub playlists: bool,
+    pub profile: bool,
+}
+
 #[derive(Clone)]
 pub struct Identity {
     pub uid: String,
@@ -93,6 +107,25 @@ impl SonaAccounts {
         let who = Identity { uid, username: text(&data, "username").unwrap_or_default(), is_admin: data["role"] == "admin" };
         keep(&self.verified, token, who.clone(), VERIFY_CACHE);
         Ok(who)
+    }
+
+    async fn json_of(&self, request: reqwest::RequestBuilder) -> Result<Value, String> {
+        let resp = request.header("x-sona-internal", &self.secret).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
+        resp.json().await.map_err(|e| e.without_url().to_string())
+    }
+
+    pub async fn friend_ids(&self, uid: &str) -> Result<Vec<String>, String> {
+        let data = self.json_of(self.http.get(format!("{}/internal/friends/{uid}", self.base))).await?;
+        Ok(data["friends"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+    }
+
+    pub async fn relations(&self, viewer: &str, others: &[String]) -> Result<HashMap<String, Relation>, String> {
+        if others.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let body = json!({ "viewer": viewer, "others": &others[..others.len().min(500)] });
+        let data = self.json_of(self.http.post(format!("{}/internal/relations", self.base)).json(&body)).await?;
+        serde_json::from_value(data).map_err(|e| e.to_string())
     }
 
     async fn fetch_profile(&self, uid: &str) -> Result<Option<Value>, Denied> {

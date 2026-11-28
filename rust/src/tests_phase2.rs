@@ -690,6 +690,7 @@ async fn favoris_et_coeur_lastfm() {
 async fn radios_et_moments() {
     let mut st = state(&fake_python().await).await;
     st.deezer = Arc::new(Deezer::new(&fake_deezer(Arc::new(AtomicUsize::new(0))).await));
+    crate::app::tests::befriend(&mut st).await;
     let app = router(st);
 
     // Radios : liste fixe (images du CDN Deezer, sans appel réseau) ; titres d'une station.
@@ -708,9 +709,9 @@ async fn radios_et_moments() {
     assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"id":1}"#));
     call(&app, "POST", "tok-admin", "/moments/deezer/1", Some(r#"{"position":3,"emoji":"❤️","text":"   "}"#)).await;
     let (_, raw) = call(&app, "GET", "tok-ok", "/moments/deezer/1", None).await;
-    assert_eq!(raw, r#"[{"id":2,"position":3.0,"emoji":"❤️","text":null,"name":"Adm","avatar_url":null,"is_me":false},{"id":1,"position":12.5,"emoji":"🔥","text":"ce drop","name":"Max","avatar_url":null,"is_me":true}]"#);
-    let (_, raw) = call(&app, "GET", "secret", "/moments/deezer/1", None).await; // l'ancien jeton : « Toi », sans moment à lui
-    assert_eq!(json(&raw).as_array().unwrap().len(), 2);
+    assert_eq!(raw, r#"[{"id":2,"position":3.0,"emoji":"❤️","text":null,"name":"Adm","avatar_url":null,"is_me":false},{"id":1,"position":12.5,"emoji":"🔥","text":"ce drop","name":"Toi","avatar_url":null,"is_me":true}]"#);
+    let (_, raw) = call(&app, "GET", "secret", "/moments/deezer/1", None).await; // l'ancien jeton n'a pas d'amis
+    assert_eq!(raw, "[]");
     assert_eq!(call(&app, "DELETE", "tok-ok", "/moments/2", None).await.1, r#"{"deleted":true}"#); // pas le sien : rien ne change
     assert_eq!(json(&call(&app, "GET", "tok-ok", "/moments/deezer/1", None).await.1).as_array().unwrap().len(), 2);
     call(&app, "DELETE", "tok-ok", "/moments/1", None).await;

@@ -18,8 +18,10 @@ use serde::Serialize;
 
 use super::{path_id, playlists::PlaylistOut};
 use crate::{
+    accounts::Relation,
+    social::{self, Permission},
     app::AppState,
-    auth::{Account, ApiError, Approved},
+    auth::{Account, ApiError, Approved, Caller},
     models::Track,
     repo::{self, Play},
     stats::{self, RankedItem},
@@ -134,14 +136,19 @@ async fn taste_of(s: &AppState, user_id: i64) -> Result<Taste, ApiError> {
     Ok(taste)
 }
 
-async fn friends(s: &AppState, me: i64) -> Result<Vec<Account>, ApiError> {
-    Ok(repo::list_accounts(&s.db).await.map_err(ApiError::internal)?.into_iter().filter(|a| a.status == "approved" && a.share_listening && a.user_id != me).collect())
+/// Amis acceptés, visibles, avec ce que chacun autorise.
+pub(super) async fn friends(s: &AppState, c: &Caller) -> Vec<(Account, Relation)> {
+    social::circle(s, c.account.as_ref(), Permission::Profile).await
 }
 
-async fn friend_out(s: &AppState, friend: &Account, mine: &Taste, their_plays: Option<&[Play]>) -> Result<FriendOut, ApiError> {
-    let playing = s.presence.get(friend.user_id);
-    let last = repo::plays_recent(&s.db, friend.user_id, 1).await.map_err(ApiError::internal)?.into_iter().next();
+async fn friend_out(s: &AppState, friend: &Account, rel: &Relation, mine: &Taste, their_plays: Option<&[Play]>) -> Result<FriendOut, ApiError> {
+    let playing = rel.presence.then(|| s.presence.get(friend.user_id)).flatten();
+    let last = match rel.history {
+        true => repo::plays_recent(&s.db, friend.user_id, 1).await.map_err(ApiError::internal)?.into_iter().next(),
+        false => None,
+    };
     let theirs = match their_plays {
+        _ if !rel.stats => Taste::default(),
         Some(p) => taste_of_plays(p),
         None => taste_of(s, friend.user_id).await?,
     };
@@ -159,8 +166,8 @@ async fn friend_out(s: &AppState, friend: &Account, mine: &Taste, their_plays: O
 async fn list_friends(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Vec<FriendOut>>, ApiError> {
     let mine = taste_of(&s, c.user_id).await?;
     let mut out = Vec::new();
-    for f in friends(&s, c.user_id).await? {
-        out.push(friend_out(&s, &f, &mine, None).await?);
+    for (f, rel) in friends(&s, &c).await {
+        out.push(friend_out(&s, &f, &rel, &mine, None).await?);
     }
     // En train d'écouter d'abord, puis par écoute la plus récente (tris stables).
     out.sort_by(|a, b| b.last_play.as_ref().map(|p| p.played_at.as_str()).unwrap_or("").cmp(a.last_play.as_ref().map(|p| p.played_at.as_str()).unwrap_or("")));
@@ -170,23 +177,30 @@ async fn list_friends(State(s): State<AppState>, Approved(c): Approved) -> Resul
 
 async fn friend_profile(State(s): State<AppState>, Approved(c): Approved, Path(account_id): Path<String>) -> Result<Json<FriendProfileOut>, ApiError> {
     let account_id = path_id(&account_id, "account_id")?;
-    let Some(friend) = friends(&s, c.user_id).await?.into_iter().find(|f| f.id == account_id) else {
+    let Some((friend, rel)) = friends(&s, &c).await.into_iter().find(|(f, _)| f.id == account_id) else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Profil introuvable ou privé."));
     };
     let my_plays = recent_plays(&s, c.user_id, TASTE_WINDOW_DAYS).await?;
-    let their_plays = recent_plays(&s, friend.user_id, TASTE_WINDOW_DAYS).await?;
+    let their_plays = if rel.stats { recent_plays(&s, friend.user_id, TASTE_WINDOW_DAYS).await? } else { Vec::new() };
     let my_top: std::collections::HashSet<String> = stats::top_artists(&my_plays, 50).into_iter().map(|a| a.name.to_lowercase()).collect();
     let shared: Vec<String> = stats::top_artists(&their_plays, 50).into_iter().filter(|a| my_top.contains(&a.name.to_lowercase())).map(|a| a.name).take(12).collect();
-    let month = recent_plays(&s, friend.user_id, 30).await?;
-    let playlists = repo::playlists_shared_by(&s.db, friend.user_id).await.map_err(ApiError::internal)?;
-    let owner = friend.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| friend.lastfm_username.clone());
-    let out = friend_out(&s, &friend, &taste_of_plays(&my_plays), Some(&their_plays)).await?;
+    let month = if rel.stats { recent_plays(&s, friend.user_id, 30).await? } else { Vec::new() };
+    let playlists = match rel.playlists {
+        true => repo::playlists_shared_by(&s.db, friend.user_id).await.map_err(ApiError::internal)?,
+        false => Vec::new(),
+    };
+    let recent = match rel.history {
+        true => repo::plays_recent(&s.db, friend.user_id, 20).await.map_err(ApiError::internal)?,
+        false => Vec::new(),
+    };
+    let owner = friend.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| friend.username());
+    let out = friend_out(&s, &friend, &rel, &taste_of_plays(&my_plays), Some(&their_plays)).await?;
     Ok(Json(FriendProfileOut {
         friend: out,
         shared_artists: shared,
         top_artists: ranked(stats::top_artists(&month, 10)),
         top_tracks: ranked(stats::top_tracks(&month, 10)),
-        recent: repo::plays_recent(&s.db, friend.user_id, 20).await.map_err(ApiError::internal)?.into_iter().map(Into::into).collect(),
+        recent: recent.into_iter().map(Into::into).collect(),
         playlists: playlists.into_iter().map(|p| PlaylistOut::new(p, c.user_id, Some(owner.clone()))).collect(),
     }))
 }

@@ -88,9 +88,11 @@ async fn comptes_admin_et_lien_public() {
 
 #[tokio::test]
 async fn playlists() {
-    let app = router(state(&fake_python().await).await);
-    // Propriétaire : Max (`tok-ok`). L'autre compte : l'ancien jeton unique (`secret`).
-    let (own, other) = ("tok-ok", "secret");
+    let mut st = state(&fake_python().await).await;
+    crate::app::tests::befriend(&mut st).await;
+    let app = router(st);
+    // Propriétaire : Max (`tok-ok`). Son ami : Adm (`tok-admin`).
+    let (own, other) = ("tok-ok", "tok-admin");
     let tr = |id: &str, src: &str| {
         format!(
             r#"{{"source":"{src}","source_id":"{id}","title":"T{id}","artist":"Art","duration_seconds":100,"cover_url":"http://c/{id}","bpm":99.0,"artists":[{{"name":"x"}}]}}"#

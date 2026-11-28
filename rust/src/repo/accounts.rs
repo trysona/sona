@@ -174,7 +174,7 @@ pub async fn set_account_scrobbling(db: &SqlitePool, id: i64, enabled: bool) -> 
 
 static ACCOUNT_CREATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn account_for_uid(db: &SqlitePool, uid: &str) -> Result<Option<Account>> {
+pub async fn account_for_uid(db: &SqlitePool, uid: &str) -> Result<Option<Account>> {
     sqlx::query_as("SELECT a.*, l.uid AS supabase_uid FROM supabase_links l JOIN app_accounts a ON a.id = l.account_id WHERE l.uid=?")
         .bind(uid)
         .fetch_optional(db)

@@ -248,8 +248,8 @@ fn mix(mine: &[Play], theirs: &[Play], seed: &str) -> (Vec<Value>, usize, usize)
 async fn blend(State(s): State<AppState>, Approved(c): Approved, Path(account_id): Path<String>) -> Result<Json<Value>, ApiError> {
     use super::friends::{compatibility, taste_of_plays};
     let account_id = path_id(&account_id, "account_id")?;
-    let friend = repo::list_accounts(&s.db).await.map_err(ApiError::internal)?.into_iter().find(|a| a.id == account_id && a.status == "approved" && a.share_listening && a.user_id != c.user_id);
-    let Some(friend) = friend else { return Err(ApiError::new(StatusCode::NOT_FOUND, "Profil introuvable ou privé.")) };
+    let found = super::friends::friends(&s, &c).await.into_iter().find(|(a, rel)| a.id == account_id && rel.history);
+    let Some((friend, _)) = found else { return Err(ApiError::new(StatusCode::NOT_FOUND, "Profil introuvable ou privé.")) };
     let since = to_utc_iso(&(Utc::now() - Duration::days(90)));
     let mine = repo::plays_between(&s.db, c.user_id, Some(&since), None).await.map_err(ApiError::internal)?;
     let theirs = repo::plays_between(&s.db, friend.user_id, Some(&since), None).await.map_err(ApiError::internal)?;
@@ -258,8 +258,8 @@ async fn blend(State(s): State<AppState>, Approved(c): Approved, Path(account_id
     let (tracks, shared, _) = mix(&mine, &theirs, &seed);
     let my_top: HashSet<String> = top_artists(&mine, 50).into_iter().map(|a| a.name.to_lowercase()).collect();
     let shared_artists: Vec<String> = top_artists(&theirs, 50).into_iter().filter(|a| my_top.contains(&a.name.to_lowercase())).map(|a| a.name).take(8).collect();
-    let name = friend.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| friend.lastfm_username.clone());
-    let me = c.account.as_ref().map_or_else(|| "Toi".to_owned(), |a| a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.lastfm_username.clone()));
+    let name = friend.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| friend.username());
+    let me = c.account.as_ref().map_or_else(|| "Toi".to_owned(), |a| a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.username()));
     Ok(Json(json!({
         "title": format!("Blend {me} + {name}"),
         "friend_name": name,

@@ -15,8 +15,9 @@ use sqlx::SqlitePool;
 
 use super::{ApiJson, check_items, check_len, path_id};
 use crate::{
+    social,
     app::AppState,
-    auth::{ApiError, Approved},
+    auth::{ApiError, Approved, Caller},
     repo::{self, PLAYLIST_VISIBILITIES, Playlist, PlaylistEntry, PlaylistPatch, TrackIn},
 };
 
@@ -106,12 +107,19 @@ pub(super) async fn owned(db: &SqlitePool, user_id: i64, id: i64) -> Result<Play
     repo::playlist_get(db, user_id, id).await.map_err(ApiError::internal)?.ok_or_else(not_found)
 }
 
-/// Lisible (à soi, ou partagée par un ami) ; modifiable (à soi, ou « à plusieurs ») quand `edit`.
-async fn accessible(db: &SqlitePool, user_id: i64, id: i64, edit: bool) -> Result<Playlist, ApiError> {
-    let p = repo::playlist_by_id(db, id).await.map_err(ApiError::internal)?.ok_or_else(not_found)?;
+/// Lisible (à soi, ou partagée par un ami), ou modifiable (à soi, ou « à plusieurs » d'un ami) quand `edit`.
+async fn accessible(s: &AppState, c: &Caller, id: i64, edit: bool) -> Result<Playlist, ApiError> {
+    let p = repo::playlist_by_id(&s.db, id).await.map_err(ApiError::internal)?.ok_or_else(not_found)?;
+    if p.user_id == c.user_id {
+        return Ok(p);
+    }
     let allowed: &[&str] = if edit { &["collaborative"] } else { &["friends", "collaborative"] };
     // Même réponse qu'une playlist inexistante : rien ne fuit.
-    if p.user_id == user_id || allowed.contains(&p.visibility.as_str()) { Ok(p) } else { Err(not_found()) }
+    if allowed.contains(&p.visibility.as_str()) && social::playlist_owners(s, c.account.as_ref()).await.contains(&p.user_id) {
+        Ok(p)
+    } else {
+        Err(not_found())
+    }
 }
 
 pub(super) async fn out(db: &SqlitePool, user_id: i64, p: Playlist) -> Result<PlaylistOut, ApiError> {
@@ -119,13 +127,14 @@ pub(super) async fn out(db: &SqlitePool, user_id: i64, p: Playlist) -> Result<Pl
         None
     } else {
         let owner = repo::account_by_user_id(db, p.user_id).await.map_err(ApiError::internal)?;
-        owner.map(|o| o.display_name.filter(|n| !n.is_empty()).unwrap_or(o.lastfm_username))
+        owner.map(|o| o.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| o.username()))
     };
     Ok(PlaylistOut::new(p, user_id, owner_name))
 }
 
-async fn detail(db: &SqlitePool, user_id: i64, id: i64) -> Result<PlaylistDetailOut, ApiError> {
-    let playlist = accessible(db, user_id, id, false).await?;
+async fn detail(s: &AppState, c: &Caller, id: i64) -> Result<PlaylistDetailOut, ApiError> {
+    let (db, user_id) = (&s.db, c.user_id);
+    let playlist = accessible(s, c, id, false).await?;
     let entries = repo::playlist_tracks(db, id).await.map_err(ApiError::internal)?;
     Ok(PlaylistDetailOut { playlist: out(db, user_id, playlist).await?, entries })
 }
@@ -141,7 +150,12 @@ fn check_tracks(tracks: &[TrackIn]) -> Result<(), ApiError> {
 }
 
 async fn list(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Vec<PlaylistOut>>, ApiError> {
-    let playlists = repo::playlist_list_with_collaborative(&s.db, c.user_id).await.map_err(ApiError::internal)?;
+    let mut playlists = repo::playlist_list_with_collaborative(&s.db, c.user_id).await.map_err(ApiError::internal)?;
+    // « À plusieurs » : entre amis seulement.
+    if playlists.iter().any(|p| p.user_id != c.user_id) {
+        let friends = social::playlist_owners(&s, c.account.as_ref()).await;
+        playlists.retain(|p| p.user_id == c.user_id || friends.contains(&p.user_id));
+    }
     let mut result = Vec::with_capacity(playlists.len());
     for p in playlists {
         result.push(out(&s.db, c.user_id, p).await?);
@@ -171,7 +185,7 @@ async fn create(
     let name = Some(body.name.trim()).filter(|n| !n.is_empty()).unwrap_or(DEFAULT_NAME);
     let id = repo::playlist_create(&s.db, c.user_id, name, body.description.as_deref()).await.map_err(ApiError::internal)?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
-    Ok((StatusCode::CREATED, Json(detail(&s.db, c.user_id, id).await?)))
+    Ok((StatusCode::CREATED, Json(detail(&s, &c, id).await?)))
 }
 
 async fn read(
@@ -179,7 +193,7 @@ async fn read(
     Approved(c): Approved,
     Path(id): Path<String>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
-    Ok(Json(detail(&s.db, c.user_id, path_id(&id, "playlist_id")?).await?))
+    Ok(Json(detail(&s, &c, path_id(&id, "playlist_id")?).await?))
 }
 
 /// Champ présent mais `null` (`Some(None)`) ≠ champ absent (`None`) : Python
@@ -259,10 +273,10 @@ async fn add_tracks(
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
     let id = path_id(&id, "playlist_id")?;
     check_items("tracks", body.tracks.len(), 1, 1000)?;
-    accessible(&s.db, c.user_id, id, true).await?;
+    accessible(&s, &c, id, true).await?;
     check_tracks(&body.tracks)?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s.db, c.user_id, id).await?))
+    Ok(Json(detail(&s, &c, id).await?))
 }
 
 async fn remove_track(
@@ -271,9 +285,9 @@ async fn remove_track(
     Path((id, entry_id)): Path<(String, String)>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
     let (id, entry_id) = (path_id(&id, "playlist_id")?, path_id(&entry_id, "entry_id")?);
-    accessible(&s.db, c.user_id, id, true).await?;
+    accessible(&s, &c, id, true).await?;
     repo::playlist_remove_entry(&s.db, id, entry_id).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s.db, c.user_id, id).await?))
+    Ok(Json(detail(&s, &c, id).await?))
 }
 
 #[derive(Deserialize)]
@@ -288,7 +302,7 @@ async fn reorder(
     ApiJson(body): ApiJson<Reorder>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
     let id = path_id(&id, "playlist_id")?;
-    accessible(&s.db, c.user_id, id, true).await?;
+    accessible(&s, &c, id, true).await?;
     repo::playlist_reorder(&s.db, id, &body.entry_ids).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s.db, c.user_id, id).await?))
+    Ok(Json(detail(&s, &c, id).await?))
 }

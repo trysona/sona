@@ -35,16 +35,15 @@ struct MomentOut {
 
 type People = HashMap<i64, (String, Option<String>)>;
 
-/// Toi et tes amis (ceux qui partagent leur écoute) : nom et avatar.
-async fn circle(s: &AppState, me: i64) -> Result<(Vec<i64>, People), ApiError> {
+/// Toi et tes amis acceptés : nom et avatar.
+async fn circle(s: &AppState, c: &crate::auth::Caller) -> Result<(Vec<i64>, People), ApiError> {
+    let me = c.user_id;
     let mut order = Vec::new();
     let mut people = People::new();
-    for a in repo::list_accounts(&s.db).await.map_err(ApiError::internal)? {
-        if a.status == "approved" && (a.share_listening || a.user_id == me) {
-            let name = a.display_name.filter(|n| !n.is_empty()).unwrap_or(a.lastfm_username);
-            if people.insert(a.user_id, (name, a.avatar_url)).is_none() {
-                order.push(a.user_id);
-            }
+    for a in crate::social::friend_accounts(s, c.account.as_ref(), crate::social::Permission::Profile).await {
+        let name = a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.username());
+        if people.insert(a.user_id, (name, a.avatar_url)).is_none() {
+            order.push(a.user_id);
         }
     }
     if !people.contains_key(&me) {
@@ -59,7 +58,7 @@ async fn list(
     Approved(c): Approved,
     Path((source, source_id)): Path<(String, String)>,
 ) -> Result<Json<Vec<MomentOut>>, ApiError> {
-    let (ids, people) = circle(&s, c.user_id).await?;
+    let (ids, people) = circle(&s, &c).await?;
     let rows = repo::moments_for(&s.db, &source, &source_id, &ids).await.map_err(ApiError::internal)?;
     Ok(Json(
         rows.into_iter()

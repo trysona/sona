@@ -29,7 +29,6 @@ mod links;
 mod media;
 mod musicbrainz;
 mod models;
-mod party;
 mod playback;
 mod presence;
 mod random_py;
@@ -41,6 +40,7 @@ mod resolver;
 mod search;
 mod sources;
 mod spotify;
+mod social;
 mod stats;
 mod stream_health;
 mod vault;
@@ -110,7 +110,6 @@ async fn main() -> anyhow::Result<()> {
         photos: Default::default(),
         devices: Default::default(),
         connect: Default::default(),
-        parties: Default::default(),
         mixes: Default::default(),
         lyrics,
     };

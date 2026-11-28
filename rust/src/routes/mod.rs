@@ -18,7 +18,6 @@ mod lastfm_import;
 mod library;
 mod local;
 mod moments;
-mod party;
 mod lyrics;
 mod plays;
 mod playlist_import;
@@ -69,7 +68,6 @@ pub fn router() -> Router<AppState> {
         .merge(local::routes())
         .merge(lyrics::routes())
         .merge(moments::routes())
-        .merge(party::routes())
         .merge(playlist_import::routes())
         .merge(playlists::routes())
         .merge(plays::routes())

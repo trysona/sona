@@ -38,7 +38,6 @@ pub struct AppState {
     pub photos: Arc<crate::artist_photos::PhotoCache>,
     pub devices: Arc<crate::device_login::DeviceLogin>,
     pub connect: Arc<crate::connect::Connect>,
-    pub parties: Arc<crate::party::Parties>,
     pub mixes: Arc<crate::routes::MixCache>,
     pub lyrics: Arc<crate::lyrics::service::LyricsService>,
 }
@@ -83,6 +82,28 @@ pub(crate) mod tests {
     use sha2::{Digest, Sha256};
     use sqlx::sqlite::SqlitePoolOptions;
     use tower::ServiceExt;
+
+    /// Max (8) et Adm (9) deviennent des comptes Sona amis, vus par un faux service de comptes.
+    pub(crate) async fn befriend(state: &mut AppState) {
+        use axum::{extract::Path, routing::post};
+        use serde_json::{Value, json};
+        let profiles = post(|Json(b): Json<Value>| async move {
+            Json(json!({"profiles": b["ids"].as_array().unwrap().iter().map(|id| json!({"id": id})).collect::<Vec<_>>()}))
+        });
+        let friends = get(|Path(uid): Path<String>| async move { let others: Vec<&str> = ["u-8", "u-9"].into_iter().filter(|u| *u != uid).collect(); Json(json!({ "friends": others })) });
+        let relations = post(|Json(b): Json<Value>| async move {
+            let all = json!({"friend": true, "blocked": false, "visible": true, "presence": true, "history": true, "stats": true, "playlists": true, "profile": true});
+            Json(Value::Object(b["others"].as_array().unwrap().iter().map(|u| (u.as_str().unwrap().to_owned(), all.clone())).collect()))
+        });
+        let app = Router::new().route("/internal/profiles", profiles).route("/internal/friends/{uid}", friends).route("/internal/relations", relations);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        for id in [8, 9] {
+            sqlx::query("INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, 'x')").bind(format!("u-{id}")).bind(id).execute(&state.db).await.unwrap();
+        }
+        state.accounts = Some(std::sync::Arc::new(crate::accounts::SonaAccounts::new(&url, "s")));
+    }
 
     pub(crate) async fn state(upstream: &str) -> AppState {
         // Une seule connexion : chaque connexion `:memory:` est une base à part.
@@ -155,7 +176,7 @@ pub(crate) mod tests {
             port: 0,
             upstream: upstream.into(),
         };
-        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), lastfm_imports: Default::default(), accounts: None, tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), parties: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
+        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), lastfm_imports: Default::default(), accounts: None, tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
     }
 
     async fn get_json(app: &Router, token: Option<&str>, path: &str) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {

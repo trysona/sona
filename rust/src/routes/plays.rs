@@ -353,5 +353,5 @@ async fn get_recap(State(s): State<AppState>, Approved(c): Approved, RawQuery(ra
     if offset >= 0 {
         return Err(ApiError::new(StatusCode::CONFLICT, &crate::recap::available_message(period)));
     }
-    Ok(Json(crate::recap::compute(&s, c.user_id, period, offset, q.get("tz").map(String::as_str), None).await.map_err(ApiError::internal)?))
+    Ok(Json(crate::recap::compute(&s, c.user_id, c.account.as_ref(), period, offset, q.get("tz").map(String::as_str), None).await.map_err(ApiError::internal)?))
 }

@@ -9,6 +9,7 @@ use chrono_tz::Tz;
 use serde_json::{Value, json};
 
 use crate::{
+    social::{self, Permission},
     app::AppState,
     artist_photos,
     repo::{self, Play},
@@ -140,7 +141,7 @@ fn most_played(plays: &[Play]) -> Option<&Play> {
     candidates.iter().rev().find(|p| p.source_id.as_deref().is_some_and(|s| !s.is_empty())).or(candidates.last()).copied()
 }
 
-pub async fn compute(s: &AppState, user_id: i64, period: &str, offset: i64, tz_name: Option<&str>, now: Option<DateTime<Utc>>) -> Result<Value, sqlx::Error> {
+pub async fn compute(s: &AppState, user_id: i64, viewer: Option<&crate::auth::Account>, period: &str, offset: i64, tz_name: Option<&str>, now: Option<DateTime<Utc>>) -> Result<Value, sqlx::Error> {
     let mut report = stats::compute(&s.db, user_id, period, offset, tz_name, now).await?;
     let tz = stats::resolve_tz(tz_name);
     let plays = repo::plays_between(&s.db, user_id, report.start.as_deref(), report.end.as_deref()).await?;
@@ -151,10 +152,10 @@ pub async fn compute(s: &AppState, user_id: i64, period: &str, offset: i64, tz_n
         let previous = repo::plays_between(&s.db, user_id, prev.start.as_ref().map(stats::to_utc_iso).as_deref(), prev.end.as_ref().map(stats::to_utc_iso).as_deref()).await?;
         previous_minutes = previous.iter().map(seconds_of).sum::<i64>() / 60;
     }
-    // Classement parmi les amis qui partagent leur écoute, au temps d'écoute.
+    // Classement parmi les amis dont les statistiques te sont visibles (règle du service de comptes), au temps d'écoute.
     let mut board: Vec<(i64, i64)> = Vec::new();
-    for a in repo::list_accounts(&s.db).await? {
-        if a.status != "approved" || (a.user_id != user_id && !a.share_listening) {
+    for a in social::friend_accounts(s, viewer, Permission::Stats).await {
+        if a.user_id == user_id {
             continue;
         }
         let theirs = repo::plays_between(&s.db, a.user_id, report.start.as_deref(), report.end.as_deref()).await?;

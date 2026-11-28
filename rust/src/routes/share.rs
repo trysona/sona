@@ -112,7 +112,7 @@ fn shared_error(detail: &str) -> ApiError {
 
 /// Titre, sous-titre et pochette du contenu partagé (vérifie qu'il existe et, pour une playlist,
 /// que le compte y a accès).
-async fn describe(s: &AppState, user_id: i64, kind: &str, source: &str, id: &str) -> Result<(String, Option<String>, Option<String>), ApiError> {
+async fn describe(s: &AppState, c: &crate::auth::Caller, kind: &str, source: &str, id: &str) -> Result<(String, Option<String>, Option<String>), ApiError> {
     let unavailable = |_| shared_error("Contenu introuvable : impossible de le partager.");
     match kind {
         "track" => {
@@ -128,11 +128,18 @@ async fn describe(s: &AppState, user_id: i64, kind: &str, source: &str, id: &str
                 true => repo::playlist_by_id(&s.db, id.parse().unwrap_or(-1)).await.map_err(ApiError::internal)?,
                 false => None,
             };
-            let Some(p) = playlist.filter(|p| p.user_id == user_id || matches!(p.visibility.as_str(), "friends" | "collaborative")) else {
+            let readable = match &playlist {
+                Some(p) if p.user_id == c.user_id => true,
+                Some(p) if matches!(p.visibility.as_str(), "friends" | "collaborative") => {
+                    crate::social::playlist_owners(s, c.account.as_ref()).await.contains(&p.user_id)
+                }
+                _ => false,
+            };
+            let Some(p) = playlist.filter(|_| readable) else {
                 return Err(shared_error("Playlist introuvable."));
             };
             let owner = repo::account_by_user_id(&s.db, p.user_id).await.map_err(ApiError::internal)?;
-            let by = owner.map(|o| o.display_name.filter(|n| !n.is_empty()).unwrap_or(o.lastfm_username));
+            let by = owner.map(|o| o.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| o.username()));
             let count = format!("{} titre{}", p.track_count, if p.track_count > 1 { "s" } else { "" });
             let subtitle = match by {
                 Some(by) => format!("Playlist de {by} · {count}"),
@@ -177,7 +184,7 @@ async fn create(State(s): State<AppState>, Approved(c): Approved, req: Request) 
         // Source non portée : Python décrit le contenu.
         return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
     }
-    let (title, subtitle, cover) = describe(&s, c.user_id, &b.kind, &source, &b.id).await?;
+    let (title, subtitle, cover) = describe(&s, &c, &b.kind, &source, &b.id).await?;
     let now = Utc::now();
     let mut token = [0u8; 16];
     rand::rng().fill_bytes(&mut token);

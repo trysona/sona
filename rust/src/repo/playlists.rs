@@ -146,6 +146,10 @@ pub async fn playlist_update(db: &SqlitePool, id: i64, patch: PlaylistPatch) -> 
 }
 
 pub async fn playlist_delete(db: &SqlitePool, user_id: i64, id: i64) -> Result<()> {
+    let owned: Option<i64> = sqlx::query_scalar("SELECT id FROM playlists WHERE id=? AND user_id=?").bind(id).bind(user_id).fetch_optional(db).await?;
+    if owned.is_some() {
+        sqlx::query("UPDATE share_links SET revoked=1 WHERE kind='playlist' AND ref=?").bind(id.to_string()).execute(db).await?;
+    }
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE id=? AND user_id=?)")
         .bind(id)
