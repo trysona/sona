@@ -12,7 +12,6 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Timelike, Utc};
-use chrono_tz::Tz;
 use serde_json::{Value, json};
 
 use super::path_id;
@@ -22,16 +21,14 @@ use crate::{
     models::Track,
     random_py::PyRandom,
     repo::{self, Play},
-    stats::{self, minus_days, parse_iso, seconds_of, to_utc_iso, top_artists, top_tracks, wall},
+    stats::{self, minus_days, parse_iso, to_utc_iso, top_artists, top_tracks, wall},
 };
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/smart", get(smart_list))
         .route("/smart/{kind}", get(smart_one))
-        .route("/memories", get(memories))
         .route("/map", get(map))
-        .route("/challenges", get(challenges))
         .route("/friends/{account_id}/blend", get(blend))
         .route("/releases", get(releases))
         .route("/discover/radio/{source}/{artist_id}", get(discover_radio))
@@ -41,8 +38,6 @@ type Params = HashMap<String, String>;
 type Key = (String, String);
 
 const LIMIT: usize = 50;
-const MONTHS_FR: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-
 const KINDS: [(&str, &str, &str, &str); 6] = [
     ("on_repeat", "En boucle", "Tes titres les plus écoutés ces 2 dernières semaines", "repeat"),
     ("forgotten", "Oubliés", "Des titres que tu adorais, pas écoutés depuis 3 mois", "clock.arrow.circlepath"),
@@ -170,35 +165,6 @@ async fn smart_one(State(s): State<AppState>, Approved(c): Approved, Path(kind):
     Ok(Json(build(&s, c.user_id, &kind, tz_of(&q), None).await?.into_iter().map(full_track).collect()))
 }
 
-/// « Il y a un an… » : ce que tu écoutais à la même date les années passées.
-async fn memories(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<Params>) -> Result<Json<Vec<Value>>, ApiError> {
-    let tz = stats::resolve_tz(tz_of(&q));
-    let today = Utc::now().with_timezone(&tz).date_naive();
-    let mut out = Vec::new();
-    for years in 1..=5 {
-        let day = today.with_year(today.year() - years).unwrap_or_else(|| NaiveDate::from_ymd_opt(today.year() - years, today.month(), 28).expect("28"));
-        // Le jour même, à un jour près : un souvenir plus facile à trouver.
-        let start = wall(tz, (day - Duration::days(1)).and_hms_opt(0, 0, 0).expect("minuit"));
-        let end = wall(tz, (day + Duration::days(2)).and_hms_opt(0, 0, 0).expect("minuit"));
-        let plays = repo::plays_between(&s.db, c.user_id, Some(&to_utc_iso(&start)), Some(&to_utc_iso(&end))).await.map_err(ApiError::internal)?;
-        if plays.is_empty() {
-            continue;
-        }
-        let mut tracks = Vec::new();
-        for item in top_tracks(&plays, 10) {
-            let sample = plays.iter().rev().find(|p| p.title == item.name && Some(&p.artist) == item.subtitle.as_ref());
-            if let Some(p) = sample.filter(|p| p.source.as_deref().is_some_and(|s| !s.is_empty()) && p.source_id.as_deref().is_some_and(|s| !s.is_empty())) {
-                tracks.push(json!({"source": p.source, "source_id": p.source_id, "title": p.title, "artist": p.artist, "album": p.album, "cover_url": p.cover_url, "duration_seconds": p.duration_seconds, "artist_source_id": p.artist_source_id, "album_source_id": p.album_source_id}));
-            }
-        }
-        if !tracks.is_empty() {
-            let label = if years == 1 { "Il y a un an".to_owned() } else { format!("Il y a {years} ans") };
-            out.push(json!({"years_ago": years, "label": label, "date_label": format!("{} {} {}", day.day(), MONTHS_FR[day.month0() as usize], day.year()), "plays": plays.len(), "tracks": tracks}));
-        }
-    }
-    Ok(Json(out))
-}
-
 /// `round(x, n)` de Python : arrondi exact de la valeur binaire.
 fn round_to(x: f64, n: usize) -> f64 {
     format!("{x:.n$}").parse().unwrap_or(x)
@@ -239,110 +205,6 @@ async fn map(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Ve
     }
     out.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     Ok(Json(out.into_iter().map(|(_, v)| v).collect()))
-}
-
-fn challenge(id: &str, title: &str, icon: &str, value: i64, goal: i64, unit: &str) -> Value {
-    json!({"id": id, "title": title, "icon": icon, "value": value.min(goal), "goal": goal, "unit": unit, "done": value >= goal})
-}
-
-async fn week_scores(s: &AppState, user_id: i64, tz_name: Option<&str>, offset: i64, now: DateTime<Utc>) -> Result<[i64; 4], ApiError> {
-    let tz = stats::resolve_tz(tz_name);
-    let report = stats::compute(&s.db, user_id, "week", offset, tz_name, Some(now)).await.map_err(ApiError::internal)?;
-    let plays = repo::plays_between(&s.db, user_id, report.start.as_deref(), report.end.as_deref()).await.map_err(ApiError::internal)?;
-    let night = plays.iter().filter(|p| parse_iso(&p.played_at).with_timezone(&tz).hour() < 5).count() as i64;
-    Ok([report.minutes, report.discoveries.len() as i64, report.artists as i64, night])
-}
-
-/// Classements de la semaine entre amis, et le champion de la semaine dernière (le plus de musique).
-async fn friends_boards(s: &AppState, user_id: i64, tz_name: Option<&str>, now: DateTime<Utc>) -> Result<Value, ApiError> {
-    const BOARDS: [(&str, &str, &str, &str); 4] = [
-        ("minutes", "Le plus de musique", "headphones", "min"),
-        ("discoveries", "Le plus de découvertes", "sparkle.magnifyingglass", "artistes"),
-        ("artists", "Le plus éclectique", "person.3.fill", "artistes"),
-        ("night", "Oiseau de nuit (minuit – 5 h)", "moon.stars.fill", "écoutes"),
-    ];
-    let people: Vec<_> = repo::list_accounts(&s.db).await.map_err(ApiError::internal)?.into_iter().filter(|a| a.status == "approved" && (a.share_listening || a.user_id == user_id)).collect();
-    if !people.iter().any(|a| a.user_id != user_id) {
-        return Ok(json!({"boards": [], "champion": null}));
-    }
-    let mut scores: HashMap<i64, [i64; 4]> = HashMap::new();
-    for a in &people {
-        scores.insert(a.user_id, week_scores(s, a.user_id, tz_name, 0, now).await?);
-    }
-    let name = |a: &crate::auth::Account| a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.lastfm_username.clone());
-    let mut boards = Vec::new();
-    for (i, (id, title, icon, unit)) in BOARDS.iter().enumerate() {
-        let mut ranking: Vec<&crate::auth::Account> = people.iter().collect();
-        ranking.sort_by_key(|a| (-scores[&a.user_id][i], name(a).to_lowercase()));
-        let rows: Vec<Value> = ranking.into_iter().filter(|a| scores[&a.user_id][i] > 0 || a.user_id == user_id).take(10).map(|a| json!({"name": name(a), "avatar_url": a.avatar_url, "value": scores[&a.user_id][i], "me": a.user_id == user_id})).collect();
-        boards.push(json!({"id": id, "title": title, "icon": icon, "unit": unit, "ranking": rows}));
-    }
-    let mut last: Vec<(i64, i64)> = Vec::new();
-    for a in &people {
-        last.push((a.user_id, week_scores(s, a.user_id, tz_name, -1, now).await?[0]));
-    }
-    let best = last.iter().fold(None::<&(i64, i64)>, |b, x| if b.is_none_or(|b| x.1 > b.1) { Some(x) } else { b }).expect("au moins un compte");
-    let champion = (best.1 > 0).then(|| {
-        let a = people.iter().find(|a| a.user_id == best.0).expect("compte");
-        json!({"name": name(a), "avatar_url": a.avatar_url, "minutes": best.1, "me": a.user_id == user_id})
-    });
-    Ok(json!({"boards": boards, "champion": champion}))
-}
-
-async fn challenges(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<Params>) -> Result<Json<Value>, ApiError> {
-    let tz_name = tz_of(&q);
-    let tz = stats::resolve_tz(tz_name);
-    let now_utc = Utc::now();
-    let now = now_utc.with_timezone(&tz);
-    let week = stats::compute(&s.db, c.user_id, "week", 0, tz_name, Some(now_utc)).await.map_err(ApiError::internal)?;
-    let week_plays = repo::plays_between(&s.db, c.user_id, week.start.as_deref(), week.end.as_deref()).await.map_err(ApiError::internal)?;
-    // Album écouté en entier (ou presque) : le plus de titres différents d'un album.
-    let mut per_album: HashMap<Key, HashSet<String>> = HashMap::new();
-    for p in &week_plays {
-        if let Some(a) = p.album.as_deref().filter(|a| !a.is_empty()) {
-            per_album.entry((a.to_lowercase(), p.artist.to_lowercase())).or_default().insert(p.title.to_lowercase());
-        }
-    }
-    let best_album = per_album.values().map(HashSet::len).max().unwrap_or(0) as i64;
-    let challenges = vec![
-        challenge("discover", "Découvre 5 nouveaux artistes", "sparkle.magnifyingglass", week.discoveries.len() as i64, 5, "artistes"),
-        challenge("marathon", "3 heures de musique", "timer", week.minutes, 180, "min"),
-        challenge("variety", "20 artistes différents", "person.3.fill", week.artists as i64, 20, "artistes"),
-        challenge("album", "Un album en entier (8 titres)", "square.stack.fill", best_album, 8, "titres"),
-        challenge("streak", "Écoute 7 jours d'affilée", "flame.fill", week.streak_days, 7, "jours"),
-    ];
-    // Badges : sur tout l'historique.
-    let plays = repo::plays_between(&s.db, c.user_id, None, None).await.map_err(ApiError::internal)?;
-    let mut hours = [0i64; 24];
-    let mut artists: HashMap<String, i64> = HashMap::new();
-    for p in &plays {
-        hours[parse_iso(&p.played_at).with_timezone(&tz).hour() as usize] += 1;
-        *artists.entry(p.artist.to_lowercase()).or_default() += 1;
-    }
-    let top_artist_plays = artists.values().copied().max().unwrap_or(0);
-    let minutes = plays.iter().map(seconds_of).sum::<i64>() / 60;
-    let n = plays.len();
-    let tiers = [
-        ("plays100", "Premiers pas", "100 écoutes", "music.note", n >= 100),
-        ("plays1000", "Mélomane", "1 000 écoutes", "music.note.list", n >= 1000),
-        ("plays10000", "Légende", "10 000 écoutes", "crown.fill", n >= 10000),
-        ("artists50", "Explorateur", "50 artistes différents", "globe.europe.africa.fill", artists.len() >= 50),
-        ("artists250", "Encyclopédie", "250 artistes différents", "books.vertical.fill", artists.len() >= 250),
-        ("night", "Oiseau de nuit", "100 écoutes entre minuit et 5 h", "moon.stars.fill", hours[0..5].iter().sum::<i64>() >= 100),
-        ("morning", "Lève-tôt", "100 écoutes entre 5 h et 8 h", "sunrise.fill", hours[5..8].iter().sum::<i64>() >= 100),
-        ("fan", "Fan absolu", "200 écoutes d'un même artiste", "heart.fill", top_artist_plays >= 200),
-        ("hours100", "100 heures", "100 heures de musique", "headphones", minutes >= 6000),
-        ("streak30", "Inarrêtable", "30 jours d'écoute d'affilée", "flame.fill", week.streak_days >= 30),
-    ];
-    let badges: Vec<Value> = tiers.iter().map(|(id, t, d, i, e)| json!({"id": id, "title": t, "description": d, "icon": i, "earned": e})).collect();
-    let week_end: DateTime<Tz> = week.end.as_deref().map_or_else(|| now + Duration::days(7), |e| parse_iso(e).with_timezone(&tz));
-    Ok(Json(json!({
-        "week_label": week.label,
-        "ends_in_days": (week_end.date_naive() - now.date_naive()).num_days().max(0),
-        "challenges": challenges,
-        "badges": badges,
-        "friends": friends_boards(&s, c.user_id, tz_name, now_utc).await?,
-    })))
 }
 
 // -- Blend ---------------------------------------------------------------------
