@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::{ApiJson, check_len};
 use crate::{
     app::AppState,
-    auth::{Admin, ApiError},
+    auth::{ApiError, Owner},
     repo, stream_health, youtube_session,
 };
 
@@ -77,7 +77,7 @@ async fn ytdlp_version(s: &AppState) -> Option<String> {
     s.playback.ytdlp.as_ref()?.version().await
 }
 
-async fn streaming_status(State(s): State<AppState>, _: Admin) -> Json<Value> {
+async fn streaming_status(State(s): State<AppState>, _: Owner) -> Json<Value> {
     let path = cookies_path(&s);
     let meta = tokio::fs::metadata(&path).await.ok().filter(|m| m.is_file());
     let state_file = s.settings.root.join("data").join("ytdlp_update.json");
@@ -99,7 +99,7 @@ struct CookiesIn {
 }
 
 /// Nouveaux cookies YouTube, envoyés depuis l'app ou le site : écrits sur le serveur (lisibles par Sona seul), puis vérifiés auprès de YouTube.
-async fn upload_cookies(State(s): State<AppState>, _: Admin, ApiJson(body): ApiJson<CookiesIn>) -> Result<Json<Value>, ApiError> {
+async fn upload_cookies(State(s): State<AppState>, _: Owner, ApiJson(body): ApiJson<CookiesIn>) -> Result<Json<Value>, ApiError> {
     check_len("content", &body.content, 10, MAX_COOKIES_BYTES)?;
     let count = validate_cookies(&body.content).map_err(ytdlp_error)?;
     let path = cookies_path(&s);
@@ -131,7 +131,7 @@ async fn upload_cookies(State(s): State<AppState>, _: Admin, ApiJson(body): ApiJ
 }
 
 /// Essai de lecture d'une vidéo YouTube de référence.
-async fn selftest(State(s): State<AppState>, _: Admin) -> Json<Value> {
+async fn selftest(State(s): State<AppState>, _: Owner) -> Json<Value> {
     let (ok, message) = match &s.playback.ytdlp {
         Some(y) => y.selftest(TEST_URL, s.playback.cookies().as_deref()).await,
         None => (false, "essai impossible : yt-dlp introuvable".to_owned()),
@@ -141,7 +141,7 @@ async fn selftest(State(s): State<AppState>, _: Admin) -> Json<Value> {
 }
 
 /// Mise à jour de yt-dlp tout de suite (sinon chaque nuit) : le programme Python d'origine, qui redémarre Sona si une nouvelle version arrive.
-async fn update_ytdlp(State(s): State<AppState>, _: Admin) -> Result<(StatusCode, Json<Value>), ApiError> {
+async fn update_ytdlp(State(s): State<AppState>, _: Owner) -> Result<(StatusCode, Json<Value>), ApiError> {
     let root = s.settings.root.clone();
     let python = ["Scripts", "bin"].iter().flat_map(|d| ["python.exe", "python"].map(|n| root.join(".venv").join(d).join(n))).find(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("python3"));
     let log_path = root.join("data").join("ytdlp_update.log");
@@ -196,7 +196,7 @@ pub async fn source_from_url(s: &AppState, url: &str) -> Result<String, String> 
 
 /// Choisit à la main la source d'un titre qui n'a pas de bonne version : essayée en premier à la prochaine lecture, et toujours comparée à
 /// l'extrait officiel (un audio qui n'est pas le bon enregistrement reste écarté).
-async fn use_source(State(s): State<AppState>, _: Admin, Path((source, source_id)): Path<(String, String)>, ApiJson(body): ApiJson<UseSourceIn>) -> Result<Json<Value>, ApiError> {
+async fn use_source(State(s): State<AppState>, _: Owner, Path((source, source_id)): Path<(String, String)>, ApiJson(body): ApiJson<UseSourceIn>) -> Result<Json<Value>, ApiError> {
     check_len("url", &body.url, 8, 500)?;
     let video_id = source_from_url(&s, &body.url).await.map_err(|m| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, &m))?;
     repo::unreject_source(&s.db, &source, &source_id, &video_id).await.map_err(ApiError::internal)?;

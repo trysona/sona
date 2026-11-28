@@ -98,6 +98,7 @@ async fn details(State(s): State<AppState>, _: Caller, Path(user_code): Path<Str
 
 /// Autorise l'appareil : il reçoit sa propre session sur ce compte.
 async fn approve(State(s): State<AppState>, Approved(c): Approved, ApiJson(body): ApiJson<CodeIn>) -> Result<Json<Value>, ApiError> {
+    crate::limits::no_guest(&c)?;
     check_len("user_code", &body.user_code, 4, 20)?;
     let Some(account) = c.account else {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Connecte-toi avec ton compte Sona (pas avec le jeton du serveur) pour autoriser un appareil."));

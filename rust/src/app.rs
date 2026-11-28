@@ -30,6 +30,8 @@ pub struct AppState {
     pub lastfm: Option<Arc<crate::lastfm::Lastfm>>,
     pub playback: Arc<crate::playback::Playback>,
     pub presence: Arc<crate::presence::Presence>,
+    /// Présent seulement si l'adresse ET le secret du service de comptes sont posés.
+    pub accounts: Option<Arc<crate::accounts::SonaAccounts>>,
     pub lastfm_imports: Arc<crate::routes::LastfmImports>,
     pub lastfm_sync: Arc<std::sync::Mutex<std::collections::HashMap<i64, crate::routes::LastfmSync>>>,
     pub tastes: Arc<crate::routes::TasteCache>,
@@ -118,6 +120,11 @@ pub(crate) mod tests {
             api_token: Some("secret".into()),
             api_user_id: 1,
             lastfm_user: None,
+            sona_accounts_url: None,
+            sona_internal_secret: None,
+            owner_uid: None,
+            supabase_url: None,
+            supabase_anon_key: None,
             spotify_configured: false,
             local_music_dir: None,
             share_base_url: None,
@@ -148,7 +155,7 @@ pub(crate) mod tests {
             port: 0,
             upstream: upstream.into(),
         };
-        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), lastfm_imports: Default::default(), tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), parties: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
+        AppState { queries: Default::default(), suggest: Default::default(), settings: Arc::new(settings), db: db.clone(), http: http_client(), deezer: Arc::new(crate::deezer::Deezer::new("http://127.0.0.1:1")), apple: Arc::new(crate::apple::Apple::new("http://127.0.0.1:1")), spotify: Arc::new(crate::spotify::Spotify::new("http://127.0.0.1:1")), musicbrainz: Arc::new(crate::musicbrainz::MusicBrainz::new("http://127.0.0.1:1")), lastfm: None, playback: Arc::new(crate::playback::Playback::new(None, crate::ytmusic::YtMusic::new("http://127.0.0.1:1"), crate::media::Soundcloud::with_bases("http://127.0.0.1:1", "http://127.0.0.1:1"), crate::vault::Vault::new(db.clone(), None, false, false), "test".into())), presence: Default::default(), lastfm_sync: Default::default(), lastfm_imports: Default::default(), accounts: None, tastes: Default::default(), photos: Default::default(), devices: Default::default(), connect: Default::default(), parties: Default::default(), mixes: Default::default(), lyrics: crate::lyrics::build(db.clone(), false, None, &|_| Some("http://127.0.0.1:1".to_owned())) }
     }
 
     async fn get_json(app: &Router, token: Option<&str>, path: &str) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {
@@ -318,7 +325,7 @@ pub(crate) mod tests {
         assert_eq!(json(&call(&app, "GET", "secret", "/history?offset=abc", None).await.1)["detail"][0]["type"], "int_parsing");
         // Compte en attente : 403 ; sans jeton : 401 (avant toute validation).
         let (s, raw) = call(&app, "GET", "tok-pending", "/history", None).await;
-        assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::FORBIDDEN, Some("Compte en attente de validation par un administrateur.")));
+        assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::FORBIDDEN, Some("Ce type de compte n'est plus ouvert aux nouveaux venus : crée un compte Sona.")));
         assert_eq!(call(&app, "GET", "faux", "/history?limit=0", None).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(call(&app, "DELETE", "secret", "/history", None).await, (StatusCode::NO_CONTENT, String::new()));
         assert_eq!(json(&call(&app, "GET", "secret", "/history", None).await.1)["total"], 0);

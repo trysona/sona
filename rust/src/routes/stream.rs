@@ -21,7 +21,7 @@ use tokio_util::io::ReaderStream;
 use super::{invalid, parse_bool, url_encode};
 use crate::{
     app::AppState,
-    auth::{Admin, ApiError, Approved},
+    auth::{ApiError, Approved, Owner},
     proxy,
     playback::{self, Fail},
     repo::{self, FORMAT_CHOICES, QUALITY_CHOICES},
@@ -308,7 +308,7 @@ async fn analysis(State(s): State<AppState>, _: Approved, Path((source, source_i
 }
 
 /// « Mauvaise version ? » : la source servie est écartée pour de bon, son fichier supprimé.
-async fn wrong_version(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
+async fn wrong_version(State(s): State<AppState>, _: Owner, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
     if !handled(&s, &source) {
         return Ok(python(s, req).await);
     }
@@ -317,7 +317,7 @@ async fn wrong_version(State(s): State<AppState>, _: Approved, Path((source, sou
 }
 
 /// « Diagnostic de lecture » : relance la préparation (sans attendre la fin du délai après un échec) et rend le compte rendu.
-async fn diagnose(State(s): State<AppState>, _: Admin, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
+async fn diagnose(State(s): State<AppState>, _: Owner, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
     if !handled(&s, &source) || s.playback.ytdlp.is_none() {
         return Ok(python(s, req).await);
     }
@@ -333,7 +333,7 @@ async fn diagnose(State(s): State<AppState>, _: Admin, Path((source, source_id))
 }
 
 /// Réautorise les sources écartées par « Mauvaise version ? » : elles repassent la vérification par empreinte.
-async fn unreject(State(s): State<AppState>, _: Admin, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
+async fn unreject(State(s): State<AppState>, _: Owner, Path((source, source_id)): Path<(String, String)>, req: Request) -> Result<Response, ApiError> {
     if !handled(&s, &source) {
         return Ok(python(s, req).await);
     }

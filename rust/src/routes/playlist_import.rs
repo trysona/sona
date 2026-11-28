@@ -21,6 +21,7 @@ use super::{
 };
 use crate::{
     app::AppState,
+    limits,
     auth::{ApiError, Approved},
     import_playlist::{self, ExternalPlaylist},
     models::{Track, TrackInfo},
@@ -67,6 +68,7 @@ struct ImportReq {
 }
 
 async fn import(State(s): State<AppState>, Approved(c): Approved, req: Request) -> Result<Response, ApiError> {
+    limits::heavy(&c, "import", 6)?;
     let (parts, bytes) = read_body(req).await?;
     let body: ImportReq = decode_body(&bytes)?;
     check_len("url", &body.url, 1, 2000)?;
@@ -105,6 +107,7 @@ struct ImportTracksReq {
 
 /// Playlist lue par l'app dans la bibliothèque Musique de l'iPhone : la liste complète, là où la page publique d'Apple s'arrête à 300.
 async fn import_tracks(State(s): State<AppState>, Approved(c): Approved, req: Request) -> Result<Response, ApiError> {
+    limits::heavy(&c, "import", 6)?;
     let (_, bytes) = read_body(req).await?;
     let body: ImportTracksReq = decode_body(&bytes)?;
     check_len("name", &body.name, 1, 200)?;
@@ -133,6 +136,7 @@ async fn import_tracks(State(s): State<AppState>, Approved(c): Approved, req: Re
 
 /// Resynchronise une playlist importée : relit la playlist d'origine et ajoute les titres apparus depuis.
 async fn reimport(State(s): State<AppState>, Approved(c): Approved, Path(id): Path<String>, req: Request) -> Result<Response, ApiError> {
+    limits::heavy(&c, "import", 6)?;
     let id = path_id(&id, "playlist_id")?;
     let playlist = owned(&s.db, c.user_id, id).await?;
     let Some(origin_url) = playlist.origin_url.clone().filter(|u| !u.is_empty()) else {
@@ -236,7 +240,7 @@ async fn fix(State(s): State<AppState>, Approved(c): Approved, Path((id, item)):
     }
     owned(&s.db, c.user_id, id).await?;
     if body.action == "link" {
-        let fixed = fix_with_link(&s, c.is_admin, id, item, body.url.as_deref().unwrap_or("").trim()).await?;
+        let fixed = fix_with_link(&s, c.is_owner(&s.settings), id, item, body.url.as_deref().unwrap_or("").trim()).await?;
         return Ok(Json(ItemOut::from(fixed)).into_response());
     }
     let fixed = match body.action.as_str() {

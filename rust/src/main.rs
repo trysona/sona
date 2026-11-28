@@ -3,6 +3,7 @@ mod artwork;
 mod artist_photos;
 mod audio_analysis;
 mod audio_match;
+mod accounts;
 mod apple;
 mod apple_playlist;
 mod tasks;
@@ -23,6 +24,7 @@ mod discord_storage;
 mod download;
 mod http;
 mod lastfm;
+mod limits;
 mod links;
 mod media;
 mod musicbrainz;
@@ -84,7 +86,12 @@ async fn main() -> anyhow::Result<()> {
     );
     let lyrics = lyrics::build(db.clone(), settings.lyrics_extra_sources, settings.musixmatch_token.as_deref(), &|var| std::env::var(var).ok());
     playback.set_cookies(settings.youtube_cookies_file.clone());
+    let accounts = match (&settings.sona_accounts_url, &settings.sona_internal_secret) {
+        (Some(url), Some(secret)) => Some(Arc::new(accounts::SonaAccounts::new(url, secret))),
+        _ => None,
+    };
     let state = app::AppState {
+        accounts,
         queries: Default::default(),
         suggest: Default::default(),
         settings: Arc::new(settings),

@@ -319,7 +319,7 @@ async fn live(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<
         "lastfm": {
             "connected": account.is_some_and(|a| a.lastfm_session_key.as_deref().is_some_and(|k| !k.is_empty())),
             "enabled": account.is_some_and(|a| a.scrobble_to_lastfm) && s.lastfm.is_some(),
-            "username": account.map(|a| a.lastfm_username.clone()),
+            "username": account.map(|a| a.username()),
             "now_playing_at": sync.now_playing_at,
             "now_playing_title": sync.now_playing_title,
             "scrobbled_at": sync.scrobbled_at,

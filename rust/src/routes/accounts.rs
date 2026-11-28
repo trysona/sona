@@ -45,13 +45,19 @@ pub(super) struct AccountOut {
     scrobble_to_lastfm: bool,
     created_at: Option<String>,
     share_listening: bool,
+    /// Compte Sona (pas un ancien compte Last.fm) : les apps ne l'annoncent pas comme « Last.fm · … ».
+    sona: bool,
+    /// Propriétaire : lui seul voit les outils de lecture. Rempli seulement pour sa propre fiche (`/auth/me`).
+    is_owner: bool,
 }
 
 impl From<Account> for AccountOut {
     fn from(a: Account) -> Self {
         AccountOut {
             id: Some(a.id),
-            username: a.lastfm_username,
+            sona: a.is_sona(),
+            is_owner: false,
+            username: a.username(),
             display_name: a.display_name,
             avatar_url: a.avatar_url,
             status: a.status,
@@ -81,11 +87,20 @@ fn legacy_account(state: &AppState) -> AccountOut {
         scrobble_to_lastfm: false,
         created_at: None,
         share_listening: true,
+        sona: false,
+        is_owner: true,
     }
 }
 
+/// Sa propre fiche : elle dit aussi si l'on est le propriétaire.
+fn own(state: &AppState, caller: &Caller, account: Account) -> AccountOut {
+    let mut out = AccountOut::from(account);
+    out.is_owner = caller.is_owner(&state.settings);
+    out
+}
+
 async fn update_me(State(state): State<AppState>, caller: Caller, ApiJson(body): ApiJson<MeUpdate>) -> Result<Json<AccountOut>, ApiError> {
-    let Some(account) = caller.account else { return Ok(Json(legacy_account(&state))) };
+    let Some(account) = caller.account.clone() else { return Ok(Json(legacy_account(&state))) };
     if let Some(v) = body.scrobble_to_lastfm {
         repo::set_account_scrobbling(&state.db, account.id, v).await.map_err(ApiError::internal)?;
     }
@@ -96,25 +111,14 @@ async fn update_me(State(state): State<AppState>, caller: Caller, ApiJson(body):
         }
     }
     let fresh = repo::account_by_id(&state.db, account.id).await.map_err(ApiError::internal)?.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Compte introuvable."))?;
-    Ok(Json(fresh.into()))
+    Ok(Json(own(&state, &caller, fresh)))
 }
 
 /// Accessible même en attente : l'app s'en sert pour savoir si l'accès a été accordé.
 async fn me(State(state): State<AppState>, caller: Caller) -> Json<AccountOut> {
-    Json(match caller.account {
-        Some(a) => a.into(),
-        // L'ancien jeton unique (API_TOKEN) : administrateur sans compte Last.fm.
-        None => AccountOut {
-            id: None,
-            username: state.settings.lastfm_user.clone().unwrap_or_else(|| "admin".into()),
-            display_name: Some("Administrateur".into()),
-            avatar_url: None,
-            status: "approved".into(),
-            is_admin: true,
-            scrobble_to_lastfm: false,
-            created_at: None,
-            share_listening: true,
-        },
+    Json(match caller.account.clone() {
+        Some(a) => own(&state, &caller, a),
+        None => legacy_account(&state),
     })
 }
 
@@ -123,16 +127,23 @@ struct AuthConfigOut {
     lastfm_enabled: bool,
     auth_url: Option<String>,
     api_key: Option<String>,
+    /// Compte Sona : adresse du projet Supabase et clé PUBLIQUE (« anon »). Jamais de clé secrète ici.
+    supabase_url: Option<String>,
+    supabase_anon_key: Option<String>,
 }
 
 /// Publique : l'app en a besoin avant toute connexion.
 async fn config(State(s): State<AppState>) -> Result<Json<AuthConfigOut>, ApiError> {
+    let (supabase_url, supabase_anon_key) = match (&s.settings.supabase_url, &s.settings.supabase_anon_key) {
+        (Some(u), Some(k)) => (Some(u.clone()), Some(k.clone())),
+        _ => (None, None),
+    };
     // Le client Last.fm n'existe que si la clé ET le secret sont posés.
     let (Some(key), Some(_)) = (&s.settings.lastfm_api_key, &s.settings.lastfm_api_secret) else {
-        return Ok(Json(AuthConfigOut { lastfm_enabled: false, auth_url: None, api_key: None }));
+        return Ok(Json(AuthConfigOut { lastfm_enabled: false, auth_url: None, api_key: None, supabase_url, supabase_anon_key }));
     };
     let url = format!("{LASTFM_AUTH_URL}?api_key={}&cb={}", url_encode(key), url_encode(APP_CALLBACK));
-    Ok(Json(AuthConfigOut { lastfm_enabled: true, auth_url: Some(url), api_key: Some(key.clone()) }))
+    Ok(Json(AuthConfigOut { lastfm_enabled: true, auth_url: Some(url), api_key: Some(key.clone()), supabase_url, supabase_anon_key }))
 }
 
 /// Retour de Last.fm après autorisation : renvoie vers l'app (`encre://lastfm?token=…`),
@@ -229,7 +240,7 @@ async fn lastfm_login(State(s): State<AppState>, ApiJson(body): ApiJson<LastfmLo
     let session = lastfm.get_session(&body.token).await.map_err(|e| ApiError::new(StatusCode::UNAUTHORIZED, &e.to_string()))?;
     let profile = lastfm.profile(&session.username).await;
     let is_admin = s.settings.admin_lastfm_users.contains(&session.username.to_lowercase());
-    let (account, created) = repo::upsert_account(
+    let (account, _) = repo::upsert_account(
         &s.db,
         &session.username,
         profile.display_name.as_deref(),
@@ -240,34 +251,10 @@ async fn lastfm_login(State(s): State<AppState>, ApiJson(body): ApiJson<LastfmLo
     )
     .await
     .map_err(ApiError::internal)?;
-    if created && account.status == "pending" {
-        tokio::spawn(notify_admins(s.clone(), account.display_name.clone(), account.lastfm_username.clone()));
+    // Compte rattaché à un compte Sona : la connexion Last.fm ne l'ouvre plus (ni sanctions ni double facteur sinon).
+    if repo::uid_linked_to(&s.db, account.id).await.map_err(ApiError::internal)?.is_some() {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Ce compte est passé aux comptes Sona : connecte-toi avec ton compte Sona."));
     }
     let session_token = repo::create_session(&s.db, account.id).await.map_err(ApiError::internal)?;
     Ok(Json(LoginOut { session_token, account: account.into() }))
-}
-
-/// Prévient les admins du bot Telegram qu'une demande d'accès attend (au mieux : une notification
-/// ratée ne bloque rien).
-async fn notify_admins(s: AppState, display_name: Option<String>, username: String) {
-    let Some(token) = s.settings.bot_token.clone() else { return };
-    let name = display_name.filter(|n| !n.is_empty()).unwrap_or_else(|| username.clone());
-    let text = format!(
-        "🔔 Nouvelle demande d'accès à l'app Sona : {name} (Last.fm : {username}).\nAccepte-la depuis l'app : Réglages → Administration."
-    );
-    let result: Result<(), String> = async {
-        for chat_id in repo::list_admins(&s.db).await.map_err(|e| e.to_string())? {
-            s.http
-                .post(format!("{}/bot{token}/sendMessage", s.settings.telegram_base))
-                .form(&[("chat_id", chat_id.to_string()), ("text", text.clone())])
-                .send()
-                .await
-                .map_err(|e| e.without_url().to_string())?;
-        }
-        Ok(())
-    }
-    .await;
-    if let Err(e) = result {
-        tracing::info!("Notification Telegram de la demande d'accès impossible : {e}");
-    }
 }

@@ -8,6 +8,14 @@ use std::{
 
 #[derive(Clone, Debug)]
 pub struct Settings {
+    /// Comptes (service `sona-accounts`) : adresse interne et secret partagé. Sans eux, seuls les anciens jetons fonctionnent.
+    pub sona_accounts_url: Option<String>,
+    pub sona_internal_secret: Option<String>,
+    /// UUID Supabase du propriétaire (en minuscules) : lui seul gère la lecture (vide : tous les administrateurs).
+    pub owner_uid: Option<String>,
+    /// Valeurs PUBLIQUES du projet Supabase, données aux apps natives par `GET /auth/config`.
+    pub supabase_url: Option<String>,
+    pub supabase_anon_key: Option<String>,
     pub api_token: Option<String>,
     pub api_user_id: i64,
     pub lastfm_user: Option<String>,
@@ -82,6 +90,11 @@ pub fn load() -> Settings {
 
     let db = PathBuf::from(var("DATABASE_PATH").unwrap_or_else(|| "data/sona.db".into()));
     Settings {
+        sona_accounts_url: var("SONA_ACCOUNTS_URL").map(|u| u.trim_end_matches('/').to_owned()),
+        sona_internal_secret: var("INTERNAL_API_SECRET"),
+        owner_uid: var("SONA_OWNER_UID").map(|u| u.to_lowercase()),
+        supabase_url: var("SUPABASE_URL").map(|u| u.trim_end_matches('/').to_owned()),
+        supabase_anon_key: var("SUPABASE_ANON_KEY"),
         api_token: var("API_TOKEN"),
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
         lastfm_user: var("LASTFM_USER"),

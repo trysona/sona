@@ -432,18 +432,13 @@ async fn connexion_lastfm() {
     let user_id: i64 = sqlx::query_scalar("SELECT user_id FROM app_accounts WHERE id=?").bind(id).fetch_one(&db).await.unwrap();
     assert_eq!(user_id, 100_000_000_000 + id);
 
-    // Les admins du bot (et eux seuls) sont prévenus, une seule fois.
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    {
-        let got = sent.lock().unwrap();
-        let chats: Vec<&str> = got.iter().map(|(_, f)| f["chat_id"].as_str()).collect();
-        assert_eq!((got[0].0.as_str(), chats), ("bot123:BOT", vec!["555", "557"]));
-        assert_eq!(got[0].1["text"], "🔔 Nouvelle demande d'accès à l'app Sona : Réel (Last.fm : Newbie).\nAccepte-la depuis l'app : Réglages → Administration.");
-    }
+    // Plus de bot Telegram : personne n'est prévenu d'une demande d'accès.
     let (_, raw) = call(&app, "POST", "x", "/auth/lastfm", Some(r#"{"token":"neuf"}"#)).await;
     assert_eq!(json(&raw)["account"]["id"].as_i64(), Some(id)); // même compte, rien de nouveau
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    assert_eq!(sent.lock().unwrap().len(), 2);
+    assert!(sent.lock().unwrap().is_empty());
+    // Rattaché à un compte Sona : la connexion Last.fm ne l'ouvre plus.
+    sqlx::query("INSERT INTO supabase_links (uid, account_id, created_at) VALUES ('u-1', ?, 'x')").bind(id).execute(&db).await.unwrap();
+    assert_eq!(call(&app, "POST", "x", "/auth/lastfm", Some(r#"{"token":"neuf"}"#)).await.0, StatusCode::FORBIDDEN);
 
     // Pseudo admin : accepté d'office, il reprend les données de l'ancien jeton unique (espace 1).
     let (_, raw) = call(&app, "POST", "x", "/auth/lastfm", Some(r#"{"token":"boss"}"#)).await;
@@ -451,7 +446,6 @@ async fn connexion_lastfm() {
     assert_eq!((v["account"]["status"].as_str(), v["account"]["is_admin"].as_bool()), (Some("approved"), Some(true)));
     let user_id: i64 = sqlx::query_scalar("SELECT user_id FROM app_accounts WHERE lastfm_username='BOSS'").fetch_one(&db).await.unwrap();
     assert_eq!(user_id, 1);
-    assert_eq!(sent.lock().unwrap().len(), 2); // un admin n'attend rien : pas de notification
 
     // Erreurs : jeton refusé → 401 ; session vide → 401 ; corps invalide → 422.
     let (s, raw) = call(&app, "POST", "x", "/auth/lastfm", Some(r#"{"token":"mauvais"}"#)).await;

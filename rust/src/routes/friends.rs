@@ -147,7 +147,7 @@ async fn friend_out(s: &AppState, friend: &Account, mine: &Taste, their_plays: O
     };
     Ok(FriendOut {
         account_id: friend.id,
-        username: friend.lastfm_username.clone(),
+        username: friend.username(),
         display_name: friend.display_name.clone(),
         avatar_url: friend.avatar_url.clone(),
         now_playing: playing.map(|p| NowPlayingOut { started_at: stats::to_utc_iso(&p.started_at), track: p.track.into() }),

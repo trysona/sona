@@ -15,11 +15,11 @@ pub async fn list_accounts(db: &SqlitePool) -> Result<Vec<Account>> {
 }
 
 pub async fn account_by_id(db: &SqlitePool, id: i64) -> Result<Option<Account>> {
-    sqlx::query_as("SELECT * FROM app_accounts WHERE id=?").bind(id).fetch_optional(db).await
+    sqlx::query_as("SELECT a.*, (SELECT uid FROM supabase_links WHERE account_id=a.id) AS supabase_uid FROM app_accounts a WHERE a.id=?").bind(id).fetch_optional(db).await
 }
 
 pub async fn account_by_user_id(db: &SqlitePool, user_id: i64) -> Result<Option<Account>> {
-    sqlx::query_as("SELECT * FROM app_accounts WHERE user_id=?").bind(user_id).fetch_optional(db).await
+    sqlx::query_as("SELECT a.*, (SELECT uid FROM supabase_links WHERE account_id=a.id) AS supabase_uid FROM app_accounts a WHERE a.user_id=?").bind(user_id).fetch_optional(db).await
 }
 
 /// Refuser ou révoquer ferme aussi les sessions du compte.
@@ -170,4 +170,63 @@ pub async fn set_account_sharing(db: &SqlitePool, id: i64, enabled: bool) -> Res
 pub async fn set_account_scrobbling(db: &SqlitePool, id: i64, enabled: bool) -> Result<()> {
     sqlx::query("UPDATE app_accounts SET scrobble_to_lastfm=? WHERE id=?").bind(enabled).bind(id).execute(db).await?;
     Ok(())
+}
+
+static ACCOUNT_CREATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn account_for_uid(db: &SqlitePool, uid: &str) -> Result<Option<Account>> {
+    sqlx::query_as("SELECT a.*, l.uid AS supabase_uid FROM supabase_links l JOIN app_accounts a ON a.id = l.account_id WHERE l.uid=?")
+        .bind(uid)
+        .fetch_optional(db)
+        .await
+}
+
+/// Compte de données d'une personne Supabase, créé à sa première requête (accepté d'office : la modération est faite par
+/// sona-accounts). Le pseudo Last.fm, obligatoire dans l'ancienne table, devient `sb:<uuid>`.
+pub async fn ensure_account_for_uid(db: &SqlitePool, uid: &str, display_name: &str, avatar_url: Option<&str>, is_admin: bool) -> Result<Account> {
+    // Deux premières requêtes simultanées ne doivent créer qu'un compte.
+    let _one_at_a_time = ACCOUNT_CREATION.lock().await;
+    if let Some(a) = account_for_uid(db, uid).await? {
+        if a.display_name.as_deref() == Some(display_name) && a.avatar_url.as_deref() == avatar_url && a.is_admin == is_admin {
+            return Ok(a);
+        }
+        sqlx::query("UPDATE app_accounts SET display_name=?, avatar_url=?, is_admin=? WHERE id=?")
+            .bind(display_name)
+            .bind(avatar_url)
+            .bind(is_admin)
+            .bind(a.id)
+            .execute(db)
+            .await?;
+    } else {
+        let mut tx = db.begin().await?;
+        // Jamais réutilisé, même après une suppression : sinon le compte suivant héritait des données laissées sous ce numéro.
+        let number: i64 = sqlx::query_scalar(
+            "SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name='app_accounts'), 0), COALESCE((SELECT MAX(id) FROM app_accounts), 0)) + 1",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let now = now();
+        let id = sqlx::query(
+            "INSERT INTO app_accounts (lastfm_username, display_name, avatar_url, status, is_admin, user_id, created_at, decided_at)
+             VALUES (?, ?, ?, 'approved', ?, ?, ?, ?)",
+        )
+        .bind(format!("sb:{uid}"))
+        .bind(display_name)
+        .bind(avatar_url)
+        .bind(is_admin)
+        .bind(ACCOUNT_USER_ID_BASE + number)
+        .bind(&now)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?
+        .last_insert_rowid();
+        sqlx::query("INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)").bind(uid).bind(id).bind(&now).execute(&mut *tx).await?;
+        tx.commit().await?;
+    }
+    account_for_uid(db, uid).await?.ok_or(sqlx::Error::RowNotFound)
+}
+
+/// L'identifiant Supabase auquel un ancien compte est rattaché, s'il l'est.
+pub async fn uid_linked_to(db: &SqlitePool, account_id: i64) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT uid FROM supabase_links WHERE account_id=?").bind(account_id).fetch_optional(db).await
 }

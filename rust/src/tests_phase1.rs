@@ -22,7 +22,7 @@ async fn comptes_admin_et_lien_public() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         raw,
-        r#"{"lastfm_enabled":true,"auth_url":"https://www.last.fm/api/auth/?api_key=K&cb=encre%3A%2F%2Flastfm","api_key":"K"}"#
+        r#"{"lastfm_enabled":true,"auth_url":"https://www.last.fm/api/auth/?api_key=K&cb=encre%3A%2F%2Flastfm","api_key":"K","supabase_url":null,"supabase_anon_key":null}"#
     );
     let resp = app
         .clone()
