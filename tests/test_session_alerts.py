@@ -120,12 +120,3 @@ def test_a_failed_notification_never_breaks_the_check(monkeypatch, tmp_path, cap
 
     assert asyncio.run(youtube_session.check_session(tmp_path / "cookies.txt", "démarrage")) is False
     assert "non envoyée" in caplog.text
-
-
-def test_the_notifier_is_registered_at_startup():
-    """Le branchement se fait dans l'API : sans lui, l'alerte n'arrive nulle part."""
-    from app.api import main
-
-    source = inspect.getsource(main)
-    assert "register_notifier" in source
-    assert "notify_admins" in source

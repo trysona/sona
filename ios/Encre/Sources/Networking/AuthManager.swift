@@ -14,6 +14,8 @@ final class AuthManager: ObservableObject {
         /// Session enregistrée mais serveur injoignable : on ne déconnecte
         /// pas pour autant, on réessaie.
         case unreachable(String)
+        /// Compte banni ou suspendu par la modération.
+        case sanctioned(APIError.Sanction)
         case pending(AppAccount)
         case rejected(AppAccount)
         case approved(AppAccount)
@@ -40,6 +42,7 @@ final class AuthManager: ObservableObject {
     func refresh() async {
         guard APIConfig.shared.isConfigured else {
             state = .signedOut
+            await loadSupabaseConfig()
             return
         }
         // Démarrage instantané : compte déjà accepté la dernière fois → on
@@ -48,12 +51,25 @@ final class AuthManager: ObservableObject {
         if state == .checking, let cached = Self.cachedAccount, cached.status == "approved" {
             state = .approved(cached)
         }
+        await loadSupabaseConfig()
+        if setAsideLegacySession() { return }
+        await adoptOldAccount()
         do {
             apply(try await APIClient.shared.me())
+        } catch APIError.sanctioned(let sanction) {
+            // Le serveur relit le statut à CHAQUE requête : un bannissement ou une suspension s'applique tout de suite.
+            state = .sanctioned(sanction)
         } catch APIError.server(let status, _) where status == 401 {
             // Session expirée ou révoquée : on retombe sur l'ancien jeton s'il
             // y en a un, sinon retour à l'écran de connexion.
-            if !APIConfig.shared.sessionToken.isEmpty {
+            if SupabaseAuth.shared.hasSession {
+                // Session de compte Sona révoquée ou expirée pour de bon : retour à la connexion (ou à l'ancien jeton).
+                await SupabaseAuth.shared.signOut()
+                if !APIConfig.shared.token.isEmpty {
+                    await refresh()
+                    return
+                }
+            } else if !APIConfig.shared.sessionToken.isEmpty {
                 APIConfig.shared.sessionToken = ""
                 if !APIConfig.shared.token.isEmpty {
                     await refresh()
@@ -74,6 +90,80 @@ final class AuthManager: ObservableObject {
             default:
                 break
             }
+        }
+    }
+
+    /// Adresse du projet Supabase et clé publique, fournies par le serveur (rien n'est écrit en dur dans l'app).
+    @Published private(set) var supabaseEnabled = false
+
+    func loadSupabaseConfig() async {
+        guard APIConfig.shared.baseURL != nil, let config = try? await APIClient.shared.authConfig() else { return }
+        SupabaseAuth.shared.configure(url: config.supabaseURL, anonKey: config.supabaseAnonKey)
+        supabaseEnabled = SupabaseAuth.shared.config != nil
+    }
+
+    // MARK: Ancien compte (connexion Last.fm d'avant les comptes Sona)
+
+    private static let legacyKey = "encre.legacy.session"
+    /// Un ancien compte attend d'être rattaché : l'écran de connexion l'annonce.
+    var hasLegacyAccount: Bool { Keychain.get(Self.legacyKey) != nil }
+
+    /// Une ancienne session (jeton sans point, contrairement à un jeton Supabase) est mise de côté, et on repasse par
+    /// la connexion : elle servira de preuve pour rattacher l'ancien compte.
+    private func setAsideLegacySession() -> Bool {
+        let old = APIConfig.shared.sessionToken
+        guard supabaseEnabled, !SupabaseAuth.shared.hasSession, !old.isEmpty, !old.contains(".") else { return false }
+        Keychain.set(old, forKey: Self.legacyKey)
+        APIConfig.shared.sessionToken = ""
+        Self.cachedAccount = nil
+        state = .signedOut
+        return true
+    }
+
+    private func adoptOldAccount() async {
+        guard SupabaseAuth.shared.hasSession, let old = Keychain.get(Self.legacyKey) else { return }
+        do {
+            try await APIClient.shared.linkLegacy(sessionToken: old)
+        } catch APIError.server(let status, _) where [403, 404, 409].contains(status) {
+            // Définitif : il n'y a rien à reprendre.
+        } catch {
+            return // réseau ou serveur en panne : on réessaiera
+        }
+        Keychain.set("", forKey: Self.legacyKey)
+    }
+
+    /// Compte Sona : e-mail + mot de passe.
+    func signIn(email: String, password: String, captcha: String) async {
+        await runSupabase { try await SupabaseAuth.shared.signIn(email: email, password: password, captcha: captcha) }
+    }
+
+    /// Compte Sona : code par e-mail (connexion ou création). Vrai si le code est parti.
+    func sendCode(email: String, captcha: String) async -> Bool {
+        await runSupabase { try await SupabaseAuth.shared.sendCode(email: email, captcha: captcha) }
+        return errorMessage == nil
+    }
+
+    func verifyCode(email: String, code: String) async {
+        await runSupabase { try await SupabaseAuth.shared.verifyCode(email: email, code: code) }
+    }
+
+    /// Compte Sona : Google, Discord ou GitHub (PKCE, feuille système).
+    func signIn(provider: String, using session: WebAuthenticationSession) async {
+        await runSupabase { try await SupabaseAuth.shared.signIn(provider: provider, using: session) }
+    }
+
+    private func runSupabase(_ action: () async throws -> Void) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            await loadSupabaseConfig()
+            try await action()
+            await refresh()
+        } catch SupabaseAuth.AuthError.cancelled {
+            // Feuille fermée : rien à signaler.
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -121,7 +211,12 @@ final class AuthManager: ObservableObject {
     }
 
     func signOut() async {
-        if !APIConfig.shared.sessionToken.isEmpty {
+        PlayerManager.shared.forgetAccount()
+        HomeViewModel.forget()
+        LibraryMatches.forget()
+        if SupabaseAuth.shared.hasSession {
+            await SupabaseAuth.shared.signOut()
+        } else if !APIConfig.shared.sessionToken.isEmpty {
             try? await APIClient.shared.logout()
         }
         APIConfig.shared.sessionToken = ""

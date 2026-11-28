@@ -1,6 +1,7 @@
 /* Sona web : même compte, mêmes playlists, mêmes stats que l'app.
-   Connexion Last.fm, puis tout passe par l'API du serveur Sona (jeton de
-   session gardé dans le navigateur). Servi par le serveur lui-même (/web/)
+   Connexion par compte Sona (Supabase : e-mail, Google, Discord, GitHub, lien
+   magique, clé d'accès) ; les écrans de compte sont dans accounts*.js. Tout
+   passe ensuite par l'API du serveur Sona avec le jeton d'accès Supabase. Servi par le serveur lui-même (/web/)
    ou par Vercel : dans ce cas l'API est appelée à l'adresse de la balise
    <meta name="sona-server">.
 
@@ -40,16 +41,17 @@ const currentTrackNow = () => { const r = remoteDevice(); return r ? deviceNow(r
 /** Allume ou éteint le thème selon la page affichée et le titre en cours. */
 function syncGta(track) {
   const t = track !== undefined ? track : currentTrackNow();
-  const want = look.gtavi !== false && (gta.route || isGtaTrack(t));
+  // Automatique : le thème se met tout seul (page du jeu, ou titre de l'album en lecture), il ne se choisit pas.
+  const want = gta.route || isGtaTrack(t);
   if (want === gta.on) return;
   gta.on = want;
   document.documentElement.classList.toggle("gtavi", want);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", want ? "#1b0536" : "#08080a");
   applyLook();
-  if (want) toast("Bienvenue à Leonida 🌴");
+  if (want) toast("Bienvenue à Leonida");
 }
 const ACCENTS = { neutre: ["Neutre", null], ciel: ["Ciel", "#8cc8ff"], menthe: ["Menthe", "#7ee0b0"], rose: ["Rose", "#ff9bb8"], ambre: ["Ambre", "#ffc46b"], violet: ["Violet", "#b9a4ff"] };
-const LOOK_DEFAULT = { accent: "neutre", tint: true, gtavi: true, shape: "arrondi", menu: "rail", lyrAuto: true, lyrBlur: true, lyrOffset: 0 };
+const LOOK_DEFAULT = { accent: "neutre", tint: true, shape: "arrondi", menu: null, hover: true, lyrAuto: true, lyrBlur: true, lyrOffset: 0 };
 let look = (() => { try { return { ...LOOK_DEFAULT, ...JSON.parse(store.get("sona.look") || "{}") }; } catch { return { ...LOOK_DEFAULT }; } })();
 function applyLook() {
   const root = document.documentElement;
@@ -65,7 +67,8 @@ function applyLook() {
   root.dataset.tint = look.tint ? "on" : "off";
   root.dataset.lyrblur = look.lyrBlur ? "on" : "off";
   root.dataset.shape = look.shape;
-  root.dataset.menu = look.menu;
+  root.dataset.menu = look.menu || (innerWidth >= 1200 ? "ouvert" : "rail");
+  if (typeof Sidebar !== "undefined") Sidebar.applyMode?.();
 }
 function setLook(patch) {
   look = { ...look, ...patch };
@@ -74,6 +77,9 @@ function setLook(patch) {
 }
 applyLook();
 /** Pochette en grand (Deezer : taille dans l'adresse). */
+// Image absente ou introuvable : un point transparent, pour garder sa place et son fond sans l'icône « image cassée ».
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.target.getAttribute("src") !== BLANK) e.target.src = BLANK; }, true);
 const big = (url, size = 1000) => (url || "").replace(/\/(\d+)x\1(-\d+-\d+-\d+-\d+)?\.jpg$/, `/${size}x${size}$2.jpg`);
 const sameTrack = (a, b) => a && b && a.source === b.source && a.source_id === b.source_id;
 const trackKey = (t) => `${t.source}:${t.source_id}`;
@@ -150,8 +156,12 @@ const SERVER = ((desktop && desktop.server) || $('meta[name="sona-server"]')?.co
 const onServer = !SERVER || location.pathname.startsWith("/web") || (() => { try { return new URL(SERVER).origin === location.origin; } catch { return true; } })();
 const BASE = onServer ? "" : SERVER;
 
-let token = store.get("sona.token");
+/** Jeton d'accès Supabase courant : tenu à jour à chaque renouvellement (le lecteur audio
+    l'utilise dans l'adresse du flux, qui ne peut pas porter d'en-tête). */
+let token = null;
 let account = null;
+/** Outils de lecture (mauvaise version, diagnostic, santé) : le propriétaire seul. */
+const isOwner = () => !!(account?.is_owner ?? account?.is_admin);
 const audio = $("#audio");
 const state = {
   queue: [], index: -1, name: "", shuffle: false, repeat: false,
@@ -165,11 +175,19 @@ const state = {
 };
 
 async function api(path, options = {}) {
+  // Jeton renouvelé automatiquement par supabase-js : toujours valable ici.
+  token = (await Sona.auth.accessToken()) || token;
   const res = await fetch(BASE + path, {
     ...options,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(options.headers || {}) },
   });
-  if (res.status === 401) { signOut(); throw new Error("Session expirée"); }
+  // Sans jeton, on n'était pas connecté : rien à déconnecter (appels faits au démarrage de l'app Windows).
+  if (res.status === 401) { if (token) signOutLocal(); throw new Error("Session expirée"); }
+  if (res.status === 403) {
+    // Compte suspendu ou banni PENDANT la session : le serveur le sait à chaque requête.
+    const body = await res.clone().json().catch(() => ({}));
+    if (body.error === "sanctioned") { SonaUI.sanctionScreen(body); throw new Error("Compte sanctionné"); }
+  }
   if (!res.ok) {
     let msg = `Erreur ${res.status}`;
     try { msg = (await res.json()).detail || msg; } catch {}
@@ -202,7 +220,33 @@ function toast(text) {
 // ── Icônes (dans l'esprit des SF Symbols) ─────────────────────────────────
 
 const ic = (d, vb = "0 0 24 24") => `<svg class="icon" viewBox="${vb}" aria-hidden="true"><path d="${d}"/></svg>`;
+const il = (d) => `<svg class="icon line" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const icons = {
+  flame: il("M12 22a7 7 0 0 0 7-7c0-5-4-8-6-13-1 3-1 5-3 7-1-1-1.5-2-1.5-3C6.5 8 5 11.5 5 15a7 7 0 0 0 7 7zm0 0a3 3 0 0 0 3-3c0-2-2-3.5-3-5-1 1.5-3 3-3 5a3 3 0 0 0 3 3z"),
+  laugh: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM7 13h10a5 5 0 0 1-10 0zM8 9.5l1.5-1 1.5 1M13 9.5l1.5-1 1.5 1"),
+  loveFace: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 15c2.5 2.5 5.5 2.5 8 0M8.5 11 6.8 9.3a1.2 1.2 0 0 1 1.7-1.6 1.2 1.2 0 0 1 1.7 1.6zM15.5 11l-1.7-1.7a1.2 1.2 0 0 1 1.7-1.6 1.2 1.2 0 0 1 1.7 1.6z"),
+  tear: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.5 15c2-1.5 5-1.5 7 0M9 9h.01M15 9h.01M17 11.5c1 1.3 1.5 2 1.5 2.8a1.5 1.5 0 0 1-3 0c0-.8.5-1.5 1.5-2.8z"),
+  zap: il("M13 2 3 14h9l-1 8 10-12h-9z"),
+  thumb: il("M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"),
+  hand: il("M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"),
+  party: il("M4 21 9 9l7 7zM14 8c0-2 1-3 3-3M17 12c1.5-1 3-1 4 0M12 5V3M19 8h.01M21 4h.01M10 3h.01"),
+  sun: il("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"),
+  sunrise: il("M12 2v6M8 6l4-4 4 4M4.9 10.9l1.4 1.4M2 18h2M20 18h2M17.7 12.3l1.4-1.4M22 22H2M16 18a4 4 0 0 0-8 0"),
+  cloud: il("M17.5 19a4.5 4.5 0 0 0 .4-9A6 6 0 0 0 6.3 8.6 5.2 5.2 0 0 0 7 19z"),
+  rain: il("M17.5 15a4.5 4.5 0 0 0 .4-9 6 6 0 0 0-11.6-1.4A5.2 5.2 0 0 0 7 15zM8 19v2M12 18v4M16 19v2"),
+  snow: il("M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"),
+  glasses: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM6 9h5v1a2.5 2.5 0 0 1-5 0zM13 9h5v1a2.5 2.5 0 0 1-5 0zM11 9h2M8.5 16c2 1.5 5 1.5 7 0"),
+  compass: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16 8l-2 6-6 2 2-6z"),
+  palette: il("M12 2a10 10 0 0 0 0 20c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.4-.7-.4-1.2 0-1 .8-1.8 1.8-1.8H17a5 5 0 0 0 5-5c0-5-4.5-9-10-9zM7 11.5h.01M9.5 7.5h.01M14.5 7.5h.01M17.5 11h.01"),
+  crown: il("M3 7l4 4 5-7 5 7 4-4-2 12H5zM5 22h14"),
+  medal: il("M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM8.5 10 6 2h4l2 5 2-5h4l-2.5 8"),
+  clock: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2"),
+  pin: il("M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"),
+  link: il("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L11.8 5.2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"),
+  warning: il("M12 3 2 20h20zM12 10v4M12 17h.01"),
+  ban: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.9 4.9l14.2 14.2"),
+  expand: il("M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"),
+  up: il("M6 15l6-6 6 6"),
   play: ic("M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.2-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"),
   pause: ic("M7 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H7c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm6.8 0H17c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z"),
   next: ic("M3 6.3v11.4c0 .7.8 1.1 1.4.7l8.1-5.7c.5-.4.5-1.1 0-1.4L4.4 5.6C3.8 5.2 3 5.6 3 6.3zm9.5 0v11.4c0 .7.8 1.1 1.4.7l8.1-5.7c.5-.4.5-1.1 0-1.4l-8.1-5.7c-.6-.4-1.4 0-1.4.7z"),
@@ -269,11 +313,12 @@ const bars = () => `<span class="bars ${audio.paused ? "paused" : ""}"><i></i><i
 
 /** Sona ne s'utilise plus dans un onglet : il faut l'installer (app Windows, ou ajout à l'écran d'accueil).
     Passent quand même : l'app installée et l'app Windows, le développement local, et les liens techniques
-    dont les apps ont besoin (retour Last.fm, jumelage d'une TV). Sans page de présentation à cette adresse
-    (serveur de l'API), rien ne change. */
+    dont les apps ont besoin (retour d'un fournisseur de connexion, lien de confirmation, jumelage d'une TV,
+    lien d'ami). Sans page de présentation à cette adresse (serveur de l'API), rien ne change. */
 async function webClosed(params) {
   if (standalone || desktop || ["localhost", "127.0.0.1"].includes(location.hostname)) return false;
-  if (params.has("token") || params.has("handoff") || params.has("link")) return false;
+  if (["token", "handoff", "link", "code", "error", "error_code", "ami", "connexion", "party"].some((k) => params.has(k))) return false;
+  if (/access_token|type=recovery|type=signup|type=magiclink/.test(location.hash)) return false;
   try {
     const res = await fetch("presentation", { method: "HEAD", cache: "no-store" });
     if (res.ok) { location.replace("presentation"); return true; }
@@ -285,43 +330,95 @@ async function boot() {
   registerServiceWorker();
   const params = new URLSearchParams(location.search);
   if (await webClosed(params)) return;
+  if (params.get("party")) store.set("sona.joinParty", params.get("party").toUpperCase());
+  // Lien d'invitation privé (à durée limitée) : transmis au serveur au moment de rejoindre.
+  if (params.get("invite") && /^[a-f0-9]{16,96}$/i.test(params.get("invite"))) store.set("sona.partyInvite", params.get("invite"));
+  // QR code d'une TV : le code survit à la connexion.
+  if (params.get("link")) store.set("sona.linkCode", params.get("link").toUpperCase());
+  SonaSocial.rememberInvite(params);
+  // L'application demande à être connectée : le défi survit au passage par un fournisseur.
+  if (!desktop && /^[A-Za-z0-9_-]{43}$/.test(params.get("app") || "")) {
+    sessionStorage.setItem("sona.app", params.get("app"));
+    const clean = new URL(location.href);
+    clean.searchParams.delete("app");
+    history.replaceState(null, "", clean);
+  }
+  // Retour de Last.fm (flux web) : le jeton est échangé une fois connecté.
   const lastfmToken = params.get("token");
-  const handoff = params.get("handoff");
-  if (lastfmToken || params.has("source") || params.has("party") || params.has("link")) {
-    if (params.get("party")) store.set("sona.joinParty", params.get("party").toUpperCase());
-    // QR code d'une TV : le code survit à la connexion (Last.fm nous ramène ici sans la requête).
-    if (params.get("link")) store.set("sona.linkCode", params.get("link").toUpperCase());
-    history.replaceState(null, "", location.pathname + location.hash);
-  }
-  if (lastfmToken) {
-    const pending = store.get("sona.pendingLastfm");
-    // Page d'autorisation ouverte depuis l'appli installée, dans un autre
-    // navigateur (iPhone) : c'est l'appli qui échangera le jeton.
-    if (handoff && pending !== lastfmToken) return renderLoginDone();
-    const ok = await exchangeLastfm(lastfmToken);
-    if (!ok) return;
-  }
-  if (!token && store.get("sona.pendingLastfm")) {
-    if (await exchangeLastfm(store.get("sona.pendingLastfm"), true)) return startApp();
-    return renderLogin(null, true);
-  }
-  if (!token) return landing();
+  if (lastfmToken && store.get("sona.lastfmPending")) store.set("sona.lastfmToken", lastfmToken);
+  if (params.has("party") || params.has("invite") || params.has("link") || params.has("ami") || lastfmToken) history.replaceState(null, "", location.pathname + location.hash);
+
+  if (!Sona.auth.init()) return SonaUI.authScreen();
+  Sona.onSanction((info) => SonaUI.sanctionScreen(info));
+  Sona.auth.onChange((event) => {
+    if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") Sona.auth.session().then((s) => { if (s) token = s.access_token; });
+    if (event === "PASSWORD_RECOVERY") SonaUI.authScreen({ step: "newpass" });
+    // Connexion obtenue (formulaire, lien, fournisseur, clé d'accès) quand l'app n'est pas encore lancée.
+    if (event === "SIGNED_IN" && !account && !startApp.running) { SonaUI.cleanUrl(); startApp(); }
+    if (event === "SIGNED_OUT" && account) signOutLocal(true);
+  });
+  // Application Windows : retour d'un fournisseur par lien profond.
+  desktop?.onDeepLink?.((url) => Sona.auth.handleDeepLink(url).catch((e) => toast(e.message)));
+
+  const session = await Sona.auth.session();
+  if (!session) return (await newLook()) || landing();
+  token = session.access_token;
   startApp();
+}
+
+/** Quelqu'un qui utilisait Sona avant les comptes (l'ancienne session est encore sur l'appareil) : on lui explique, et
+    son ancien compte sera rattaché au nouveau dès la connexion (adoptOldAccount). */
+async function newLook() {
+  const old = store.get("sona.token");
+  if (!old) return false;
+  let who = null;
+  try {
+    const res = await fetch(`${BASE}/auth/me`, { headers: { Authorization: `Bearer ${old}` }, cache: "no-store" });
+    if (res.status === 401 || res.status === 403) { store.set("sona.token", null); return false; }
+    if (res.ok) who = await res.json();
+  } catch { /* serveur injoignable : on explique quand même */ }
+  const name = who?.display_name || who?.username || "";
+  const root = document.getElementById("root");
+  root.innerHTML = `<main class="peau" aria-labelledby="peau-title">
+    <svg class="peau-logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg>
+    <h1 id="peau-title">Sona fait peau neuve</h1>
+    <p>${name ? `Salut ${esc(name)} ! ` : ""}Sona a maintenant ses propres comptes. Crée le tien : ta bibliothèque, tes playlists, ton historique et ton Last.fm te suivent tout seuls.</p>
+    <div><button type="button" class="btn" data-peau="signup">Créer mon compte</button><button type="button" class="btn ghost" data-peau="signin">J'ai déjà un compte</button></div></main>`;
+  $$("[data-peau]", root).forEach((b) => (b.onclick = () => SonaUI.authScreen({ mode: b.dataset.peau })));
+  return true;
+}
+
+/** Une fois connecté (pas en invité) : rattache l'ancien compte de l'appareil, données et Last.fm compris. */
+async function adoptOldAccount(acc) {
+  const old = store.get("sona.token");
+  if (!old || acc.guest) return;
+  try {
+    await api("/auth/link-legacy", { method: "POST", body: JSON.stringify({ session_token: old }) });
+  } catch (e) {
+    // Session inconnue ou compte déjà rattaché : inutile de réessayer. Une panne se réessaie au prochain lancement.
+    if (/Aucun ancien compte|déjà rattaché|pas été accepté/.test(e.message)) store.set("sona.token", null);
+    return;
+  }
+  store.set("sona.token", null);
+  toast("Ton ancien compte est relié : bibliothèque, playlists et Last.fm");
+  loadSidebar();
+  loadLiked();
+  route();
 }
 
 /** Pas connecté, sur le site : la page de présentation d'abord (on s'y connecte ou on y crée son compte).
     Directement la connexion pour : l'app installée, l'app Windows, `?connexion` (bouton de la présentation),
-    et un lien de soirée en attente (l'invité doit se connecter pour rejoindre). Sans page de présentation à
-    cette adresse (serveur de l'API, test local), on garde la connexion. */
+    et un lien de soirée ou d'ami en attente. Sans page de présentation à cette adresse (serveur de l'API,
+    test local), on garde la connexion. */
 async function landing() {
-  const direct = standalone || desktop || new URLSearchParams(location.search).has("connexion") || store.get("sona.joinParty");
+  const direct = standalone || desktop || new URLSearchParams(location.search).has("connexion") || store.get("sona.joinParty") || store.get("sona.friendCode");
   if (!direct) {
     try {
       const res = await fetch("presentation", { method: "HEAD", cache: "no-store" });
       if (res.ok) { location.replace("presentation"); return; }
     } catch { /* réseau coupé : la connexion */ }
   }
-  renderLogin();
+  SonaUI.authScreen({ mode: store.get("sona.friendCode") ? "signup" : "signin" });
 }
 
 /** Sans réseau : la page « Téléchargés », et la lecture de ce qui est sur l'appareil. */
@@ -336,126 +433,63 @@ function startOffline() {
 }
 
 async function startApp() {
+  if (startApp.running || SonaUI.linkingApp()) return;
+  startApp.running = true;
   try {
-    account = await api("/auth/me");
-  } catch (e) {
-    // Serveur injoignable (pas de réseau) mais des titres téléchargés : on reste dans l'app.
-    if (token && !e.status && offline.meta.length) return startOffline();
-    return renderLogin(token ? e.message : null);
-  }
-  if (account.status !== "approved") {
-    return renderLogin(account.status === "rejected" ? "Accès refusé par un administrateur." : "Ton compte attend la validation d'un administrateur.");
-  }
-  document.body.style.overflow = "";
-  renderShell();
-  bindDrawer();
-  restoreResume();
-  startConnect();
-  loadSidebar();
-  loadLiked();
-  loadSettings();
-  route();
-  const linkCode = store.get("sona.linkCode");
-  if (linkCode) { store.set("sona.linkCode", null); location.hash = `#/link/${encodeURIComponent(linkCode)}`; return; }
-  const joinCode = store.get("sona.joinParty");
-  if (joinCode) { store.set("sona.joinParty", null); location.hash = `#/party/${joinCode}`; }
-  else partyRestore();
-}
-
-/** Échange un jeton Last.fm autorisé contre une session Sona. `quiet` :
-    jeton pas encore autorisé (on revient dans l'appli trop tôt) — pas d'erreur. */
-async function exchangeLastfm(lastfmToken, quiet = false) {
-  try {
-    const res = await fetch(BASE + "/auth/lastfm", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: lastfmToken }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (!quiet) { store.set("sona.pendingLastfm", null); renderLogin(body.detail || "Connexion refusée."); }
-      return false;
+    let acc;
+    try { acc = await SonaUI.prepare(); }
+    catch (e) {
+      // Serveur injoignable (pas de réseau) mais des titres téléchargés : on reste dans l'app.
+      if (offline.meta.length) return startOffline();
+      return SonaUI.authScreen({ error: e.message });
     }
-    store.set("sona.pendingLastfm", null);
-    token = body.session_token;
-    store.set("sona.token", token);
-    return true;
-  } catch {
-    if (!quiet) renderLogin("Serveur Sona injoignable.");
-    return false;
-  }
+    if (!acc) return; // écran de sanction, d'inscription ou de bienvenue déjà affiché
+    const appChallenge = !desktop && !acc.guest && sessionStorage.getItem("sona.app");
+    if (appChallenge) return SonaUI.appLinkScreen(acc, appChallenge, startApp);
+    account = acc;
+    token = (await Sona.auth.accessToken()) || token;
+    document.body.style.overflow = "";
+    renderShell();
+    bindDrawer();
+    restoreResume();
+    startConnect();
+    loadSidebar();
+    loadLiked();
+    loadSettings();
+    route();
+    SonaSettings.startNotifications();
+    SonaSettings.enforce(acc.profile);
+    SonaSocial.redeemPendingInvite();
+    adoptOldAccount(acc);
+    const lfm = store.get("sona.lastfmToken");
+    if (lfm) { store.set("sona.lastfmToken", null); SonaSettings.finishLastfm(lfm); }
+    const linkCode = store.get("sona.linkCode");
+    if (linkCode) { store.set("sona.linkCode", null); location.hash = `#/link/${encodeURIComponent(linkCode)}`; return; }
+    const joinCode = store.get("sona.joinParty");
+    if (joinCode) { store.set("sona.joinParty", null); location.hash = `#/party/${joinCode}`; }
+    else partyRestore();
+  } finally { startApp.running = false; }
 }
 
-async function renderLogin(error, waiting = false) {
-  document.body.style.overflow = "hidden";
-  const config = await fetch(BASE + "/auth/config").then((r) => r.json()).catch(() => ({}));
-  // App d'ordinateur : la page n'a pas d'adresse web, Last.fm revient sur Sona web du serveur.
-  const cb = desktop ? `${SERVER}/web/` : location.origin + location.pathname;
-  const url = config.api_key ? `https://www.last.fm/api/auth/?api_key=${encodeURIComponent(config.api_key)}&cb=${encodeURIComponent(cb)}` : null;
-  $("#root").innerHTML = `<div class="login"><div class="login-bg"></div><div class="login-card">
-    <svg class="login-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg>
-    <h1>Sona</h1>
-    <p>ta musique, en clair.</p>
-    ${url ? `<a class="btn" id="login-btn" href="${esc(url)}">se connecter avec last.fm.</a>` : '<p class="error">Serveur injoignable ou connexion Last.fm non configurée.</p>'}
-    ${waiting ? `<p class="fine wait">Autorise Sona sur la page Last.fm, puis reviens ici.<br><button class="link-btn" id="login-check">J'ai autorisé, continuer</button></p>` : ""}
-    ${error ? `<p class="error">${esc(error)}</p>` : ""}
-    <p class="fine">Le même compte que dans l'app Sona.</p>
-    ${desktop ? `<p class="fine">Une fenêtre Last.fm s'ouvre : autorise Sona, elle se ferme toute seule.</p>` : ""}
-    ${!standalone && !desktop && isMobile() ? `<p class="fine">${isIOS ? "Astuce : touche Partager puis « Sur l'écran d'accueil » pour installer Sona comme une app." : "Astuce : installe Sona depuis le menu du navigateur (« Installer l'appli »)."}</p>` : ""}
-  </div></div>`;
-  const btn = $("#login-btn");
-  // Appli installée : la page Last.fm s'ouvre dans un navigateur à part, d'où
-  // le retour ne revient pas ici — jeton demandé au serveur, échangé au retour.
-  if (btn && (standalone || desktop)) {
-    btn.onclick = async (e) => {
-      e.preventDefault();
-      try {
-        const res = await fetch(BASE + "/auth/lastfm/token", { method: "POST" });
-        if (!res.ok) throw new Error();
-        const got = await res.json();
-        store.set("sona.pendingLastfm", got.token);
-        const authUrl = `${got.auth_url}&cb=${encodeURIComponent(`${cb}?handoff=1`)}`;
-        if (desktop) desktop.openAuth(authUrl);
-        else if (!window.open(authUrl, "_blank")) location.href = authUrl;
-        renderLogin(null, true);
-      } catch { if (!desktop) location.href = btn.href; else renderLogin("Serveur Sona injoignable."); }
-    };
-  }
-  const check = $("#login-check");
-  if (check) check.onclick = () => retryPendingLogin(false);
-}
-
-async function retryPendingLogin(quiet = true) {
-  const pending = store.get("sona.pendingLastfm");
-  if (token && !account) return startApp();
-  if (!pending || account) return;
-  if (await exchangeLastfm(pending, true)) return startApp();
-  if (!quiet) toast("Pas encore autorisé sur Last.fm");
-}
-
-// Retour dans l'appli après l'autorisation Last.fm.
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !account) {
-    token = token || store.get("sona.token");
-    retryPendingLogin();
-  }
-});
-
-function renderLoginDone() {
-  document.body.style.overflow = "hidden";
-  $("#root").innerHTML = `<div class="login"><div class="login-bg"></div><div class="login-card">
-    <img class="login-icon" src="icons/icon-192.png" alt="">
-    <h1>C'est autorisé ✓</h1>
-    <p>Tu peux fermer cette page et revenir dans l'appli Sona : la connexion se termine toute seule.</p>
-  </div></div>`;
-}
-
-function signOut() {
+/** Déconnexion locale : le jeton est déjà invalide ou supprimé. */
+function signOutLocal(silent) {
   token = null;
   account = null;
-  store.set("sona.token", null);
+  heardCache = { at: 0, data: null }; // les écoutes proposées sont celles du compte qui part
+  Sona.auth.signOut().catch(() => {});
   audio.pause();
   partyLeave(true);
+  // Sans rechargement (appli installée, Windows), la file, le lecteur et le lien public du compte qui part
+  // restaient affichés au suivant.
+  Object.assign(state, { queue: [], index: -1, name: "", station: null, lyrics: null });
+  Object.assign(state.connect, { devices: [], session: null, active: null, control: null });
+  store.set("sona.control", null);
+  audio.removeAttribute("src");
+  desk.publicUrl = null;
+  if (!silent) toast("Déconnecté");
   landing();
 }
+const signOut = signOutLocal;
 
 function registerServiceWorker() {
   if (location.protocol === "file:" || desktop) return;
@@ -518,7 +552,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   const banner = $("#install");
   if (banner) banner.innerHTML = installBanner();
 });
-window.addEventListener("appinstalled", () => { installPrompt = null; $("#install")?.replaceChildren(); toast("Sona est installé ✓"); });
+window.addEventListener("appinstalled", () => { installPrompt = null; $("#install")?.replaceChildren(); toast("Sona est installé"); });
 
 function installBanner() {
   if (standalone || store.get("sona.installDismissed") || !isMobile() || (!installPrompt && !isIOS)) return "";
@@ -550,49 +584,13 @@ const TABS = [
   ["friends", "Amis", icons.friends],
   ["stats", "Stats", icons.stats],
   ["search", "Rechercher", icons.search],
-];
-const SIDE_NAV = [
-  ["home", "Écouter", icons.listen],
-  ["search", "Rechercher", icons.search],
-  ["library", "Bibliothèque", icons.library],
-  ["friends", "Amis", icons.friends],
-  ["stats", "Stats", icons.stats],
-  ["devices", "Appareils", icons.devices],
-];
-const SIDE_MORE = [
+  ["party", "Sessions", icons.headphones],
   ["radios", "Radios", icons.radio],
-  ["exclusives", "Exclus", icons.sparkles],
-  ["party", "Écoute ensemble", icons.headphones],
 ];
-
 function renderShell() {
   const name = account.display_name || account.username;
   $("#root").innerHTML = `<div class="app">
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg></span><span class="wordmark" aria-label="Sona">ona</span></div>
-      <label class="side-search">${icons.search}<input id="side-q" type="search" placeholder="Rechercher" autocomplete="off"></label>
-      <div class="side-list scroll">
-        ${SIDE_NAV.map(([id, label, icon]) => `<a class="side-link" href="#/${id}" data-nav="${id}">${icon}${label}</a>`).join("")}
-        <div class="side-section">Découvrir et jouer</div>
-        ${SIDE_MORE.map(([id, label, icon]) => `<a class="side-link" href="#/${id}" data-nav="${id}">${icon}${label}</a>`).join("")}
-        ${desktop ? `<div class="side-section">Sur ce PC</div>
-        <a class="side-link" href="#/iphone" data-nav="iphone">${icons.phone}Sona sur l'iPhone<span class="side-badge" id="iph-badge"></span></a>`
-        : `<div class="side-section">Sur ton PC</div>
-        <a class="side-link" href="${WINDOWS_PAGE}" target="_blank" rel="noopener">${icons.download}Installer Sona pour Windows</a>`}
-        <div class="side-section">Faites pour toi</div>
-        <div id="side-smart"></div>
-        <div class="side-section">Playlists</div>
-        <div id="side-playlists"></div>
-        ${account.is_admin ? `<div class="side-section">Administration</div>
-        <a class="side-link" href="#/health" data-nav="health">${icons.pulse}Santé de la lecture</a>
-        <a class="side-link" href="#/admin" data-nav="admin">${icons.lock}Accès à l'app</a>` : ""}
-      </div>
-      <a class="side-user" href="#/settings" title="Réglages">
-        ${avatar(account.avatar_url, name)}
-        <span class="name">${esc(name)}</span>
-        <span class="gear">${icons.gear}</span>
-      </a>
-    </aside>
+    ${Sidebar.html()}
     <header class="topbar" id="topbar"></header>
     <header class="mhead" id="mhead"></header>
     <main class="content scroll" id="content"></main>
@@ -601,14 +599,11 @@ function renderShell() {
         <button class="tbtn small" data-dfull title="Lecteur plein écran">${icons.miniPlayer}</button><button class="tbtn small" data-dclose title="Fermer">${icons.close}</button></div>
       <div class="drawer-body" id="drawer-body"></div></aside>` : ""}
     <div class="mp" id="mp"></div>
-    <nav class="tabbar">${TABS.map(([id, label, icon]) => `<button data-tab="${id}">${icon}<span>${label}</span></button>`).join("")}</nav>
+    <nav class="tabbar" aria-label="Navigation">${Sidebar.tabbarHtml()}</nav>
   </div>
   <section class="np" id="np" aria-label="Lecture en cours"></section>`;
-  $("#side-q").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") location.hash = `#/search/${encodeURIComponent(e.target.value.trim())}`;
-  });
-  $("#side-q").addEventListener("focus", () => { if (!location.hash.startsWith("#/search")) location.hash = "#/search"; });
-  $$(".tabbar button").forEach((b) => (b.onclick = () => selectTab(b.dataset.tab)));
+  Sidebar.mount();
+  Sidebar.bindTabbar();
   const content = $("#content");
   content.addEventListener("scroll", () => {
     const head = $("#mhead");
@@ -639,17 +634,6 @@ async function loadSidebar() {
   renderSidebarLists();
 }
 
-function renderSidebarLists() {
-  const smartBox = $("#side-smart");
-  if (!smartBox) return;
-  smartBox.innerHTML = state.smart.map((s) => `<a class="side-link" href="#/smart/${esc(s.id)}" data-nav="smart/${esc(s.id)}">
-    <img class="thumb" src="${esc(s.covers[0] || "")}" alt="">${esc(s.title)}</a>`).join("");
-  $("#side-playlists").innerHTML = state.playlists.map((p) => `<a class="side-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}">
-    <img class="thumb" src="${esc(p.cover_url || (p.covers || [])[0] || "")}" alt="">${esc(p.name)}</a>`).join("")
-    || '<p class="side-link" style="color:var(--text-3)">Aucune playlist</p>';
-  markNav();
-}
-
 async function loadLiked() {
   const [tracks, albums, artists] = await Promise.all(["track", "album", "artist"].map((kind) =>
     api(`/library/${kind}?limit=500`).catch(() => ({ items: [] }))));
@@ -664,11 +648,7 @@ async function loadSettings() {
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
 
-function markNav() {
-  const current = location.hash.replace(/^#\//, "") || "home";
-  $$("[data-nav]").forEach((a) => a.classList.toggle("active", current === a.dataset.nav || current.startsWith(`${a.dataset.nav}/`)));
-  $$("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === nav.tab));
-}
+function markNav() { Sidebar.mark(); }
 
 // ── Routes ────────────────────────────────────────────────────────────────
 // Comme les onglets de l'app : chaque onglet garde sa pile de pages (album,
@@ -849,9 +829,9 @@ async function route() {
     xrelease: () => viewXRelease(parts[1], parts[2], parts[3], parts[4]),
     playlist: () => viewUserPlaylist(parts[1]), dplaylist: () => viewAlbum(parts[1], parts[2], true),
     smart: () => viewSmart(parts[1]), mix: () => viewMix(parts[1]),
-    friends: viewFriends, friend: () => viewFriend(parts[1]), blend: () => viewBlend(parts[1]),
+    friends: () => SonaSocial.viewFriends(), friend: () => viewFriend(parts[1]), blend: () => viewBlend(parts[1]),
     stats: viewStats, recent: viewRecent, radios: viewRadios, exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
-    settings: viewSettings, appearance: viewAppearance, link: () => viewLink(parts[1]), admin: viewAdmin, s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
+    settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
   };
   const view = views[parts[0]] || viewHome;
@@ -870,6 +850,11 @@ async function route() {
     if (pageEl && direction !== "none" && isMobile()) pageEl.classList.add(direction === "push" ? "push" : "pop");
     else if (pageEl && opened && !isMobile()) pageEl.classList.add(coverFlight.active() || pageEl.querySelector(".pa") ? "no-enter" : direction === "back" ? "enter-back" : "enter");
     bindPage(content);
+    // Mode invité : invitation discrète à créer un compte.
+    if (account?.guest && !["settings"].includes(parts[0])) {
+      const banner = SonaUI.guestBanner();
+      if (banner) { $(".page", content)?.insertAdjacentHTML("afterbegin", banner); SonaUI.bindGuestBanner(content); }
+    }
     if (direction === "back" && nav.scroll[hash]) content.scrollTop = nav.scroll[hash];
     syncContentGlow(content);
     coverFlight.land();
@@ -878,7 +863,7 @@ async function route() {
     if (token_ !== route.seq) return;
     gta.route = false;
     syncGta();
-    content.innerHTML = page(`<div class="empty"><div class="big">⚠︎</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
+    content.innerHTML = page(`<div class="empty"><div class="big">${icons.warning}</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
   }
   const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content)?.textContent || "";
   nav.titles[hash] = title;
@@ -1007,9 +992,10 @@ function trackTable(tracks, name, { numbers = true, showAlbum = true, ctx = null
 /** Nombre de disques d'une liste de titres (1 si la source ne le dit pas). */
 const discOf = (tracks) => Math.max(1, ...tracks.map((t) => t.disc_number || 1));
 
-function trackGrid(tracks, name) {
+function trackGrid(tracks, name, { solo = false } = {}) {
   tracks = (tracks || []).filter((t) => t && t.source && t.source_id);
   const list = register(tracks, name);
+  if (solo) registry.get(list).solo = true;
   const current = state.queue[state.index];
   return `<div class="track-grid" data-list="${list}">${tracks.map((t, i) => `
     <button class="mini ${sameTrack(t, current) ? "current" : ""}" data-i="${i}">
@@ -1033,9 +1019,14 @@ function hero({ cover, covers, kind, title, by, byHref, info, list, round, extra
     </div></div>`;
 }
 
+// L'API et les réactions gardent l'emoji comme donnée (les apps le lisent) ; le web montre l'icône.
+const EMOJI_ICONS = { "🔥": "flame", "😂": "laugh", "😍": "loveFace", "🥹": "tear", "🤯": "zap", "👏": "thumb", "🙌": "hand", "🎉": "party", "💃": "note", "🎤": "mic", "❤️": "heartFill", "💘": "heartFill", "🔁": "repeat", "🌙": "moon", "🧭": "compass", "🎨": "palette", "🌅": "sunrise", "🎧": "headphones", "🌧️": "rain", "❄️": "snow", "☀️": "sun", "😎": "glasses", "☁️": "cloud" };
+const emo = (e) => icons[EMOJI_ICONS[e]] || esc(e);
 const empty = (icon, title, text) => `<div class="empty"><div class="big">${icon}</div><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 
 function bindPage(root) {
+  if (!root) return; // la page a changé avant la fin d'un affichage : plus rien à brancher
+  $$(".rc", root).forEach((el) => radioSight.observe(el));
   $$("[data-shelf]", root).forEach((b) => (b.onclick = () => {
     const el = b.closest(".section").querySelector(".shelf, .track-grid");
     el.scrollBy({ left: el.clientWidth * Number(b.dataset.shelf) * 0.9, behavior: "smooth" });
@@ -1101,119 +1092,91 @@ function tile({ href, icon, title, subtitle, tone = "", data = "" }) {
 
 async function viewHome() {
   $("#content").innerHTML = skeleton("Écouter");
-  const [mixes, recent, releases, smart, memories, playlists, radios, liveParties, daily, mood, exclusivesAll] = await Promise.all([
+  const [mixes, recent, releases, playlists, liveParties, exclusivesAll] = await Promise.all([
     api("/home/mixes").catch(() => []),
     api("/plays/recent?limit=80").catch(() => []),
     api("/releases").catch(() => []),
-    state.smart.length ? state.smart : api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => []),
-    api(`/memories?tz=${encodeURIComponent(tz())}`).catch(() => []),
     api("/me/playlists").catch(() => state.playlists),
-    radioGroups().catch(() => []),
     api("/party/active").catch(() => []),
-    api("/home/daily").catch(() => null),
-    loadMood(),
     api("/exclusives").then((r) => r.tracks).catch(() => []),
   ]);
-  const recentTracks = playsToTracks(recent);
+  const lists = { recent: playsToTracks(recent).slice(0, 20), excl: exclusivesAll.slice(0, 20) };
+  const mine = playlists.filter((p) => p.import_status !== "importing").slice(0, 20);
   const name = (account.display_name || account.username || "").split(" ")[0];
-  const heroTrack = recentTracks[0];
-  const heroList = heroTrack ? register(recentTracks, "Écoutés récemment") : "";
-  const seenArtists = new Set();
-  const artists = recentTracks.filter((t) => t.artist_source_id && !seenArtists.has(t.artist_source_id) && seenArtists.add(t.artist_source_id));
-  const memory = memories[0];
   const parties = liveParties.filter((p) => !p.joined);
+  const songs = (key) => lists[key].map((t, i) => `<button type="button" class="song-card" data-song="${key}:${i}">
+    <img src="${esc(big(t.cover_url, 300))}" alt=""><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></button>`);
+  const rows = [
+    shelf("Pour toi", mixes.filter((m) => m.tracks.length).map((m) => feature({
+      href: `#/mix/${encodeURIComponent(m.id)}`, cover: m.covers[0], eyebrow: "Mix Sona", title: m.title, subtitle: m.subtitle,
+      play: register(m.tracks, m.title),
+    })), { kind: "large" }),
+    shelf("Écoutés récemment", songs("recent"), { more: `<a class="more" href="#/recent">Tout voir</a>` }),
+    shelf("Tes playlists", mine.map((p) => card({
+      href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name, subtitle: plural(p.track_count, "titre"),
+    }))),
+    shelf("Nouvelles sorties", releases.map((r) => card({
+      href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
+    }))),
+    shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
+  ].join("");
   setTimeout(() => {
     $("[data-install]")?.addEventListener("click", installApp);
     $("[data-install-close]")?.addEventListener("click", () => { store.set("sona.installDismissed", "1"); $("#install").replaceChildren(); });
-    $$("[data-radio]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); startRadio(b.dataset.radio, b.dataset.title); }));
-    $("[data-memory]")?.addEventListener("click", () => playList(memory.tracks, 0, memory.label));
     $("[data-recognize]")?.addEventListener("click", (e) => { e.preventDefault(); recognizeSheet(); });
-    $("[data-mood-play]")?.addEventListener("click", () => playStation(`${mood.emoji} ${mood.title}`, async () => (await loadMood()).tracks));
-    $("[data-mood-geo]")?.addEventListener("click", (e) => { e.stopPropagation(); askMoodLocation(); });
+    $$("[data-song]").forEach((b) => (b.onclick = () => {
+      const [key, i] = b.dataset.song.split(":");
+      playList(lists[key], +i, key === "recent" ? "Écoutés récemment" : "Exclus");
+    }));
   });
-  return page(`<h1 class="page-title">Écouter</h1><p class="page-sub">${greeting()}${name ? `, ${esc(name)}` : ""}. Voici ta musique du moment.</p>
+  // Accueil « Classique » (v2.5) : des rangées, rien à apprendre.
+  return page(`<header class="home-head"><h1 class="page-title">${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
+      <div class="home-actions"><a class="btn ghost" href="#/party">${icons.headphones} Écoute ensemble</a>
+        ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}</div></header>
     <div id="install">${installBanner()}</div>
-    <div class="home-top"><div class="home-cards">
     <div id="resume">${resumeCard()}</div>
-    ${daily?.track ? dailyCard(daily) : ""}
-    ${mood?.tracks?.length ? moodCard(mood) : ""}
     ${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
     ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}
-    </div>
-    ${heroTrack ? `<button class="home-hero" data-play="${heroList}">
-      <img src="${esc(big(heroTrack.cover_url, 1000))}" alt=""><span class="shade"></span>
-      <span class="label"><span class="eyebrow">Reprendre</span><span class="t">${esc(heroTrack.title)}</span><span class="s">${esc(heroTrack.artist)}</span></span>
-      <span class="fab">${icons.play}</span></button>` : ""}
-    </div>
-    ${shelf("Faits pour toi", mixes.filter((m) => m.tracks.length).map((m) => feature({
-      href: `#/mix/${encodeURIComponent(m.id)}`, cover: m.covers[0], eyebrow: "Mix Sona", title: m.title, subtitle: m.subtitle,
-      play: register(m.tracks, m.title),
-    })), { kind: "large" })}
-    ${exclusivesAll.length ? `<section class="section"><div class="section-head"><h2>Exclus</h2>
-      <div class="shelf-nav"><a class="more" href="#/exclusives">Tout voir</a><button data-shelf="-1">${icons.left}</button><button data-shelf="1">${icons.right}</button></div></div>
-      ${trackGrid(exclusivesAll.slice(0, 12), "Exclus")}</section>` : ""}
-    ${shelf("Nouvelles sorties", releases.map((r) => card({
-      href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
-    })))}
-    ${memory ? `<button class="memory" data-memory>
-      <span class="covers">${memory.tracks.slice(0, 3).map((t) => `<img src="${esc(big(t.cover_url, 200))}" alt="">`).join("")}</span>
-      <span class="memory-text"><span class="eyebrow">🕰️ ${esc(memory.label)}</span><span class="t">Ce que tu écoutais le ${esc(memory.date_label)}</span>
-      <span class="s">${plural(memory.plays, "écoute")} · touche pour réécouter</span></span></button>` : ""}
-    <section class="section"><div class="section-head"><h2>Jouer</h2></div>
-      <div class="tiles">
-        ${tile({ href: "#/party", icon: icons.headphones, title: "Écoute ensemble", subtitle: "Le même son, au même moment", tone: "blue" })}
-        ${navigator.mediaDevices?.getUserMedia && window.MediaRecorder ? tile({ icon: icons.wave, title: "Reconnaître un titre", subtitle: "Sona écoute 8 s et le retrouve", tone: "blue", data: "data-recognize" }) : ""}
-      </div></section>
-    ${shelf("Tes playlists", playlists.filter((p) => p.import_status !== "importing").slice(0, 12).map((p) => card({
-      href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name, subtitle: plural(p.track_count, "titre"),
-    })))}
-    ${recentTracks.length ? `<section class="section"><div class="section-head"><h2>Écouté récemment</h2>
-      <div class="shelf-nav"><a class="more" href="#/recent">Tout voir</a><button data-shelf="-1">${icons.left}</button><button data-shelf="1">${icons.right}</button></div></div>
-      ${trackGrid(recentTracks, "Écoutés récemment")}</section>` : ""}
-    ${shelf("Radios", radios.map((g) => g.radios[0]).filter(Boolean).map(radioCard), { more: `<a class="more" href="#/radios">Tout voir</a>` })}
-    ${shelf("Tes artistes", artists.map((t) => card({ href: `#/artist/${artistSrc(t)}/${t.artist_source_id}`, cover: t.cover_url, title: t.artist, round: true })), { kind: "round" })}
-    ${shelf("Playlists intelligentes", smart.map((s) => card({ href: `#/smart/${s.id}`, covers: s.covers, cover: s.covers[0], title: s.title, subtitle: plural(s.count, "titre") })))}
-    ${!mixes.length && !recentTracks.length ? empty("♫", "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.") : ""}`);
+    ${rows || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
 }
 
-/** Mix « selon la météo » : l'humeur du moment (heure, jour, météo si la position est connue). */
-function loadMood() {
-  const geo = JSON.parse(store.get("sona.geo") || "null");
-  const q = new URLSearchParams({ tz: tz() });
-  if (geo) { q.set("lat", geo.lat); q.set("lon", geo.lon); }
-  return api(`/home/mood?${q}`).catch(() => null);
+/** Gros « pixels » blancs, en trois calques qui respirent à tour de rôle (trois animations par cover,
+ * pas une par carré). Le tirage dépend de la radio : chaque cover garde son propre motif. */
+function radioPixels(id) {
+  let seed = [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) || 1;
+  const rand = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
+  const layers = ["", "", ""];
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 5; x++) {
+      if (rand() < 0.3) continue;
+      layers[Math.floor(rand() * 3)] += `<rect x="${x + 0.04}" y="${y + 0.04}" width=".92" height=".92" rx=".07" fill-opacity="${(0.05 + rand() * rand() * 0.5).toFixed(2)}"/>`;
+    }
+  }
+  return layers.map((rects) => `<svg class="rc-px" viewBox="0 0 5 5" aria-hidden="true">${rects}</svg>`).join("");
 }
 
-function moodCard(m) {
-  const w = m.weather;
-  const weather = w ? `${w.label ? `${esc(w.label)} · ` : ""}${Math.round(w.temperature)} °C` : `<span class="link" data-mood-geo>📍 Selon ta météo</span>`;
-  return `<button class="mood mood-${esc(m.mood)}" data-mood-play>
-    <span class="mood-emoji">${esc(m.emoji)}</span>
-    <span class="mood-text"><span class="eyebrow">Selon le moment · ${weather}</span><span class="t">${esc(m.title)}</span><span class="s">${esc(m.subtitle)}</span></span>
-    <span class="fab">${icons.play}</span></button>`;
+/** Le titre en grand ; la taille suit le mot le plus long pour qu'aucun ne déborde. */
+function radioArt(r) {
+  const words = r.title.split(/\s+/);
+  const size = Math.min(21, 112 / Math.max(...words.map((w) => w.length))).toFixed(1);
+  return `${radioPixels(r.id)}<span class="rc-title" style="font-size:${size}cqw" aria-hidden="true">${words.map(esc).join("<br>")}</span>
+    <img class="rc-star" src="${esc(`${SERVER}/radios/${encodeURIComponent(r.id)}/cover`)}" alt="" loading="lazy" onerror="this.remove()">
+    <svg class="rc-logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg>`;
 }
 
-/** Position (arrondie à ~1 km, gardée sur cet appareil) pour la météo du mix. */
-function askMoodLocation() {
-  if (!navigator.geolocation) return toast("Position indisponible sur cet appareil");
-  navigator.geolocation.getCurrentPosition((pos) => {
-    store.set("sona.geo", JSON.stringify({ lat: pos.coords.latitude.toFixed(2), lon: pos.coords.longitude.toFixed(2) }));
-    toast("Météo activée");
-    route();
-  }, () => toast("Position refusée : le mix suit l'heure et le jour"), { timeout: 8000, maximumAge: 3600000 });
-}
-
-/** « Titre du jour » : une découverte par jour, la même toute la journée. */
-function dailyCard({ track, reason }) {
-  return `<button class="daily" data-play="${register([track], "Titre du jour")}">
-    <img src="${esc(big(track.cover_url, 300))}" alt="">
-    <span class="daily-text"><span class="eyebrow">✨ Titre du jour</span><span class="t">${esc(track.title)}</span>
-    <span class="s">${esc(track.artist)}</span><span class="why">${esc(reason)}</span></span>
-    <span class="fab">${icons.play}</span></button>`;
-}
+/** Comme YouTube : un squelette, dessiné seulement quand la cover approche de l'écran ; et seules les
+ * covers visibles s'animent (47 en même temps faisaient ramer la page des radios). */
+const radioSight = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+  if (isIntersecting && target.classList.contains("skeleton")) {
+    target.innerHTML = radioArt({ id: target.dataset.rc, title: target.dataset.title });
+    target.classList.remove("skeleton");
+  }
+  target.classList.toggle("live", isIntersecting);
+  if (!target.isConnected) radioSight.unobserve(target);
+}), { rootMargin: "120px" });
 
 const radioCard = (r) => `<a class="card radio-card" href="#" data-radio="${esc(r.id)}" data-title="${esc(r.title)}">
-  <div class="art-wrap"><img src="${esc(r.picture_url || "")}" alt="" loading="lazy"><span class="play-fab">${icons.play}</span></div>
+  <div class="art-wrap"><span class="rc skeleton" data-rc="${esc(r.id)}" data-title="${esc(r.title)}"></span><span class="play-fab">${icons.play}</span></div>
   <div class="t">${esc(r.title)}</div><div class="s">Radio</div></a>`;
 
 let radioCache = null;
@@ -1285,7 +1248,7 @@ async function viewExclusives(artistKey) {
       .sort(ui.sort === "count" ? (a, b) => b.tracks.length - a.tracks.length || a.label.localeCompare(b.label, "fr") : (a, b) => a.label.localeCompare(b.label, "fr"));
     const host = $("#xa-list");
     if (!host) return;
-    host.innerHTML = shown.length ? shown.map(cardHtml).join("") : empty("✦", "Aucun artiste", "Aucun artiste ne correspond à cette recherche.");
+    host.innerHTML = shown.length ? shown.map(cardHtml).join("") : empty(icons.sparkles, "Aucun artiste", "Aucun artiste ne correspond à cette recherche.");
     $("#xr-count").textContent = plural(shown.length, "artiste");
   };
   setTimeout(() => {
@@ -1304,7 +1267,7 @@ async function viewExclusives(artistKey) {
     ${tracks.length ? `<div class="xr-bar"><input class="field" id="xr-q" type="search" placeholder="Chercher un artiste…" autocomplete="off">
         <div class="xr-sort"><button class="on" data-xr-sort="az">A–Z</button><button data-xr-sort="count">Plus d'exclus</button></div><span class="muted" id="xr-count"></span></div>
       <div class="xa-grid" id="xa-list"></div>`
-      : empty("✦", "Aucun exclu pour le moment", status.can_add ? "Ajoute ton premier titre inédit avec le bouton ci-dessus." : "Les titres inédits ajoutés par l'admin apparaîtront ici.")}
+      : empty(icons.sparkles, "Aucun exclu pour le moment", status.can_add ? "Ajoute ton premier titre inédit avec le bouton ci-dessus." : "Les titres inédits ajoutés par l'admin apparaîtront ici.")}
     ${status.enabled === false ? `<p class="muted">Stockage non configuré : renseigne DISCORD_STORAGE_WEBHOOK sur le serveur.</p>` : ""}`);
 }
 
@@ -1372,7 +1335,7 @@ function exclusiveSheet(existing = null) {
         <label class="excl-label">Ajouter une version (ex. le FLAC)<input class="field" type="file" id="ex-version" accept="audio/*,.flac,.m4a,.mp3,.wav,.opus,.ogg"></label></div>` : ""}
       <div class="pill-row"><button class="btn ghost" data-no>Annuler</button><button class="btn" id="ex-save">${existing ? "Enregistrer" : "Ajouter"}</button></div>
     </div>`, { cls: "excl-sheet" });
-  const linked = () => { $("#ex-linked", wrap).textContent = pick.id ? "✓ Rattaché à la fiche de l'artiste : l'exclu s'affichera sur sa page." : "Choisis l'artiste dans la liste pour l'afficher sur sa page."; };
+  const linked = () => { $("#ex-linked", wrap).textContent = pick.id ? "Rattaché à la fiche de l'artiste : l'exclu s'affichera sur sa page." : "Choisis l'artiste dans la liste pour l'afficher sur sa page."; };
   linked();
   let timer;
   $("#ex-artist", wrap).oninput = (e) => {
@@ -1483,7 +1446,7 @@ async function deleteExclusive(t) {
 // Saisie avec suggestions (↑ ↓ Entrée), filtres Tout / Titres / Artistes /
 // Albums / Ta bibliothèque, mots cherchés en surbrillance, titres de ta
 // bibliothèque et playlists qui correspondent, « Afficher plus de titres ».
-const SEARCH_FILTERS = [["all", "Tout"], ["songs", "Titres"], ["artists", "Artistes"], ["albums", "Albums"], ["library", "Ta bibliothèque"]];
+const SEARCH_FILTERS = [["all", "Tout"], ["songs", "Titres"], ["artists", "Artistes"], ["albums", "Albums"], ["library", "Tes écoutes"]];
 const SEARCH_PAGE = 24;
 const searchUI = { filter: "all", data: null, abort: null, suggestAbort: null, suggestions: [], selected: -1 };
 const RECENTS_KEY = "sona.searches";
@@ -1510,33 +1473,72 @@ function hlHtml(text, q) {
   return out;
 }
 
-let libCache = { at: 0, tracks: [] };
-/** Titres de ta bibliothèque (gardés 5 min) : de quoi chercher dedans sans solliciter le serveur à chaque touche. */
-async function libraryTracks() {
-  if (libCache.tracks.length && Date.now() - libCache.at < 300000) return libCache.tracks;
-  const got = await api("/library/track?limit=500").catch(() => ({ items: [] }));
-  libCache = { at: Date.now(), tracks: (got.items || []).filter((t) => t?.source && t?.source_id) };
-  return libCache.tracks;
+let heardCache = { at: 0, data: null };
+/** Ce que tu écoutes (gardé 5 min) : `often`, tes écoutes récentes de la plus répétée à la moins
+ * répétée ; `all`, les mêmes suivies de ta bibliothèque. De quoi chercher dedans à chaque touche. */
+async function heard() {
+  if (heardCache.data && Date.now() - heardCache.at < (heardCache.data.all.length ? 300000 : 20000)) return heardCache.data;
+  const [plays, lib] = await Promise.all([
+    api("/plays/recent?limit=200").catch(() => []),
+    api("/library/track?limit=500").then((r) => r.items || []).catch(() => []),
+  ]);
+  const count = new Map();
+  for (const p of plays) if (p.source && p.source_id) count.set(trackKey(p), (count.get(trackKey(p)) || 0) + 1);
+  const often = playsToTracks(plays, 200).sort((a, b) => count.get(trackKey(b)) - count.get(trackKey(a)));
+  const data = { often, all: playsToTracks([...often, ...lib.filter(Boolean)], 700) };
+  heardCache = { at: Date.now(), data };
+  return data;
 }
+
+const matching = (tracks, q) => {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return tracks.filter((t) => { const text = fold(`${t.title} ${t.artist} ${t.album || ""}`); return words.every((w) => text.includes(w)); });
+};
 
 async function libraryMatches(q) {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const all = (text) => words.every((w) => text.includes(w));
-  const tracks = (await libraryTracks()).filter((t) => all(fold(`${t.title} ${t.artist} ${t.album || ""}`)));
-  const playlists = (state.playlists || []).filter((p) => all(fold(p.name)));
+  const tracks = matching((await heard()).all, q);
+  const playlists = (state.playlists || []).filter((p) => words.every((w) => fold(p.name).includes(w)));
   return { tracks: tracks.slice(0, 30), playlists: playlists.slice(0, 12) };
+}
+
+/** Page de recherche sans saisie : des titres à lancer d'un toucher, choisis d'après tes écoutes. */
+async function drawDiscover(box, seq) {
+  box.innerHTML = `<div id="sx-for-you"></div><div id="sx-often"></div><div id="sx-artists"></div><div id="sx-radios"></div>`;
+  const fill = (id, html) => {
+    const el = $(`#${id}`, box);
+    if (seq !== runSearch.seq || !el || !html) return;
+    el.innerHTML = html;
+    bindPage(el);
+  };
+  const section = (title, hint, inner) => `<section class="section"><div class="section-head"><h2>${title}</h2><span class="sx-hint">${hint}</span></div>${inner}</section>`;
+  heard().then(({ often }) => {
+    if (!often.length) return fill("sx-often", `<p class="muted sx-empty">Écoute quelques titres : des propositions à ton goût apparaîtront ici.</p>`);
+    fill("sx-often", section("Tu les écoutes souvent", "Touche pour lancer", trackGrid(often.slice(0, 8), "Tes habitudes", { solo: true })));
+    const artists = [...new Map(often.filter((t) => t.artist_source_id).map((t) => [t.artist_source_id, t])).values()].slice(0, 12);
+    fill("sx-artists", shelf("Tes artistes", artists.map((t) => card({ href: `#/artist/${artistSrc(t)}/${t.artist_source_id}`, cover: t.cover_url, title: t.artist.split(",")[0], round: true })), { kind: "round" }));
+  });
+  api("/home/mixes").catch(() => []).then((mixes) => {
+    const mix = ["discoveries", "daily"].map((id) => mixes.find((m) => m.id === id)).find((m) => m?.tracks.length);
+    if (mix) fill("sx-for-you", section("D'après tes écoutes", esc(mix.subtitle || ""), trackGrid(mix.tracks.slice(0, 8), mix.title, { solo: true })));
+  });
+  radioGroups().catch(() => []).then((groups) => {
+    fill("sx-radios", shelf("Radios", groups.map((g) => g.radios[0]).filter(Boolean).map(radioCard), { more: `<a class="more" href="#/radios">Tout voir</a>` }));
+    $$("#sx-radios [data-radio]", box).forEach((b) => (b.onclick = (e) => { e.preventDefault(); startRadio(b.dataset.radio, b.dataset.title); }));
+  });
 }
 
 async function viewSearch(q) {
   searchUI.filter = "all";
-  const html = page(`<h1 class="page-title">Chercher</h1>
+  const html = page(`<h1 class="page-title">Rechercher</h1>
     <div class="search-box">
-      <label class="search-hero">${icons.search}<input id="q" type="search" placeholder="Artistes, titres, albums, liens…" value="${esc(q)}" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
+      <label class="search-hero">${icons.search}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q)}" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
         <button class="search-clear ${q ? "" : "hidden"}" type="button" id="q-clear" aria-label="Effacer la recherche">${icons.close}</button></label>
       <div class="sugg hidden" id="sugg" role="listbox"></div>
     </div>
     <div id="recents-box"></div>
     <div id="results"></div>`);
+  searchUI.suggestions = [];
   setTimeout(() => {
     const input = $("#q");
     if (!input) return;
@@ -1618,16 +1620,22 @@ async function showSuggestions(q) {
   if (!box) return;
   searchUI.suggestAbort?.abort();
   const ctrl = (searchUI.suggestAbort = new AbortController());
-  const recents = recentSearches().filter((r) => !q || fold(r).includes(fold(q)) && fold(r) !== fold(q)).slice(0, q ? 2 : 5)
+  if (!q) { searchUI.suggestions = []; return hideSuggestions(); }
+  const recents = recentSearches().filter((r) => fold(r).includes(fold(q)) && fold(r) !== fold(q)).slice(0, 2)
     .map((text) => ({ kind: "recent", text }));
-  let remote = [];
-  if (q.length >= 2) {
-    remote = await api(`/search/suggest?q=${encodeURIComponent(q)}&limit=8`, { signal: ctrl.signal }).catch(() => []);
-    if (ctrl.signal.aborted || !$("#sugg")) return;
-  }
+  const [mine, remote] = q.length < 2 ? [[], []] : await Promise.all([
+    heard().then((h) => matching(h.all, q).slice(0, 3)),
+    api(`/search/suggest?q=${encodeURIComponent(q)}&limit=8`, { signal: ctrl.signal }).catch(() => []),
+  ]);
+  if (ctrl.signal.aborted || !$("#sugg")) return;
   // La saisie a changé pendant l'attente : cette liste est périmée.
   if (($("#q")?.value || "").trim() !== q) return;
-  searchUI.suggestions = [...recents, ...remote];
+  const known = new Set(mine.map(trackKey));
+  searchUI.suggestions = [
+    ...mine.map((t) => ({ kind: "track", mine: true, track: t, text: t.title, subtitle: t.artist, picture_url: t.cover_url })),
+    ...recents,
+    ...remote.filter((r) => r.kind !== "track" || !known.has(trackKey(r))),
+  ];
   searchUI.selected = -1;
   paintSuggestions();
 }
@@ -1641,8 +1649,8 @@ function paintSuggestions() {
   box.innerHTML = list.map((s, i) => {
     const thumb = s.kind === "recent" ? `<span class="sg-ic">${icons.search}</span>`
       : `<img class="${s.kind === "artist" ? "round" : ""}" src="${esc(big(s.picture_url || "", 80))}" alt="" loading="lazy">`;
-    const sub = s.kind === "recent" ? "Recherche récente" : s.kind === "artist" ? "Artiste" : `Titre · ${esc(s.subtitle || "")}`;
-    return `<button class="sg ${i === searchUI.selected ? "on" : ""}" data-sg="${i}" role="option" aria-selected="${i === searchUI.selected}">${thumb}
+    const sub = s.kind === "recent" ? "Recherche récente" : s.kind === "artist" ? "Artiste" : `${s.mine ? "Tu l'écoutes" : "Titre"} · ${esc(s.subtitle || "")}`;
+    return `<button class="sg ${i === searchUI.selected ? "on" : ""}" data-sg="${i}" data-kind="${s.kind}" role="option" aria-selected="${i === searchUI.selected}">${thumb}
       <span class="sg-text"><b>${hlHtml(s.text, q)}</b><small>${sub}</small></span></button>`;
   }).join("");
   box.classList.remove("hidden");
@@ -1659,11 +1667,16 @@ function pickSuggestion(s) {
   if (!s) return;
   const input = $("#q");
   hideSuggestions();
+  input.blur();
   if (s.kind === "artist") { go(`#/artist/${s.source}/${s.source_id}`); return; }
-  input.value = s.kind === "track" ? `${s.text} ${s.subtitle || ""}`.trim() : s.text;
+  if (s.kind === "track") {
+    haptic();
+    playFromSearch(s.track || { source: s.source, source_id: s.source_id, title: s.text, artist: s.subtitle || "", cover_url: s.picture_url, artist_source_id: s.artist_source_id });
+    return;
+  }
+  input.value = s.text;
   $("#q-clear")?.classList.remove("hidden");
   drawRecents();
-  input.blur();
   runSearch(input.value.trim());
 }
 
@@ -1686,15 +1699,7 @@ async function runSearch(q) {
   // remplacer par un squelette : plus de clignotement à chaque pause de frappe.
   const keep = !!(q && searchUI.data && box.querySelector(".top-result, .shelf, .grid, .tracks"));
   if (!keep) searchUI.data = null;
-  if (!q) {
-    // Rien de tapé : les radios, comme l'onglet Rechercher de l'app.
-    const groups = await radioGroups().catch(() => []);
-    if (seq !== runSearch.seq || !$("#results")) return;
-    box.innerHTML = groups.map((g) => shelf(g.title, g.radios.map(radioCard))).join("");
-    $$("[data-radio]", box).forEach((b) => (b.onclick = (e) => { e.preventDefault(); startRadio(b.dataset.radio, b.dataset.title); }));
-    bindPage(box);
-    return;
-  }
+  if (!q) return drawDiscover(box, seq);
   if (looksLikeLink(q)) {
     box.innerHTML = `<p class="muted">Ouverture du lien…</p>`;
     try {
@@ -1706,7 +1711,7 @@ async function runSearch(q) {
       else if (got.kind === "artist" && got.artist) go(`#/artist/${got.artist.source}/${got.artist.source_id}`);
       return;
     } catch (e) {
-      if (seq === runSearch.seq && e.name !== "AbortError") box.innerHTML = empty("🔗", "Lien non reconnu", e.message);
+      if (seq === runSearch.seq && e.name !== "AbortError") box.innerHTML = empty(icons.link, "Lien non reconnu", e.message);
       return;
     }
   }
@@ -1731,7 +1736,7 @@ function drawResults(box) {
   const libCount = lib.tracks.length + lib.playlists.length;
   const counts = { songs: songs.length, artists: artists.length, albums: albums.length, library: libCount };
   if (!songs.length && !artists.length && !albums.length && !libCount) {
-    box.innerHTML = empty("🔍", "Aucun résultat", `Rien trouvé pour « ${q} ». Vérifie l'orthographe, essaie un seul mot, ou colle un lien Spotify, Deezer, Apple Music ou YouTube.`);
+    box.innerHTML = empty(icons.search, "Aucun résultat", `Rien trouvé pour « ${q} ». Vérifie l'orthographe, essaie un seul mot, ou colle un lien Spotify, Deezer, Apple Music ou YouTube.`);
     return;
   }
   if (!counts[searchUI.filter] && searchUI.filter !== "all") searchUI.filter = "all";
@@ -1759,7 +1764,7 @@ function drawResults(box) {
       ? `<a class="top-card" href="#/artist/${top.source}/${top.source_id}"><img class="round" src="${esc(top.picture_url || "")}" alt=""><div class="t">${hlHtml(top.name, q)}</div><div class="s">Artiste</div></a>`
       : songs[0] ? `<button class="top-card" data-top><img src="${esc(big(songs[0].cover_url, 300))}" alt=""><div class="t">${hlHtml(songs[0].title, q)}</div><div class="s">Titre · ${esc(songs[0].artist)}</div></button>` : "";
     body = (songs.length ? section("Meilleur résultat", `<div class="top-result">${topHtml}<div>${trackTable(songs.slice(0, 5), name, { numbers: false, showAlbum: false, ...songOpts })}</div></div>`) : "")
-      + (libCount ? section("Dans ta bibliothèque", (lib.tracks.length ? trackTable(lib.tracks.slice(0, 4), "Ta bibliothèque", { numbers: false, showAlbum: false, hl: q }) : "")
+      + (libCount ? section("Dans tes écoutes", (lib.tracks.length ? trackTable(lib.tracks.slice(0, 4), "Tes écoutes", { numbers: false, showAlbum: false, ...songOpts }) : "")
         + (lib.playlists.length ? `<div class="shelf">${lib.playlists.slice(0, 6).map(playlistCard).join("")}</div>` : ""), seeAll("library")) : "")
       + shelf("Artistes", artists.map(artistCard), { kind: "round" })
       + shelf("Albums", albums.map(albumCard))
@@ -1772,7 +1777,7 @@ function drawResults(box) {
   } else if (f === "albums") {
     body = section("Albums", `<div class="grid">${albums.map(albumCard).join("")}</div>`);
   } else if (f === "library") {
-    body = (lib.tracks.length ? section("Titres de ta bibliothèque", trackTable(lib.tracks, "Ta bibliothèque", { hl: q })) : "")
+    body = (lib.tracks.length ? section("Titres", trackTable(lib.tracks, "Tes écoutes", songOpts)) : "")
       + (lib.playlists.length ? section("Playlists", `<div class="grid">${lib.playlists.map(playlistCard).join("")}</div>`) : "");
   }
   box.innerHTML = chips + body;
@@ -1843,7 +1848,7 @@ function bindPageSearch({ tracks, name, opts, noun, addTo }) {
       const shownOpts = opts.ctx?.entries ? { ...opts, ctx: { ...opts.ctx, entries: idx.map((i) => opts.ctx.entries[i]) } } : opts;
       box.innerHTML = idx.length
         ? trackTable(idx.map((i) => tracks[i]), name, shownOpts)
-        : empty("🔍", "Aucun titre", `Rien dans ${noun} pour « ${raw} ».`);
+        : empty(icons.search, "Aucun titre", `Rien dans ${noun} pour « ${raw} ».`);
       bindPage(box);
     }, 120);
   });
@@ -2185,7 +2190,7 @@ async function viewUserPlaylist(id) {
   }) + progress + importBanner(p)
     + (p.import_error ? `<p class="${p.import_status === "failed" ? "error-text" : "muted"}">${esc(p.import_error)}</p>` : "")
     + pageSearchBar({ show: tracks.length > 5, noun: "cette playlist", canAdd })
-    + `<div id="pl-tracks">${tracks.length ? trackTable(tracks, p.name, { ctx }) : empty("♫", "Playlist vide", "Ajoute des titres avec « Ajouter des morceaux », le bouton … d'un titre, ou depuis le lecteur.")}</div>`);
+    + `<div id="pl-tracks">${tracks.length ? trackTable(tracks, p.name, { ctx }) : empty(icons.note, "Playlist vide", "Ajoute des titres avec « Ajouter des morceaux », le bouton … d'un titre, ou depuis le lecteur.")}</div>`);
 }
 
 function playlistMenu(p) {
@@ -2228,23 +2233,76 @@ async function viewSmart(id) {
   ]);
   const meta = lists.find((s) => s.id === id) || { title: "Playlist intelligente", subtitle: "" };
   return page(hero({ cover: tracks[0]?.cover_url, kind: "Playlist intelligente", title: meta.title, info: meta.subtitle, list: register(tracks, meta.title) })
-    + (tracks.length ? trackTable(tracks, meta.title) : empty("✦", "Rien pour l'instant", "Cette playlist se remplit toute seule avec tes écoutes.")));
+    + (tracks.length ? trackTable(tracks, meta.title) : empty(icons.sparkles, "Rien pour l'instant", "Cette playlist se remplit toute seule avec tes écoutes.")));
 }
 
 async function viewMix(id) {
   $("#content").innerHTML = skeleton("");
   const mix = (await api("/home/mixes")).find((m) => m.id === id);
-  if (!mix) return page(empty("♫", "Mix introuvable", "Il a peut-être été renouvelé."));
+  if (!mix) return page(empty(icons.note, "Mix introuvable", "Il a peut-être été renouvelé."));
   return page(hero({ cover: mix.covers[0], kind: "Mix Sona", title: mix.title, info: mix.subtitle, list: register(mix.tracks, mix.title) })
     + trackTable(mix.tracks, mix.title));
 }
 
-const LIB_KINDS = [["playlists", "Playlists"], ["tracks", "Titres"], ["albums", "Albums"], ["artists", "Artistes"], ["downloads", "Téléchargés"]];
+const LIB_KINDS = [["playlists", "Playlists", "list"], ["tracks", "Titres", "note"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
+
+/** « Mes fichiers » : ses propres audios, vérifiés par le serveur, écoutables par soi seul. */
+async function myFiles() {
+  const data = await api("/uploads");
+  const tracks = data.tracks;
+  const list = register(tracks, "Mes fichiers");
+  const mb = (b) => b >= 1073741824 ? `${+(b / 1073741824).toFixed(1)} Go`.replace(".", ",") : `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace(".", ",")} Mo`;
+  setTimeout(() => {
+    const input = $("#up-input");
+    $("[data-upload]")?.addEventListener("click", () => input.click());
+    input?.addEventListener("change", () => sendFiles([...input.files], data.max_file_bytes));
+  });
+  return `<p class="page-sub">${plural(tracks.length, "fichier")} · ${mb(data.used_bytes)} sur ${mb(data.quota_bytes)} · toi seul peux les écouter</p>
+    <div class="pill-row"><button class="btn" data-upload>${icons.plus} Ajouter des fichiers</button>
+      ${tracks.length ? `<button class="btn ghost" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button>` : ""}</div>
+    <input type="file" id="up-input" accept=".mp3,.m4a,.flac,.wav,.ogg,audio/*" multiple hidden>
+    <p class="muted" id="up-status" role="status"></p>
+    ${tracks.length ? trackTable(tracks, "Mes fichiers", { showAlbum: true }) : empty(icons.note, "Aucun fichier", "Ajoute tes MP3, M4A, FLAC, WAV ou OGG (100 Mo par fichier) : ils rejoignent ta bibliothèque et tes playlists.")}`;
+}
+
+/** Envoi un par un ; chaque refus dit pourquoi, sans arrêter les suivants. */
+async function sendFiles(files, maxBytes) {
+  const refused = [];
+  let sent = 0;
+  for (const [i, file] of files.entries()) {
+    const status = $("#up-status");
+    if (status) status.textContent = `Envoi et vérification ${i + 1}/${files.length} : ${file.name}`;
+    try {
+      if (file.size > maxBytes) throw new Error("Fichier trop lourd (100 Mo maximum).");
+      await api(`/uploads?filename=${encodeURIComponent(file.name.slice(-250))}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+      sent++;
+    } catch (e) { refused.push(`${file.name} : ${e.message}`); }
+  }
+  heardCache = { at: 0, data: null };
+  await route();
+  const status = $("#up-status");
+  if (status && refused.length) status.textContent = refused.join(" · ");
+  if (sent) toast(`${plural(sent, "fichier")} ajouté${sent > 1 ? "s" : ""}`);
+}
+
+async function deleteUpload(t) {
+  if (!(await confirmSheet(`Supprimer « ${t.title} » ? Le fichier sera effacé du serveur, de tes playlists et de ta bibliothèque.`, "Supprimer"))) return;
+  try {
+    await api(`/uploads/${encodeURIComponent(t.source_id)}`, { method: "DELETE" });
+    state.liked.delete(trackKey(t));
+    heardCache = { at: 0, data: null };
+    toast("Fichier supprimé");
+    route();
+  } catch (e) { toast(e.message); }
+}
 
 async function viewLibrary(kind) {
   if (!LIB_KINDS.some(([k]) => k === kind)) kind = "playlists";
-  const seg = `<div class="segmented">${LIB_KINDS.map(([k, label]) => `<a href="#/library/${k}" class="${k === kind ? "on" : ""}">${label}</a>`).join("")}</div>`;
+  const seg = `<nav class="segmented lib-tabs" aria-label="Bibliothèque">${LIB_KINDS.map(([k, label, icon]) => `<a href="#/library/${k}" ${k === kind ? 'class="on" aria-current="page"' : ""}>${icons[icon]}${label}</a>`).join("")}</nav>`;
   $("#content").innerHTML = page(`<h1 class="page-title">Bibliothèque</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
+  // Sur téléphone les onglets défilent : celui de la page doit se voir.
+  const showTab = () => $(".lib-tabs .on")?.scrollIntoView({ inline: "center", block: "nearest" });
+  setTimeout(showTab, 400);
   let body = "";
   if (kind === "playlists") {
     const [playlists, smart] = await Promise.all([api("/me/playlists").catch(() => []), api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => [])]);
@@ -2268,14 +2326,16 @@ async function viewLibrary(kind) {
           href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name,
           subtitle: importing ? `Import… ${p.import_done}/${p.import_total ?? "?"}` : p.import_status === "failed" ? "Import impossible" : `${plural(p.track_count, "titre")}${p.is_owner === false ? ` · ${p.owner_name}` : ""}`,
         });
-      }).join("")}</div>` : empty("♫", "Aucune playlist", "Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.")}</section>`;
+      }).join("")}</div>` : empty(icons.note, "Aucune playlist", "Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.")}</section>`;
   } else if (kind === "tracks") {
     const data = await api("/library/track?limit=500").catch(() => ({ items: [] }));
     const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
     state.liked = new Set(tracks.map(trackKey));
     const list = register(tracks, "Tes titres");
     body = tracks.length ? `<p class="page-sub">${plural(tracks.length, "titre")}</p><div class="pill-row"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button></div>${trackTable(tracks, "Tes titres")}`
-      : empty("♡", "Rien ici pour l'instant", "Ajoute des titres avec le cœur, ici ou dans l'app.");
+      : empty(icons.heart, "Rien ici pour l'instant", "Ajoute des titres avec le cœur, ici ou dans l'app.");
+  } else if (kind === "files") {
+    body = await myFiles();
   } else if (kind === "downloads") {
     const tracks = offline.meta;
     const list = register(tracks, "Téléchargés");
@@ -2283,7 +2343,7 @@ async function viewLibrary(kind) {
     try { const e = await navigator.storage?.estimate?.(); if (e?.usage) usage = ` · ${(e.usage / 1048576).toFixed(0)} Mo utilisés`; } catch {}
     setTimeout(() => $("[data-dl-clear]")?.addEventListener("click", async () => { await offlineClear(); toast("Téléchargements supprimés"); route(); }));
     body = tracks.length ? `<p class="page-sub">${plural(tracks.length, "titre")}${usage}</p><div class="pill-row"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button><button class="btn ghost" data-dl-clear>${icons.trash} Tout supprimer</button></div>${trackTable(tracks, "Téléchargés")}`
-      : empty("⬇️", "Aucun titre téléchargé", offline.supported ? "Dans le menu « ⋯ » d'un titre, ou avec le bouton de l'album : « Télécharger pour l'écoute hors ligne »." : "Le hors ligne n'est pas disponible dans ce navigateur.");
+      : empty(icons.download, "Aucun titre téléchargé", offline.supported ? "Dans le menu « ⋯ » d'un titre, ou avec le bouton de l'album : « Télécharger pour l'écoute hors ligne »." : "Le hors ligne n'est pas disponible dans ce navigateur.");
   } else {
     const k = kind === "albums" ? "album" : "artist";
     const data = await api(`/library/${k}?limit=500`).catch(() => ({ items: [] }));
@@ -2291,7 +2351,7 @@ async function viewLibrary(kind) {
     (k === "album" ? state.likedAlbums = new Set(items.map(trackKey)) : state.likedArtists = new Set(items.map(trackKey)));
     body = items.length ? `<div class="grid ${k === "artist" ? "round-grid" : ""}">${items.map((i) => card({
       href: `#/${k}/${i.source}/${i.source_id}`, cover: i.cover_url, title: i.title, subtitle: i.subtitle || "", round: k === "artist",
-    })).join("")}</div>` : empty(k === "album" ? "💿" : "🎤", "Rien ici pour l'instant", `Ajoute ${k === "album" ? "un album" : "un artiste"} avec le cœur de sa fiche.`);
+    })).join("")}</div>` : empty(k === "album" ? icons.disc : icons.mic, "Rien ici pour l'instant", `Ajoute ${k === "album" ? "un album" : "un artiste"} avec le cœur de sa fiche.`);
   }
   return page(`<h1 class="page-title">Bibliothèque</h1>${seg}${body}`);
 }
@@ -2405,7 +2465,7 @@ function importFix(p, item, onFixed) {
     const box = $(".imp-results", wrap);
     box.innerHTML = `<div class="loading-row"><span class="spinner"></span></div>`;
     results = ((await api(`/search?q=${encodeURIComponent(q)}`).catch(() => ({ tracks: [] }))).tracks || []).slice(0, 8);
-    box.innerHTML = results.length ? results.map((t, k) => `<button class="imp-pick" data-pick="${k}"><img src="${esc(big(t.cover_url, 120))}" alt=""><span><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.album ? ` · ${esc(t.album)}` : ""}</small></span><em>${t.duration_seconds ? clock(t.duration_seconds * 1000) : ""}</em></button>`).join("")
+    box.innerHTML = results.length ? results.map((t, k) => `<button class="imp-pick" data-pick="${k}"><img src="${esc(big(t.cover_url, 120))}" alt=""><span><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.album ? ` · ${esc(t.album)}` : ""}</small></span><em>${t.duration_seconds ? fmt(t.duration_seconds) : ""}</em></button>`).join("")
       : `<p class="muted">Aucun résultat.</p>`;
   };
   $(".imp-search", wrap).onsubmit = (e) => { e.preventDefault(); search(e.target.q.value.trim()); };
@@ -2493,7 +2553,7 @@ function bindHealth() {
     result("Essai de lecture d'une vidéo YouTube…");
     try {
       const got = await api("/admin/streaming/selftest", { method: "POST" });
-      result(got.ok ? `✅ YouTube répond (${got.message}).` : `❌ ${got.message}`, !got.ok);
+      result(got.ok ? `YouTube répond (${got.message}).` : got.message, !got.ok);
     } catch (err) { result(err.message, true); }
   });
   $("#ytdlp-update")?.addEventListener("click", async () => {
@@ -2597,17 +2657,6 @@ function djLoader(seed) {
     const q = new URLSearchParams({ title: seed.title, artist: seed.artist, exclude });
     return api(`/djradio/${encodeURIComponent(seed.source)}/${encodeURIComponent(seed.source_id)}?${q}`);
   };
-}
-
-async function startDJRadio(seed) {
-  if (partyGuest()) return toast("Tu es dans une écoute ensemble : c'est l'hôte qui choisit la musique");
-  toast(`Radio DJ à partir de « ${seed.title} »…`);
-  try {
-    const tracks = await djLoader(seed)();
-    state.shuffle = false;
-    playList([seed, ...tracks.filter((t) => !sameTrack(t, seed))], 0, `Radio · ${seed.title}`, { keepStation: true });
-    state.station = { name: `Radio · ${seed.title}`, loader: () => djLoader(state.queue[state.queue.length - 1])() };
-  } catch (e) { toast(e.message); }
 }
 
 /** File terminée : la radio continue, ou la lecture automatique (réglage
@@ -2771,7 +2820,6 @@ function playAt(index, { position = 0 } = {}) {
     audio.src = streamUrl(t);
     seekTo();
   }
-  djAnnounce(t, state.queue[index - 1]);
   remotePlay();
   reportNowPlaying(t, position);
   if ("mediaSession" in navigator) {
@@ -2806,11 +2854,16 @@ function reportNowPlaying(t, position = 0) {
   }).catch(() => {});
 }
 
+/** `auto` : fin naturelle (`true`, « répéter » s'applique) ou titre illisible (`"error"`, on passe vraiment). */
 async function next(auto = false) {
   // Invité d'une écoute ensemble : c'est l'hôte qui enchaîne.
   if (partyGuest()) return auto ? undefined : partyIntercept("next");
   if (!auto && remoteDevice()) return sendCommand(remoteDevice().id, "next");
-  if (state.repeat && auto) { audio.currentTime = 0; audio.play(); return; }
+  if (state.repeat && auto === true) {
+    // Chaque nouvelle écoute en boucle compte (statistiques, Last.fm).
+    Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, startedAt: new Date().toISOString() });
+    audio.currentTime = 0; audio.play(); return;
+  }
   if (state.index + 1 >= state.queue.length) await extendQueue();
   if (state.index + 1 < state.queue.length) playAt(state.index + 1);
   else if (auto) { audio.pause(); renderTopbar(); }
@@ -2826,7 +2879,7 @@ function prev() {
 /** Pause assez longue pour que la connexion au flux soit morte (le serveur a pu
     renouveler l'adresse du titre entre-temps). */
 const STALE_PAUSE_MS = 3 * 60 * 1000;
-const audioRetry = { count: 0, pausedAt: 0 };
+const audioRetry = { count: 0, pausedAt: 0, failed: 0 };
 
 /** Recharge le titre en cours au même endroit (nouvelle connexion au serveur). */
 function reloadAudio(position, play) {
@@ -2846,7 +2899,7 @@ function resumePlayback() {
   audio.play().catch(() => {});
 }
 audio.addEventListener("pause", () => { audioRetry.pausedAt = Date.now(); });
-audio.addEventListener("playing", () => { audioRetry.count = 0; audioRetry.pausedAt = 0; });
+audio.addEventListener("playing", () => { audioRetry.count = 0; audioRetry.pausedAt = 0; audioRetry.failed = 0; });
 
 function toggle() {
   if (partyIntercept("toggle")) return;
@@ -2890,6 +2943,15 @@ function refreshCurrentMarks() {
   });
 }
 
+/** Aléatoire / répéter : sur l'appareil piloté quand le lecteur sert de télécommande. */
+function toggleOption(option) {
+  const remote = remoteDevice();
+  if (remote) return sendCommand(remote.id, option);
+  state[option] = !state[option];
+  renderTopbar();
+  startConnect.now?.();
+}
+
 // ── Lecteur du haut ───────────────────────────────────────────────────────
 
 function renderTopbar() {
@@ -2904,11 +2966,11 @@ function renderTopbar() {
   const volumeShown = remote ? (state.connect.pendingVolume ?? remote.volume ?? 1) : vol.level;
   bar.innerHTML = `
     <div class="transport">
-      <button class="tbtn small ${state.shuffle ? "on" : ""}" data-act="shuffle" title="Aléatoire">${icons.shuffle}</button>
+      <button class="tbtn small ${(remote ? remote.shuffle : state.shuffle) ? "on" : ""}" data-act="shuffle" title="Aléatoire">${icons.shuffle}</button>
       <button class="tbtn" data-act="prev" title="Précédent">${icons.prev}</button>
       <button class="tbtn big" data-act="toggle" title="Lecture/Pause (espace)">${playingIcon}</button>
       <button class="tbtn" data-act="next" title="Suivant">${icons.next}</button>
-      <button class="tbtn small ${state.repeat ? "on" : ""}" data-act="repeat" title="Répéter le titre">${icons.repeat}</button>
+      <button class="tbtn small ${(remote ? remote.repeat && remote.repeat !== "off" : state.repeat) ? "on" : ""}" data-act="repeat" title="Répéter le titre">${icons.repeat}</button>
     </div>
     ${grip()}
     ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" src="${esc(big(t.cover_url, 120))}" alt="">
@@ -2919,12 +2981,10 @@ function renderTopbar() {
       : `<div class="lcd idle"><span>${icons.note}</span></div>`}
     ${grip()}
     <div class="right-tools">
-      ${desktop ? `<button class="tbtn small opt-1 ${desk.clients.length ? "on" : ""}" data-act="remote" title="Télécommande : pilote ce PC depuis ton téléphone">${icons.phone}</button>
-      <button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>` : ""}
+      ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>` : ""}
       <button class="tbtn small ${remote || otherDevices().length ? "on" : ""}" data-act="devices" title="Relais : tes appareils">${icons.devices}</button>
       ${t ? `<button class="tbtn small ${liked ? "on" : ""}" data-act="like" title="Bibliothèque">${liked ? icons.heartFill : icons.heart}</button>` : ""}
       <button class="tbtn small opt-2 ${panelTab() === "lyrics" ? "on" : ""}" data-act="lyrics" title="Paroles">${icons.quote}</button>
-      ${soundAvailable && !isMobile() ? `<button class="tbtn small opt-1 ${viz.el ? "on" : ""}" data-act="viz" title="Visualiseur">${icons.wave}</button>` : ""}
       <button class="tbtn small opt-2 ${panelTab() === "queue" ? "on" : ""}" data-act="queue" title="À suivre">${icons.queue}</button>
       <button class="tbtn small more-tools" data-act="tools" title="Plus">${icons.more}</button>
       <div class="volume" title="${remote ? `Volume de ${esc(remote.name)}` : `Volume : ${volLabel(volumeShown)} — molette pour régler finement`}"><button class="vol-icon" data-act="volume" title="Volume et préréglages">${volIcon(volumeShown)}</button><input type="range" class="slider" id="vol" min="0" max="1" step="0.005" value="${volumeShown}" style="--p:${volumeShown * 100}%" aria-label="Volume">${remote ? "" : `<span class="vol-pct" id="vol-pct">${volLabel(volumeShown)}</span>`}</div>
@@ -2937,17 +2997,14 @@ function renderTopbar() {
     if (act === "devices") return toggleDevices();
     if (act === "volume") return remoteDevice() ? null : volumeSheet();
     if (act === "tools") return toolsSheet();
-    if (act === "remote") return openRemotePairing();
     if (act === "mini") return desktop?.set("mini", !desk.mini);
     if (act === "toggle") toggle();
     if (act === "prev") prev();
     if (act === "next") next();
-    if (act === "shuffle") { state.shuffle = !state.shuffle; renderTopbar(); startConnect.now?.(); }
-    if (act === "repeat") { state.repeat = !state.repeat; renderTopbar(); startConnect.now?.(); }
+    if (act === "shuffle" || act === "repeat") toggleOption(act);
     if (act === "like" && t) toggleLike(t);
     if (act === "open") openNowPlaying(state.npTab);
     if (act === "lyrics") return drawerMode() ? toggleDrawer("lyrics") : openNowPlaying("lyrics", true);
-    if (act === "viz") viz.el ? closeVisualizer() : openVisualizer();
     if (act === "queue") return drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true);
     if (act === "seek" && remote && t?.duration_seconds) {
       const rect = e.target.closest(".progress").getBoundingClientRect();
@@ -4328,7 +4385,7 @@ function renderLyrics() {
   if (!ly) { box.innerHTML = `<div class="lyrics"><p class="none">Chargement des paroles…</p></div>`; return; }
   const cur = state.queue[state.index];
   if (!ly.lines.length) {
-    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? "♪ Instrumental" : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p>`}</div>`;
+    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? `${icons.note} Instrumental` : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p>`}</div>`;
     return;
   }
   const tools = ly.synced && cur ? `<div class="lyr-tools" title="Paroles décalées ? Avance ou retarde-les">
@@ -4344,7 +4401,7 @@ function renderLyrics() {
       const backs = l.timed.map((w, k) => (w.back ? word(w, k) : "")).join("");
       return `<p data-l="${i}">${main}${backs ? `<span class="bk">${backs}</span>` : ""}</p>`;
     }
-    return `<p data-l="${i}">${esc(l.text || "♪")}</p>`;
+    return `<p data-l="${i}">${l.text ? esc(l.text) : icons.note}</p>`;
   };
   const foot = `<div class="lyr-foot">${esc(lyricsSourceLabel(ly))}</div>`;
   box.innerHTML = `${tools}<div class="lyrics ${ly.synced ? "" : "plain"}" id="lyr">${ly.lines.map(line).join("")}${foot}</div>`;
@@ -4665,7 +4722,10 @@ async function followSeparation(t, gen) {
     try {
       st = requested ? await api(karaokePath(t)) : await api(karaokePath(t), { method: "POST" });
       requested = true;
-    } catch {}
+    } catch (e) {
+      // Refus définitif (fichier perso, compte invité, trop de demandes) : dit une fois, sans réessayer en boucle.
+      if ([400, 403, 404, 429].includes(e.status) && sing.gen === gen) { sing.status = e.message; renderSing(); return; }
+    }
     if (sing.gen !== gen) return;
     if (st?.status === "ready") {
       const quality = st.quality || "hq";
@@ -4926,9 +4986,7 @@ function toolsSheet() {
   actionSheet("", [
     hidden("lyrics") && { icon: icons.quote, label: "Paroles", run: () => openNowPlaying("lyrics", true) },
     hidden("queue") && { icon: icons.queue, label: "À suivre", run: () => openNowPlaying("queue", true) },
-    hidden("viz") && { icon: icons.wave, label: "Visualiseur", run: () => (viz.el ? closeVisualizer() : openVisualizer()) },
     hidden("mini") && { icon: icons.miniPlayer, label: "Mini-lecteur", checked: desk.mini, run: () => desktop?.set("mini", !desk.mini) },
-    hidden("remote") && { icon: icons.phone, label: "Télécommande", sub: "Pilote ce PC depuis ton téléphone", run: openRemotePairing },
     { icon: icons.speaker, label: "Volume et préréglages", sub: volLabel(vol.level), run: volumeSheet },
   ]);
 }
@@ -4966,7 +5024,7 @@ async function volumeSheet() {
     <p class="muted vs-hint">${icons.pencil} enregistre le volume actuel dans le préréglage.</p>
     ${deskSettings ? `<div class="set-group">${toggleRow("vs-voice", "Mode vocal automatique",
       "Quand Discord (ou une autre app) utilise ton micro, Sona passe sur « En vocal », puis revient au volume d'avant à la fin de l'appel.", deskSettings.micWatch !== false)}</div>
-      ${vol.voice.active ? `<p class="muted vs-hint">🎧 En vocal en ce moment${vol.voice.apps.length ? ` (${esc(vol.voice.apps.join(", "))})` : ""}.</p>` : ""}` : ""}`);
+      ${vol.voice.active ? `<p class="muted vs-hint">${icons.headphones} En vocal en ce moment${vol.voice.apps.length ? ` (${esc(vol.voice.apps.join(", "))})` : ""}.</p>` : ""}` : ""}`);
   const range = $("#vs-range", wrap);
   range.oninput = () => setVolume(+range.value / 100);
   bindVolumeWheel($(".vs-main", wrap));
@@ -4992,7 +5050,7 @@ function micChanged({ inUse, apps }) {
     vol.voice = { active: true, before: vol.level, apps: vol.voice.apps };
     if (vol.level > level) {
       setVolume(level, { save: false });
-      toast(`🎧 En vocal${apps?.length ? ` sur ${apps[0]}` : ""} : volume baissé à ${volLabel(level)}`);
+      toast(`En vocal${apps?.length ? ` sur ${apps[0]}` : ""} : volume baissé à ${volLabel(level)}`);
     }
   } else if (!inUse && vol.voice.active) {
     const before = vol.voice.before;
@@ -5007,6 +5065,11 @@ function micChanged({ inUse, apps }) {
 // ── Reconnaître un titre ─────────────────────────────────────────────────
 // Le micro écoute 8 s, le serveur identifie l'extrait (service de Shazam)
 // et le retrouve dans Sona ; il est rangé dans la playlist « Entendu dehors ».
+
+/** Téléphones : pas sur Windows (ni l'app, ni le navigateur). */
+function canRecognize() {
+  return !/Windows/.test(navigator.userAgent) && !!navigator.mediaDevices?.getUserMedia && !!window.MediaRecorder;
+}
 
 async function recognizeSheet() {
   let stream;
@@ -5047,7 +5110,7 @@ async function recognizeSheet() {
         ${t ? `<button class="btn" data-rec-play>${icons.play} Écouter dans Sona</button><small class="muted" id="rec-saved"></small>` : `<small class="muted">Introuvable dans le catalogue de Sona.</small>`}`;
       if (t) {
         $("[data-rec-play]", box).onclick = () => { wrap.close(); playList([t], 0, "Entendu dehors"); };
-        saveHeard(t).then((ok) => { const el = $("#rec-saved", box); if (el && ok) el.textContent = "✓ Ajouté à « Entendu dehors »"; });
+        saveHeard(t).then((ok) => { const el = $("#rec-saved", box); if (el && ok) el.textContent = "Ajouté à « Entendu dehors »"; });
       }
     }
   } catch (e) {
@@ -5093,7 +5156,7 @@ const sound = {
 const soundAvailable = !isIOS;
 
 function soundWanted() {
-  return soundAvailable && (sound.eq.some((g) => Math.abs(g) > 0.05) || sound.normalize || sound.fade > 0 || sound.visual || sound.reactiveBg);
+  return soundAvailable && (sound.eq.some((g) => Math.abs(g) > 0.05) || sound.normalize || sound.fade > 0 || sound.reactiveBg);
 }
 
 /** Branche le lecteur sur l'égaliseur (une fois, à la première option activée). */
@@ -5259,7 +5322,7 @@ function saveResume(force = false) {
   resumeSavedAt = Date.now();
   const start = Math.max(0, state.index - 20);
   store.set("sona.resume", JSON.stringify({
-    queue: state.queue.slice(start, start + 150).map(cleanTrack), index: state.index - start,
+    queue: state.queue.slice(start, start + 150).map(cleanTrack), index: state.index - start, who: account?.username || null,
     position: Math.floor(audio.currentTime || 0), name: state.name || "", at: Date.now(),
   }));
 }
@@ -5273,6 +5336,7 @@ function restoreResume() {
   let saved = null;
   try { saved = JSON.parse(store.get("sona.resume")); } catch {}
   if (!saved?.queue?.length || Date.now() - (saved.at || 0) > 14 * 86400e3) return;
+  if (saved.who && saved.who !== account?.username) return; // la file d'un autre compte de cet appareil
   const t = saved.queue[saved.index];
   if (!t) return;
   state.queue = saved.queue;
@@ -5308,90 +5372,6 @@ function watchHeadphones() {
     audio.pause();
     toast("Sortie audio débranchée : pause");
   });
-}
-
-// ── Visualiseur plein écran (ordinateur) ──────────────────────────────────
-
-const viz = { el: null, raf: 0 };
-
-function openVisualizer() {
-  if (!soundAvailable) return toast("Le visualiseur est sur ordinateur (et dans le lecteur de l'app iPhone)");
-  if (!state.queue[state.index]) return toast("Lance un titre d'abord");
-  sound.visual = true;
-  if (!ensureSound()) { sound.visual = false; return toast("Visualiseur indisponible sur ce navigateur"); }
-  closeVisualizer();
-  sound.visual = true;
-  const el = document.createElement("div");
-  el.className = "viz";
-  el.innerHTML = `<div class="viz-bg"><img alt=""></div><canvas></canvas>
-    <div class="viz-meta"><img class="viz-art" alt=""><div><b></b><span></span></div></div>
-    <div class="viz-tools"><button data-viz="full" title="Plein écran (F)">⛶</button><button data-viz="close" title="Fermer (Échap)">${icons.close}</button></div>`;
-  document.body.append(el);
-  viz.el = el;
-  const canvas = $("canvas", el);
-  const g = canvas.getContext("2d");
-  const data = new Uint8Array(sound.analyser.frequencyBinCount);
-  let shownKey = "";
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => {});
-  const onKey = (e) => {
-    if (e.key === "Escape") closeVisualizer();
-    if (e.key === "f" || e.key === "F") toggleFull();
-  };
-  document.addEventListener("keydown", onKey);
-  el._cleanup = () => document.removeEventListener("keydown", onKey);
-  el.onclick = (e) => {
-    const act = e.target.closest("[data-viz]")?.dataset.viz;
-    if (act === "close") closeVisualizer();
-    if (act === "full") toggleFull();
-  };
-  renderTopbar();
-  const draw = () => {
-    viz.raf = requestAnimationFrame(draw);
-    const cur = state.queue[state.index];
-    const key = cur ? trackKey(cur) : "";
-    if (cur && key !== shownKey) {
-      shownKey = key;
-      $(".viz-bg img", el).src = big(cur.cover_url, 600);
-      $(".viz-art", el).src = big(cur.cover_url, 300);
-      $(".viz-meta b", el).textContent = cur.title;
-      $(".viz-meta span", el).textContent = cur.artist;
-    }
-    const w = (canvas.width = el.clientWidth * devicePixelRatio);
-    const h = (canvas.height = el.clientHeight * devicePixelRatio);
-    sound.analyser.getByteFrequencyData(data);
-    g.clearRect(0, 0, w, h);
-    // Barres en miroir depuis le centre : les basses au milieu, les aigus aux bords.
-    const bars = 64;
-    const step = w / (bars * 2);
-    const bw = step * 0.62;
-    const grad = g.createLinearGradient(0, h * 0.78, 0, h * 0.2);
-    grad.addColorStop(0, "rgba(250,45,108,.95)");
-    grad.addColorStop(1, "rgba(139,92,246,.85)");
-    g.fillStyle = grad;
-    for (let i = 0; i < bars; i++) {
-      const bin = Math.min(data.length - 1, Math.floor(Math.pow(i / bars, 1.8) * data.length * 0.7));
-      const v = data[bin] / 255;
-      const bh = Math.max(4 * devicePixelRatio, Math.pow(v, 1.4) * h * 0.55);
-      for (const side of [-1, 1]) {
-        const x = w / 2 + side * (i * step + step / 2) - bw / 2;
-        g.beginPath();
-        g.roundRect(x, h * 0.78 - bh, bw, bh, bw / 2);
-        g.fill();
-      }
-    }
-  };
-  draw();
-}
-
-function closeVisualizer() {
-  if (!viz.el) return;
-  cancelAnimationFrame(viz.raf);
-  viz.el._cleanup?.();
-  viz.el.remove();
-  viz.el = null;
-  sound.visual = false;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  renderTopbar();
 }
 
 // ── Relais ─────────────────────────────────────────────────────────
@@ -5542,6 +5522,8 @@ function showLoginRequests(list) {
 }
 
 function startConnect() {
+  // Une seule boucle par page : se reconnecter en ajoutait une à chaque fois (requêtes et écouteurs en double).
+  if (startConnect.now) return;
   document.addEventListener("pointerdown", () => { state.connect.pointerDown = true; });
   document.addEventListener("pointerup", () => { state.connect.pointerDown = false; });
   // Connexion qui attend les nouvelles : le serveur répond dès qu'une
@@ -5550,6 +5532,7 @@ function startConnect() {
     // Même onglet en arrière-plan : une commande de l'iPhone doit arriver
     // tout de suite (une seule requête ouverte, rien de coûteux).
     for (;;) {
+      if (!account) { await new Promise((r) => setTimeout(r, 3000)); continue; } // déconnecté : on attend
       const ok = await connectSync(25);
       if (ok === false) await new Promise((r) => setTimeout(r, 3000));
     }
@@ -5635,6 +5618,20 @@ async function sendCommand(target, action, extra = {}) {
   // Réponse immédiate à l'écran, confirmée par le serveur juste après.
   const session = state.connect.session;
   const dev = state.connect.devices.find((d) => d.id === target);
+  if (action === "seek" && session?.device_id === target) {
+    session.position = extra.position;
+    state.connect.receivedAt = Date.now();
+    updateProgress();
+  }
+  if (dev && (action === "shuffle" || action === "repeat")) {
+    // La page « Appareils » a déjà basculé sa propre copie avant d'appeler.
+    if (!extra.shown) {
+      if (action === "shuffle") dev.shuffle = !dev.shuffle;
+      else dev.repeat = dev.repeat && dev.repeat !== "off" ? "off" : "one";
+    }
+    renderTopbar();
+  }
+  delete extra.shown;
   if ((action === "toggle" || action === "play" || action === "pause") && (dev || session?.device_id === target)) {
     const now = deviceNow(dev || { id: target });
     const paused = action === "toggle" ? !now.paused : action === "pause";
@@ -5649,7 +5646,8 @@ async function sendCommand(target, action, extra = {}) {
   try {
     await api("/connect/command", { method: "POST", body: JSON.stringify({ device_id: deviceId, target, action, ...extra }) });
     setTimeout(() => startConnect.now?.(), 700);
-  } catch (e) { toast(e.message); }
+    return true;
+  } catch (e) { toast(e.message); return false; }
 }
 
 /** « Écouter sur… » : la musique part sur cet appareil, à la même seconde. */
@@ -5660,7 +5658,8 @@ async function listenOn(device) {
     return;
   }
   await connectSync(); // position à jour avant l'envoi
-  await sendCommand(device.id, "transfer");
+  // Refusé (appareil parti, rien à envoyer) : la musique continue ici, le message d'erreur est déjà affiché.
+  if (!(await sendCommand(device.id, "transfer"))) return;
   audio.pause();
   toast(`Musique envoyée sur ${device.name}`);
   closeDevices();
@@ -5977,7 +5976,7 @@ function bindDevicesPage() {
       if (opt === "like") target.liked = !target.liked;
       if (opt === "repeat") target.repeat = target.repeat === "off" ? "one" : "off";
       renderDevicesPage();
-      return sendCommand(target.id, opt);
+      return sendCommand(target.id, opt, { shown: true });
     }
     if (el("[data-dev-index]") && target) {
       haptic();
@@ -6000,7 +5999,7 @@ function bindDevicesPage() {
     }
     if (el("[data-dev-send]") && target) {
       await connectSync();
-      await sendCommand(target.id, "transfer");
+      if (!(await sendCommand(target.id, "transfer"))) return;
       audio.pause();
       return toast(`Musique envoyée sur ${target.name}`);
     }
@@ -6084,24 +6083,20 @@ async function refreshStatus() {
   if (ds) {
     const u = ds.updates || {};
     const r = ds.remote || {};
-    const phones = (r.clients || []).filter((x) => x.name !== "Stream Deck");
     const d = ds.discord || {};
     groups.push([`Sona pour ${desktop.platform === "darwin" ? "Mac" : "Windows"}`, [
       u.available && u.latest ? statusRow("warn", "Version", `${ds.version} · la ${u.latest.version} est disponible (Réglages → Mises à jour)`)
         : u.error ? statusRow("warn", "Version", `${ds.version} · vérification impossible : ${u.error}`)
         : statusRow("ok", "Version", `${ds.version} · à jour`),
-      !r.enabled ? statusRow("off", "Télécommande du téléphone", "Désactivée")
-        : r.running ? statusRow("ok", "Télécommande du téléphone", `Port ${r.port}${phones.length ? ` · ${phones.map((x) => x.name).join(", ")}` : " · aucun téléphone connecté"}`)
-        : statusRow("bad", "Télécommande du téléphone", r.error || "Arrêtée"),
       ds.streamDeck ? statusRow("ok", "Stream Deck", `Plugin connecté ${agoText(Date.now() - ds.streamDeck.since)}`)
-        : !r.running ? statusRow("bad", "Stream Deck", "La télécommande est arrêtée : le plugin ne peut pas joindre Sona")
+        : !r.enabled ? statusRow("off", "Stream Deck", "Désactivé dans les réglages")
+        : !r.running ? statusRow("bad", "Stream Deck", r.error || "Sona n'a pas pu ouvrir le lien avec le plugin")
         : statusRow("off", "Stream Deck", "Plugin non connecté : installe-le (version Windows, fichier .streamDeckPlugin) et ouvre le logiciel Stream Deck"),
       !d.wanted ? statusRow("off", "Statut Discord", "Désactivé")
         : d.connected ? statusRow("ok", "Statut Discord", "Connecté : « Écoute Sona » sur ton profil")
         : statusRow("warn", "Statut Discord", d.error || "Connexion à Discord…"),
       ds.shortcuts?.refused?.length ? statusRow("warn", "Raccourcis clavier", `${plural(ds.shortcuts.refused.length, "raccourci déjà pris", "raccourcis déjà pris")} par une autre app`)
         : statusRow(ds.shortcuts?.count ? "ok" : "off", "Raccourcis clavier", ds.shortcuts?.count ? plural(ds.shortcuts.count, "raccourci actif", "raccourcis actifs") : "Aucun"),
-      statusRow(ds.overlay ? "ok" : "off", "Paroles en surimpression", ds.overlay ? "Affichées" : "Masquées"),
       ds.iphone?.available ? statusRow("ok", "Sona sur l'iPhone", ds.iphone.devices ? plural(ds.iphone.devices, "iPhone vu", "iPhone vus") : "Aucun iPhone branché ou sur le Wi-Fi")
         : statusRow("warn", "Sona sur l'iPhone", "Module iPhone absent de cette version"),
     ]]);
@@ -6155,11 +6150,11 @@ function openSheet(html, { cls = "", onClose } = {}) {
 }
 
 /** Menu d'actions : [{ icon, label, sub, run, danger, checked }]. */
-function actionSheet(title, items, { header = "" } = {}) {
+function actionSheet(title, items, { header = "", cls = "" } = {}) {
   const wrap = openSheet(`${header || (title ? `<h2 class="sheet-title">${esc(title)}</h2>` : "")}
     <div class="menu">${items.filter(Boolean).map((item, i) => `<button class="menu-item ${item.danger ? "danger" : ""}" data-mi="${i}">
       <span class="mi-icon">${item.icon || ""}</span><span class="mi-text"><span class="mi-label">${esc(item.label)}</span>${item.sub ? `<span class="mi-sub">${esc(item.sub)}</span>` : ""}</span>
-      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`);
+      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`, { cls });
   const list = items.filter(Boolean);
   $$("[data-mi]", wrap).forEach((b) => (b.onclick = async () => {
     haptic();
@@ -6190,7 +6185,7 @@ function confirmSheet(text, confirm = "Confirmer") {
     let done = false;
     const wrap = openSheet(`<h2 class="sheet-title">${esc(text)}</h2>
       <div class="pill-row"><button class="btn ghost" data-no>Annuler</button><button class="btn danger" data-yes>${esc(confirm)}</button></div>`,
-      { onClose: () => { if (!done) { done = true; resolve(false); } } });
+      { cls: "confirm-sheet", onClose: () => { if (!done) { done = true; resolve(false); } } });
     $("[data-yes]", wrap).onclick = () => { done = true; resolve(true); wrap.close(); };
     $("[data-no]", wrap).onclick = () => { done = true; resolve(false); wrap.close(); };
   });
@@ -6209,7 +6204,6 @@ function trackMenu(t, ctx = null, index = -1) {
     !playing && { icon: icons.queue, label: "Ajouter à la file d'attente", run: () => addToQueue(t) },
     { icon: icons.plus, label: "Ajouter à une playlist…", run: () => addToPlaylistSheet([t]) },
     { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque", run: () => toggleLike(t) },
-    { icon: icons.radio, label: "Lancer la radio DJ", sub: "Des titres qui s'enchaînent bien avec celui-ci", run: () => startDJRadio(t) },
     t.artist_source_id && { icon: icons.sparkles, label: "Si tu aimes ce titre…", sub: "Une radio d'artistes proches que tu n'as jamais écoutés", run: () => startDiscoverRadio(t) },
     party.state && { icon: icons.headphones, label: party.state.is_host ? "Jouer ensuite dans la session" : "Proposer à la session", run: () => partyPropose(t) },
     t.artist_source_id && { icon: icons.user, label: "Aller à l'artiste", run: () => { closeNowPlaying(); go(`#/artist/${artistSrc(t)}/${t.artist_source_id}`); } },
@@ -6221,8 +6215,9 @@ function trackMenu(t, ctx = null, index = -1) {
     playing && { icon: icons.sparkles, label: "Réagir à cet instant", sub: "Tes amis verront ta réaction à ce moment du titre", run: () => addMoment(t) },
     playing && { icon: icons.moon, label: sleep.until ? `Minuteur : ${sleepLabel()}` : "Minuteur de sommeil", run: sleepMenu },
     playing && { icon: icons.tv, label: "Diffuser sur la TV ou la PS5", run: openCast },
-    playing && { icon: icons.flag, label: "Mauvaise version ?", sub: "Clip, live, remix… : une autre source est cherchée", run: () => reportWrongVersion(t) },
-    account?.is_admin && { icon: icons.pulse, label: "Diagnostic de lecture", sub: "Ce que le serveur trouve pour ce titre, et pourquoi il l'écarte", run: () => diagnoseTrack(t) },
+    playing && isOwner() && t.source !== "upload" && { icon: icons.flag, label: "Mauvaise version ?", sub: "Clip, live, remix… : une autre source est cherchée", run: () => reportWrongVersion(t) },
+    isOwner() && { icon: icons.pulse, label: "Diagnostic de lecture", sub: "Ce que le serveur trouve pour ce titre, et pourquoi il l'écarte", run: () => diagnoseTrack(t) },
+    t.source === "upload" && { icon: icons.trash, label: "Supprimer ce fichier", danger: true, run: () => deleteUpload(t) },
     entry && ctx.playlist?.can_edit && { icon: icons.trash, label: "Retirer de cette playlist", danger: true, run: async () => {
       await api(`/me/playlists/${ctx.playlist.id}/tracks/${entry.entry_id}`, { method: "DELETE" });
       toast("Retiré de la playlist"); route();
@@ -6237,15 +6232,17 @@ function trackMenu(t, ctx = null, index = -1) {
     { icon: icons.quote, label: "Crédits du titre", sub: "Artistes, compositeurs, producteurs, label…", run: () => creditsSheet(t) },
     { icon: icons.share, label: "Partager un lien Sona…", sub: "Page publique : pochette et extraits de 30 s", run: () => sonaShareSheet({ kind: "track", source: t.source, id: t.source_id, title: t.title, subtitle: t.artist, cover_url: t.cover_url }) },
     { icon: icons.globe, label: "Copier le lien de la plateforme", run: () => shareTrack(t) },
-  ], { header });
+  ], { header, cls: "mas-menu" });
 }
 
 /** Lance des titres sur un autre appareil (Relais) et le pilote. */
 async function playOnDevice(d, tracks, index = 0, name = "") {
-  const queue = tracks.slice(0, 150).map(cleanTrack);
+  // 150 titres au plus : une fenêtre autour du titre choisi (au-delà du 150ᵉ, un autre se lançait).
+  const first = Math.max(0, Math.min(index - 20, tracks.length - 150));
+  const queue = tracks.slice(first, first + 150).map(cleanTrack);
   try {
     await api("/connect/command", { method: "POST", body: JSON.stringify({
-      device_id: deviceId, target: d.id, action: "play_tracks", queue, index: Math.min(index, queue.length - 1), name: name || null,
+      device_id: deviceId, target: d.id, action: "play_tracks", queue, index: Math.min(index - first, queue.length - 1), name: name || null,
     }) });
     if (audio.src && !audio.paused) audio.pause();
     setControl(d.id);
@@ -6261,12 +6258,12 @@ function trackLink(t) {
   return `https://music.youtube.com/search?q=${encodeURIComponent(`${t.artist} ${t.title}`)}`;
 }
 
-const shareText = (t) => `🎧 ${t.title} — ${t.artist}\n${trackLink(t)}`;
+const shareText = (t) => `${t.title} — ${t.artist}\n${trackLink(t)}`;
 
 async function shareTrack(t) {
   const text = shareText(t);
   try {
-    if (navigator.share && !desktop) await navigator.share({ title: t.title, text: `🎧 ${t.title} — ${t.artist} (via Sona)`, url: trackLink(t) });
+    if (navigator.share && !desktop) await navigator.share({ title: t.title, text: `${t.title} — ${t.artist} (via Sona)`, url: trackLink(t) });
     else { await navigator.clipboard.writeText(text); toast("Lien copié"); }
   } catch {}
 }
@@ -6308,7 +6305,7 @@ function sonaShareSheet(target) {
     }
     const url = result.dataset.url;
     if (e.target.closest("[data-share-copy]")) { try { await navigator.clipboard.writeText(url); haptic(); toast("Lien copié"); } catch { toast(url); } }
-    if (e.target.closest("[data-share-native]")) { try { await navigator.share({ title: target.title, text: `🎧 ${target.title}${target.subtitle ? ` — ${target.subtitle}` : ""}`, url }); } catch {} }
+    if (e.target.closest("[data-share-native]")) { try { await navigator.share({ title: target.title, text: `${target.title}${target.subtitle ? ` — ${target.subtitle}` : ""}`, url }); } catch {} }
   };
 }
 
@@ -6451,7 +6448,7 @@ function renderMoments() {
   const t = state.queue[state.index];
   if (!box || !t) return;
   const dur = audio.duration && isFinite(audio.duration) ? audio.duration : t.duration_seconds || 0;
-  box.innerHTML = dur ? moments.list.map((m) => `<span class="moment" style="left:${Math.min(100, (m.position / dur) * 100)}%" title="${esc(`${m.name} : ${m.text || m.emoji}`)}">${esc(m.emoji)}</span>`).join("") : "";
+  box.innerHTML = dur ? moments.list.map((m) => `<span class="moment" style="left:${Math.min(100, (m.position / dur) * 100)}%" title="${esc(`${m.name} : ${m.text || "réaction"}`)}">${emo(m.emoji)}</span>`).join("") : "";
 }
 
 /** Passage sur la réaction d'un ami : elle s'affiche un instant. */
@@ -6467,7 +6464,7 @@ function checkMoments() {
 function floatReaction(emoji, label = "") {
   const el = document.createElement("div");
   el.className = "float-reaction";
-  el.innerHTML = `<span class="e">${esc(emoji)}</span>${label ? `<span class="l">${esc(label)}</span>` : ""}`;
+  el.innerHTML = `<span class="e">${emo(emoji)}</span>${label ? `<span class="l">${esc(label)}</span>` : ""}`;
   el.style.left = `${20 + Math.random() * 60}%`;
   document.body.append(el);
   setTimeout(() => el.remove(), 3200);
@@ -6479,7 +6476,7 @@ function addMoment(t) {
   const position = Math.round(audio.currentTime * 10) / 10;
   const wrap = openSheet(`<h2 class="sheet-title">Réagis à ${fmt(position)}</h2>
     <p class="muted">Tes amis verront ta réaction à cet instant de « ${esc(t.title)} ».</p>
-    <div class="emoji-row">${MOMENT_EMOJIS.map((e) => `<button data-emoji="${e}">${e}</button>`).join("")}</div>
+    <div class="emoji-row">${MOMENT_EMOJIS.map((e) => `<button data-emoji="${e}" aria-label="${e}">${emo(e)}</button>`).join("")}</div>
     <input class="field" id="moment-text" maxlength="80" placeholder="Un petit mot (facultatif)">
     <div class="pill-row"><button class="btn" data-publish disabled>Publier</button></div>`);
   let emoji = null;
@@ -6512,7 +6509,7 @@ function setSleep(minutes) {
   if (minutes === "track") { sleep.endOfTrack = true; sleep.until = Infinity; toast("Pause à la fin du titre"); return; }
   if (!minutes) { toast("Minuteur arrêté"); return; }
   sleep.until = Date.now() + minutes * 60000;
-  sleep.timer = setTimeout(() => { audio.pause(); sleep.until = null; toast("Bonne nuit 🌙"); }, minutes * 60000);
+  sleep.timer = setTimeout(() => { audio.pause(); sleep.until = null; toast("Bonne nuit"); }, minutes * 60000);
   toast(`Pause dans ${minutes} min`);
 }
 
@@ -6524,85 +6521,17 @@ function sleepMenu() {
   ]);
 }
 
-// ── DJ vocal : une voix annonce le titre, comme à la radio ───────────────
-
-const dj = { audio: null, seq: 0 };
-
-async function djAnnounce(t, previous) {
-  if (store.get("sona.dj") !== "1" || party.state && !party.state.is_host) return;
-  const seq = ++dj.seq;
-  const q = new URLSearchParams({ title: t.title, artist: t.artist, voice: store.get("sona.djVoice") || "remy", tz: tz() });
-  if (previous) { q.set("prev_title", previous.title); q.set("prev_artist", previous.artist); }
-  if (t.year) q.set("year", String(t.year).slice(0, 4));
-  try {
-    const intro = await api(`/dj/intro?${q}`);
-    if (seq !== dj.seq || !sameTrack(t, state.queue[state.index])) return;
-    const duck = () => { audio.volume = Math.min(volGain(), 0.25); };
-    const unduck = () => { audio.volume = volGain(); };
-    if (intro.audio) {
-      dj.audio?.pause();
-      dj.audio = new Audio(`data:audio/mpeg;base64,${intro.audio}`);
-      dj.audio.onended = unduck;
-      dj.audio.onerror = unduck;
-      duck();
-      dj.audio.play().catch(unduck);
-    } else if ("speechSynthesis" in window) {
-      const u = new SpeechSynthesisUtterance(intro.text);
-      u.lang = "fr-FR";
-      u.onend = unduck;
-      duck();
-      speechSynthesis.speak(u);
-    }
-  } catch {}
-}
-
 // ── Amis ─────────────────────────────────────────────────────────────────
 
 const playTrackFrom = (t) => t && t.source && t.source_id ? playList([t], 0, "") : toast("Titre introuvable");
 
-async function viewFriends() {
-  $("#content").innerHTML = skeleton("Amis");
-  const [friends, parties] = await Promise.all([
-    api("/friends"), api("/party/active").catch(() => []),
-  ]);
-  // Rafraîchi toutes les 15 s, comme l'onglet de l'app.
-  const timer = setInterval(async () => {
-    const fresh = await api("/friends").catch(() => null);
-    const box = $("#friends-list");
-    if (fresh && box) box.innerHTML = friendRows(fresh);
-  }, 15000);
-  onLeave(() => clearInterval(timer));
-  setTimeout(() => {
-    $("#friends-list")?.addEventListener("click", (e) => {
-      const play = e.target.closest("[data-fplay]");
-      if (play) { e.preventDefault(); e.stopPropagation(); const f = friends.find((x) => String(x.account_id) === play.dataset.fplay); playTrackFrom(f?.now_playing?.track || f?.last_play); }
-    });
-  });
-  const live = [
-    ...parties.filter((p) => !p.joined).map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} <b>${esc(p.host_name || "Un ami")}</b> écoute en groupe (${p.members}) — rejoindre</a>`),
-  ].join("");
-  return page(`<h1 class="page-title">Amis</h1><p class="page-sub">Ce qu'écoutent tes amis en ce moment.</p>
-    ${live}
-    ${friends.length ? `<div class="friend-list" id="friends-list">${friendRows(friends)}</div>`
-      : empty("👋", "Personne pour l'instant", "Les autres comptes Sona qui partagent leur écoute apparaîtront ici.")}`);
-}
-
-function friendRows(friends) {
-  return friends.map((f) => {
-    const name = f.display_name || f.username;
-    const t = f.now_playing?.track || f.last_play;
-    return `<a class="friend" href="#/friend/${f.account_id}">
-      <span class="friend-avatar">${avatar(f.avatar_url, name)}${f.now_playing ? '<i class="live-dot"></i>' : ""}</span>
-      <span class="friend-text"><span class="n">${esc(name)}${f.compatibility != null ? ` <span class="compat">${f.compatibility} %</span>` : ""}</span>
-        ${t ? `<span class="s">${f.now_playing ? `${bars()} ` : ""}${esc(t.title)} · ${esc(t.artist)}</span>
-          <span class="w">${f.now_playing ? "En train d'écouter" : since(f.last_play.played_at)}</span>` : `<span class="s">Pas encore d'écoute</span>`}</span>
-      ${t?.cover_url ? `<span class="friend-cover" data-fplay="${f.account_id}"><img src="${esc(big(t.cover_url, 120))}" alt="">${icons.play}</span>` : ""}</a>`;
-  }).join("");
-}
-
 async function viewFriend(id) {
   $("#content").innerHTML = skeleton("");
-  const f = await api(`/friends/${encodeURIComponent(id)}`);
+  // Ses goûts, écoutes et playlists viennent du serveur musique, qui ne répond que pour un ami accepté
+  // dont les réglages de confidentialité l'autorisent. Sinon : seulement ce que son profil laisse voir.
+  let f;
+  try { f = await api(`/friends/${encodeURIComponent(id)}`); } catch { return SonaSocial.viewProfileOnly(id); }
+  setTimeout(() => $("[data-pmenu]")?.addEventListener("click", () => SonaSocial.profileMenu(String(id), f.username)));
   const name = f.display_name || f.username;
   const recent = f.recent.filter((p) => p.source && p.source_id);
   const tops = f.top_tracks.filter((t) => t.source && t.source_id).map((t) => ({ source: t.source, source_id: t.source_id, title: t.name, artist: t.subtitle || "", cover_url: t.cover_url }));
@@ -6612,7 +6541,7 @@ async function viewFriend(id) {
       ${avatar(f.avatar_url, name, "profile-avatar")}
       <h1>${esc(name)}</h1><div class="muted">@${esc(f.username)}</div>
       ${f.compatibility != null ? `<div class="compat-big"><b>${f.compatibility} %</b> d'affinité musicale</div>` : `<div class="muted">Pas encore assez d'écoutes pour comparer.</div>`}
-      <div class="pill-row center"><a class="btn" href="#/blend/${f.account_id}">${icons.sparkles} Blend</a></div>
+      <div class="pill-row center"><a class="btn" href="#/blend/${f.account_id ?? id}">${icons.sparkles} Blend</a><button class="btn ghost" data-pmenu>${icons.more}</button></div>
     </div>
     ${f.now_playing ? `<button class="now-card" data-fnow><img src="${esc(big(f.now_playing.track.cover_url, 200))}" alt="">
       <span><span class="eyebrow">${bars()} En train d'écouter</span><span class="t">${esc(f.now_playing.track.title)}</span><span class="s">${esc(f.now_playing.track.artist)}</span></span>${icons.play}</button>` : ""}
@@ -6633,7 +6562,7 @@ async function viewBlend(id) {
       <p class="page-sub">${b.compatibility != null ? `${b.compatibility} % d'affinité · ` : ""}${plural(b.shared_tracks, "titre")} en commun. Une playlist mélangée chaque jour, rien que pour vous deux.</p>
       <div class="pill-row center"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button></div></div>
     ${b.shared_artists.length ? `<div class="chips center">${b.shared_artists.map((a) => `<span class="chip">${esc(a)}</span>`).join("")}</div>` : ""}
-    ${b.tracks.length ? trackTable(b.tracks, b.title) : empty("✦", "Pas encore de blend", "Écoutez encore un peu de musique tous les deux.")}`);
+    ${b.tracks.length ? trackTable(b.tracks, b.title) : empty(icons.sparkles, "Pas encore de blend", "Écoutez encore un peu de musique tous les deux.")}`);
 }
 
 // ── Stats ────────────────────────────────────────────────────────────────
@@ -6660,24 +6589,13 @@ function rankRows(items, kind) {
   }).join("")}</div>`;
 }
 
-/** Défis entre amis : les classements de la semaine. */
-function friendsBoards({ boards, champion }) {
-  const medal = (i) => ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
-  return `<section class="section"><div class="section-head"><h2>Entre amis cette semaine</h2></div>
-    ${champion ? `<p class="champion">🏆 ${champion.me ? "Tu es" : `${esc(champion.name)} est`} champion de la semaine dernière · ${plural(champion.minutes, "minute")} de musique</p>` : ""}
-    <div class="boards">${boards.map((b) => `<div class="board"><div class="bt">${esc(b.title)}</div>
-      ${b.ranking.map((r, i) => `<div class="brow ${r.me ? "me" : ""}"><span class="bm">${medal(i)}</span>${avatar(r.avatar_url, r.name, "bav")}<span class="bn">${r.me ? "Toi" : esc(r.name)}</span><b>${r.value.toLocaleString("fr-FR")} <small>${esc(b.unit)}</small></b></div>`).join("")}
-    </div>`).join("")}</div></section>`;
-}
-
 async function viewStats() {
   const { period, offset } = statsView;
   const seg = `<div class="segmented">${PERIODS.map(([k, label]) => `<button data-period="${k}" class="${k === period ? "on" : ""}">${label}</button>`).join("")}</div>`;
   $("#content").innerHTML = page(`<h1 class="page-title">Stats</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
   bindStatsControls();
-  const [r, challenges, live] = await Promise.all([
+  const [r, live] = await Promise.all([
     api(`/stats?period=${period}&offset=${offset}&tz=${encodeURIComponent(tz())}`),
-    api(`/challenges?tz=${encodeURIComponent(tz())}`).catch(() => null),
     api(`/stats/live?tz=${encodeURIComponent(tz())}`).catch(() => null),
   ]);
   const delta = r.previous_plays ? Math.round(((r.plays - r.previous_plays) / r.previous_plays) * 100) : null;
@@ -6713,21 +6631,16 @@ async function viewStats() {
       <div class="habits">${barChart(r.hours, hourLabels, { highlight: r.top_hour ?? -1 })}${barChart(r.weekdays, weekLabels)}</div></section>
     ${r.discoveries.length ? `<section class="section"><div class="section-head"><h2>Découvertes</h2></div><p class="muted">Artistes écoutés pour la première fois sur cette période.</p>
       ${shelfInner(r.discoveries.map((a) => card({ href: a.source && a.source_id ? `#/artist/${a.source}/${a.source_id}` : `#/search/${encodeURIComponent(a.name)}`, cover: a.picture_url || a.cover_url, title: a.name, subtitle: plural(a.plays, "écoute"), round: true })), "round")}</section>` : ""}`
-    : empty("📊", "Aucune écoute sur cette période", "Écoute un peu de musique : tes stats se remplissent toutes seules.")}
+    : empty(icons.stats, "Aucune écoute sur cette période", "Écoute un peu de musique : tes stats se remplissent toutes seules.")}
     <section class="section"><div class="section-head"><h2>Récaps</h2></div>
       <div class="tiles">
         ${tile({ icon: icons.sparkles, title: "Ta semaine", subtitle: "Le récap de la semaine dernière", tone: "violet", data: 'data-recap="week"' })}
         ${tile({ icon: icons.calendar, title: "Ton mois", subtitle: "Le récap du mois dernier", tone: "blue", data: 'data-recap="month"' })}
         ${tile({ icon: icons.trophy, title: "Ton année", subtitle: "Le récap de l'année dernière", tone: "orange", data: 'data-recap="year"' })}
       </div></section>
-    ${challenges?.friends?.boards?.length ? friendsBoards(challenges.friends) : ""}
-    ${challenges ? `<section class="section"><div class="section-head"><h2>Défis de la semaine</h2><span class="muted">${challenges.ends_in_days ? `encore ${plural(challenges.ends_in_days, "jour")}` : "dernier jour"}</span></div>
-      <div class="challenges">${challenges.challenges.map((c) => `<div class="challenge ${c.done ? "done" : ""}"><div class="ct">${esc(c.title)}${c.done ? ` ${icons.check}` : ""}</div>
-        <div class="meter"><i style="width:${Math.round((c.value / c.goal) * 100)}%"></i></div><div class="cv">${c.value}/${c.goal} ${esc(c.unit)}</div></div>`).join("")}</div>
-      <div class="badges">${challenges.badges.map((b) => `<div class="badge ${b.earned ? "earned" : ""}" title="${esc(b.description)}"><span>${b.earned ? "🏅" : "🔒"}</span><b>${esc(b.title)}</b><small>${esc(b.description)}</small></div>`).join("")}</div></section>` : ""}
     ${live ? `<section class="section"><div class="section-head"><h2>En direct</h2><a class="more" href="#/recent">Écoutes récentes</a></div>
       <div class="live-card">
-        ${nowPlaying ? `<div class="lc-now"><img src="${esc(big(nowPlaying.cover_url, 120))}" alt=""><span><span class="eyebrow">${bars()} En cours</span><b>${esc(nowPlaying.title)}</b> · ${esc(nowPlaying.artist)}</span></div>` : ""}
+        ${nowPlaying ? `<div class="lc-now"><img src="${esc(big(nowPlaying.cover_url, 120))}" alt=""><span><span class="eyebrow">${bars()} En cours</span><b>${esc(nowPlaying.title)}</b><small>${esc(nowPlaying.artist)}</small></span></div>` : ""}
         <div class="lc-row"><span>Aujourd'hui</span><b>${minutesLabel(live.today_minutes)} · ${plural(live.today_plays, "écoute")}</b></div>
         <div class="lc-row"><span>Last.fm</span><b>${live.lastfm.connected ? (live.lastfm.enabled ? `Scrobbling actif${live.lastfm.scrobbled_at ? ` · dernier ${since(live.lastfm.scrobbled_at)}` : ""}` : "Scrobbling coupé (réglages)") : "Non connecté"}</b></div>
         ${live.lastfm.error ? `<div class="lc-row bad"><span>Erreur Last.fm</span><b>${esc(live.lastfm.error)}</b></div>` : ""}
@@ -6769,7 +6682,7 @@ async function viewRecent() {
   }
   return page(`<h1 class="page-title">Écoutes récentes</h1><p class="page-sub">Tout ce que tu as écouté, ici et dans l'app.</p>
     ${groups.map((g) => `<section class="section"><div class="section-head"><h2>${esc(g.day[0].toUpperCase() + g.day.slice(1))}</h2></div>
-      ${trackTable(g.plays.filter((p) => p.source && p.source_id), "Écoutes récentes", { numbers: false })}</section>`).join("") || empty("🎧", "Pas encore d'écoute", "Lance un titre : il apparaîtra ici.")}`);
+      ${trackTable(g.plays.filter((p) => p.source && p.source_id), "Écoutes récentes", { numbers: false })}</section>`).join("") || empty(icons.headphones, "Pas encore d'écoute", "Lance un titre : il apparaîtra ici.")}`);
 }
 
 // ── Récap en story (façon Wrapped) ───────────────────────────────────────
@@ -6789,11 +6702,11 @@ async function openRecap(period, offset) {
     r.top_artists.length > 1 && `<div class="eyebrow">Tes artistes</div><ol class="rc-list">${r.top_artists.map((a) => `<li><img class="round" src="${esc(a.picture_url || a.cover_url || "")}" alt=""><span>${esc(a.name)}</span></li>`).join("")}</ol>`,
     r.top_tracks.length && `<div class="eyebrow">Tes titres</div><ol class="rc-list">${r.top_tracks.map((t) => `<li><img src="${esc(big(t.cover_url, 120) || "")}" alt=""><span>${esc(t.name)}<small>${esc(t.subtitle || "")}</small></span></li>`).join("")}</ol>
       ${r.favourite_track ? `<button class="btn" data-rc-play>${icons.play} Écouter ton titre préféré</button>` : ""}`,
-    r.personality && `<div class="eyebrow">Ta personnalité d'écoute</div><div class="huge">${esc(r.personality.emoji)}</div><h2>${esc(r.personality.title)}</h2><p>${esc(r.personality.description)}</p>`,
+    r.personality && `<div class="eyebrow">Ta personnalité d'écoute</div><div class="huge">${emo(r.personality.emoji)}</div><h2>${esc(r.personality.title)}</h2><p>${esc(r.personality.description)}</p>`,
     r.biggest_day && `<div class="eyebrow">Ton plus gros jour</div><h2>${esc(r.biggest_day.label)}</h2><p>${minutesLabel(r.biggest_day.minutes)} de musique ce jour-là.</p>`,
     r.discovered_count && `<div class="eyebrow">Découvertes</div><div class="huge">${r.discovered_count}</div><p>nouveaux artistes, dont ${r.discoveries.slice(0, 3).map((d) => esc(d.name)).join(", ")}.</p>`,
-    r.friends_rank && `<div class="eyebrow">Parmi tes amis</div><div class="huge">${r.friends_rank.rank === 1 ? "🥇" : `${r.friends_rank.rank}e`}</div><p>sur ${r.friends_rank.total} au temps d'écoute.</p>`,
-    `<div class="eyebrow">C'est tout pour ${what}</div><h2>À la prochaine 👋</h2><button class="btn" data-rc-share>${icons.share} Partager mon récap</button>${r.first_track ? `<p class="muted">Ton premier son : ${esc(r.first_track.title)} — ${esc(r.first_track.artist)}</p>` : ""}`,
+    r.friends_rank && `<div class="eyebrow">Parmi tes amis</div><div class="huge">${r.friends_rank.rank === 1 ? "1er" : `${r.friends_rank.rank}e`}</div><p>sur ${r.friends_rank.total} au temps d'écoute.</p>`,
+    `<div class="eyebrow">C'est tout pour ${what}</div><h2>À la prochaine</h2><button class="btn" data-rc-share>${icons.share} Partager mon récap</button>${r.first_track ? `<p class="muted">Ton premier son : ${esc(r.first_track.title)} — ${esc(r.first_track.artist)}</p>` : ""}`,
   ].filter(Boolean);
   const cover = r.top_artists[0]?.picture_url || r.top_tracks[0]?.cover_url || "";
   const el = document.createElement("div");
@@ -6861,7 +6774,7 @@ async function shareRecapImage(r) {
     text("Tes titres", 80, y, 40, 700, accent); y += 70;
     r.top_tracks.slice(0, 5).forEach((t, i) => { text(`${i + 1}  ${t.name}`, 80, y, 50, 600); text(t.subtitle || "", 150, y + 46, 32, 400, "#ffffff99"); y += 112; });
   }
-  if (r.personality) text(`${r.personality.emoji}  ${r.personality.title}`, 80, H - 150, 54, 700);
+  if (r.personality) text(r.personality.title, 80, H - 150, 54, 700);
   text("Fait avec Sona", 80, H - 80, 32, 500, "#ffffff77");
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return toast("Impossible de créer l'image");
@@ -6968,7 +6881,7 @@ function partyHandle(fresh, rtt = 0) {
   party.fetchedAt = Date.now();
   // Réponse d'une longue attente : seul le trajet retour compte.
   party.rtt = Math.min(rtt, 1500);
-  if (fresh.is_host && !wasHost) { toast("Tu es maintenant l'hôte de la session 👑"); party.sent = null; partyPublish(true); }
+  if (fresh.is_host && !wasHost) { toast("Tu es maintenant l'hôte de la session"); party.sent = null; partyPublish(true); }
   if (!fresh.is_host && wasHost) toast(`${fresh.host_name || "Quelqu'un"} est maintenant l'hôte`);
   for (const r of fresh.reactions.filter((x) => x.id > party.lastReaction)) {
     if (party.ownReactions > 0 && r.by === myName()) { party.ownReactions--; continue; }
@@ -6979,7 +6892,7 @@ function partyHandle(fresh, rtt = 0) {
   party.lastMessage = Math.max(party.lastMessage, ...(fresh.messages || []).map((m) => m.id));
   if (messages.length) {
     const onChat = location.hash.startsWith("#/party") && party.tab === "chat";
-    if (!onChat) { party.unread += messages.length; const m = messages.at(-1); toast(`💬 ${m.by} : ${m.text.slice(0, 80)}`); }
+    if (!onChat) { party.unread += messages.length; const m = messages.at(-1); toast(`${m.by} : ${m.text.slice(0, 80)}`); }
   }
   if (fresh.is_host) partyHostDuties(); else partyFollow();
   renderParty();
@@ -7035,7 +6948,7 @@ function partyHostDuties() {
   const key = s.track ? trackKey(s.track) : null;
   if (key && s.skip && s.skip.votes >= s.skip.needed && party.skippedFor !== key && sameTrack(s.track, state.queue[state.index])) {
     party.skippedFor = key;
-    toast("Titre passé à la demande des invités ⏭️");
+    toast("Titre passé à la demande des invités");
     next();
   }
   partyTakeProposals();
@@ -7108,7 +7021,7 @@ function partyFollow() {
 function partyToggleLocal() {
   party.localPause = !party.localPause;
   if (party.localPause) audio.pause();
-  else { unlockAudio(); partyFollow(); toast("De retour en synchro ✓"); }
+  else { unlockAudio(); partyFollow(); toast("De retour en synchro"); }
   renderParty();
 }
 
@@ -7122,7 +7035,7 @@ async function partyPropose(t) {
   if (party.state.is_host) return playNext(t);
   try {
     partyHandle(await api(partyPath("/queue"), { method: "POST", body: JSON.stringify({ track: cleanTrack(t) }) }));
-    toast("Proposé à la session ✓");
+    toast("Proposé à la session");
   } catch (e) { toast(e.message); }
 }
 
@@ -7141,7 +7054,10 @@ function partyIntercept(action) {
 async function viewParty(code) {
   if (code && party.state?.code !== code.toUpperCase()) {
     try {
-      const fresh = await api(`/party/${encodeURIComponent(code.toUpperCase())}/join`, { method: "POST" });
+      // Invitation privée (lien à durée limitée) : le serveur la vérifie ; elle ne sert qu'une fois ici.
+      const invite = store.get("sona.partyInvite");
+      store.set("sona.partyInvite", null);
+      const fresh = await api(`/party/${encodeURIComponent(code.toUpperCase())}/join`, { method: "POST", body: JSON.stringify(invite ? { invite } : {}) });
       if (party.state) partyStop();
       await partyEnter(fresh);
     } catch (e) { toast(e.message); }
@@ -7193,7 +7109,8 @@ function renderParty() {
   const canControl = host || s.open_controls;
   const tabs = [["queue", `Propositions${s.queue.length ? ` (${s.queue.length})` : ""}`], ["chat", `Discussion${party.unread ? ` · ${party.unread}` : ""}`], ["history", "Déjà joués"]];
   root.innerHTML = `<div class="live-code"><span class="muted">${host ? "Ta session" : `Session de ${esc(s.host_name || "un ami")}`}</span><b>${esc(s.code)}</b>
-      <div class="pill-row center tight"><button class="btn ghost small" data-party-share>${icons.share} Inviter</button><button class="btn ghost small" data-party-copy>Copier le code</button></div></div>
+      <div class="pill-row center tight"><button class="btn ghost small" data-party-share>${icons.share} Inviter</button><button class="btn ghost small" data-party-copy>Copier le code</button>${host && SonaParty.supported(s) ? `<button class="btn ghost small" data-party-settings>${icons.gear} Réglages</button>` : ""}</div>
+      ${SonaParty.supported(s) && (s.locked || s.access) ? `<p class="muted small-note party-badges">${{ friends: "Amis seulement", invite: "Sur invitation", link: "Ouverte avec le code" }[s.access] || ""}${s.locked ? " · Verrouillée" : ""}${s.chat_enabled === false ? " · Chat coupé" : ""}</p>` : ""}</div>
     ${t ? `<div class="party-now">
         <img src="${esc(big(t.cover_url, 300))}" alt="">
         <div class="pn-text"><span class="eyebrow">${s.paused ? "En pause" : `${bars()} En cours`}</span><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}</span>
@@ -7202,16 +7119,16 @@ function renderParty() {
         <div class="pn-actions">
           ${canControl ? `<button class="btn ghost small" data-pc="${s.paused ? "play" : "pause"}">${s.paused ? icons.play : icons.pause} ${host ? (s.paused ? "Lecture" : "Pause") : (s.paused ? "Lecture pour tous" : "Pause pour tous")}</button><button class="btn ghost small" data-pc="next">${icons.next} ${host ? "Suivant" : "Suivant pour tous"}</button>` : ""}
           ${host ? "" : `<button class="btn ghost small ${party.localPause ? "on" : ""}" data-local>${party.localPause ? `${icons.play} Reprendre chez moi` : `${icons.pause} Pause chez moi`}</button>`}
-          ${host ? "" : `<button class="btn ghost small ${s.skip?.voted ? "on" : ""}" data-skip>⏭️ Passer ${s.skip ? `${s.skip.votes}/${s.skip.needed}` : ""}</button>`}
+          ${host ? "" : `<button class="btn ghost small ${s.skip?.voted ? "on" : ""}" data-skip>${icons.next} Passer ${s.skip ? `${s.skip.votes}/${s.skip.needed}` : ""}</button>`}
         </div></div>`
       : `<p class="muted party-wait">${host ? "Lance un titre (recherche, playlist, radio…) : il démarre chez tout le monde." : `En attente du premier titre de ${esc(s.host_name || "l'hôte")}…`}</p>`}
-    ${host && s.skip?.votes ? `<p class="muted">⏭️ ${s.skip.votes} vote${s.skip.votes > 1 ? "s" : ""} pour passer (${s.skip.needed} nécessaire${s.skip.needed > 1 ? "s" : ""}).</p>` : ""}
-    <div class="emoji-row">${PARTY_EMOJIS.map((e) => `<button data-react="${e}">${e}</button>`).join("")}</div>
+    ${host && s.skip?.votes ? `<p class="muted">${icons.next} ${s.skip.votes} vote${s.skip.votes > 1 ? "s" : ""} pour passer (${s.skip.needed} nécessaire${s.skip.needed > 1 ? "s" : ""}).</p>` : ""}
+    <div class="emoji-row">${PARTY_EMOJIS.map((e) => `<button data-react="${e}" aria-label="${e}">${emo(e)}</button>`).join("")}</div>
     ${host ? `<label class="switch-row card-row"><span><b>Les invités contrôlent la lecture</b><small>Pause, reprise et titre suivant pour tout le monde</small></span><input type="checkbox" data-open ${s.open_controls ? "checked" : ""}><i></i></label>` : ""}
     <div class="segmented party-tabs">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="${party.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="party-tab">${partyTabHtml(s)}</div>
     <section class="section"><div class="section-head"><h2>À l'écoute (${s.members.length})</h2></div>
-      <div class="members">${s.members.map((m) => `<button class="member" data-member="${m.id ?? ""}">${avatar(m.avatar_url, m.name)}${esc(m.name)}${m.is_host ? " 👑" : ""}${m.is_me ? " (toi)" : ""}</button>`).join("")}</div>
+      <div class="members">${s.members.map((m) => `<button class="member" data-member="${m.id ?? ""}">${avatar(m.avatar_url, m.name)}${esc(m.name)}${m.is_host ? ` ${icons.crown}` : ""}${m.is_me ? " (toi)" : ""}</button>`).join("")}</div>
       ${host && s.members.length > 1 ? `<p class="muted small-note">Touche un ami pour lui passer la main ou le retirer.</p>` : ""}</section>
     <button class="btn ghost danger" data-party-leave>${host ? "Terminer la session" : "Quitter la session"}</button>`;
   bindParty(root, s);
@@ -7225,9 +7142,11 @@ function renderParty() {
 function partyTabHtml(s) {
   if (party.tab === "chat") {
     party.unread = 0;
-    return `<div class="chat-list">${(s.messages || []).map((m) => `<div class="msg ${m.mine ? "mine" : ""}">${m.mine ? "" : avatar(m.avatar_url, m.by)}
-        <div class="bubble">${m.mine ? "" : `<b>${esc(m.by)}</b>`}${esc(m.text)}</div></div>`).join("") || `<p class="muted">Pas encore de message. Lance la discussion !</p>`}</div>
-      <form class="chat-form"><input class="field" id="party-msg" maxlength="300" placeholder="Écris un message…" autocomplete="off" enterkeyhint="send"><button class="btn" type="submit">Envoyer</button></form>`;
+    return `<div class="chat-list">${(s.messages || []).map((m, i) => `<div class="msg ${m.mine ? "mine" : ""}">${m.mine ? "" : avatar(m.avatar_url, m.by)}
+        <div class="bubble">${m.mine ? "" : `<b>${esc(m.by)}</b>`}${esc(m.text)}</div>
+        ${m.mine ? "" : `<button class="msg-flag" data-msg-act="${i}" aria-label="Signaler ou supprimer ce message">${icons.flag}</button>`}</div>`).join("") || `<p class="muted">Pas encore de message. Lance la discussion !</p>`}</div>
+      ${s.chat_enabled === false ? `<p class="muted">Le chat est coupé par l'hôte.</p>` : ""}
+      <form class="chat-form" ${s.chat_enabled === false || s.can_chat === false ? "hidden" : ""}><input class="field" id="party-msg" maxlength="300" placeholder="Écris un message…" autocomplete="off" enterkeyhint="send"><button class="btn" type="submit">Envoyer</button></form>`;
   }
   if (party.tab === "history") {
     return s.history?.length ? trackTable(s.history, "Écoute ensemble", { numbers: false }) : `<p class="muted">Les titres joués pendant la session apparaîtront ici.</p>`;
@@ -7235,7 +7154,7 @@ function partyTabHtml(s) {
   return `<button class="btn ghost small" data-party-add>${icons.plus} ${s.is_host ? "Ajouter un titre" : "Proposer un titre"}</button>
     ${s.queue.length ? `<div class="party-queue">${s.queue.map((q) => `<div class="pq"><img src="${esc(big(q.track.cover_url, 120))}" alt=""><span class="pt"><b>${esc(q.track.title)}</b><small>${esc(q.track.artist)} · par ${esc(q.by)}</small></span>
       <span class="pq-acts">${s.is_host ? `<button class="vote" data-playnow="${q.id}" title="Jouer maintenant">${icons.play}</button>` : ""}
-        <button class="vote ${q.voted ? "on" : ""}" data-vote="${q.id}">▲ ${q.votes}</button>
+        <button class="vote ${q.voted ? "on" : ""}" data-vote="${q.id}" aria-label="Voter (${q.votes})">${icons.up} ${q.votes}</button>
         ${s.is_host || q.mine ? `<button class="vote" data-unpropose="${q.id}" title="Retirer">${icons.close}</button>` : ""}</span></div>`).join("")}</div>`
       : `<p class="muted">Aucune proposition. ${s.is_host ? "Tes amis peuvent en faire depuis leur téléphone." : "Propose un titre : la plus votée passe après le titre en cours."}</p>`}`;
 }
@@ -7278,12 +7197,23 @@ function bindParty(root, s) {
   };
   $$("[data-member]", root).forEach((b) => (b.onclick = () => {
     const m = s.members.find((x) => String(x.id) === b.dataset.member);
-    if (!s.is_host || !m || m.is_me || m.id == null) return;
+    if (!m || m.is_me || m.id == null) return;
+    // Serveur à jour : rôles, expulsion, bannissement, signalement. Sinon : l'ancien menu de l'hôte.
+    if (SonaParty.supported(s) || !s.is_host) return SonaParty.memberSheet(s, m);
     actionSheet(m.name, [
-      { icon: "👑", label: "Lui passer la main", sub: "Il ou elle choisira la musique", run: () => post("/transfer", { member_id: m.id }) },
+      { icon: icons.crown, label: "Lui passer la main", sub: "Il ou elle choisira la musique", run: () => post("/transfer", { member_id: m.id }) },
       { icon: icons.close, label: "Retirer de la session", danger: true, run: async () => {
         if (await confirmSheet(`Retirer ${m.name} de la session ?`, "Retirer")) post("/kick", { member_id: m.id });
       } },
+    ]);
+  }));
+  $("[data-party-settings]", root)?.addEventListener("click", () => SonaParty.settingsSheet(s));
+  $$("[data-msg-act]", root).forEach((b) => (b.onclick = () => {
+    const i = Number(b.dataset.msgAct);
+    const m = s.messages[i];
+    actionSheet("Message", [
+      { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(s, m, i) },
+      (s.is_host || s.role === "moderator") && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => SonaParty.deleteMessage(s, m, i) },
     ]);
   }));
   $("[data-party-leave]", root).onclick = async () => {
@@ -7310,14 +7240,14 @@ function partyTick() {
   const drift = Math.abs(audio.currentTime - partyTarget());
   const ok = sameTrack(s.track, state.queue[state.index]) && (s.paused || party.localPause || (!audio.paused && drift <= 1.5));
   sync.className = `pn-sync ${ok ? "ok" : ""}`;
-  sync.textContent = party.localPause ? "En pause chez toi" : ok ? `✓ Synchronisé avec ${s.host_name || "l'hôte"}` : "Synchronisation…";
+  sync.textContent = party.localPause ? "En pause chez toi" : ok ? `Synchronisé avec ${s.host_name || "l'hôte"}` : "Synchronisation…";
 }
 
 /** Après un rechargement de la page : retour dans la session en cours. */
 async function partyRestore() {
   const code = store.get("sona.party");
   if (!code || party.state) return;
-  try { await partyEnter(await api(`/party/${encodeURIComponent(code)}/join`, { method: "POST" })); toast("De retour dans l'écoute ensemble 🎧"); }
+  try { await partyEnter(await api(`/party/${encodeURIComponent(code)}/join`, { method: "POST" })); toast("De retour dans l'écoute ensemble"); }
   catch { store.set("sona.party", null); }
 }
 
@@ -7346,7 +7276,7 @@ function partyPicker() {
   };
   const row = (t, i) => `<button class="menu-item pp-row ${taken(t) ? "done" : ""}" data-i="${i}"><img class="mi-thumb" src="${esc(big(t.cover_url, 120))}" alt="">
     <span class="mi-text"><span class="mi-label">${esc(t.title)}${t.exclusive ? ` <span class="tag-exclu">Exclu</span>` : ""}</span><span class="mi-sub">${esc(t.artist)}</span></span>
-    <span class="pp-add">${taken(t) ? "✓" : icons.plus}</span></button>`;
+    <span class="pp-add">${taken(t) ? icons.check : icons.plus}</span></button>`;
   const empty_ = (text) => `<p class="muted pp-empty">${esc(text)}</p>`;
   const paint = (items, { heads = false, note = "" } = {}) => {
     ui.rows = items;
@@ -7378,7 +7308,7 @@ function partyPicker() {
       if (ui.playlist) {
         const pl = await load(`pl:${ui.playlist.id}`, () => api(`/me/playlists/${ui.playlist.id}`));
         paint((pl.entries || []).map((e) => e.track), { note: "Playlist vide." });
-        list.insertAdjacentHTML("afterbegin", `<button class="menu-item pp-back" data-back>← ${esc(ui.playlist.name)}</button>`);
+        list.insertAdjacentHTML("afterbegin", `<button class="menu-item pp-back" data-back>${icons.left} ${esc(ui.playlist.name)}</button>`);
       } else {
         const pls = await load("playlists", () => api("/me/playlists"));
         ui.rows = [];
@@ -7409,7 +7339,7 @@ function partyPicker() {
     if (!t || taken(t)) return;
     await partyPropose(t);
     if (host) added.add(trackKey(t)); // l'hôte ajoute à sa propre file : pas de proposition à relire
-    if (b.isConnected) { b.classList.toggle("done", taken(t)); $(".pp-add", b).innerHTML = taken(t) ? "✓" : icons.plus; $("#pp-limit", wrap).textContent = limit(); }
+    if (b.isConnected) { b.classList.toggle("done", taken(t)); $(".pp-add", b).innerHTML = taken(t) ? icons.check : icons.plus; $("#pp-limit", wrap).textContent = limit(); }
   };
   setTimeout(() => input.focus(), 250);
   show();
@@ -7453,7 +7383,7 @@ async function openCast() {
     wrap.close();
     const code = await askText({ title: "Associer un écran", placeholder: "Code affiché sur la TV", confirm: "Associer", hint: "YouTube sur la TV ou la PS5 → Réglages → Associer à un téléphone → Associer avec un code TV." });
     if (!code) return;
-    try { const got = await api("/tv/pair", { method: "POST", body: JSON.stringify({ code: code.replace(/\s/g, "") }) }); toast(`${got.name} associé ✓`); openCast(); }
+    try { const got = await api("/tv/pair", { method: "POST", body: JSON.stringify({ code: code.replace(/\s/g, "") }) }); toast(`${got.name} associé`); openCast(); }
     catch (e) { toast(e.message); }
   };
   if (cast.screen) renderCastRemote(wrap);
@@ -7510,12 +7440,13 @@ function viewAppearance() {
   setTimeout(bindAppearance);
   return page(`<h1 class="page-title">Apparence</h1>
     <p class="page-sub">Choisis la couleur et les formes de Sona. Les changements sont immédiats et restent sur cet appareil.</p>
+    <div class="look-preview" aria-hidden="true"><i></i><span><b>Aperçu</b><small>La couleur et les formes choisies</small></span><em>${icons.play}</em></div>
     <h3 class="set-head">Couleur</h3><div class="look-accents">${accents}</div>
     <h3 class="set-head">Interface</h3><div class="set-group">
-      <label class="switch-row"><span><b>Thème GTA VI</b><small>Sur la page de Grand Theft Auto VI, et quand un titre de l'album joue, Sona devient Vice City.</small></span><input type="checkbox" data-look-gtavi ${look.gtavi !== false ? "checked" : ""}><i></i></label>
       <label class="switch-row"><span><b>Teinte de la pochette</b><small>Les pages d'album, de playlist et d'artiste prennent la couleur de leur pochette.</small></span><input type="checkbox" data-look-tint ${look.tint ? "checked" : ""}><i></i></label>
       <div class="set-row look-seg"><span class="set-text"><b>Formes</b><small>Les coins des cartes, des panneaux et des boutons.</small></span><span class="chips">${chip("shape", "arrondi", "Arrondies", look.shape === "arrondi")}${chip("shape", "net", "Nettes", look.shape === "net")}</span></div>
-      <div class="set-row look-seg"><span class="set-text"><b>Menu</b><small>Un rail d'icônes qui s'ouvre au survol, ou toujours ouvert.</small></span><span class="chips">${chip("menu", "rail", "Rail", look.menu === "rail")}${chip("menu", "ouvert", "Ouvert", look.menu === "ouvert")}</span></div>
+      <div class="set-row look-seg look-wide-only"><span class="set-text"><b>Menu</b><small>Rail d'icônes ou panneau ouvert, retenu sur cet appareil (Ctrl/⌘ + B). Auto : ouvert sur grand écran.</small></span><span class="chips">${chip("menu", "auto", "Auto", !look.menu)}${chip("menu", "rail", "Rail", look.menu === "rail")}${chip("menu", "ouvert", "Ouvert", look.menu === "ouvert")}</span></div>
+      <label class="switch-row look-wide-only"><span><b>Déplier au survol</b><small>Menu en rail : passer la souris dessus le déplie par-dessus la page, sans la décaler.</small></span><input type="checkbox" data-look-hover ${look.hover !== false ? "checked" : ""}><i></i></label>
     </div>
     <h3 class="set-head">Paroles</h3><div class="set-group">
       <label class="switch-row"><span><b>Défilement automatique</b><small>Les paroles suivent le titre et se recentrent toutes seules.</small></span><input type="checkbox" data-look-lyrauto ${look.lyrAuto ? "checked" : ""}><i></i></label>
@@ -7532,11 +7463,11 @@ function bindAppearance() {
   const mark = () => {
     $$("[data-accent]", root).forEach((b) => b.classList.toggle("on", b.dataset.accent === look.accent));
     $$("[data-shape]", root).forEach((b) => b.classList.toggle("on", b.dataset.shape === look.shape));
-    $$("[data-menu]", root).forEach((b) => b.classList.toggle("on", b.dataset.menu === look.menu));
+    $$("[data-menu]", root).forEach((b) => b.classList.toggle("on", b.dataset.menu === (look.menu || "auto")));
+    const hov = $("[data-look-hover]", root);
+    if (hov) hov.checked = look.hover !== false;
     const tint = $("[data-look-tint]", root);
     if (tint) tint.checked = look.tint;
-    const gtaBox = $("[data-look-gtavi]", root);
-    if (gtaBox) gtaBox.checked = look.gtavi !== false;
     const auto = $("[data-look-lyrauto]", root), blur = $("[data-look-lyrblur]", root), glob = $("#lyr-global", root);
     if (auto) auto.checked = look.lyrAuto;
     if (blur) blur.checked = look.lyrBlur;
@@ -7551,11 +7482,11 @@ function bindAppearance() {
     if (b.dataset.lookReset !== undefined) setLook({ ...LOOK_DEFAULT });
     else if (b.dataset.accent) setLook({ accent: b.dataset.accent });
     else if (b.dataset.shape) setLook({ shape: b.dataset.shape });
-    else if (b.dataset.menu) setLook({ menu: b.dataset.menu });
+    else if (b.dataset.menu) setLook({ menu: b.dataset.menu === "auto" ? null : b.dataset.menu });
     mark();
   });
   $("[data-look-tint]", root)?.addEventListener("change", (e) => setLook({ tint: e.target.checked }));
-  $("[data-look-gtavi]", root)?.addEventListener("change", (e) => { setLook({ gtavi: e.target.checked }); syncGta(); });
+  $("[data-look-hover]", root)?.addEventListener("change", (e) => setLook({ hover: e.target.checked }));
   $("[data-look-lyrauto]", root)?.addEventListener("change", (e) => setLook({ lyrAuto: e.target.checked }));
   $("[data-look-lyrblur]", root)?.addEventListener("change", (e) => setLook({ lyrBlur: e.target.checked }));
   // Décalage global des paroles : 0,05 s par appui, borné à ±1,5 s.
@@ -7566,37 +7497,41 @@ function bindAppearance() {
   }));
 }
 
+/** Sous-pages des réglages : #/settings/account, /privacy, /services. */
+function settingsRoute(sub) {
+  if (sub === "account") return SonaSettings.viewAccount();
+  if (sub === "privacy") return SonaSettings.viewPrivacy();
+  if (sub === "services") return SonaSettings.viewServices();
+  return viewSettings();
+}
+
 async function viewSettings() {
   $("#content").innerHTML = skeleton("Réglages");
-  const [me, settings, health, loved] = await Promise.all([
-    api("/auth/me"), api("/settings").catch(() => state.settings), fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null),
-    api("/library/lastfm-loved/import").catch(() => null),
+  const [settings, health] = await Promise.all([
+    api("/settings").catch(() => state.settings), fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null),
   ]);
-  account = me;
+  const me = account;
   state.settings = settings;
   const name = me.display_name || me.username;
   setTimeout(bindSettings);
   return page(`<h1 class="page-title">Réglages</h1>
-    <div class="set-account">${avatar(me.avatar_url, name, "profile-avatar small")}<div><b>${esc(name)}</b><small>Last.fm · ${esc(me.username)}</small></div></div>
+    <a class="set-account" href="#/settings/account">${avatar(me.avatar_url, name, "profile-avatar small")}<div><b>${esc(name)}</b><small>${me.guest ? "Sans compte · crée-en un" : `@${esc(me.username)}`}</small></div></a>
 
     <h3 class="set-head">Lecture</h3><div class="set-group">
       ${settings ? toggleRow("autoplay", "Lecture automatique", "Des morceaux similaires seront lus quand la file se termine.", settings.autoplay) : ""}
-      ${toggleRow("dj", "DJ vocal", "Une voix annonce chaque titre, comme à la radio.", store.get("sona.dj") === "1")}
-      <a class="set-row" data-dj-voice><span class="set-text"><b>Voix du DJ</b><small>${esc({ remy: "Rémy", vivienne: "Vivienne", henri: "Henri", denise: "Denise" }[store.get("sona.djVoice") || "remy"])}</small></span>${icons.right}</a>
       ${settings ? `<a class="set-row" data-quality><span class="set-text"><b>Qualité audio</b><small>${{ lossless: "Lossless (tes fichiers et exclus)", standard: "Standard (débit réduit)" }[settings.quality] || "Meilleure disponible"}</small></span>${icons.right}</a>` : ""}
     </div>
 
     <h3 class="set-head">Apparence</h3><div class="set-group">
-      ${linkRow('href="#/appearance"', icons.sparkles, "Apparence", "Logo, couleur, formes et menu")}
+      ${linkRow('href="#/appearance"', icons.sparkles, "Apparence", "Couleur, formes, menu et paroles")}
     </div>
 
     <h3 class="set-head">Compte</h3><div class="set-group">
-      ${toggleRow("share_listening", "Partager mon écoute", "Tes amis voient ce que tu écoutes en direct et tes dernières écoutes.", me.share_listening)}
+      ${linkRow('href="#/settings/account"', icons.user, "Compte", me.guest ? "Créer ton compte pour garder tes données" : "Pseudo, photo, connexion, clés d'accès, données")}
+      ${linkRow('href="#/settings/privacy"', icons.lock, "Confidentialité", "Qui voit ton profil, ce que tu écoutes, tes playlists")}
+      ${linkRow('href="#/settings/services"', icons.share, "Services connectés", "Last.fm, import de playlists")}
       ${linkRow("data-public-link", icons.globe, "Page « J'écoute » publique", "Un lien qui montre en direct ce que tu écoutes")}
       ${linkRow("data-share-links", icons.share, "Liens de partage", "Tes liens publics, leurs vues ; les révoquer")}
-      ${toggleRow("scrobble_to_lastfm", "Scrobbler sur Last.fm", "Chaque morceau écouté au moins à moitié est ajouté à ton profil Last.fm ; un titre aimé devient ♥ sur Last.fm.", me.scrobble_to_lastfm)}
-      <a class="set-row" data-loved><span class="mi-icon">${icons.heart}</span><span class="set-text"><b>Importer mes titres aimés Last.fm</b><small id="loved-status">${loved?.running ? `Import en cours… ${loved.done ?? 0} / ${loved.total ?? "?"}` : "Dans ta bibliothèque Sona"}</small></span>${icons.right}</a>
-      <a class="set-row" data-history><span class="mi-icon">${icons.download}</span><span class="set-text"><b>Importer mon historique Last.fm</b><small id="history-status">Pour des stats complètes</small></span>${icons.right}</a>
       <a class="set-row" data-clear-history><span class="mi-icon">${icons.clock}</span><span class="set-text"><b>Effacer l'historique de navigation</b><small>Les fiches consultées récemment</small></span>${icons.right}</a>
     </div>
 
@@ -7613,9 +7548,9 @@ async function viewSettings() {
       ${linkRow('href="#/recent"', icons.clock, "Écoutes récentes")}
     </div>
 
-    ${me.is_admin ? `<h3 class="set-head">Administration</h3><div class="set-group">
-      ${linkRow('href="#/admin"', icons.lock, "Accès à l'app", "Valider les nouveaux comptes")}
-      ${linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp")}
+    ${me.is_staff ? `<h3 class="set-head">Administration</h3><div class="set-group">
+      ${linkRow('href="#/admin"', icons.lock, "Modération", "Signalements, utilisateurs, sanctions")}
+      ${(me.is_owner ?? me.is_admin) ? linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp") : ""}
     </div>` : ""}
 
     <h3 class="set-head">Serveur</h3><div class="set-group">
@@ -7623,7 +7558,8 @@ async function viewSettings() {
       <div class="set-row"><span class="set-text"><b>Lecture</b><small>${esc({ ok: "Tout fonctionne", degraded: "Perturbée", down: "En panne" }[health?.streaming] || "—")}</small></span></div>
     </div>
 
-    <button class="btn ghost danger wide" data-signout>Se déconnecter</button>`);
+    <button class="btn ghost danger wide" data-signout>Se déconnecter</button>
+    <p class="set-note">Sona v2.5</p>`);
 }
 
 function bindSettings() {
@@ -7633,41 +7569,12 @@ function bindSettings() {
     haptic();
     try {
       if (key === "autoplay") state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ autoplay: on }) });
-      else if (key === "dj") store.set("sona.dj", on ? "1" : null);
-      else account = await api("/auth/me", { method: "PUT", body: JSON.stringify({ [key]: on }) });
+      // (les réglages de compte sont dans Réglages › Compte, Confidentialité et Services connectés)
     } catch (e) { input.checked = !on; toast(e.message); }
   }));
-  $("[data-dj-voice]")?.addEventListener("click", () => actionSheet("Voix du DJ", [["remy", "Rémy"], ["vivienne", "Vivienne"], ["henri", "Henri"], ["denise", "Denise"]].map(([id, label]) => ({
-    icon: icons.mic, label, checked: (store.get("sona.djVoice") || "remy") === id, run: () => { store.set("sona.djVoice", id); route(); },
-  }))));
   $("[data-quality]")?.addEventListener("click", () => actionSheet("Qualité audio", [["lossless", "Lossless (tes fichiers et exclus)"], ["best", "Meilleure disponible"], ["standard", "Standard (débit réduit)"]].map(([q, label]) => ({
     label, checked: state.settings?.quality === q, run: async () => { state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ quality: q }) }); route(); },
   }))));
-  $("[data-loved]")?.addEventListener("click", async () => {
-    const line = $("#loved-status");
-    try {
-      let st = await api("/library/lastfm-loved/import", { method: "POST" });
-      while (st.running && $("#loved-status")) {
-        $("#loved-status").textContent = `Import en cours… ${st.done ?? 0} / ${st.total ?? "?"}`;
-        await new Promise((r) => setTimeout(r, 2000));
-        st = await api("/library/lastfm-loved/import");
-      }
-      if ($("#loved-status")) $("#loved-status").textContent = st.error || "Import terminé ✓";
-      loadLiked();
-    } catch (e) { if (line) line.textContent = e.message; }
-  });
-  $("[data-history]")?.addEventListener("click", async () => {
-    const line = $("#history-status");
-    try {
-      let st = await api("/stats/import/lastfm", { method: "POST" });
-      while (st.running && $("#history-status")) {
-        $("#history-status").textContent = `Import en cours… ${plural(st.imported, "écoute")}`;
-        await new Promise((r) => setTimeout(r, 2000));
-        st = await api("/stats/import/lastfm");
-      }
-      if ($("#history-status")) $("#history-status").textContent = st.error || `Terminé : ${plural(st.imported, "écoute")} ajoutée${st.imported > 1 ? "s" : ""}`;
-    } catch (e) { if (line) line.textContent = e.message; }
-  });
   $("[data-clear-history]")?.addEventListener("click", async () => {
     if (!(await confirmSheet("Effacer l'historique de navigation ?", "Effacer"))) return;
     await api("/history", { method: "DELETE" }).then(() => toast("Historique effacé")).catch((e) => toast(e.message));
@@ -7679,8 +7586,8 @@ function bindSettings() {
   if (desktop) { renderDesktopSettings(); renderUpdates(); }
   $("[data-signout]")?.addEventListener("click", async () => {
     if (!(await confirmSheet("Se déconnecter de Sona ?", "Se déconnecter"))) return;
-    try { await api("/auth/logout", { method: "POST" }); } catch {}
-    signOut();
+    await Sona.auth.signOut();
+    signOutLocal(true);
   });
 }
 
@@ -7718,23 +7625,6 @@ async function publicLinkSheet() {
   ], { header: `<h2 class="sheet-title">Page « J'écoute »</h2><p class="muted">Ce que tu écoutes en direct, sinon ta dernière écoute. Rien n'apparaît quand « Partager mon écoute » est coupé.</p>` });
 }
 
-async function viewAdmin() {
-  $("#content").innerHTML = skeleton("Accès à l'app");
-  const accounts = await api("/admin/accounts");
-  const groups = [["pending", "En attente"], ["approved", "Acceptés"], ["rejected", "Refusés"]];
-  setTimeout(() => $$("[data-decide]").forEach((b) => (b.onclick = async () => {
-    try { await api(`/admin/accounts/${b.dataset.id}/${b.dataset.decide}`, { method: "POST" }); toast("C'est fait"); route(); } catch (e) { toast(e.message); }
-  })));
-  return page(`<h1 class="page-title">Accès à l'app</h1><p class="page-sub">Chaque nouveau compte attend ta validation.</p>
-    ${groups.map(([status, label]) => {
-      const list = accounts.filter((a) => a.status === status);
-      if (!list.length) return "";
-      return `<section class="section"><div class="section-head"><h2>${label} (${list.length})</h2></div><div class="set-group">${list.map((a) => `<div class="set-row">
-        ${avatar(a.avatar_url, a.display_name || a.username)}<span class="set-text"><b>${esc(a.display_name || a.username)}${a.is_admin ? " · admin" : ""}</b><small>@${esc(a.username)}${a.created_at ? ` · ${since(a.created_at)}` : ""}</small></span>
-        ${a.id != null && !a.is_admin ? `<span class="pill-row tight">${status !== "approved" ? `<button class="btn small" data-decide="approve" data-id="${a.id}">Accepter</button>` : ""}${status !== "rejected" ? `<button class="btn small ghost" data-decide="reject" data-id="${a.id}">Refuser</button>` : ""}</span>` : ""}</div>`).join("")}</div></section>`;
-    }).join("")}`);
-}
-
 // ── Événements audio ─────────────────────────────────────────────────────
 
 audio.volume = volGain();
@@ -7763,7 +7653,7 @@ audio.addEventListener("play", () => {
 audio.addEventListener("loadedmetadata", renderMoments);
 audio.addEventListener("ended", () => {
   if (isSilence()) return;
-  if (sleep.endOfTrack) { setSleep(0); toast("Bonne nuit 🌙"); return; }
+  if (sleep.endOfTrack) { setSleep(0); toast("Bonne nuit"); return; }
   next(true);
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
@@ -7798,8 +7688,10 @@ audio.addEventListener("error", async () => {
   }
   const reason = await explainPlaybackError(audio.src);
   if (partyGuest()) return toast(`${reason} — l'hôte continue`);
+  // Trois titres d'affilée illisibles : le problème n'est pas le titre, on s'arrête au lieu de vider la file.
+  if (++audioRetry.failed >= 3) { audioRetry.failed = 0; return toast(`${reason} — lecture arrêtée`); }
   toast(`${reason} — passage au suivant`);
-  setTimeout(() => next(true), 1200);
+  setTimeout(() => next("error"), 1200);
 });
 audio.addEventListener("timeupdate", () => {
   updateProgress();
@@ -7843,7 +7735,9 @@ if ("mediaSession" in navigator) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea")) return;
+  if (e.target.matches("input, textarea, select")) return;
+  // Bouton atteint au clavier : Espace l'active, comme partout (au clic de souris, Espace reste lecture / pause).
+  if (e.code === "Space" && e.target.matches("button:focus-visible, a:focus-visible, [role=button]:focus-visible, summary:focus-visible")) return;
   if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "Escape" && $(".sheet-wrap")) return;
   else if (e.key === "Escape" && state.npOpen) closeNowPlaying();
@@ -7851,7 +7745,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowLeft" && (e.metaKey || e.ctrlKey)) prev();
   else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 10;
   else if (e.key === "ArrowLeft" && audio.src) audio.currentTime -= 10;
-  else if (e.key.toLowerCase() === "l" && audio.src) openNowPlaying("lyrics", true);
+  else if (e.key.toLowerCase() === "l" && audio.src && !e.ctrlKey && !e.metaKey) openNowPlaying("lyrics", true);
   else if (e.key.toLowerCase() === "q" && audio.src && !e.ctrlKey && !e.metaKey) (drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true));
   else if (e.key.toLowerCase() === "c" && audio.src && !e.ctrlKey && !e.metaKey) (drawerMode() ? toggleDrawer("credits") : openNowPlaying("credits", true));
   else if (e.key.toLowerCase() === "v" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpStyle();
@@ -7910,11 +7804,6 @@ function desktopInit() {
   desktop.onMic?.(micChanged);
   // Page « J'écoute » du compte : bouton « Écouter avec moi » du statut Discord.
   setTimeout(() => api("/me/public-link").then(({ token }) => { desk.publicUrl = token ? publicUrl(token) : null; desktopReport(true); }).catch(() => {}), 4000);
-  let lastHeard = null;
-  desktop.onVoice?.((v) => {
-    if (v.last && v.last !== lastHeard) toast(`🎙️ « ${v.last} »`);
-    lastHeard = v.last;
-  });
   desktop.onWindow(({ maximized, focused }) => {
     document.documentElement.classList.toggle("maximized", maximized);
     document.documentElement.classList.toggle("blurred", !focused);
@@ -7927,17 +7816,7 @@ function desktopInit() {
     try { desktop.reply(c.id, await desktopCommand(c)); } catch (e) { desktop.reply(c.id, null, e.message || "Erreur"); }
   });
   desktop.onAuthDone(({ authorized }) => retryPendingLogin(!authorized));
-  desktop.onRemoteClients((clients) => {
-    const before = desk.clients.length;
-    desk.clients = clients || [];
-    if (desk.clients.length > before) toast(`${desk.clients[desk.clients.length - 1].name} connecté à la télécommande`);
-    if (account) renderTopbar();
-    remotePairingRefresh?.();
-    if ($("#desk-settings")) renderDesktopSettings();
-  });
-  desktop.onOpenRemote(() => account && openRemotePairing());
-  desktop.onOverlay?.(() => { if ($("#desk-settings")) renderDesktopSettings(); });
-  desktop.onGameMode?.((on) => { if (on) closeVisualizer(); });
+  desktop.onRemoteClients?.(() => { if ($("#desk-settings")) renderDesktopSettings(); });
   watchHeadphones();
   desktop.onMini((on) => { desk.mini = on; if (account) renderTopbar(); if ($("#desk-settings")) renderDesktopSettings(); });
   desktop.settings().then((s) => { desk.mini = s.mini; desk.name = s.deviceNameShown; }).catch(() => {});
@@ -8066,8 +7945,8 @@ async function desktopCommand(c) {
       result = { preset: preset.id, label: preset.label, level: preset.level };
       break;
     }
-    case "shuffle": state.shuffle = !state.shuffle; renderTopbar(); break;
-    case "repeat": state.repeat = !state.repeat; renderTopbar(); break;
+    case "shuffle":
+    case "repeat": toggleOption(c.action); break;
     case "playIndex": if (!remote && state.queue[c.index]) playAt(c.index); break;
     case "removeIndex":
       if (!remote && c.index > state.index && c.index < state.queue.length) {
@@ -8111,55 +7990,10 @@ async function desktopCommand(c) {
       toast(`« ${t.title} » ajouté à la playlist`);
       break;
     }
-    case "djradio":
-      if (!t) throw new Error("Rien en lecture");
-      await startDJRadio(t);
-      break;
     default: throw new Error("Action inconnue");
   }
   desktopReport(true);
   return result;
-}
-
-// ── Télécommande : association du téléphone ─────────────────────────────
-
-let remotePairingRefresh = null;
-
-async function openRemotePairing() {
-  if (!desktop) return;
-  const wrap = openSheet(`<div id="pairing"><h2 class="sheet-title">Télécommande</h2><p class="muted">Chargement…</p></div>`, {
-    cls: "pair-sheet", onClose: () => { remotePairingRefresh = null; },
-  });
-  const paint = async () => {
-    const [info, s] = await Promise.all([desktop.remoteInfo(), desktop.settings()]);
-    const box = $("#pairing", wrap);
-    if (!box) return;
-    const others = info.urls.slice(1).filter((u) => u.rank < 9);
-    box.innerHTML = `<h2 class="sheet-title">Télécommande</h2>
-      <p class="muted">Pilote Sona sur ce PC depuis ton téléphone : pochette, paroles, file d'attente et recherche. Le téléphone doit être sur le même Wi-Fi.</p>
-      ${!s.remoteEnabled ? `<div class="pair-off">${icons.phone}<b>Télécommande désactivée</b><small>Active-la pour afficher le QR code.</small></div>`
-        : info.qr ? `<div class="pair-qr"><div class="qr-frame"><img src="${info.qr}" alt="QR code d'association"></div>
-            <div class="pair-steps"><b>Scanne avec l'appareil photo</b><span>Ouvre le lien : la télécommande s'affiche. Ajoute-la à l'écran d'accueil pour la retrouver.</span>
-            <code>${esc(info.urls[0].url)}</code>${others.length ? `<small>Autre réseau : ${others.map((u) => esc(u.url)).join(" · ")}</small>` : ""}</div></div>`
-        : `<div class="pair-off">${icons.globe}<b>${esc(info.error || "Aucun réseau trouvé")}</b><small>Connecte le PC au Wi-Fi ou à un câble réseau.</small></div>`}
-      ${info.clients.length ? `<div class="pair-clients">${info.clients.map((c) => `<div class="pair-client"><span class="dot"></span>${icons.phone}<b>${esc(c.name)}</b><small>connecté ${esc(since(new Date(c.since).toISOString()))}</small></div>`).join("")}</div>` : ""}
-      <div class="set-group">
-        ${toggleRow("remote-on", "Télécommande sur le réseau local", "Le PC accepte les téléphones associés (réseau local uniquement).", s.remoteEnabled)}
-        ${s.remoteEnabled ? linkRow("data-remote-reset", icons.lock, "Nouveau code d'association", "Les téléphones déjà associés devront rescanner") : ""}
-      </div>
-      <p class="fine-print">Rien ne passe ? Windows a peut-être demandé d'autoriser Sona dans son pare-feu : accepte pour les <b>réseaux privés</b>.</p>`;
-    const toggleInput = $('[data-setting="remote-on"]', box);
-    toggleInput.onchange = async () => { await desktop.set("remoteEnabled", toggleInput.checked); paint(); };
-    $("[data-remote-reset]", box)?.addEventListener("click", async () => {
-      if (!(await confirmSheet("Changer le code d'association ?", "Changer"))) return;
-      await desktop.set("remoteKey");
-      paint();
-      toast("Nouveau code : rescanne-le avec ton téléphone");
-    });
-  };
-  remotePairingRefresh = () => paint().catch(() => {});
-  paint().catch((e) => toast(e.message));
-  return wrap;
 }
 
 async function renderDesktopSettings() {
@@ -8168,43 +8002,33 @@ async function renderDesktopSettings() {
   const s = await desktop.settings().catch(() => null);
   if (!s || !$("#desk-settings")) return;
   desk.name = s.deviceNameShown;
-  box.innerHTML = `${linkRow("data-desk-remote", icons.phone, "Télécommande du téléphone",
-      !s.remoteEnabled ? "Désactivée" : desk.clients.length ? `${plural(desk.clients.length, "téléphone connecté", "téléphones connectés")}` : "Scanne un QR code avec ton téléphone")}
-    ${toggleRow("desk-mini", "Mini-lecteur", "Une petite fenêtre en verre, toujours au premier plan.", s.mini)}
+  box.innerHTML = `${toggleRow("desk-mini", "Mini-lecteur", "Une petite fenêtre en verre, toujours au premier plan.", s.mini)}
     ${toggleRow("desk-closeToTray", "Continuer en arrière-plan", "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge, et l'iPhone peut toujours piloter le PC.", s.closeToTray)}
     ${toggleRow("desk-launchAtLogin", "Lancer avec Windows", "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone.", s.launchAtLogin)}
-    ${toggleRow("desk-lyricsOverlay", "Paroles en surimpression", "Les paroles synchronisées par-dessus tes autres fenêtres (on clique au travers).", s.lyricsOverlay)}
-    ${s.lyricsOverlay ? linkRow("data-desk-overlay-pos", icons.quote, "Position des paroles", s.overlayPosition === "top" ? "En haut de l'écran" : "En bas de l'écran") : ""}
+    ${toggleRow("desk-remoteEnabled", "Plugin Stream Deck", "Le plugin Sona de ton Stream Deck pilote la lecture sur ce PC.", s.remoteEnabled)}
     ${toggleRow("desk-discordEnabled", "Statut Discord", "« Écoute Sona » sur ton profil Discord : titre, pochette et progression — aussi pour ce que tu écoutes sur l'iPhone ou le site, tant qu'Sona tourne sur ce PC.", s.discordEnabled)}
     ${s.discordEnabled ? linkRow("data-desk-discord", icons.globe, "Discord", discordStatusText(s)) : ""}
     ${linkRow("data-desk-shortcuts", icons.bolt, "Raccourcis clavier", shortcutsSummary(s))}
     ${toggleRow("desk-pauseOnLock", "Pause quand le PC se verrouille", "Aussi en veille. La musique repart au déverrouillage.", s.pauseOnLock)}
     ${toggleRow("desk-pauseOnHeadphones", "Pause quand le casque est débranché", "Plus de musique qui part soudain dans les haut-parleurs.", s.pauseOnHeadphones)}
     ${desktop.platform === "win32" ? toggleRow("desk-micWatch", "Mode vocal automatique", "Quand Discord (ou une autre app) utilise ton micro, la musique passe sur ton préréglage « En vocal », puis revient après l'appel.", s.micWatch !== false) : ""}
-    ${desktop.platform === "win32" ? toggleRow("desk-voiceControl", "Commandes vocales « Sona… »", "Dis « Sona, suivant », « Sona, pause », « Sona, plus fort » ou « Sona, mets du PNL ». Reconnaissance vocale de Windows, hors ligne (voix française de Windows nécessaire).", s.voiceControl) : ""}
-    ${desktop.platform === "win32" && s.voiceControl ? `<div class="set-row"><span class="set-text"><b>Écoute</b><small>${esc(s.voice?.error || (s.voice?.ready ? `Prêt (${s.voice.culture || "fr"})${s.voice.last ? ` · dernier : « ${s.voice.last} »` : ""}` : "Démarrage…"))}</small></span></div>` : ""}
     ${desktop.platform === "win32" ? toggleRow("desk-coverWallpaper", "Fond d'écran pochette", "Pendant la lecture, le fond d'écran de Windows devient la pochette en cours, floue. Ton fond d'écran revient quand tu coupes l'option.", s.coverWallpaper) : ""}
     ${desktop.platform === "win32" ? toggleRow("desk-taskbarProgress", "Progression dans la barre des tâches", "L'icône de Sona se remplit au fil du titre (orange en pause).", s.taskbarProgress) : ""}
     ${linkRow("data-desk-volume", icons.speaker, "Volume et préréglages", `${volLabel(vol.level)} · ${vol.presets.map((p) => p.label).join(", ")}`)}
-    ${desktop.platform === "win32" ? toggleRow("desk-gameMode", "Mode jeu automatique", "Un jeu en plein écran : plus de notifications, paroles en surimpression discrètes.", s.gameMode) : ""}
+    ${desktop.platform === "win32" ? toggleRow("desk-gameMode", "Mode jeu automatique", "Un jeu en plein écran : plus de notifications.", s.gameMode) : ""}
     ${linkRow("data-desk-name", icons.laptop, "Nom dans Relais", s.deviceNameShown)}
     ${linkRow("data-desk-server", icons.globe, "Serveur Sona", s.serverUrl || SERVER || "Par défaut")}`;
-  $("[data-desk-remote]", box).onclick = () => openRemotePairing();
-  for (const key of ["mini", "closeToTray", "launchAtLogin", "lyricsOverlay", "discordEnabled", "pauseOnLock", "pauseOnHeadphones", "gameMode", "micWatch", "voiceControl", "coverWallpaper", "taskbarProgress"]) {
+  for (const key of ["mini", "closeToTray", "launchAtLogin", "remoteEnabled", "discordEnabled", "pauseOnLock", "pauseOnHeadphones", "gameMode", "micWatch", "coverWallpaper", "taskbarProgress"]) {
     const input = $(`[data-setting="desk-${key}"]`, box);
     if (!input) continue;
     input.onchange = () => {
       haptic();
       desktop.set(key, input.checked)
-        .then(() => ["lyricsOverlay", "discordEnabled", "voiceControl"].includes(key) && setTimeout(renderDesktopSettings, ["discordEnabled", "voiceControl"].includes(key) ? 1500 : 0))
+        .then(() => key === "discordEnabled" && setTimeout(renderDesktopSettings, 1500))
         .catch((e) => { input.checked = !input.checked; toast(e.message); });
     };
   }
   $("[data-desk-volume]", box)?.addEventListener("click", volumeSheet);
-  $("[data-desk-overlay-pos]", box)?.addEventListener("click", async () => {
-    await desktop.set("overlayPosition", s.overlayPosition === "top" ? "bottom" : "top");
-    renderDesktopSettings();
-  });
   $("[data-desk-discord]", box)?.addEventListener("click", async () => {
     const id = await askText({ title: "Application Discord", value: s.discordClientId, placeholder: "Application de Sona", confirm: "Enregistrer",
       hint: "Rien à faire : Sona utilise sa propre application Discord. Laisse vide, sauf pour afficher le statut avec ta propre application (son Application ID, sur discord.com/developers). Discord doit être ouvert sur ce PC, avec « Partager mon activité » activé." });
@@ -8315,7 +8139,8 @@ function iphoneInit() {
   desktop.onIphone((model) => { iph.state = model; iphoneChanged(); });
   desktop.iphoneState().then((model) => { iph.state = model; iphoneChanged(); }).catch(() => {});
   desktop.onOpen((hash) => { if (account) location.hash = hash; });
-  desktop.onUpdates((model) => renderUpdates(model));
+  desktop.onUpdates((model) => { renderUpdates(model); updatePill(model); });
+  desktop.updates?.("state").then(updatePill).catch(() => {});
 }
 
 /** Rafraîchit ce qui dépend de l'état iPhone : pastille, page ouverte, fenêtre de code. */
@@ -8436,8 +8261,8 @@ function iphoneBody() {
         <button class="tbtn small" data-iph-forget="${esc(p.email)}" title="Oublier ce compte">${icons.close}</button></span>
     </div>`).join("");
 
-  return `${hero}
-    <div class="iph-grid">
+  const guide = iphoneGuide(m, { device, ready, installed });
+  const grid = `<div class="iph-grid">
       <section class="iph-card"><div class="iph-card-head"><h3>Ton iPhone</h3><button class="tbtn small ${m.scanning ? "spin" : ""}" data-iph="refresh" title="Actualiser">${icons.repeat}</button></div>
         ${devices || `<div class="iph-empty">${icons.phone}<b>${m.devicesError ? esc(m.devicesError) : "Aucun iPhone branché"}</b>
           <small>${m.devicesError ? "Puis branche l'iPhone avec un câble." : "Branche-le avec un câble, déverrouille-le et touche « Se fier ». Ensuite, active le Wi-Fi ici pour te passer du câble."}</small></div>`}
@@ -8449,18 +8274,48 @@ function iphoneBody() {
       <section class="iph-card"><div class="iph-card-head"><h3>Automatique</h3></div>
         <div class="set-group flat">${toggleRow("iph-auto", "Mises à jour et renouvellement automatiques", "Sona installe chaque nouvelle version et renouvelle l'app deux jours avant qu'elle expire, dès que l'iPhone est branché ou sur le même Wi-Fi. Sinon, un rappel la veille.", m.auto)}</div>
         <p class="iph-note muted">${m.latest ? `Dernière version : Sona ${esc(m.latest.version)}` : "Dernière version inconnue"}${m.lastCheck ? ` · vérifié ${esc(since(new Date(m.lastCheck).toISOString()))}` : ""}</p>
-        <div class="iph-card-foot"><button class="btn ghost" data-iph="check" ${m.checking ? "disabled" : ""}>${m.checking ? "Recherche…" : "Rechercher une mise à jour"}</button></div>
-      </section>
-      <section class="iph-card iph-help"><div class="iph-card-head"><h3>Première installation</h3></div>
-        <ol class="steps">
-          <li>Installe <b>Appareils Apple</b> (Microsoft Store) ou <b>iTunes</b> : Windows en a besoin pour parler à l'iPhone.</li>
-          <li>Branche l'iPhone, déverrouille-le et touche <b>Se fier</b>.</li>
-          <li>Connecte ton compte Apple ici, puis <b>Installer Sona</b>.</li>
-          <li>Sur l'iPhone : <b>Réglages › Général › VPN et gestion de l'appareil</b> › fais confiance à ton compte, puis active le <b>mode développeur</b> si iOS le demande.</li>
-        </ol>
-        <p class="iph-note muted">Compte Apple gratuit : l'app est valable 7 jours (Sona la renouvelle) et 3 apps au plus par iPhone.</p>
+        <div class="iph-card-foot"><button class="btn ghost" data-iph="check" ${m.checking ? "disabled" : ""}>${m.checking ? "Recherche…" : "Rechercher une mise à jour"}</button>
+          <button class="btn ghost" data-iph="saveIpa">${icons.download} Enregistrer l'app (.ipa)</button></div>
       </section>
     </div>`;
+  // Tant que Sona n'est pas installée, le guide passe devant.
+  return hero + (installed ? grid + guide : guide + grid);
+}
+
+// Installateurs d'Apple (les mêmes liens qu'AltStore et Sideloadly).
+const ITUNES_EXE = "https://www.apple.com/itunes/download/win64";
+const ICLOUD_EXE = "https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe";
+
+/** Guide d'installation : une étape se coche toute seule quand Sona peut le constater. */
+function iphoneGuide(m, { device, ready, installed }) {
+  const link = (href, label) => `<a class="btn ghost small" href="${href}" target="_blank" rel="noopener">${icons.download} ${label}</a>`;
+  const steps = [
+    [!m.devicesError && !m.scanning, "Le pilote d'Apple",
+      "Il permet à Windows de parler à l'iPhone. « Appareils Apple » ou iTunes déjà installé suffit. Sinon, télécharge iTunes, lance le fichier .exe puis redémarre le PC.",
+      link(ITUNES_EXE, "Télécharger iTunes (.exe)")],
+    [m.icloud, "iCloud pour Windows (secours)",
+      "Il aide quand Apple refuse la connexion. Prends le .exe d'Apple, pas la version du Microsoft Store (désinstalle-la d'abord si tu l'as). Ouvre-le une fois, sans forcément t'y connecter.",
+      link(ICLOUD_EXE, "Télécharger iCloud (.exe)")],
+    [!!device?.trusted && device.connection !== "offline", "Brancher l'iPhone",
+      "Câble directement sur le PC, iPhone déverrouillé. Touche <b>Se fier</b> et tape ton code."],
+    [ready, "Ton compte Apple", "Un compte gratuit suffit. Un code à 6 chiffres arrive sur tes appareils.",
+      `<button class="btn ghost small" data-iph="add-account">${icons.plus} Connecter mon compte</button>`],
+    [!!installed, "Installer Sona", "Le bouton en haut de la page. Laisse l'iPhone branché jusqu'à la fin."],
+    [false, "Autoriser Sona sur l'iPhone",
+      "<b>Réglages › Général › VPN et gestion de l'appareil</b> › ton identifiant › <b>Faire confiance</b>. Puis <b>Réglages › Confidentialité et sécurité › Mode développeur</b> : active-le, l'iPhone redémarre."],
+  ];
+  return `<details class="iph-card iph-help iph-guide" ${iph.guideOpen ?? !installed ? "open" : ""}>
+    <summary>Guide d'installation</summary>
+    <ol class="steps">${steps.map(([done, title, text, action]) => `<li class="${done ? "done" : ""}"><b>${title}</b><br>${text}${action && !done ? `<br>${action}` : ""}</li>`).join("")}</ol>
+    <button class="btn ghost small" data-iph="refresh">${icons.repeat} Vérifier à nouveau</button>
+    <h4>Ça bloque ?</h4>
+    <ul class="steps">
+      <li><b>iPhone introuvable</b> : essaie un autre câble et un autre port du PC (sans hub), puis redémarre le PC.</li>
+      <li><b>Apple refuse la connexion</b> : installe iCloud (étape 2), puis menu ⋯ › « Réinitialiser l'appareil Apple ». N'enchaîne pas les essais, Apple bloquerait un moment.</li>
+      <li><b>Maximum de certificats</b> : révoque-les depuis l'outil qui les a créés (AltStore, Sideloadly…).</li>
+    </ul>
+    <p class="iph-note muted">Compte Apple gratuit : l'app est valable 7 jours (Sona la renouvelle) et 3 apps au plus par iPhone.</p>
+  </details>`;
 }
 
 function bindIphone() {
@@ -8475,9 +8330,12 @@ function bindIphone() {
     const device = iphoneTargetDevice(iph.state || {});
     const udid = device?.udid;
     if (target("[data-iph-wifi]") || target(".iph-wifi")) return;
+    // La page se redessine à chaque nouvelle : on retient si le guide est ouvert.
+    if (target(".iph-guide > summary")) { iph.guideOpen = !target(".iph-guide").open; return; }
     const act = target("[data-iph]")?.dataset.iph;
     if (act === "refresh") return run("refresh");
     if (act === "check") return run("check");
+    if (act === "saveIpa") return run("saveIpa", {}, "App enregistrée dans Téléchargements");
     if (act === "install") return run("install", { udid });
     if (act === "update") return run("update", { udid });
     if (act === "renew") return run("renew", { udid });
@@ -8593,7 +8451,7 @@ async function renderUpdates(model) {
       !m?.available ? "Module iPhone absent de cette version"
       : iphoneApp ? `${esc(iphoneApp.version || "?")} sur ${esc(iphoneApp.deviceName || "l'iPhone")}${iphoneUpd ? ` · ${esc(iphoneUpd.version)} disponible` : " · à jour"}${iphoneApp.expiresAt ? ` · expire ${esc(new Date(iphoneApp.expiresAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }))}` : ""}`
       : m?.latest ? `Pas encore installée · dernière version ${esc(m.latest.version)}` : "Pas encore installée"}</small></span>${icons.right}</a>
-    ${toggleRow("upd-check", "Rechercher automatiquement", "Au démarrage puis toutes les 6 heures, pour Windows et pour l'iPhone.", u.autoCheck)}
+    ${toggleRow("upd-check", "Rechercher automatiquement", "Au démarrage, au réveil du PC puis toutes les heures.", u.autoCheck)}
     ${u.portable ? "" : toggleRow("upd-install", "Installer sans demander", "Sona se met à jour tout seul et redémarre (la musique reprend où elle en était sur l'iPhone si tu changes d'appareil).", u.autoInstall)}
     <div class="set-row"><span class="set-text">${u.error ? `<small class="iph-error">${esc(u.error)}</small>` : `<small>Les nouvelles versions arrivent à chaque mise à jour de Sona.</small>`}</span>
       <button class="btn ghost small" data-upd="check" ${u.checking || m?.checking ? "disabled" : ""}>Rechercher</button></div>`;
@@ -8605,6 +8463,17 @@ async function renderUpdates(model) {
   };
   $('[data-setting="upd-check"]', box).onchange = (e) => desktop.updates("updatesCheck", e.target.checked);
   $('[data-setting="upd-install"]', box)?.addEventListener("change", (e) => desktop.updates("updatesInstall", e.target.checked));
+}
+
+/** Nouvelle version de l'app Windows : une pastille qu'on voit, plutôt qu'au fond des Réglages. */
+function updatePill(u) {
+  let pill = $(".upd-pill");
+  if (!u?.available) return pill?.remove();
+  if (!pill) { pill = document.createElement("button"); pill.className = "upd-pill"; document.body.append(pill); }
+  pill.disabled = u.downloading != null;
+  pill.textContent = u.downloading != null ? `Mise à jour… ${Math.round(u.downloading * 100)} %`
+    : `Sona ${u.latest.version} est là · ${u.portable ? "Télécharger" : "Mettre à jour"}`;
+  pill.onclick = () => desktop.updates("install").catch((e) => toast(deskErr(e)));
 }
 
 desktopInit();

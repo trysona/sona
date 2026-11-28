@@ -38,7 +38,7 @@ ensure_toolchain() {
 build() {
     ensure_toolchain
     # Peu de tâches en parallèle : la compilation ne doit pas affamer l'API qui tourne sur la même machine.
-    (cd rust && nice -n 10 cargo build --release --locked -j "${SONA_BUILD_JOBS:-2}")
+    (cd rust && nice -n 10 cargo build --release --locked -p sona -j "${SONA_BUILD_JOBS:-2}")
     mkdir -p bin
     install -m 755 rust/target/release/sona "$BIN.new"
     mv -f "$BIN.new" "$BIN"

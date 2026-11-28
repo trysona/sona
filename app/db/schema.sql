@@ -152,6 +152,13 @@ CREATE TABLE IF NOT EXISTS app_accounts (
     decided_by INTEGER
 );
 
+-- Comptes Supabase (service sona-accounts) rattachés à un compte de l'app : l'UUID est l'identité, `account_id` l'espace de données.
+CREATE TABLE IF NOT EXISTS supabase_links (
+    uid TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+
 -- Sessions de l'app : seule l'empreinte SHA-256 du jeton est stockée.
 CREATE TABLE IF NOT EXISTS app_sessions (
     token_hash TEXT PRIMARY KEY,
@@ -316,6 +323,22 @@ CREATE TABLE IF NOT EXISTS track_analysis (
 -- extraits de 30 s —, jamais l'audio complet. Jeton aléatoire de 128 bits,
 -- révocable, expiration facultative. Titre, sous-titre et pochette sont
 -- recopiés à la création : la page s'affiche sans rien redemander.
+-- Fichiers audio envoyés par une personne (réécrits au propre, voir services/uploads.py).
+CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT,
+    duration_seconds INTEGER NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    chunks TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads (user_id);
+
 CREATE TABLE IF NOT EXISTS share_links (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,

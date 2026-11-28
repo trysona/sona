@@ -23,8 +23,14 @@ main() {
     cd "$(dirname "$0")/.."
     git fetch --quiet origin master
     git reset --hard --quiet origin/master
+    # Réglages sans lesquels plus personne ne peut se connecter : on s'arrête avant de redémarrer
+    # (les processus en cours gardent l'ancien code).
+    for key in SONA_ACCOUNTS_URL INTERNAL_API_SECRET STORAGE_KEY; do
+        grep -q "^$key=." .env || { echo "ARRÊT : $key manque dans .env (voir docs/AUTH_SETUP.md)." >&2; exit 1; }
+    done
     .venv/bin/pip install --quiet --upgrade -r requirements.txt
     install_nightly_update
+    # `sona` était le bot Telegram, retiré : seul le serveur de musique redémarre.
     for name in sona-api; do
         if pm2 describe "$name" >/dev/null 2>&1; then
             pm2 restart "$name" --update-env >/dev/null

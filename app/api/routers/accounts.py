@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.api.auth import bearer_token, get_deps, identify, require_admin
+from app.api import limits
+from app.api.auth import bearer_token, get_deps, identify, is_owner, require_admin
 from app.api.state import ApiDeps
 from app.db.repository import Account
 from app.providers.lastfm_auth import APP_CALLBACK, AUTH_URL, LastfmAuthError
@@ -28,11 +28,17 @@ class AccountOut(BaseModel):
     scrobble_to_lastfm: bool
     created_at: str | None
     share_listening: bool = True
+    # Compte Sona (pas un ancien compte Last.fm) : les apps ne l'annoncent pas comme « Last.fm · … ».
+    sona: bool = False
+    # Propriétaire : lui seul voit les outils de lecture. Rempli seulement pour sa propre fiche (`/auth/me`).
+    is_owner: bool = False
 
     @classmethod
     def from_account(cls, a: Account) -> "AccountOut":
+        internal = a.lastfm_username.startswith("sb:")  # `sb:<uuid>` : jamais montré
         return cls(
-            id=a.id, username=a.lastfm_username, display_name=a.display_name, avatar_url=a.avatar_url,
+            id=a.id, sona=internal or bool(a.supabase_uid),
+            username=(a.display_name or "Sona") if internal else a.lastfm_username, display_name=a.display_name, avatar_url=a.avatar_url,
             status=a.status, is_admin=a.is_admin, scrobble_to_lastfm=a.scrobble_to_lastfm, created_at=a.created_at,
             share_listening=a.share_listening,
         )
@@ -45,6 +51,9 @@ class AuthConfigOut(BaseModel):
     # `<serveur>/auth/lastfm/callback` : Last.fm n'accepte que des adresses
     # http(s), pas `encre://`.
     api_key: str | None = None
+    # Compte Sona (Supabase) : adresse du projet et clé PUBLIQUE (« anon ») pour les apps natives. Jamais de clé secrète ici.
+    supabase_url: str | None = None
+    supabase_anon_key: str | None = None
 
 
 class LastfmLoginIn(BaseModel):
@@ -65,17 +74,19 @@ def _legacy_account(deps: ApiDeps) -> AccountOut:
     """L'ancien jeton unique (API_TOKEN) : administrateur sans compte Last.fm."""
     return AccountOut(
         id=None, username=deps.settings.lastfm_user or "admin", display_name="Administrateur", avatar_url=None,
-        status="approved", is_admin=True, scrobble_to_lastfm=False, created_at=None,
+        status="approved", is_admin=True, scrobble_to_lastfm=False, created_at=None, is_owner=True,
     )
 
 
 @router.get("/auth/config", response_model=AuthConfigOut)
 async def auth_config(deps: ApiDeps = Depends(get_deps)) -> AuthConfigOut:
     """Publique : l'app en a besoin avant toute connexion."""
-    if deps.lastfm_auth is None or not deps.settings.lastfm_api_key:
-        return AuthConfigOut(lastfm_enabled=False, auth_url=None)
-    url = str(httpx.URL(AUTH_URL, params={"api_key": deps.settings.lastfm_api_key, "cb": APP_CALLBACK}))
-    return AuthConfigOut(lastfm_enabled=True, auth_url=url, api_key=deps.settings.lastfm_api_key)
+    s = deps.settings
+    public = {"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key} if s.supabase_url and s.supabase_anon_key else {}
+    if deps.lastfm_auth is None or not s.lastfm_api_key:
+        return AuthConfigOut(lastfm_enabled=False, auth_url=None, **public)
+    url = str(httpx.URL(AUTH_URL, params={"api_key": s.lastfm_api_key, "cb": APP_CALLBACK}))
+    return AuthConfigOut(lastfm_enabled=True, auth_url=url, api_key=s.lastfm_api_key, **public)
 
 
 @router.get("/auth/lastfm/callback", include_in_schema=False)
@@ -123,20 +134,69 @@ async def login_with_lastfm(payload: LastfmLoginIn, deps: ApiDeps = Depends(get_
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
     profile = await deps.lastfm_auth.profile(session.username)
     is_admin = session.username.casefold() in deps.settings.admin_lastfm_users
-    account, created = await deps.repo.upsert_account(
+    account, _ = await deps.repo.upsert_account(
         session.username, profile.display_name, profile.avatar_url, session.key, is_admin, deps.settings.api_user_id,
     )
-    if created and account.status == "pending":
-        asyncio.create_task(_notify_admins(deps, account))
+    # Compte rattaché à un compte Sona : la connexion Last.fm ne l'ouvre plus (ni sanctions ni double facteur sinon).
+    if await deps.repo.uid_linked_to(account.id) is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Ce compte est passé aux comptes Sona : connecte-toi avec ton compte Sona.")
     token = await deps.repo.create_session(account.id)
     return LoginOut(session_token=token, account=AccountOut.from_account(account))
+
+
+class LinkLegacyIn(BaseModel):
+    """La preuve que l'ancien compte est le sien : sa session encore gardée sur l'appareil, ou un jeton Last.fm."""
+
+    token: str | None = Field(None, max_length=256)
+    session_token: str | None = Field(None, max_length=256)
+
+
+@router.post("/auth/link-legacy", response_model=AccountOut)
+async def link_legacy(payload: LinkLegacyIn, deps: ApiDeps = Depends(identify)) -> AccountOut:
+    """Rattache un compte Sona d'avant (connexion Last.fm) au compte de la personne connectée, avec toutes ses données
+    (bibliothèque, playlists, historique). La preuve : l'ancienne session de l'appareil, sinon autoriser Last.fm avec le
+    pseudo de l'ancien compte. Un ancien compte n'est rattaché qu'une fois, et seulement s'il était accepté. Sa liaison
+    Last.fm suit : la clé passe au service des comptes."""
+    limits.no_guest(deps)  # un compte sans inscription se perd avec le navigateur : les données avec
+    me = deps.account
+    if me is None or not me.supabase_uid:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Connecte-toi avec ton compte Sona pour rattacher un ancien compte.")
+    if payload.session_token:
+        legacy = await deps.repo.account_for_session(payload.session_token)
+    else:
+        if deps.lastfm_auth is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Connexion Last.fm non configurée sur le serveur.")
+        try:
+            session = await deps.lastfm_auth.get_session(payload.token or "")
+        except LastfmAuthError as exc:
+            # 400 et non 401 : le site se déconnecterait sur un 401. Le plus courant : Last.fm n'a pas encore été autorisé.
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Autorise d'abord Sona sur la page Last.fm, puis réessaie. ({exc})") from exc
+        legacy = await deps.repo.account_by_username(session.username)
+    if legacy is None or legacy.lastfm_username.startswith("sb:"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Aucun ancien compte Sona pour ce pseudo Last.fm.")
+    if legacy.status != "approved":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Cet ancien compte n'a pas été accepté.")
+    owner = await deps.repo.uid_linked_to(legacy.id)
+    if owner == me.supabase_uid:
+        return AccountOut.from_account(await deps.repo.account_for_uid(me.supabase_uid))
+    if owner is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cet ancien compte est déjà rattaché à une autre personne.")
+    await deps.repo.relink_uid(me.supabase_uid, legacy.id)
+    # Les anciennes sessions Last.fm ne doivent plus ouvrir ce compte : il appartient maintenant à la personne.
+    await deps.repo.delete_sessions_of(legacy.id)
+    # Au mieux : le compte est récupéré même si la liaison Last.fm doit être refaite à la main.
+    if legacy.lastfm_session_key and deps.accounts is not None:
+        await deps.accounts.adopt_lastfm(me.supabase_uid, legacy.lastfm_username, legacy.lastfm_session_key)
+    return AccountOut.from_account(await deps.repo.account_for_uid(me.supabase_uid))
 
 
 @router.get("/auth/me", response_model=AccountOut)
 async def me(deps: ApiDeps = Depends(identify)) -> AccountOut:
     """Accessible même en attente : l'app s'en sert pour savoir si l'accès a
     été accordé."""
-    return AccountOut.from_account(deps.account) if deps.account else _legacy_account(deps)
+    if deps.account is None:
+        return _legacy_account(deps)
+    return AccountOut.from_account(deps.account).model_copy(update={"is_owner": is_owner(deps)})
 
 
 @router.put("/auth/me", response_model=AccountOut)
@@ -149,7 +209,8 @@ async def update_me(payload: MeUpdate, deps: ApiDeps = Depends(identify)) -> Acc
         await deps.repo.set_account_sharing(deps.account.id, payload.share_listening)
         if not payload.share_listening:
             presence.clear(deps.user_id)
-    return AccountOut.from_account(await deps.repo.account_by_id(deps.account.id))
+    updated = AccountOut.from_account(await deps.repo.account_by_id(deps.account.id))
+    return updated.model_copy(update={"is_owner": is_owner(deps)})
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
@@ -185,23 +246,3 @@ async def decide(account_id: int, action: str, deps: ApiDeps = Depends(require_a
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Action inconnue : {action}")
     return AccountOut.from_account(await deps.repo.account_by_id(account_id))
-
-
-async def _notify_admins(deps: ApiDeps, account: Account) -> None:
-    """Prévient les admins du bot Telegram qu'une demande d'accès attend
-    (au mieux : une notification ratée ne bloque rien)."""
-    token = deps.settings.bot_token
-    if not token:
-        return
-    name = account.display_name or account.lastfm_username
-    text = (
-        f"🔔 Nouvelle demande d'accès à l'app Sona : {name} (Last.fm : {account.lastfm_username}).\n"
-        "Accepte-la depuis l'app : Réglages → Administration."
-    )
-    try:
-        admins = await deps.repo.list_admins()
-        async with httpx.AsyncClient(timeout=10) as client:
-            for chat_id in admins:
-                await client.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat_id, "text": text})
-    except Exception as exc:
-        logger.info("Notification Telegram de la demande d'accès impossible : %s", exc)

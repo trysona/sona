@@ -104,7 +104,8 @@ html.desktop .page { padding: 30px 40px 60px; }
    boutons. */
 html.desktop .grip { -webkit-app-region: drag; align-self: stretch; min-width: 12px; }
 html.desktop .drag-top { position: fixed; z-index: 150; top: 0; left: 0; right: 0; height: var(--gap); -webkit-app-region: drag; }
-html.desktop:not(:has(.app)) .drag-top { height: 48px; }
+/* La bande s'arrête avant les boutons de fenêtre (3 × 46px), sinon elle avale leurs clics. */
+html.desktop:not(:has(.app)) .drag-top { height: 48px; right: 138px; }
 html.desktop .brand { -webkit-app-region: drag; padding: 6px 10px 16px; }
 /* Une poignée reste active même cachée sous un calque : on les coupe quand
    le lecteur plein écran ou une feuille passe par-dessus. */
@@ -308,24 +309,11 @@ html.desktop .login .btn { background: #fff; color: #000; box-shadow: inset 0 1p
 
 /* ── Télécommande : association ──────────────────────────────────────── */
 
-html.desktop .pair-sheet .sheet { width: min(560px, 92vw); }
-.pair-qr { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: center; margin: 8px 0 18px; }
 .qr-frame { position: relative; width: 200px; height: 200px; padding: 12px; border-radius: 26px; background: #fff;
   box-shadow: 0 0 0 6px rgba(255, 255, 255, .08), 0 18px 46px rgba(0, 0, 0, .45), 0 0 50px color-mix(in srgb, var(--accent) 25%, transparent); }
 .qr-frame img { width: 100%; height: 100%; image-rendering: pixelated; border-radius: 10px; }
-.pair-steps { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.pair-steps b { font-size: 17px; }
-.pair-steps span { color: var(--text-2); font-size: 14px; }
-.pair-steps code { font: 600 13px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--text); background: rgba(0, 0, 0, .25); padding: 7px 10px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); user-select: text; overflow-wrap: anywhere; }
-.pair-steps small { color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
-.pair-off { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 26px 16px; margin: 8px 0 16px; border-radius: 18px; background: rgba(255, 255, 255, .04); }
-.pair-off .icon { font-size: 34px; color: var(--text-3); margin-bottom: 6px; }
-.pair-off small { color: var(--text-2); }
-.pair-clients { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
 .pair-client { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 11px; border-radius: 999px; font-size: 13.5px;
   background: rgba(48, 209, 88, .12); box-shadow: inset 0 0 0 1px rgba(48, 209, 88, .3); }
-.pair-client .dot { width: 7px; height: 7px; border-radius: 50%; background: #30d158; box-shadow: 0 0 10px #30d158; }
-.pair-client small { color: var(--text-2); }
 .fine-print { font-size: 12.5px; color: var(--text-3); margin: 14px 2px 0; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -398,6 +386,14 @@ html.desktop .pair-sheet .sheet { width: min(560px, 92vw); }
 .iph-empty b { color: var(--text); }
 .iph-help .steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text-2); font-size: 14px; }
 .iph-help .steps b { color: var(--text); }
+.iph-guide { max-width: 980px; margin: 18px 0; }
+.iph-guide summary { cursor: pointer; font-size: 17px; font-weight: 700; }
+.iph-guide[open] summary { margin-bottom: 12px; }
+.iph-guide h4 { margin: 18px 0 8px; }
+.iph-guide .steps li.done::marker { content: "✓  "; color: #30d158; font-weight: 700; }
+.iph-guide .btn { margin-top: 6px; text-decoration: none; }
+.iph-guide > .btn { margin-top: 14px; }
+.iph-guide > .iph-note { margin-top: 14px; }
 html.desktop .set-group.flat { background: none; box-shadow: none; border-radius: 0; }
 .set-group.flat .switch-row { padding: 6px 0; }
 .switch-row.flat { padding: 4px 0 12px; }
@@ -584,8 +580,9 @@ html.desktop .brand-icon { box-shadow: none; }
    Les règles plus haut (verre, puis « Windows 11 à plat ») supposaient une barre
    en haut et un menu de 260 px, et prennent le pas sur le web par leur priorité.
    Ce bloc, en dernier, remet sur PC la même mise en page que sur le web. */
-html.desktop { --topbar-h: 76px; --sidebar-w: 88px; --drawer-w: 380px; }
-html.desktop[data-menu="ouvert"] { --sidebar-w: 264px; }
+/* Mêmes largeurs que le web (sidebar.css) : la pastille « liquide » du menu se cale sur le bord de la page. */
+html.desktop:root { --topbar-h: 76px; --sidebar-w: calc(var(--sb-rail) + var(--sb-gap)); --drawer-w: 380px; }
+html.desktop[data-menu="ouvert"] { --sidebar-w: calc(var(--sb-open) + var(--sb-gap)); }
 html.desktop .app { grid-template-rows: minmax(0, 1fr); grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0; }
 html.desktop.drawer-open .app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--drawer-w); }
 html.desktop .drag-top { height: 12px; }
@@ -627,7 +624,7 @@ html.desktop .lcd:hover .progress { height: 16px; border-radius: 8px; background
 html.desktop .lcd:hover .progress .fill { background: rgba(255, 255, 255, 0.28); border-radius: 8px; }
 
 /* Contenu et tiroir (paroles / À suivre) : panneaux arrondis, comme sur le web */
-html.desktop .content { grid-column: 2; grid-row: 1; margin: 12px 12px 12px 0; border-radius: var(--r-panel); background: var(--bg); border: 1px solid var(--hairline); }
+html.desktop .content { grid-column: 2; grid-row: 1; margin: 12px; border-radius: var(--r-panel); background: var(--bg); border: 1px solid var(--hairline); }
 html.desktop .drawer {
   grid-column: 3; grid-row: 1; margin: 12px 12px 12px 0; border-radius: var(--r-panel); background: var(--bg);
   border: 1px solid var(--hairline); -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -671,3 +668,7 @@ html.desktop .qrow { border-radius: 16px; }
 
 /* Teinte des fiches : sur toute la largeur du panneau (voir app.css) */
 html.desktop .content .hero-glow, html.desktop .content .profile-head .hero-glow { inset: 0 0 auto; }
+
+/* Nouvelle version disponible (app Windows). */
+.upd-pill { position: fixed; right: 18px; bottom: 18px; z-index: 60; padding: 11px 18px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.upd-pill:disabled { cursor: default; opacity: .85; }

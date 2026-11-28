@@ -24,7 +24,7 @@ Letras palavra por palavra, seus próprios arquivos sem perdas, escuta em grupo 
 | **iPhone / iPad** | Abra [o site](https://trysona.fr/presentation) no Safari, **Compartilhar**, **Adicionar à Tela de Início** (há um `.ipa` nativo para sideload em [Releases](https://github.com/trysona/sona/releases)) |
 | **Windows** | [Baixe o instalador](https://github.com/trysona/sona/releases/tag/windows) |
 
-O login usa uma conta Last.fm. No servidor hospedado, contas novas aguardam a aprovação de um administrador.
+Aberto a todos: crie uma conta com e-mail, Google, Discord ou GitHub (ou passkey), ou teste sem conta. O Last.fm é opcional. Por padrão ninguém é amigo de ninguém. Configuração: [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md).
 
 ## Recursos
 
@@ -36,11 +36,11 @@ O login usa uma conta Last.fm. No servidor hospedado, contas novas aguardam a ap
 
 ### 🎛️ Mixar
 - AutoMix: transições no ritmo com análise de tempo, compasso e tom
-- Rádios, mix diário, rádio DJ com voz de DJ
+- Rádios e mix diário
 
 ### 🤝 Compartilhar
 - Sona Connect: controle a reprodução em qualquer aparelho seu
-- Ouvir junto, amigos e Blend, playlists colaborativas, paradas semanais
+- Ouvir junto, amigos e Blend, playlists colaborativas
 
 ### ✨ Descobrir
 - Próximos lançamentos com contagem regressiva, estatísticas, mapa das suas audições, retrospectivas em formato de stories

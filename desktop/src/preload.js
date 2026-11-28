@@ -20,12 +20,9 @@ if (location.protocol === "app:" && location.host === "sona") {
     onCommand: on("desktop:command"),
     onAuthDone: on("desktop:auth-done"),
     onRemoteClients: on("desktop:remote-clients"),
-    onOpenRemote: on("desktop:open-remote"),
     onWindow: on("desktop:window"),
     onMic: on("desktop:mic"),
-    onVoice: on("desktop:voice"),
     onMini: on("desktop:mini"),
-    onOverlay: on("desktop:overlay"),
     onGameMode: on("desktop:gamemode"),
     onTheme: on("desktop:theme"),
     window: {
@@ -35,7 +32,6 @@ if (location.protocol === "app:" && location.host === "sona") {
     },
     settings: () => ipcRenderer.invoke("desktop:settings"),
     set: (key, value) => ipcRenderer.invoke("desktop:set", key, value),
-    remoteInfo: () => ipcRenderer.invoke("desktop:remote-info"),
     status: () => ipcRenderer.invoke("desktop:status"),
     openAuth: (url) => ipcRenderer.send("desktop:auth", url),
     /** Onglet iPhone (installer Sona sur l'iPhone, comme CordLauncher). */
@@ -48,6 +44,8 @@ if (location.protocol === "app:" && location.host === "sona") {
     updates: (action, value) => ipcRenderer.invoke("desktop:updates", action, value),
     onUpdates: on("desktop:updates"),
     onOpen: on("desktop:open"),
+    /** Retour d'une connexion Google / Discord / GitHub : `sona://auth/callback?code=…`. */
+    onDeepLink: on("desktop:deeplink"),
     /** Enregistre un titre en vrai fichier dans Musique\Sona. */
     saveTrack: (name, mime, bytes) => ipcRenderer.invoke("desktop:save-track", name, mime, bytes),
     openExternal: (url) => ipcRenderer.send("desktop:external", url),

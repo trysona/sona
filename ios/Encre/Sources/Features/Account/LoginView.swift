@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Premier écran : se connecter avec Last.fm. L'adresse du serveur est
+/// Premier écran : compte Sona (ou Last.fm sur un serveur sans comptes). L'adresse du serveur est
 /// déjà renseignée dans l'app distribuée ; sinon, un champ la demande.
 struct LoginView: View {
     @EnvironmentObject private var auth: AuthManager
@@ -9,21 +9,34 @@ struct LoginView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var showsServer = false
     @State private var showsToken = false
+    @State private var email = ""
+    @State private var password = ""
+    @State private var code = ""
+    @State private var codeSent = false
+    @State private var usesPassword = false
+    @State private var captcha = ""
+    /// Le jeton anti-robot ne sert qu'une fois : changer de tour recrée le widget.
+    @State private var captchaRound = 0
 
     var body: some View {
         ZStack {
             LivingBackground(colors: [
                 Color(hex: 0x3A0D14), Color(hex: 0x14090C), Color(hex: 0x0B0B10), Color(hex: 0x24090F),
             ])
+            // Tout ne tient pas sur un petit iPhone : l'écran défile, et reste calé en bas sur les grands.
+            GeometryReader { screen in
+            ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Spacer()
                 SonaLogo(size: 72)
                     .reveal(0)
-                Text("Sona")
-                    .font(.system(size: 64, weight: .bold))
+                Text(auth.hasLegacyAccount ? "Sona fait peau neuve" : "Sona")
+                    .font(.system(size: auth.hasLegacyAccount ? 36 : 64, weight: .bold))
                     .foregroundStyle(Tone.primary)
                     .reveal(1)
-                Text("Ta musique, tes stats. Sur invitation.")
+                Text(auth.hasLegacyAccount
+                    ? "Crée ton compte Sona ou connecte-toi : tes playlists, ton historique et Last.fm te suivent."
+                    : "Ta musique, tes stats.")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Tone.secondary)
                     .reveal(2)
@@ -35,6 +48,9 @@ struct LoginView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
+                if auth.supabaseEnabled {
+                    accountSection
+                } else {
                 Button {
                     Task { await auth.signInWithLastfm(using: webAuthenticationSession) }
                 } label: {
@@ -55,6 +71,7 @@ struct LoginView: View {
                 .buttonStyle(.pressable)
                 .disabled(auth.isWorking || config.baseURL == nil)
                 .reveal(3)
+                }
 
                 if let message = auth.errorMessage {
                     Text(message)
@@ -87,15 +104,73 @@ struct LoginView: View {
             .padding(.horizontal, 28)
             .padding(.bottom, 40)
             .animation(Motion.smooth, value: auth.errorMessage)
+            .frame(minHeight: screen.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            }
         }
     }
 
-    private func field(_ placeholder: String, text: Binding<String>, secure: Bool) -> some View {
+    /// Compte Sona : code par e-mail ou mot de passe, ou Google / Discord / GitHub. (Pas de « Se connecter avec Apple » : voir docs/AUTH_SETUP.md.)
+    private var accountSection: some View {
+        VStack(spacing: 10) {
+            field("Adresse e-mail", text: $email, secure: false, keyboard: .emailAddress)
+            if codeSent {
+                field("Code reçu par e-mail", text: $code, secure: false, keyboard: .numberPad)
+                PillButton(title: "Continuer", systemImage: "person.fill", isLoading: auth.isWorking) {
+                    Task { await auth.verifyCode(email: email, code: code) }
+                }
+                .disabled(auth.isWorking || code.isEmpty)
+            } else {
+                if usesPassword {
+                    field("Mot de passe", text: $password, secure: true)
+                }
+                Turnstile(token: $captcha)
+                    .frame(height: 70)
+                    .id(captchaRound)
+                PillButton(title: usesPassword ? "Se connecter" : "Recevoir un code", systemImage: "person.fill", isLoading: auth.isWorking) {
+                    let used = captcha
+                    captcha = ""
+                    Task {
+                        if usesPassword {
+                            await auth.signIn(email: email, password: password, captcha: used)
+                        } else {
+                            codeSent = await auth.sendCode(email: email, captcha: used)
+                        }
+                        captchaRound += 1
+                    }
+                }
+                .disabled(auth.isWorking || captcha.isEmpty || email.isEmpty || (usesPassword && password.isEmpty))
+            }
+            Button(codeSent ? "Changer d'adresse" : usesPassword ? "Recevoir un code (ou créer un compte)" : "J'ai un mot de passe") {
+                if codeSent {
+                    codeSent = false
+                    code = ""
+                } else {
+                    usesPassword.toggle()
+                }
+            }
+            .font(Typo.rowSubtitle)
+            .foregroundStyle(Tone.secondary)
+            HStack(spacing: 10) {
+                ForEach(SupabaseAuth.providers, id: \.id) { provider in
+                    PillButton(title: provider.name, systemImage: provider.icon, kind: .secondary) {
+                        Task { await auth.signIn(provider: provider.id, using: webAuthenticationSession) }
+                    }
+                    .disabled(auth.isWorking)
+                }
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>, secure: Bool, keyboard: UIKeyboardType = .URL) -> some View {
         Group {
             if secure {
                 SecureField(placeholder, text: text)
             } else {
-                TextField(placeholder, text: text).keyboardType(.URL)
+                TextField(placeholder, text: text).keyboardType(keyboard)
             }
         }
         .autocorrectionDisabled()
@@ -103,6 +178,44 @@ struct LoginView: View {
         .padding(.horizontal, 16)
         .frame(height: 50)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+    }
+}
+
+/// Compte banni ou suspendu : la raison, la date de fin éventuelle, et de quoi se déconnecter. (La contestation se fait
+/// depuis le site : trysona.fr.)
+struct SanctionView: View {
+    let sanction: APIError.Sanction
+    @EnvironmentObject private var auth: AuthManager
+
+    private var suspended: Bool { sanction.status == "suspended" }
+
+    var body: some View {
+        ZStack {
+            Tone.background.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Spacer()
+                Image(systemName: suspended ? "pause.circle.fill" : "hand.raised.fill")
+                    .font(.system(size: 52, weight: .semibold))
+                    .foregroundStyle(Tone.secondary)
+                Text(suspended ? "Compte suspendu" : "Compte banni")
+                    .font(Typo.largeTitle)
+                    .foregroundStyle(Tone.primary)
+                if let reason = sanction.reason, !reason.isEmpty {
+                    Text(reason).font(Typo.body).foregroundStyle(Tone.secondary).multilineTextAlignment(.center).padding(.horizontal, 32)
+                }
+                if suspended, let until = sanction.until, let date = ISO8601DateFormatter().date(from: until) {
+                    Text("Jusqu'au \(date.formatted(date: .long, time: .shortened))").font(Typo.body).foregroundStyle(Tone.secondary)
+                }
+                Text("Tu peux contester cette décision depuis le site, en te connectant sur trysona.fr.")
+                    .font(Typo.rowSubtitle).foregroundStyle(Tone.tertiary).multilineTextAlignment(.center).padding(.horizontal, 32)
+                Spacer()
+                PillButton(title: "Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", kind: .secondary) {
+                    Task { await auth.signOut() }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 40)
+            }
+        }
     }
 }
 

@@ -5,16 +5,36 @@ enum APIError: LocalizedError {
     case notConfigured
     case invalidResponse
     case server(status: Int, message: String)
+    /// Compte banni ou suspendu (403 `{"error": "sanctioned", …}`) : l'app affiche l'écran de sanction.
+    case sanctioned(Sanction)
+
+    struct Sanction: Equatable {
+        var status: String
+        var reason: String?
+        var until: String?
+    }
+
+    /// Erreur d'une réponse HTTP non réussie : une sanction est reconnue à son corps, tout le reste reste une erreur serveur.
+    static func failure(status: Int, data: Data) -> APIError {
+        if status == 403, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], object["error"] as? String == "sanctioned" {
+            return .sanctioned(Sanction(status: object["status"] as? String ?? "banned", reason: object["reason"] as? String, until: object["until"] as? String))
+        }
+        return .server(status: status, message: serverMessage(from: data))
+    }
 
     var errorDescription: String? {
         switch self {
+        case .sanctioned(let sanction):
+            return sanction.status == "suspended" ? "Ton compte est suspendu." : "Ton compte a été banni."
         case .notConfigured:
             return "Renseigne l'adresse du serveur et le jeton dans Réglages."
         case .invalidResponse:
             return "Réponse du serveur incompréhensible."
         case .server(let status, let message):
             switch status {
-            case 401, 403: return "Jeton refusé par le serveur — vérifie-le dans Réglages."
+            // Le serveur explique le refus (hôte qui n'a pas ouvert les ajouts, compte en attente…) : on le dit tel quel.
+            case 401: return message.isEmpty ? "Session expirée : reconnecte-toi." : message
+            case 403: return message.isEmpty ? "Accès refusé." : message
             case 404: return message.isEmpty ? "Introuvable." : message
             case 502, 503, 504:
                 // Sans texte : c'est le proxy HTTPS qui répond à la place de
@@ -90,7 +110,12 @@ final class APIClient {
     /// (ou son proxy HTTPS) entre deux requêtes : iOS le découvre en
     /// réutilisant la connexion et renvoie « The network connection was
     /// lost ». Une nouvelle tentative, sur une connexion neuve, passe.
-    private func perform(_ req: URLRequest) async throws -> (Data, URLResponse) {
+    private func perform(_ original: URLRequest) async throws -> (Data, URLResponse) {
+        var req = original
+        // Compte Sona : le jeton d'accès Supabase est court ; on le renouvelle avant de l'envoyer.
+        if req.value(forHTTPHeaderField: "Authorization") != nil, let fresh = await SupabaseAuth.shared.freshAccessToken() {
+            req.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+        }
         do {
             return try await session.data(for: req)
         } catch let error as URLError where error.code == .networkConnectionLost {
@@ -103,7 +128,7 @@ final class APIClient {
         let (data, response) = try await perform(req)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError.server(status: http.statusCode, message: APIError.serverMessage(from: data))
+            throw APIError.failure(status: http.statusCode, data: data)
         }
         return try decoder.decode(T.self, from: data)
     }
@@ -112,7 +137,7 @@ final class APIClient {
         let (data, response) = try await perform(req)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError.server(status: http.statusCode, message: APIError.serverMessage(from: data))
+            throw APIError.failure(status: http.statusCode, data: data)
         }
     }
 
@@ -126,6 +151,13 @@ final class APIClient {
         struct Body: Encodable { let token: String }
         let data = try encode(Body(token: token))
         return try await send(try request("/auth/lastfm", method: "POST", bodyData: data, authenticated: false))
+    }
+
+    /// Rattache au compte Sona connecté l'ancien compte dont l'appareil gardait la session.
+    func linkLegacy(sessionToken: String) async throws {
+        struct Body: Encodable { let session_token: String }
+        let data = try encode(Body(session_token: sessionToken))
+        try await sendNoContent(try request("/auth/link-legacy", method: "POST", bodyData: data))
     }
 
     func me() async throws -> AppAccount {
@@ -145,10 +177,6 @@ final class APIClient {
         try await sendNoContent(try request("/auth/logout", method: "POST"))
     }
 
-    func adminAccounts() async throws -> [AppAccount] {
-        try await send(try request("/admin/accounts"))
-    }
-
     // MARK: - Santé de la lecture (admin)
 
     func streamingStatus() async throws -> StreamingStatus {
@@ -166,11 +194,6 @@ final class APIClient {
 
     func updateYtdlp() async throws -> AdminResult {
         try await send(try request("/admin/ytdlp/update", method: "POST"))
-    }
-
-    /// `approve`, `reject`, `promote` ou `demote`.
-    func adminDecide(accountId: Int, action: String) async throws -> AppAccount {
-        try await send(try request("/admin/accounts/\(accountId)/\(action)", method: "POST"))
     }
 
     // MARK: - Recherche
@@ -255,7 +278,7 @@ final class APIClient {
 
     /// Nouveau tirage à chaque appel (le « mix » Deezer de l'artiste, ou ses
     /// titres populaires mélangés pour les autres sources).
-    /// Radio DJ : la suite de la station à partir de `seed` (tempos qui
+    /// La suite à partir de `seed` (tempos qui
     /// s'enchaînent, artistes alternés), sans les titres de `exclude`.
     func djRadio(seed: Track, exclude: [String]) async throws -> [Track] {
         try await send(try request("/djradio/\(seed.source)/\(seed.sourceId)", query: [
@@ -511,16 +534,6 @@ final class APIClient {
         try await send(try request("/home/mixes", query: refresh ? [URLQueryItem(name: "refresh", value: "true")] : []))
     }
 
-    /// Mix « selon le moment » : l'heure, le jour, et la météo si la position est donnée.
-    func mood(latitude: Double? = nil, longitude: Double? = nil) async throws -> MoodMix {
-        var query = [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]
-        if let latitude, let longitude {
-            query.append(URLQueryItem(name: "lat", value: String(format: "%.2f", latitude)))
-            query.append(URLQueryItem(name: "lon", value: String(format: "%.2f", longitude)))
-        }
-        return try await send(try request("/home/mood", query: query))
-    }
-
     /// « Reconnaître un titre » : l'extrait enregistré (WAV) est identifié par le serveur.
     func recognize(audio: Data) async throws -> RecognizeResult {
         var req = try request("/recognize", method: "POST", bodyData: audio)
@@ -532,11 +545,6 @@ final class APIClient {
     /// « Si tu aimes ce titre » : radio d'artistes proches jamais écoutés.
     func discoverRadio(source: String, artistId: String, artist: String) async throws -> [Track] {
         try await send(try request("/discover/radio/\(source)/\(artistId)", query: [URLQueryItem(name: "artist", value: artist)]))
-    }
-
-    /// Titre du jour : une découverte, la même toute la journée.
-    func dailyTrack() async throws -> DailyTrack {
-        try await send(try request("/home/daily"))
     }
 
     // MARK: - Page publique « J'écoute »
@@ -655,10 +663,6 @@ final class APIClient {
         try await send(try request("/releases/upcoming"))
     }
 
-    func memories() async throws -> [Memory] {
-        try await send(try request("/memories", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
-    }
-
     /// Instrumentale YouTube du titre (à la même durée), ou nil.
     func instrumental(for track: Track) async -> (source: String, id: String)? {
         struct Found: Decodable { let source: String; let sourceId: String
@@ -734,31 +738,6 @@ final class APIClient {
 
     func listeningPlaces() async throws -> [ListeningPlace] {
         try await send(try request("/map"))
-    }
-
-    func challenges() async throws -> Challenges {
-        try await send(try request("/challenges", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
-    }
-
-    /// Annonce du DJ vocal : texte + MP3 d'une voix neuronale (nil si
-    /// indisponible côté serveur).
-    func djIntro(for track: Track, after previous: Track?, voice: String) async throws -> (text: String, audio: Data?) {
-        struct Intro: Decodable { let text: String; let audio: String? }
-        var query = [
-            URLQueryItem(name: "title", value: track.title),
-            URLQueryItem(name: "artist", value: track.artist),
-            URLQueryItem(name: "voice", value: voice),
-            URLQueryItem(name: "tz", value: TimeZone.current.identifier),
-        ]
-        if let previous {
-            query.append(URLQueryItem(name: "prev_title", value: previous.title))
-            query.append(URLQueryItem(name: "prev_artist", value: previous.artist))
-        }
-        if let year = track.year.flatMap({ Int($0.prefix(4)) }) {
-            query.append(URLQueryItem(name: "year", value: String(year)))
-        }
-        let intro: Intro = try await send(try request("/dj/intro", query: query))
-        return (intro.text, intro.audio.flatMap { Data(base64Encoded: $0) })
     }
 
     // MARK: - Sona Connect
@@ -1062,7 +1041,7 @@ extension APIClient {
         let (data, response) = try await session.upload(for: req, fromFile: file)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError.server(status: http.statusCode, message: APIError.serverMessage(from: data))
+            throw APIError.failure(status: http.statusCode, data: data)
         }
         return try decoder.decode(Track.self, from: data)
     }

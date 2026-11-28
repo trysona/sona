@@ -7,22 +7,23 @@ import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+
+from app.api.auth import SanctionedError
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.routers import (
     accounts, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
-    public,
+    public, internal,
     playlists,
-    local, search, share, stats, stream, tv, user_settings,
+    local, search, share, stats, stream, tv, uploads, user_settings,
 )
 from app.api.routers import health as health_admin
 from app.api.state import ApiDeps
 from app.config import load_settings
-from app.services import audio_vault, karaoke as karaoke_service, playlist_import, stream_health, youtube_session, ytdlp_updater
+from app.services import alerts, audio_vault, karaoke as karaoke_service, playlist_import, stream_health, youtube_session, ytdlp_updater
 from app.services.backup import run_backups
 from app.services.discord_storage import DiscordStorage
 from app.services.lyrics import LyricsService
@@ -32,6 +33,7 @@ from app.logging_config import setup_logging
 from app.providers.apple import AppleMusicClient
 from app.providers.deezer import DeezerClient
 from app.providers.lastfm_auth import LastfmAuthClient
+from app.services.sona_accounts import SonaAccounts
 from app.providers.lrclib import LrclibClient
 from app.providers.musicbrainz import MusicBrainzClient
 from app.providers.musixmatch import MusixmatchClient
@@ -82,6 +84,12 @@ async def lifespan(app: FastAPI):
         else None
     )
 
+    accounts = (
+        SonaAccounts(settings.sona_accounts_url, settings.sona_internal_secret)
+        if settings.sona_accounts_url and settings.sona_internal_secret
+        else None
+    )
+
     # Un import de playlist coupé par un redémarrage ne reprendra pas.
     await Repository(db).playlists_fail_interrupted_imports()
 
@@ -93,23 +101,21 @@ async def lifespan(app: FastAPI):
         spotify=spotify,
         lrclib=lrclib,
         lastfm_auth=lastfm_auth,
+        accounts=accounts,
         musicbrainz=musicbrainz,
         lyrics=LyricsService(Repository(db), lrclib, netease, musixmatch, genius),
-        exclusive_storage=DiscordStorage(settings.exclusives_webhook),
-        vault_storage=DiscordStorage(settings.audio_vault_webhook or settings.exclusives_webhook),
+        exclusive_storage=DiscordStorage(settings.exclusives_webhook, key=settings.storage_key),
+        vault_storage=DiscordStorage(settings.audio_vault_webhook or settings.exclusives_webhook, key=settings.storage_key),
     )
     logger.info("API Sona démarrée (utilisateur API #%d)", settings.api_user_id)
-    # L'API fait les sauvegardes quotidiennes (il n'y a plus de bot Telegram) — jamais pendant les tests.
+    # Tâches de fond (sauvegarde quotidienne, surveillance…) — jamais pendant les tests.
     backups = None
     watcher = None
     syncer = None
     vaulter = None
     if "PYTEST_CURRENT_TEST" not in os.environ:
+        # Toujours : confiées au bot, plus personne ne sauvegardait une fois celui-ci arrêté.
         backups = asyncio.create_task(run_backups(settings.database_path, settings.backup_dir))
-        # En tâche de fond : une session YouTube morte se voit au démarrage plutôt qu'au premier téléchargement raté.
-        if settings.youtube_cookies_file is not None:
-            youtube_session.register_notifier(lambda text: notify_admins(app.state.deps, text))
-            youtube_session.schedule_session_check(settings.youtube_cookies_file, "démarrage")
         watcher = asyncio.create_task(_watch_streaming(app.state.deps))
         # Playlists importées : leurs nouveaux titres, une fois par jour.
         syncer = asyncio.create_task(playlist_import.auto_sync_loop(app.state.deps))
@@ -117,7 +123,8 @@ async def lifespan(app: FastAPI):
         karaoke_service.start_nightly(app.state.deps)
         # Coffre Drivecord : met peu à peu de côté les titres déjà sur le disque.
         vaulter = asyncio.create_task(audio_vault.backfill_loop(app.state.deps))
-        asyncio.create_task(asyncio.to_thread(ytdlp_updater.ensure_cron))
+        cron = asyncio.create_task(asyncio.to_thread(ytdlp_updater.ensure_cron))
+        app.state.cron_task = cron  # gardée : sans référence elle pourrait disparaître avant la fin
     try:
         yield
     finally:
@@ -137,28 +144,15 @@ async def lifespan(app: FastAPI):
         await musicbrainz.aclose()
         if lastfm_auth is not None:
             await lastfm_auth.aclose()
+        if accounts is not None:
+            await accounts.aclose()
         await db.close()
-
-
-async def notify_admins(deps: ApiDeps, text: str) -> None:
-    """Message Telegram aux admins du bot (au mieux, jamais bloquant)."""
-    token = deps.settings.bot_token
-    if not token:
-        logger.warning("Alerte non envoyée (pas de bot Telegram) : %s", text.splitlines()[0])
-        return
-    try:
-        admins = await deps.repo.list_admins()
-        async with httpx.AsyncClient(timeout=10) as client:
-            for chat_id in admins:
-                await client.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat_id, "text": text})
-    except Exception as exc:
-        logger.info("Alerte Telegram impossible : %s", exc)
 
 
 async def _watch_streaming(deps: ApiDeps) -> None:
     """Surveille la santé de la lecture : les admins sont prévenus d'une
     panne (et de son retour à la normale), avec quoi faire."""
-    youtube_session.register_notifier(lambda text: notify_admins(deps, text))
+    youtube_session.register_notifier(lambda text: alerts.send(deps.settings, text))
     previous = "ok"
     while True:
         await asyncio.sleep(60)
@@ -167,7 +161,7 @@ async def _watch_streaming(deps: ApiDeps) -> None:
         previous = current["state"]
         if message:
             logger.warning("Santé de la lecture : %s", message.splitlines()[0])
-            await notify_admins(deps, message)
+            await alerts.send(deps.settings, message)
             if current["cause"] == "cookies" and deps.settings.youtube_cookies_file:
                 youtube_session.schedule_session_check(deps.settings.youtube_cookies_file, "panne de lecture")
 
@@ -194,6 +188,10 @@ def create_app() -> FastAPI:
         description="API privée servant de backend à l'app iOS de Sona.",
         lifespan=lifespan,
     )
+    @app.exception_handler(SanctionedError)
+    async def _sanctioned(_request, exc: SanctionedError):
+        return JSONResponse(exc.body, status_code=403)
+
     app.add_middleware(GZipExceptStream)
     # Sona web hébergé ailleurs (Vercel) : appels de l'API depuis une autre
     # adresse. Sans risque ici : l'authentification passe par un jeton
@@ -203,10 +201,12 @@ def create_app() -> FastAPI:
         expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
     )
     app.include_router(accounts.router)
+    app.include_router(internal.router)
     app.include_router(search.router)
     app.include_router(catalog.router)
     app.include_router(stream.router)
     app.include_router(local.router)
+    app.include_router(uploads.router)
     app.include_router(exclusives.router)
     app.include_router(karaoke.router)
     app.include_router(library.router)
@@ -249,6 +249,14 @@ def create_app() -> FastAPI:
                  # Appli installable (écran d'accueil du téléphone).
                  "sw.js": ("sw.js", "application/javascript"),
                  "manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
+    # Comptes (Supabase) : scripts et styles de l'interface.
+    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "sidebar.js", "silk.js", "masonry.js"):
+        web_files[script] = (script, "application/javascript")
+    web_files["accounts.css"] = ("accounts.css", "text/css")
+    web_files["sidebar.css"] = ("sidebar.css", "text/css")
+    web_files["pochette.css"] = ("pochette.css", "text/css")
+    web_files["vendor/supabase.js"] = ("vendor/supabase.js", "application/javascript")
+    web_files["vendor/qrcode.js"] = ("vendor/qrcode.js", "application/javascript")
     for icon in ("icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "favicon-64.png"):
         web_files[f"icons/{icon}"] = (f"icons/{icon}", "image/png")
     web_files["icons/favicon.svg"] = ("icons/favicon.svg", "image/svg+xml")
