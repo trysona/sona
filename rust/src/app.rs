@@ -144,6 +144,7 @@ pub(crate) mod tests {
             sona_accounts_url: None,
             sona_internal_secret: None,
             owner_uid: None,
+            storage_key: None,
             supabase_url: None,
             supabase_anon_key: None,
             spotify_configured: false,

@@ -81,7 +81,7 @@ async fn main() -> anyhow::Result<()> {
         ytdlp,
         ytmusic::YtMusic::new(&base("YTMUSIC_API_BASE", "https://music.youtube.com")),
         media::Soundcloud::new(),
-        vault::Vault::new(db.clone(), settings.vault_webhook.as_deref(), settings.audio_vault, settings.audio_vault_backfill),
+        vault::Vault::new(db.clone(), settings.vault_webhook.as_deref(), settings.audio_vault, settings.audio_vault_backfill).with_key(settings.storage_key),
         playback::server_version(&settings.root),
     );
     let lyrics = lyrics::build(db.clone(), settings.lyrics_extra_sources, settings.musixmatch_token.as_deref(), &|var| std::env::var(var).ok());

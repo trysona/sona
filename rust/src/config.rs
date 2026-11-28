@@ -13,6 +13,8 @@ pub struct Settings {
     pub sona_internal_secret: Option<String>,
     /// UUID Supabase du propriétaire (en minuscules) : lui seul gère la lecture (vide : tous les administrateurs).
     pub owner_uid: Option<String>,
+    /// Clé de chiffrement de tout ce qui part sur Discord (32 octets).
+    pub storage_key: Option<[u8; 32]>,
     /// Valeurs PUBLIQUES du projet Supabase, données aux apps natives par `GET /auth/config`.
     pub supabase_url: Option<String>,
     pub supabase_anon_key: Option<String>,
@@ -95,6 +97,10 @@ pub fn load() -> Settings {
         owner_uid: var("SONA_OWNER_UID").map(|u| u.to_lowercase()),
         supabase_url: var("SUPABASE_URL").map(|u| u.trim_end_matches('/').to_owned()),
         supabase_anon_key: var("SUPABASE_ANON_KEY"),
+        storage_key: var("STORAGE_KEY").map(|raw| {
+            // Comme Python : une valeur mal formée arrête le démarrage.
+            hex::decode(&raw).ok().and_then(|b| b.try_into().ok()).expect("STORAGE_KEY doit faire 64 caractères hexadécimaux (openssl rand -hex 32).")
+        }),
         api_token: var("API_TOKEN"),
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
         lastfm_user: var("LASTFM_USER"),

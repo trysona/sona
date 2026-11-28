@@ -1,7 +1,9 @@
 //! Stockage « Drivecord » : des fichiers découpés en morceaux de 9,5 Mio, envoyés dans un salon Discord par webhook
 //! (`app/services/discord_storage.py`). Chaque morceau est la pièce jointe d'un message ; on garde son `message_id` /
 //! `attachment_id` et la dernière URL CDN connue. Ces URL sont signées et expirent (~24 h) : au moment de relire, on
-//! redemande le message au webhook pour en obtenir une fraîche. Sans chiffrement : ces fichiers ne servent qu'à Sona.
+//! redemande le message au webhook pour en obtenir une fraîche.
+//! Tout morceau envoyé est chiffré (AES-256-GCM, clé `STORAGE_KEY`) ; sans clé, rien n'est envoyé. Les morceaux d'avant le
+//! chiffrement se relisent tels quels. La clé perdue, les fichiers le sont aussi.
 
 #![allow(dead_code)] // branché par le coffre audio (étape 3b-3) puis par les exclusifs (phase 5)
 
@@ -10,6 +12,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use aes_gcm::{
+    Aes256Gcm, Nonce,
+    aead::{Aead, KeyInit, Payload},
+};
+use rand::Rng;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +27,8 @@ pub const CHUNK_SIZE: usize = (9.5 * 1024.0 * 1024.0) as usize;
 const RETRIES: u32 = 8;
 const BASE_DELAY: Duration = Duration::from_millis(500);
 const MAX_DELAY: Duration = Duration::from_secs(30);
+/// Début d'un morceau chiffré : marque, nonce (12 o), données, étiquette (16 o).
+const MAGIC: &[u8] = b"SNE1";
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -82,7 +91,30 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response, Attempt> {
     Ok(resp)
 }
 
+fn seal(key: &[u8; 32], data: &[u8], index: usize) -> Result<Vec<u8>, StorageError> {
+    let mut nonce = [0u8; 12];
+    rand::rng().fill_bytes(&mut nonce);
+    // L'index est authentifié : un morceau ne peut pas prendre la place d'un autre.
+    let body = Aes256Gcm::new(key.into())
+        .encrypt(Nonce::from_slice(&nonce), Payload { msg: data, aad: index.to_string().as_bytes() })
+        .map_err(|_| StorageError::Permanent("Chiffrement impossible.".into()))?;
+    Ok([MAGIC, &nonce, &body].concat())
+}
+
+fn unseal(key: Option<&[u8; 32]>, data: Vec<u8>, index: usize) -> Result<Vec<u8>, StorageError> {
+    if !data.starts_with(MAGIC) {
+        return Ok(data); // envoyé avant le chiffrement
+    }
+    let key = key.ok_or_else(|| StorageError::Permanent("Fichier chiffré : STORAGE_KEY manque sur ce serveur.".into()))?;
+    let bad = || StorageError::Permanent("Fichier chiffré illisible : mauvaise clé ou morceau abîmé.".into());
+    if data.len() < 16 + 16 {
+        return Err(bad());
+    }
+    Aes256Gcm::new(key.into()).decrypt(Nonce::from_slice(&data[4..16]), Payload { msg: &data[16..], aad: index.to_string().as_bytes() }).map_err(|_| bad())
+}
+
 pub struct DiscordStorage {
+    key: Option<[u8; 32]>,
     webhook: String,
     http: reqwest::Client,
     /// Un seul webhook : le cadencer évite surtout de déclencher des 429.
@@ -94,7 +126,13 @@ pub struct DiscordStorage {
 impl DiscordStorage {
     pub fn new(webhook: Option<&str>) -> Self {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).connect_timeout(Duration::from_secs(15)).build().expect("client Discord");
-        DiscordStorage { webhook: webhook.unwrap_or("").trim().to_owned(), http, lock: Mutex::new(()), delays: (BASE_DELAY, MAX_DELAY) }
+        DiscordStorage { key: None, webhook: webhook.unwrap_or("").trim().to_owned(), http, lock: Mutex::new(()), delays: (BASE_DELAY, MAX_DELAY) }
+    }
+
+    /// La clé de chiffrement ; sans elle on relit les anciens morceaux mais on n'envoie rien.
+    pub fn with_key(mut self, key: Option<[u8; 32]>) -> Self {
+        self.key = key;
+        self
     }
 
     pub fn enabled(&self) -> bool {
@@ -129,9 +167,16 @@ impl DiscordStorage {
         if !self.enabled() {
             return Err(StorageError::Other("Stockage Discord non configuré (DISCORD_STORAGE_WEBHOOK).".into()));
         }
+        let key = self.key.as_ref().ok_or_else(|| StorageError::Other("STORAGE_KEY manque : rien n'est envoyé sans chiffrement.".into()))?;
+        let sealed = seal(key, &data, index)?;
+        // Le nom d'origine dirait de quoi il s'agit : un nom au hasard.
+        let _ = filename;
+        let mut random = [0u8; 8];
+        rand::rng().fill_bytes(&mut random);
+        let hidden = format!("{}.bin", hex::encode(random));
         let _guard = self.lock.lock().await;
         self.retry(|| async {
-            let part = Part::bytes(data.clone()).file_name(filename.to_owned()).mime_str("application/octet-stream").expect("type MIME");
+            let part = Part::bytes(sealed.clone()).file_name(hidden.clone()).mime_str("application/octet-stream").expect("type MIME");
             let resp = self
                 .http
                 .post(&self.webhook)
@@ -233,7 +278,7 @@ impl DiscordStorage {
                 },
             };
             match outcome {
-                Ok(bytes) => return Ok(bytes),
+                Ok(bytes) => return unseal(self.key.as_ref(), bytes, chunk.index),
                 Err(Attempt::RetryAfter(delay)) => {
                     last = "Discord limite le débit (429)".into();
                     tokio::time::sleep(Duration::from_secs_f64(delay + 0.1)).await;
@@ -330,7 +375,7 @@ mod tests {
     async fn envoi_relecture_et_suppression() {
         let fake = Arc::new(Fake::default());
         *fake.limited.lock().unwrap() = 1; // le premier envoi est limité en débit (429) puis réussit
-        let mut storage = DiscordStorage::new(Some(&serve(fake.clone()).await));
+        let mut storage = DiscordStorage::new(Some(&serve(fake.clone()).await)).with_key(Some([7; 32]));
         storage.delays = (Duration::from_millis(1), Duration::from_millis(5));
         assert!(storage.enabled() && !DiscordStorage::new(Some("  ")).enabled());
 
@@ -341,7 +386,9 @@ mod tests {
         std::fs::write(&file, &data).unwrap();
         let mut chunks = storage.store_file(&file, "t.m4a").await.unwrap();
         assert_eq!((chunks.len(), chunks[0].size, chunks[2].size), (3, CHUNK_SIZE, 1000));
-        assert_eq!(fake.messages.lock().unwrap()[1].0, "t.m4a.part1");
+        // Dans le salon : un nom au hasard et des octets chiffrés.
+        let (name, stored) = { let m = fake.messages.lock().unwrap(); (m[2].0.clone(), m[2].1.clone()) };
+        assert!(name.ends_with(".bin") && !name.contains("t.m4a") && stored.starts_with(b"SNE1") && stored.len() == 1000 + 32);
         assert_eq!(chunks[0].expires_at, 4_000_000_000.0);
 
         // Relecture : octets identiques ; une URL périmée est redemandée au message.
@@ -366,5 +413,23 @@ mod tests {
         // Message disparu côté Discord : lecture impossible, sans boucler à l'infini.
         let mut gone = Chunk { index: 0, size: 1, message_id: "99".into(), attachment_id: "a99".into(), url: String::new(), expires_at: 0.0 };
         assert!(storage.read(&mut gone).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod chiffrement {
+    use super::*;
+
+    /// Morceau chiffré par `seal` de Python (clé 0..31, index 3).
+    #[test]
+    fn identique_a_python() {
+        let key: [u8; 32] = std::array::from_fn(|i| i as u8);
+        let python = hex::decode("534e45319894ddd8dcbeb0b87deb5dae07c562d287186aeb30cc699f45d1fe3475214363fa943fbe53f8").unwrap();
+        assert_eq!(unseal(Some(&key), python.clone(), 3).unwrap(), "Bonjour é".as_bytes());
+        // Mauvais index, mauvaise clé, pas de clé : refusés. Un morceau d'avant le chiffrement passe tel quel.
+        assert!(unseal(Some(&key), python.clone(), 4).is_err() && unseal(Some(&[0; 32]), python.clone(), 3).is_err() && unseal(None, python, 3).is_err());
+        assert_eq!(unseal(None, b"ancien".to_vec(), 0).unwrap(), b"ancien");
+        let sealed = seal(&key, b"rond-trip", 0).unwrap();
+        assert!(sealed.starts_with(MAGIC) && unseal(Some(&key), sealed, 0).unwrap() == b"rond-trip");
     }
 }

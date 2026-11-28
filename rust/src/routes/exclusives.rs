@@ -45,7 +45,7 @@ pub(super) fn internal(e: sqlx::Error) -> ApiError {
 }
 
 pub(super) fn storage(s: &AppState) -> DiscordStorage {
-    DiscordStorage::new(s.settings.exclusives_webhook.as_deref())
+    DiscordStorage::new(s.settings.exclusives_webhook.as_deref()).with_key(s.settings.storage_key)
 }
 
 pub(super) fn not_found() -> ApiError {

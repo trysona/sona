@@ -60,6 +60,11 @@ impl Vault {
         }
     }
 
+    pub fn with_key(mut self, key: Option<[u8; 32]>) -> Self {
+        self.storage = self.storage.with_key(key);
+        self
+    }
+
     pub fn enabled(&self) -> bool {
         self.switch && self.storage.enabled()
     }
