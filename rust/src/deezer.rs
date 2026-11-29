@@ -493,8 +493,19 @@ impl Deezer {
         data(&d).map(|a| album_from_json(a, Vec::new())).collect()
     }
 
+    /// Playlists trouvées, telles que Deezer les décrit (pour repérer celles de ses éditeurs).
+    pub async fn search_playlists_raw(&self, query: &str) -> Result<Vec<Value>> {
+        let d = self.get("/search/playlist", &[("q", query.to_owned()), ("limit", "50".into())]).await?;
+        Ok(data(&d).cloned().collect())
+    }
+
+    /// Les titres lisibles d'une playlist ou d'une station.
+    pub async fn readable_tracks(&self, path: &str) -> Result<Vec<TrackInfo>> {
+        let d = self.get(path, &[("limit", "100".into())]).await?;
+        data(&d).filter(|t| t["readable"] != Value::Bool(false)).map(track_from_json).collect()
+    }
+
     /// Titres d'une station thématique : un nouveau tirage à chaque appel, donc jamais gardé.
-    #[allow(dead_code)] // les radios sont revenues à Python (refaites) : à reprendre au prochain portage
     pub async fn radio_tracks(&self, radio_id: &str) -> Result<Vec<TrackInfo>> {
         let d = self.get(&format!("/radio/{}/tracks", segment(radio_id)), &[("limit", "25".into())]).await?;
         data(&d).map(track_from_json).collect()

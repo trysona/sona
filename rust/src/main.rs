@@ -32,6 +32,7 @@ mod musicbrainz;
 mod models;
 mod playback;
 mod presence;
+mod radio_mix;
 mod random_py;
 mod recap;
 mod proxy;
