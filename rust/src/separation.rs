@@ -188,10 +188,30 @@ fn hanning(n: usize) -> Vec<f32> {
     (0..n).map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / (n - 1) as f64).cos()) as f32).collect()
 }
 
+/// La bibliothèque ONNX Runtime : `ORT_DYLIB_PATH`, sinon celle installée par pip dans le `.venv` du projet.
+pub fn onnx_library(root: &Path) -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("ORT_DYLIB_PATH").filter(|p| !p.is_empty()) {
+        return Some(path.into());
+    }
+    let venv = root.join(".venv");
+    let pythons = std::fs::read_dir(venv.join("lib")).into_iter().flatten().filter_map(Result::ok).map(|e| e.path().join("site-packages"));
+    std::iter::once(venv.join("Lib/site-packages")).chain(pythons).find_map(|site| {
+        std::fs::read_dir(site.join("onnxruntime/capi")).ok()?.filter_map(Result::ok).map(|e| e.path()).find(|p| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "onnxruntime.dll" || n.starts_with("libonnxruntime.so"))
+        })
+    })
+}
+
+/// Dans le processus de calcul : le serveur lui a passé le chemin dans `ORT_DYLIB_PATH`.
+fn environment() -> Result<ort::environment::Environment, String> {
+    let path = std::env::var_os("ORT_DYLIB_PATH").filter(|p| !p.is_empty()).ok_or("ONNX Runtime introuvable (pip install onnxruntime, ou ORT_DYLIB_PATH).")?;
+    ort::init_from(PathBuf::from(path)).map_err(|e| format!("ONNX Runtime inutilisable : {e}"))?.build().map_err(|e| format!("ONNX Runtime inutilisable : {e}"))
+}
+
 /// (voix, instru) à partir du mix, comme `MDXSeparator.demix` d'UVR.
 fn separate(mix: &Wave, spec: &ModelSpec, model_path: &Path, threads: usize, progress: &mut dyn FnMut(f64)) -> Result<(Wave, Wave), String> {
     let failed = |e: ort::Error| format!("Modèle de séparation inutilisable : {e}");
-    let environment = ort::init().build().map_err(failed)?;
+    let environment = environment()?;
     let mut session = Session::builder(&environment)
         .map_err(failed)?
         .with_intra_threads(threads)
@@ -266,10 +286,14 @@ pub fn command(args: &[String]) -> i32 {
 }
 
 /// Détourage U²-Net (covers des radios) : image 320×320 `rgb24` → masque 0–255 de même taille.
-fn mask(rgb: &[u8], model_path: &Path) -> Result<Vec<u8>, ort::Error> {
+fn mask(rgb: &[u8], model_path: &Path) -> Result<Vec<u8>, String> {
+    let environment = environment()?;
+    run_mask(&environment, rgb, model_path).map_err(|e| e.to_string())
+}
+
+fn run_mask(environment: &ort::environment::Environment, rgb: &[u8], model_path: &Path) -> Result<Vec<u8>, ort::Error> {
     const SIDE: usize = crate::radio_covers::SIDE;
-    let environment = ort::init().build()?;
-    let mut session = Session::builder(&environment)?.commit_from_file(model_path)?;
+    let mut session = Session::builder(environment)?.commit_from_file(model_path)?;
     let max = f32::from(rgb.iter().copied().max().unwrap_or(0).max(1));
     let (mean, deviation) = ([0.485f32, 0.456, 0.406], [0.229f32, 0.224, 0.225]);
     let mut data = vec![0.0f32; 3 * SIDE * SIDE];
@@ -293,7 +317,7 @@ pub fn mask_command(args: &[String]) -> i32 {
         let [model_path] = args else { return Err("arguments manquants".into()) };
         let mut rgb = vec![0u8; 3 * crate::radio_covers::SIDE * crate::radio_covers::SIDE];
         std::io::Read::read_exact(&mut std::io::stdin(), &mut rgb).map_err(|e| e.to_string())?;
-        let out = mask(&rgb, Path::new(model_path)).map_err(|e| e.to_string())?;
+        let out = mask(&rgb, Path::new(model_path))?;
         std::io::stdout().write_all(&out).map_err(|e| e.to_string())
     };
     run().map_or_else(|e| { eprintln!("erreur {e}"); 1 }, |()| 0)
@@ -302,6 +326,19 @@ pub fn mask_command(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bibliotheque_du_venv() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(std::env::var_os("ORT_DYLIB_PATH").is_some() || onnx_library(root.path()).is_none());
+        // Disposition Linux de pip : lib/pythonX.Y/site-packages.
+        let capi = root.path().join(".venv/lib/python3.12/site-packages/onnxruntime/capi");
+        std::fs::create_dir_all(&capi).unwrap();
+        std::fs::write(capi.join("libonnxruntime.so.1.24.1"), b"").unwrap();
+        if std::env::var_os("ORT_DYLIB_PATH").is_none() {
+            assert_eq!(onnx_library(root.path()), Some(capi.join("libonnxruntime.so.1.24.1")));
+        }
+    }
 
     #[test]
     fn spectrogramme_aller_retour() {

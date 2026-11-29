@@ -465,6 +465,9 @@ async fn process(s: &AppState, key: &Key, mut stopped: oneshot::Receiver<()>) ->
     } else {
         tokio::process::Command::new(&exe)
     };
+    if let Some(library) = separation::onnx_library(&s.settings.root) {
+        cmd.env("ORT_DYLIB_PATH", library);
+    }
     cmd.arg("separate").arg(&audio).arg(&vocals).arg(&instrumental).arg(&model).arg(key.2).arg(&s.settings.ffmpeg_path).arg(s.settings.karaoke_threads.to_string());
     cmd.env("OMP_NUM_THREADS", s.settings.karaoke_threads.to_string()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("Séparation impossible : {e}"))?;

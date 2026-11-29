@@ -92,7 +92,7 @@ Portés après la v3 : comptes Sona et amis, chiffrement Discord, Écoute ensemb
 routes internes du service de comptes, rattachement d'un ancien compte, fiches album et albums annoncés, pochettes animées, radios,
 analyse audio (identique à Python sur 8 titres réels), TV / PS5 (faux serveur seulement), karaoké, reconnaissance et covers de radios.
 
-- **Karaoké** : ONNX Runtime (crate `ort`, binaire téléchargé à la compilation), séparation dans un processus `sona separate` en
+- **Karaoké** : ONNX Runtime (crate `ort`, chargé à l'exécution depuis le `.venv` ou `ORT_DYLIB_PATH`), séparation dans un processus `sona separate` en
   priorité basse. Sorties identiques à Python sur un extrait réel, mêmes états et durées de bout en bout. Modèles dans `data/models`.
 - **Reconnaissance** : empreinte reprise de SongRec (GPL-3.0+), d'où `rust/LICENSE` (AGPL-3.0+) et `rust/NOTICE`. 7 titres sur 7
   reconnus en direct.
@@ -102,7 +102,9 @@ analyse audio (identique à Python sur 8 titres réels), TV / PS5 (faux serveur 
 Reste la phase 7b (retirer Python : schéma et tâches de fond propres à Rust, mise à jour de yt-dlp, fichiers statiques).
 
 Avant la phase 7a, à vérifier contre le vrai service : comptes Sona, amis, scrobbling, fichiers chiffrés avec la vraie `STORAGE_KEY`.
-Sur le VPS : la compilation télécharge ONNX Runtime, et le premier karaoké télécharge les modèles.
+Sur le VPS : le karaoké et les covers utilisent l'`onnxruntime` du `.venv` (à garder, ou à remplacer par une bibliothèque officielle
+quand Python partira) ; le premier karaoké télécharge les modèles. La bibliothèque liée d'`ort` n'est pas utilisée : elle exige
+glibc 2.38 (Ubuntu 24.04).
 
 ## Lancer en local
 

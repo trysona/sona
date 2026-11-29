@@ -107,6 +107,9 @@ async fn cut_out(settings: &Settings, photo: Vec<u8>) -> Result<Option<Vec<u8>>,
     let small = scale(settings, rgb.to_vec(), "rgb24", (width, height), (SIDE, SIDE)).await?;
     let mut model = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
     model.arg("mask").arg(settings.models_dir.join(MODEL_NAME));
+    if let Some(library) = crate::separation::onnx_library(&settings.root) {
+        model.env("ORT_DYLIB_PATH", library);
+    }
     let mask = pipe(model, small).await?;
     let mask = scale(settings, mask, "gray", (SIDE, SIDE), (width, height)).await?;
     if mask.len() != width * height {
