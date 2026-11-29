@@ -1,7 +1,56 @@
+# `sona` (ce dossier) : le serveur de musique ; `sona-accounts` : le service des comptes.
 [workspace]
 resolver = "2"
-members = ["sona-accounts"]
+members = [".", "sona-accounts"]
 
 [workspace.package]
 edition = "2021"
 license = "MIT"
+
+[package]
+name = "sona"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+aes-gcm = "0.10"
+anyhow = "1.0.104"
+async-stream = "0.3.6"
+axum = { version = "0.8.9", features = ["multipart"] }
+base64 = "0.23.1"
+crc32fast = "1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono-tz = "0.10"
+dotenvy = "0.15.7"
+flate2 = "1.1.11"
+futures-util = "0.3.34"
+hex = "0.4.3"
+html-escape = "0.3.1"
+lofty = "0.25.5"
+md5 = "0.8.1"
+# Karaoké et covers : ONNX Runtime chargé à l'exécution (celui du `.venv`, ou `ORT_DYLIB_PATH`). Pas de binaire lié à la
+# compilation : celui d'`ort` exige glibc 2.38 (Ubuntu 24.04).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-20"] }
+rand = "0.10.4"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls", "json", "query", "form", "multipart"] }
+rustfft = "6"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
+serde_path_to_error = "0.1.20"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"] }
+subtle = "2.6.1"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-util = { version = "0.7.20", features = ["io"] }
+tower-http = { version = "0.7.1", features = ["cors", "compression-gzip", "trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+tower = "0.5.3"
