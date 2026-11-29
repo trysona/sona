@@ -13,11 +13,24 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["custom-protocol", "tray-icon"] }
+tauri = { version = "2", features = ["custom-protocol", "tray-icon", "devtools"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 open = "5"
 serde_json = "1"
+tauri-plugin-global-shortcut = "2"
+tiny_http = "0.12"
+arboard = "3"
+rfd = "0.18.0"
+tauri-winrt-notification = "0.8.1"
+sha2 = "0.10"
+windows-registry = "0.100.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["sync", "time", "net", "io-util", "macros"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde = { version = "1", features = ["derive"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_RemoteDesktop", "Win32_Graphics_Gdi", "Win32_System_Com_StructuredStorage", "Win32_Storage_EnhancedStorage", "Win32_System_Variant"] }
+getrandom = "0.3"
 
 [profile.release]
 lto = true

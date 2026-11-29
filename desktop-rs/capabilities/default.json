@@ -1,6 +1,6 @@
 {
   "identifier": "default",
   "description": "La page de Sona (fenêtre principale) : appeler l'app et écouter ses évènements.",
-  "windows": ["main"],
+  "windows": ["main", "mini"],
   "permissions": ["core:default"]
 }
