@@ -13,6 +13,7 @@ mod friends;
 mod history;
 mod home;
 mod instrumental;
+mod internal;
 mod lastfm_import;
 mod library;
 mod local;
@@ -29,6 +30,7 @@ mod share;
 mod share_assets;
 mod share_page;
 mod stream;
+mod uploads;
 mod settings;
 
 pub(crate) use catalog::{src as catalog_src, track_info as catalog_track};
@@ -62,6 +64,8 @@ pub fn router() -> Router<AppState> {
         .merge(history::routes())
         .merge(home::routes())
         .merge(instrumental::routes())
+        .merge(internal::routes())
+        .merge(uploads::routes())
         .merge(lastfm_import::routes())
         .merge(library::routes())
         .merge(local::routes())

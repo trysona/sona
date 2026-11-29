@@ -407,6 +407,11 @@ impl Parties {
         Ok(snapshot(p, user_id, t))
     }
 
+    /// La personne quitte toutes les sessions (compte supprimé).
+    pub fn leave_all(&self, user_id: i64) {
+        leave_all(&mut self.0.lock().unwrap(), user_id);
+    }
+
     /// Fermeture par la modération : la session disparaît pour tout le monde.
     pub fn close(&self, code: &str) {
         let wanted = code.to_uppercase();

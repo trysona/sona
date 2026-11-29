@@ -19,6 +19,8 @@ mod shares;
 pub use accounts::*;
 mod connect;
 pub use connect::*;
+mod uploads;
+pub use uploads::*;
 pub use imports::*;
 pub use local::*;
 pub use exclusives::*;

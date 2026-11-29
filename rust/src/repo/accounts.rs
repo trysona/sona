@@ -230,3 +230,17 @@ pub async fn ensure_account_for_uid(db: &SqlitePool, uid: &str, display_name: &s
 pub async fn uid_linked_to(db: &SqlitePool, account_id: i64) -> Result<Option<String>> {
     sqlx::query_scalar("SELECT uid FROM supabase_links WHERE account_id=?").bind(account_id).fetch_optional(db).await
 }
+
+pub async fn account_for_session(db: &SqlitePool, token: &str) -> Result<Option<Account>> {
+    sqlx::query_as("SELECT a.*, (SELECT uid FROM supabase_links WHERE account_id = a.id) AS supabase_uid FROM app_sessions s JOIN app_accounts a ON a.id = s.account_id WHERE s.token_hash=?")
+        .bind(hex::encode(<sha2::Sha256 as sha2::Digest>::digest(token.as_bytes())))
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn account_by_username(db: &SqlitePool, username: &str) -> Result<Option<Account>> {
+    sqlx::query_as("SELECT a.*, (SELECT uid FROM supabase_links WHERE account_id = a.id) AS supabase_uid FROM app_accounts a WHERE a.lastfm_username=? COLLATE NOCASE")
+        .bind(username)
+        .fetch_optional(db)
+        .await
+}

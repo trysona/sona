@@ -22,6 +22,7 @@ use crate::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/me", get(me).put(update_me))
+        .route("/auth/link-legacy", post(link_legacy))
         .route("/auth/config", get(config))
         .route("/auth/lastfm/callback", get(lastfm_callback))
         .route("/auth/lastfm/token", post(lastfm_token))
@@ -120,6 +121,61 @@ async fn me(State(state): State<AppState>, caller: Caller) -> Json<AccountOut> {
         Some(a) => own(&state, &caller, a),
         None => legacy_account(&state),
     })
+}
+
+#[derive(serde::Deserialize)]
+struct LinkLegacyIn {
+    token: Option<String>,
+    session_token: Option<String>,
+}
+
+/// Rattache un compte Sona d'avant (connexion Last.fm) à la personne connectée, avec toutes ses données. La preuve : l'ancienne
+/// session de l'appareil, sinon autoriser Last.fm avec le pseudo de l'ancien compte. Un ancien compte n'est rattaché qu'une fois, et
+/// seulement s'il était accepté.
+async fn link_legacy(State(s): State<AppState>, c: Caller, ApiJson(b): ApiJson<LinkLegacyIn>) -> Result<Json<AccountOut>, ApiError> {
+    for (field, value) in [("token", &b.token), ("session_token", &b.session_token)] {
+        if let Some(v) = value {
+            super::check_len(field, v, 0, 256)?;
+        }
+    }
+    // Un compte sans inscription se perd avec le navigateur : les données avec.
+    crate::limits::no_guest(&c)?;
+    let Some(uid) = c.account.as_ref().and_then(|a| a.supabase_uid.clone()) else {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Connecte-toi avec ton compte Sona pour rattacher un ancien compte."));
+    };
+    let legacy = if let Some(session) = b.session_token.as_deref().filter(|v| !v.is_empty()) {
+        repo::account_for_session(&s.db, session).await.map_err(ApiError::internal)?
+    } else {
+        let Some(lastfm) = &s.lastfm else { return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Connexion Last.fm non configurée sur le serveur.")) };
+        // 400 et non 401 : le site se déconnecterait sur un 401. Le plus courant : Last.fm n'a pas encore été autorisé.
+        let session = lastfm
+            .get_session(b.token.as_deref().unwrap_or(""))
+            .await
+            .map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &format!("Autorise d'abord Sona sur la page Last.fm, puis réessaie. ({e})")))?;
+        repo::account_by_username(&s.db, &session.username).await.map_err(ApiError::internal)?
+    };
+    let Some(legacy) = legacy.filter(|a| !a.lastfm_username.starts_with("sb:")) else {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Aucun ancien compte Sona pour ce pseudo Last.fm."));
+    };
+    if legacy.status != "approved" {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Cet ancien compte n'a pas été accepté."));
+    }
+    let owner = repo::uid_linked_to(&s.db, legacy.id).await.map_err(ApiError::internal)?;
+    if let Some(owner) = &owner {
+        if *owner != uid {
+            return Err(ApiError::new(StatusCode::CONFLICT, "Cet ancien compte est déjà rattaché à une autre personne."));
+        }
+    } else {
+        repo::relink_uid(&s.db, &uid, legacy.id).await.map_err(ApiError::internal)?;
+        // Les anciennes sessions Last.fm ne doivent plus ouvrir ce compte : il appartient maintenant à la personne.
+        sqlx::query("DELETE FROM app_sessions WHERE account_id=?").bind(legacy.id).execute(&s.db).await.map_err(ApiError::internal)?;
+        // Au mieux : le compte est récupéré même si la liaison Last.fm doit être refaite à la main.
+        if let (Some(key), Some(accounts)) = (&legacy.lastfm_session_key, &s.accounts) {
+            accounts.adopt_lastfm(&uid, &legacy.lastfm_username, key).await;
+        }
+    }
+    let account = repo::account_for_uid(&s.db, &uid).await.map_err(ApiError::internal)?.ok_or_else(|| ApiError::internal("compte rattaché introuvable"))?;
+    Ok(Json(account.into()))
 }
 
 #[derive(Serialize)]

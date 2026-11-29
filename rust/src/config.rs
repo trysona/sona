@@ -15,6 +15,9 @@ pub struct Settings {
     pub owner_uid: Option<String>,
     /// Clé de chiffrement de tout ce qui part sur Discord (32 octets).
     pub storage_key: Option<[u8; 32]>,
+    /// Fichiers envoyés par les gens (« Mes fichiers ») et place permise par compte, en Mo.
+    pub uploads_dir: PathBuf,
+    pub upload_quota_mb: i64,
     /// Valeurs PUBLIQUES du projet Supabase, données aux apps natives par `GET /auth/config`.
     pub supabase_url: Option<String>,
     pub supabase_anon_key: Option<String>,
@@ -101,6 +104,8 @@ pub fn load() -> Settings {
             // Comme Python : une valeur mal formée arrête le démarrage.
             hex::decode(&raw).ok().and_then(|b| b.try_into().ok()).expect("STORAGE_KEY doit faire 64 caractères hexadécimaux (openssl rand -hex 32).")
         }),
+        uploads_dir: var("UPLOADS_DIR").map_or_else(|| root.join("data/uploads"), |d| if Path::new(&d).is_absolute() { PathBuf::from(d) } else { root.join(d) }),
+        upload_quota_mb: var("UPLOAD_QUOTA_MB").and_then(|v| v.parse().ok()).unwrap_or(1024),
         api_token: var("API_TOKEN"),
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
         lastfm_user: var("LASTFM_USER"),

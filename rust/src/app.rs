@@ -146,6 +146,8 @@ pub(crate) mod tests {
             sona_internal_secret: None,
             owner_uid: None,
             storage_key: None,
+            uploads_dir: std::env::temp_dir().join("sona-test-uploads"),
+            upload_quota_mb: 1024,
             supabase_url: None,
             supabase_anon_key: None,
             spotify_configured: false,

@@ -156,6 +156,16 @@ impl SonaAccounts {
         self.json_of(request).await.is_ok_and(|v| v["offensive"] == true)
     }
 
+    /// Confie au service de comptes la liaison Last.fm d'un ancien compte (il la chiffre ; il ne remplace pas une liaison déjà faite).
+    pub async fn adopt_lastfm(&self, uid: &str, username: &str, session_key: &str) {
+        let body = json!({ "user_id": uid, "username": username, "session_key": session_key });
+        match self.post("/internal/lastfm/adopt", body).await {
+            Ok(r) if r.status().is_success() => {}
+            Ok(r) => tracing::warn!("Liaison Last.fm non reprise ({})", r.status().as_u16()),
+            Err(_) => tracing::warn!("Liaison Last.fm non reprise : service injoignable"),
+        }
+    }
+
     async fn fetch_profile(&self, uid: &str) -> Result<Option<Value>, Denied> {
         let resp = self.post("/internal/profiles", json!({ "ids": [uid] })).await?;
         if !resp.status().is_success() {
