@@ -86,22 +86,21 @@ Vérification Linux : la compilation release et les 62 tests passent sous Ubuntu
 
 ## Rattrapage de `master` v3 (fusionné le 29/11) et suite
 
-Rust sert toute l'API **sauf** : le karaoké (6 routes, `/karaoke/*` et les pistes séparées), `/recognize` et le portrait détouré des
-radios (`/radios/{id}/cover`). Python répond pour ceux-là.
+Rust sert toute l'API **sauf** le portrait détouré des radios (`/radios/{id}/cover`) : Python répond pour lui.
 
 Portés après la v3 : comptes Sona et amis, chiffrement Discord, Écoute ensemble, Connect et connexion d'appareil, « Mes fichiers »,
 routes internes du service de comptes, rattachement d'un ancien compte, fiches album et albums annoncés, pochettes animées, radios,
-analyse audio (identique à Python sur 8 titres réels), TV / PS5 (faux serveur seulement).
+analyse audio (identique à Python sur 8 titres réels), TV / PS5 (faux serveur seulement), karaoké et reconnaissance.
 
-En attente d'une décision :
-
-- **karaoké et portraits de radios** : il faut ONNX Runtime (crate `ort`, qui télécharge un binaire à la compilation) et, pour
-  vérifier, les modèles (~90 Mo) ;
-- **`/recognize`** : la seule base Rust pour l'empreinte Shazam (SongRec) est sous GPL-3.0.
+- **Karaoké** : ONNX Runtime (crate `ort`, binaire téléchargé à la compilation), séparation dans un processus `sona separate` en
+  priorité basse. Sorties identiques à Python sur un extrait réel, mêmes états et durées de bout en bout. Modèles dans `data/models`.
+- **Reconnaissance** : empreinte reprise de SongRec (GPL-3.0+), d'où `rust/LICENSE` (AGPL-3.0+) et `rust/NOTICE`. 7 titres sur 7
+  reconnus en direct.
 
 Tant qu'une route reste à Python, la phase 7b (retirer Python, schéma et tâches de fond propres à Rust) n'a pas lieu d'être.
 
 Avant la phase 7a, à vérifier contre le vrai service : comptes Sona, amis, scrobbling, fichiers chiffrés avec la vraie `STORAGE_KEY`.
+Sur le VPS : la compilation télécharge ONNX Runtime, et le premier karaoké télécharge les modèles.
 
 ## Lancer en local
 

@@ -2901,6 +2901,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "chrono-tz",
+ "crc32fast",
  "dotenvy",
  "flate2",
  "futures-util",

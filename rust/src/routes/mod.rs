@@ -15,6 +15,7 @@ mod history;
 mod home;
 mod instrumental;
 mod internal;
+mod recognize;
 mod karaoke;
 mod lastfm_import;
 mod library;
@@ -69,6 +70,7 @@ pub fn router() -> Router<AppState> {
         .merge(home::routes())
         .merge(instrumental::routes())
         .merge(internal::routes())
+        .merge(recognize::routes())
         .merge(karaoke::routes())
         .merge(tv::routes())
         .merge(uploads::routes())

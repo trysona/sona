@@ -254,6 +254,14 @@ async fn artist_titles(s: &AppState, text: &str, index: usize, limit: usize) -> 
     Ok((pool.into_iter().skip(index).take(limit).collect(), total))
 }
 
+/// Le premier résultat de la cascade (reconnaissance d'un titre).
+pub async fn first_track(s: &AppState, text: String) -> Option<TrackInfo> {
+    match cascade(s, &CachedQuery { text, provider: None }, 0, 5).await {
+        Outcome::Found(_, tracks, _) => tracks.into_iter().next(),
+        _ => None,
+    }
+}
+
 /// Artistes en featuring : lus sur la fiche des premiers titres (au mieux, vite).
 async fn add_feats(s: &AppState, tracks: &mut [TrackInfo]) {
     let todo: Vec<(usize, String)> = tracks

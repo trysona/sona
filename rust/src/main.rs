@@ -27,6 +27,7 @@ mod download;
 mod http;
 mod karaoke;
 mod separation;
+mod shazam;
 mod lastfm;
 mod limits;
 mod links;
