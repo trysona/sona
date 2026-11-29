@@ -149,6 +149,13 @@ impl SonaAccounts {
         }
     }
 
+    /// Le texte contient-il un terme interdit ? Service indisponible : non.
+    pub async fn text_offensive(&self, text: &str) -> bool {
+        let text: String = text.chars().take(4000).collect();
+        let request = self.http.post(format!("{}/internal/text-check", self.base)).json(&json!({ "text": text }));
+        self.json_of(request).await.is_ok_and(|v| v["offensive"] == true)
+    }
+
     async fn fetch_profile(&self, uid: &str) -> Result<Option<Value>, Denied> {
         let resp = self.post("/internal/profiles", json!({ "ids": [uid] })).await?;
         if !resp.status().is_success() {

@@ -26,6 +26,7 @@ mod lastfm;
 mod limits;
 mod links;
 mod media;
+mod party;
 mod musicbrainz;
 mod models;
 mod playback;
@@ -90,6 +91,7 @@ async fn main() -> anyhow::Result<()> {
         _ => None,
     };
     let state = app::AppState {
+        parties: Default::default(),
         devices: Default::default(),
         connect: Default::default(),
         accounts,

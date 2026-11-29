@@ -8,6 +8,7 @@ use crate::{accounts::Relation, app::AppState, auth::Account, repo};
 
 #[derive(Clone, Copy)]
 pub enum Permission {
+    Presence,
     Stats,
     Playlists,
     Profile,
@@ -15,6 +16,7 @@ pub enum Permission {
 
 fn allows(r: &Relation, permission: Permission) -> bool {
     match permission {
+        Permission::Presence => r.presence,
         Permission::Stats => r.stats,
         Permission::Playlists => r.playlists,
         Permission::Profile => r.profile,
