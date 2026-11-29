@@ -17,6 +17,8 @@ mod plays;
 mod playlists;
 mod shares;
 pub use accounts::*;
+mod connect;
+pub use connect::*;
 pub use imports::*;
 pub use local::*;
 pub use exclusives::*;

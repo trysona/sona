@@ -93,11 +93,14 @@ chiffrement de ce qui part sur Discord, scrobbling des comptes Sona, « Mes fich
 supprimées. Rendus à Python (refaits) : « écoute ensemble » et radios. `rust/` est un espace de travail (`sona` + `sona-accounts`).
 
 Aussi fait : musique locale réservée aux admins, quota de téléchargements. Rendus à Python : analyse audio, fiche album et liste
-d'albums d'un artiste (albums annoncés, Apple Music), Connect et connexion d'appareil (leur mémoire doit rester dans un seul processus).
+d'albums d'un artiste (albums annoncés, Apple Music).
 
 Aussi fait : recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur), dates de sortie des titres et albums,
 bloc Last.fm des statistiques, logo de la page de partage. Le `.env` du dépôt est lu par Rust comme par Python : rien à ajouter à
 `deploy/rust.sh`.
+
+Connect et connexion d'appareil sont revenus en Rust avec les changements de la v3 (casque Quest, « appareils à proximité ») :
+comparaison réelle, un seul écart connu (une seule erreur de validation signalée au lieu de toutes).
 
 Comparaison réelle du 29/11 (40 requêtes, ancien jeton, sans service de comptes) : **0 écart**.
 

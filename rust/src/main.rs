@@ -15,6 +15,8 @@ mod artist_bio;
 mod cache;
 mod auth;
 mod config;
+mod connect;
+mod device_login;
 mod db;
 mod deezer;
 mod discord_storage;
@@ -88,6 +90,8 @@ async fn main() -> anyhow::Result<()> {
         _ => None,
     };
     let state = app::AppState {
+        devices: Default::default(),
+        connect: Default::default(),
         accounts,
         queries: Default::default(),
         suggest: Default::default(),
