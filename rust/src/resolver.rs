@@ -342,7 +342,7 @@ mod tests {
 
     fn track(v: &Value) -> TrackInfo {
         let s = |k: &str| v[k].as_str().map(str::to_owned);
-        TrackInfo { popularity: None,
+        TrackInfo { release_date: None, popularity: None,
             source: "deezer".into(),
             source_id: "1".into(),
             title: s("title").unwrap(),

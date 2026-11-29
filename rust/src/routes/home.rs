@@ -128,7 +128,7 @@ fn on_repeat(plays: &[Play], limit: usize) -> Vec<TrackInfo> {
         .take(limit)
         .map(|k| {
             let p = counts[&k].1;
-            TrackInfo { popularity: None, source: k.0, source_id: k.1, title: p.title.clone(), artist: p.artist.clone(), album: p.album.clone(), year: None, duration_seconds: p.duration_seconds, cover_url: p.cover_url.clone(), artist_source_id: p.artist_source_id.clone(), album_source_id: p.album_source_id.clone(), preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: Vec::new() }
+            TrackInfo { release_date: None, popularity: None, source: k.0, source_id: k.1, title: p.title.clone(), artist: p.artist.clone(), album: p.album.clone(), year: None, duration_seconds: p.duration_seconds, cover_url: p.cover_url.clone(), artist_source_id: p.artist_source_id.clone(), album_source_id: p.album_source_id.clone(), preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: Vec::new() }
         })
         .collect()
 }

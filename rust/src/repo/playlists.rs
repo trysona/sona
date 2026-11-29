@@ -195,7 +195,7 @@ pub async fn playlist_tracks(db: &SqlitePool, playlist_id: i64) -> Result<Vec<Pl
         .into_iter()
         .map(|r| PlaylistEntry {
             entry_id: r.entry_id,
-            track: Track {
+            track: Track { release_date: None, released: true,
                 source: r.source,
                 source_id: r.source_id,
                 title: r.title,

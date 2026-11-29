@@ -94,7 +94,7 @@ async fn catalogue_deezer_et_relais() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         raw,
-        r#"{"source":"deezer","source_id":"1","title":"Café","artist":"Art","album":"Alb","year":"2020","duration_seconds":200,"cover_url":"http://c/xl","artist_source_id":"9","album_source_id":"5","bpm":null,"disc_number":2,"track_number":3,"artists":[{"name":"Art","source_id":"9","role":"main"},{"name":"Feat","source_id":"8","role":"featured"}]}"#
+        r#"{"source":"deezer","source_id":"1","title":"Café","artist":"Art","album":"Alb","year":"2020","duration_seconds":200,"cover_url":"http://c/xl","artist_source_id":"9","album_source_id":"5","bpm":null,"disc_number":2,"track_number":3,"artists":[{"name":"Art","source_id":"9","role":"main"},{"name":"Feat","source_id":"8","role":"featured"}],"released":true,"release_date":"2020-01-02"}"#
     );
     let (_, raw) = call(&app, "GET", "secret", "/history", None).await;
     assert_eq!(json(&raw)["items"][0]["subtitle"], "Art • Alb");
@@ -284,7 +284,7 @@ async fn apple_et_cascade() {
     // Titre : durée tronquée, pochette en 1000 px, année, identifiants ; repli sur le catalogue par défaut.
     let (s, raw) = call(&app, "GET", "secret", "/tracks/apple/100", None).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(raw, r#"{"source":"apple","source_id":"100","title":"Titre","artist":"Ärt","album":"Alb","year":"2019","duration_seconds":215,"cover_url":"http://a/1000x1000bb.jpg","artist_source_id":"300","album_source_id":"200","bpm":null,"disc_number":1,"track_number":2,"artists":[]}"#);
+    assert_eq!(raw, r#"{"source":"apple","source_id":"100","title":"Titre","artist":"Ärt","album":"Alb","year":"2019","duration_seconds":215,"cover_url":"http://a/1000x1000bb.jpg","artist_source_id":"300","album_source_id":"200","bpm":null,"disc_number":1,"track_number":2,"artists":[],"released":true,"release_date":null}"#);
     assert_eq!(call(&app, "GET", "secret", "/tracks/apple/101", None).await.0, StatusCode::OK);
     let (s, raw) = call(&app, "GET", "secret", "/tracks/apple/999", None).await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Morceau introuvable sur Apple Music.")));

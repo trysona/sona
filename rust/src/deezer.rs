@@ -105,6 +105,7 @@ fn track_from_json(d: &Value) -> Result<TrackInfo> {
     let id = truthy_id(d.get("id")).or_else(|| d.get("id").map(scalar)).ok_or_else(|| DeezerError("Deezer : titre sans identifiant".into()))?;
     let (album, artist) = (obj(d, "album"), obj(d, "artist"));
     Ok(TrackInfo {
+        release_date: text(d, "release_date").or_else(|| text(album, "release_date")),
         popularity: int(d, "rank").filter(|r| *r > 0),
         source: "deezer".into(),
         source_id: id,

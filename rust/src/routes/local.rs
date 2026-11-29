@@ -52,7 +52,7 @@ struct LocalTrack {
 
 fn local_track(base: &str, r: &LocalRow) -> LocalTrack {
     LocalTrack {
-        track: Track {
+        track: Track { release_date: None, released: true,
             source: "local".into(),
             source_id: r.id.clone(),
             title: r.title.clone(),

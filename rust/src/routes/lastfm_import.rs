@@ -211,7 +211,7 @@ async fn add_loved(s: &AppState, throttle: &import_playlist::Throttle, user_id: 
     if repo::library_has_title(&s.db, user_id, title, artist).await.map_err(|e| e.to_string())? {
         return Ok(Some(false));
     }
-    let wanted = TrackInfo { popularity: None,
+    let wanted = TrackInfo { release_date: None, popularity: None,
         source: "lastfm".into(),
         source_id: String::new(),
         title: title.to_owned(),

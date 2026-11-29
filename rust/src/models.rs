@@ -9,6 +9,9 @@ use serde_json::Value;
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct TrackInfo {
+    /// Date de sortie (AAAA-MM-JJ) : un titre d'un album annoncé n'est pas encore sorti.
+    #[serde(default)]
+    pub release_date: Option<String>,
     /// Écoutes chez Deezer (`rank`) : départage la recherche, jamais envoyé à l'app.
     #[serde(default, skip_serializing)]
     pub popularity: Option<i64>,
@@ -31,6 +34,10 @@ pub struct TrackInfo {
     pub artists: Vec<Value>,
 }
 
+fn released() -> bool {
+    true
+}
+
 /// `Track` : ce que l'API renvoie (ordre des champs = celui de pydantic).
 #[derive(Serialize, Deserialize)]
 pub struct Track {
@@ -49,11 +56,18 @@ pub struct Track {
     pub track_number: Option<i64>,
     #[serde(default)]
     pub artists: Vec<Value>,
+    /// Faux : pas encore sorti (album annoncé), l'app le grise.
+    #[serde(default = "released")]
+    pub released: bool,
+    #[serde(default)]
+    pub release_date: Option<String>,
 }
 
 impl From<TrackInfo> for Track {
     fn from(t: TrackInfo) -> Self {
         Track {
+            released: true,
+            release_date: t.release_date,
             source: t.source,
             source_id: t.source_id,
             title: t.title,
@@ -75,7 +89,9 @@ impl From<TrackInfo> for Track {
 impl From<Track> for TrackInfo {
     /// Un titre de l'API (playlist, corps de requête) : sans extrait officiel ni ISRC.
     fn from(t: Track) -> Self {
-        TrackInfo { popularity: None,
+        TrackInfo {
+            release_date: t.release_date,
+            popularity: None,
             source: t.source,
             source_id: t.source_id,
             title: t.title,
@@ -136,10 +152,34 @@ pub struct Album {
     track_count: Option<i64>,
     duration_seconds: Option<i64>,
     tracks: Vec<Track>,
+    release_date: Option<String>,
+    /// Album annoncé, et son instant de sortie (minuit à Paris) pour le compte à rebours de l'app.
+    upcoming: bool,
+    release_at: Option<String>,
+}
+
+/// Une sortie est effective à minuit (heure de Paris) le jour de sa date ; `None` quand la date manque ou n'a pas de sens.
+fn release_moment(date: Option<&str>) -> Option<chrono::DateTime<chrono_tz::Tz>> {
+    let day = chrono::NaiveDate::parse_from_str(date?.get(..10)?, "%Y-%m-%d").ok().filter(|d| chrono::Datelike::year(d) >= 1900)?;
+    day.and_hms_opt(0, 0, 0)?.and_local_timezone(chrono_tz::Europe::Paris).earliest()
 }
 
 impl From<AlbumInfo> for Album {
     fn from(a: AlbumInfo) -> Self {
+        let now = chrono::Utc::now();
+        let moment = release_moment(a.release_date.as_deref()).filter(|m| *m > now);
+        let album_date = a.release_date.clone();
+        let tracks = a
+            .tracks
+            .into_iter()
+            .map(|t| {
+                // Un titre est sorti quand sa date (à défaut celle de l'album) est passée.
+                let out = moment.is_none() || release_moment(t.release_date.as_deref().or(album_date.as_deref())).is_none_or(|m| m <= now);
+                let mut track = Track::from(t);
+                track.released = out;
+                track
+            })
+            .collect();
         Album {
             source: a.source,
             source_id: a.source_id,
@@ -150,7 +190,10 @@ impl From<AlbumInfo> for Album {
             cover_url: a.cover_url,
             track_count: a.track_count,
             duration_seconds: a.duration_seconds,
-            tracks: a.tracks.into_iter().map(Into::into).collect(),
+            tracks,
+            release_date: a.release_date,
+            upcoming: moment.is_some(),
+            release_at: moment.map(|m| m.to_rfc3339()),
         }
     }
 }
@@ -167,5 +210,19 @@ pub struct Artist {
 impl From<ArtistInfo> for Artist {
     fn from(a: ArtistInfo) -> Self {
         Artist { source: a.source, source_id: a.source_id, name: a.name, picture_url: a.picture_url, fans: a.fans }
+    }
+}
+
+#[cfg(test)]
+mod tests_sorties {
+    use super::*;
+
+    #[test]
+    fn album_annonce() {
+        let info: AlbumInfo = AlbumInfo { source: "deezer".into(), source_id: "1".into(), title: "A".into(), artist: "B".into(), artist_source_id: None, year: None, cover_url: None, track_count: None, duration_seconds: None, record_type: None, release_date: Some("2999-01-01".into()), tracks: vec![] };
+        let album = Album::from(info.clone());
+        assert_eq!((album.upcoming, album.release_at.as_deref()), (true, Some("2999-01-01T00:00:00+01:00")));
+        let past = Album::from(AlbumInfo { release_date: Some("2000-06-01".into()), ..info });
+        assert_eq!((past.upcoming, past.release_at), (false, None));
     }
 }

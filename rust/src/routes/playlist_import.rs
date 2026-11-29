@@ -123,7 +123,7 @@ async fn import_tracks(State(s): State<AppState>, Approved(c): Approved, req: Re
         .into_iter()
         .map(|t| {
             let apple_id = t.apple_id.as_deref().map(str::trim).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).unwrap_or("").to_owned();
-            TrackInfo { popularity: None, source: "apple".into(), source_id: apple_id, title: t.title, artist: t.artist, album: t.album, year: None, duration_seconds: t.duration_seconds, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: Vec::new() }
+            TrackInfo { release_date: None, popularity: None, source: "apple".into(), source_id: apple_id, title: t.title, artist: t.artist, album: t.album, year: None, duration_seconds: t.duration_seconds, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: Vec::new() }
         })
         .collect();
     let name = body.name.trim().to_owned();
@@ -200,7 +200,7 @@ struct FixReq {
 }
 
 fn track_to_info(t: Track) -> TrackInfo {
-    TrackInfo { popularity: None, source: t.source, source_id: t.source_id, title: t.title, artist: t.artist, album: t.album, year: t.year, duration_seconds: t.duration_seconds, cover_url: t.cover_url, artist_source_id: t.artist_source_id, album_source_id: t.album_source_id, preview_url: None, isrc: None, bpm: None, disc_number: t.disc_number, track_number: t.track_number, artists: t.artists }
+    TrackInfo { release_date: None, popularity: None, source: t.source, source_id: t.source_id, title: t.title, artist: t.artist, album: t.album, year: t.year, duration_seconds: t.duration_seconds, cover_url: t.cover_url, artist_source_id: t.artist_source_id, album_source_id: t.album_source_id, preview_url: None, isrc: None, bpm: None, disc_number: t.disc_number, track_number: t.track_number, artists: t.artists }
 }
 
 /// Lien YouTube / SoundCloud collé pour un titre importé. Pour un admin, sur un titre du catalogue : le lien devient la source audio

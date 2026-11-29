@@ -95,13 +95,14 @@ supprimées. Rendus à Python (refaits) : « écoute ensemble » et radios. `rus
 Aussi fait : musique locale réservée aux admins, quota de téléchargements. Rendus à Python : analyse audio, fiche album et liste
 d'albums d'un artiste (albums annoncés, Apple Music), Connect et connexion d'appareil (leur mémoire doit rester dans un seul processus).
 
-Reste à reprendre dans les routes portées :
+Aussi fait : recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur), dates de sortie des titres et albums,
+bloc Last.fm des statistiques, logo de la page de partage. Le `.env` du dépôt est lu par Rust comme par Python : rien à ajouter à
+`deploy/rust.sh`.
 
-- recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur) ;
-- page de partage, `/stats` (bloc Last.fm des comptes Sona), `/health`, accueil ;
-- `STORAGE_KEY`, `SONA_ACCOUNTS_URL`, `INTERNAL_API_SECRET` à vérifier dans `deploy/rust.sh` avant la bascule.
+Comparaison réelle du 29/11 (40 requêtes, ancien jeton, sans service de comptes) : **0 écart**.
 
-Aucune comparaison avec le vrai service de comptes : tout est vérifié contre de faux services.
+Avant la bascule, il reste à vérifier ce qui ne peut pas l'être ici : la connexion par compte Sona, les amis et le scrobbling contre le
+vrai `sona-accounts` ; les fichiers chiffrés avec la vraie `STORAGE_KEY`. Les routes « albums annoncés » sont à Python.
 
 ## Lancer en local
 

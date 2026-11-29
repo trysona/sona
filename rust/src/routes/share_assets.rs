@@ -33,7 +33,8 @@ li.on b { color: #fff; } li.on button { background: #fff; color: #000; }
 footer { margin-top: 40px; color: var(--faint); font-size: 12.5px; max-width: 420px; }
 footer b { color: var(--muted); }
 .logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--muted); letter-spacing: -.01em; margin-bottom: 8px; }
-.logo i { width: 22px; height: 22px; border-radius: 6px; background: #fff; color: #000; font-style: normal; font-size: 15px; display: grid; place-items: center; }
+.logo i { width: 22px; height: 22px; border-radius: 6px; background: #000; font-style: normal; display: grid; place-items: center; }
+.logo i svg { width: 74%; height: 74%; }
 @media (prefers-reduced-motion: reduce) { .play .ring { transition: none; } }
 "####;
 

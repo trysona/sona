@@ -54,7 +54,7 @@ fn year_from_date(d: Option<String>) -> Option<String> {
 
 fn track_from_json(d: &Value) -> Result<TrackInfo> {
     let id = d.get("trackId").map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned)).ok_or_else(|| err("Apple Music : morceau sans identifiant"))?;
-    Ok(TrackInfo { popularity: None,
+    Ok(TrackInfo { release_date: None, popularity: None,
         source: "apple".into(),
         source_id: id,
         title: text(d, "trackName").unwrap_or_else(|| "Titre inconnu".into()),

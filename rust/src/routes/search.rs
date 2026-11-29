@@ -179,7 +179,7 @@ async fn youtube_titles(s: &AppState, text: &str, index: usize, limit: usize) ->
         Vec::new()
     });
     let total = found.len() as i64;
-    let tracks = found.into_iter().skip(index).take(limit).map(|c| TrackInfo { popularity: None,
+    let tracks = found.into_iter().skip(index).take(limit).map(|c| TrackInfo { release_date: None, popularity: None,
         source: "youtube".into(),
         source_id: c.video_id,
         title: c.title,

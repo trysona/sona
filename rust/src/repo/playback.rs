@@ -83,7 +83,7 @@ pub async fn unreject_source(db: &SqlitePool, source: &str, source_id: &str, vid
 /// Fiche d'un titre déjà rencontré (playlist, écoutes) : de quoi le lire quand sa source d'origine ne le retrouve plus.
 pub async fn known_track(db: &SqlitePool, source: &str, source_id: &str) -> Result<Option<TrackInfo>> {
     type Row = (String, String, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>, Option<String>);
-    let from_row = |title_artist: Row| TrackInfo { popularity: None,
+    let from_row = |title_artist: Row| TrackInfo { release_date: None, popularity: None,
         source: source.to_owned(),
         source_id: source_id.to_owned(),
         title: title_artist.0,

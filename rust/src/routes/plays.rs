@@ -40,6 +40,20 @@ fn sona_link(s: &AppState, account: Option<&crate::auth::Account>) -> Option<(St
     Some((account?.supabase_uid.clone()?, s.accounts.clone()?))
 }
 
+/// (pseudo Last.fm, relié, scrobbling actif). Compte Sona : la liaison est chez le service de comptes, et son nom interne
+/// `sb:<uuid>` n'est pas un pseudo. Ancien jeton unique : `LASTFM_USER`.
+async fn lastfm_link(s: &AppState, account: Option<&crate::auth::Account>) -> (Option<String>, bool, bool) {
+    let Some(a) = account else { return (s.settings.lastfm_user.clone(), false, false) };
+    let own = Some(a.lastfm_username.clone()).filter(|u| !u.starts_with("sb:"));
+    if let Some((uid, accounts)) = sona_link(s, account) {
+        return match accounts.lastfm_link(&uid).await {
+            (Some(username), scrobbling) => (Some(username), true, scrobbling),
+            _ => (own, false, false),
+        };
+    }
+    (own, a.lastfm_session_key.as_deref().is_some_and(|k| !k.is_empty()), a.scrobble_to_lastfm && s.lastfm.is_some())
+}
+
 #[derive(Deserialize)]
 struct PlayIn {
     title: String,
@@ -240,7 +254,7 @@ async fn now_playing(State(s): State<AppState>, Approved(c): Approved, ApiJson(p
     if c.account.as_ref().is_none_or(|a| a.share_listening) {
         s.presence.set_playing(
             c.user_id,
-            TrackInfo { popularity: None,
+            TrackInfo { release_date: None, popularity: None,
                 source: p.source.clone().unwrap_or_default(),
                 source_id: p.source_id.clone().unwrap_or_default(),
                 title: title.clone(),
@@ -325,15 +339,16 @@ async fn live(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<
     let playing = s.presence.get(c.user_id);
     let sync = s.lastfm_sync.lock().unwrap().get(&c.user_id).cloned().unwrap_or_default();
     let account = c.account.as_ref();
+    let (username, connected, enabled) = lastfm_link(&s, account).await;
     Ok(Json(json!({
         "now_playing": playing.map(|p| json!({"title": p.track.title, "artist": p.track.artist, "cover_url": p.track.cover_url, "started_at": stats::to_utc_iso(&p.started_at)})),
         "today_plays": today.len(),
         "today_minutes": today.iter().map(stats::seconds_of).sum::<i64>() / 60,
         "recent": recent.into_iter().map(PlayOut::from).collect::<Vec<_>>(),
         "lastfm": {
-            "connected": account.is_some_and(|a| a.lastfm_session_key.as_deref().is_some_and(|k| !k.is_empty())),
-            "enabled": account.is_some_and(|a| a.scrobble_to_lastfm) && s.lastfm.is_some(),
-            "username": account.map(|a| a.username()),
+            "connected": connected,
+            "enabled": enabled,
+            "username": username,
             "now_playing_at": sync.now_playing_at,
             "now_playing_title": sync.now_playing_title,
             "scrobbled_at": sync.scrobbled_at,

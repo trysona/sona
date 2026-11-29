@@ -121,7 +121,7 @@ async fn dj_radio(State(s): State<AppState>, _: Approved, Path((source, source_i
     if !errors.is_empty() {
         return Err(ApiError(axum::http::StatusCode::UNPROCESSABLE_ENTITY, json!(errors)));
     }
-    let seed = TrackInfo { popularity: None,
+    let seed = TrackInfo { release_date: None, popularity: None,
         source,
         source_id,
         title: q["title"].clone(),
@@ -148,7 +148,7 @@ mod tests {
     use super::*;
 
     fn t(id: &str, artist: &str, bpm: Option<f64>) -> TrackInfo {
-        TrackInfo { popularity: None, source: "deezer".into(), source_id: id.into(), title: id.into(), artist: artist.into(), album: None, year: None, duration_seconds: None, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm, disc_number: None, track_number: None, artists: vec![] }
+        TrackInfo { release_date: None, popularity: None, source: "deezer".into(), source_id: id.into(), title: id.into(), artist: artist.into(), album: None, year: None, duration_seconds: None, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm, disc_number: None, track_number: None, artists: vec![] }
     }
 
     #[test]

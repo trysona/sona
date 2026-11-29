@@ -196,7 +196,7 @@ pub(super) fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) ->
 /// `GET /tracks/exclusive/{id}` : la fiche de l'API (`Track`), sans les champs propres aux exclus.
 pub(super) async fn api_track(s: &AppState, headers: &HeaderMap, id: &str) -> Result<crate::models::Track, ApiError> {
     let row = repo::exclusive_get(&s.db, id).await.map_err(internal)?.ok_or_else(not_found)?;
-    Ok(crate::models::Track {
+    Ok(crate::models::Track { release_date: None, released: true,
         source: "exclusive".into(),
         source_id: row.id.clone(),
         title: row.title.clone(),

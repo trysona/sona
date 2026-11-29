@@ -524,7 +524,7 @@ mod tests {
     use super::*;
 
     fn t(title: &str, artist: &str, secs: Option<i64>) -> TrackInfo {
-        TrackInfo { popularity: None, source: "spotify".into(), source_id: "x".into(), title: title.into(), artist: artist.into(), album: None, year: None, duration_seconds: secs, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: vec![] }
+        TrackInfo { release_date: None, popularity: None, source: "spotify".into(), source_id: "x".into(), title: title.into(), artist: artist.into(), album: None, year: None, duration_seconds: secs, cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: vec![] }
     }
 
     #[test]
