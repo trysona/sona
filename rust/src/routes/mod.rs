@@ -15,6 +15,7 @@ mod history;
 mod home;
 mod instrumental;
 mod internal;
+mod karaoke;
 mod lastfm_import;
 mod library;
 mod local;
@@ -68,6 +69,7 @@ pub fn router() -> Router<AppState> {
         .merge(home::routes())
         .merge(instrumental::routes())
         .merge(internal::routes())
+        .merge(karaoke::routes())
         .merge(tv::routes())
         .merge(uploads::routes())
         .merge(lastfm_import::routes())
@@ -274,4 +276,9 @@ fn parse_bool(raw: &str) -> Option<bool> {
         "0" | "false" | "f" | "no" | "n" | "off" => Some(false),
         _ => None,
     }
+}
+
+/// Le fichier d'un exclu (rapatrié au besoin), pour le karaoké.
+pub async fn exclusive_audio(s: &AppState, id: &str) -> Result<std::path::PathBuf, String> {
+    exclusives_write::exclusive_file(s, id, "best", None).await.map(|f| f.0).map_err(|e| e.1.as_str().unwrap_or("Exclu introuvable.").to_owned())
 }

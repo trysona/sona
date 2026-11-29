@@ -18,6 +18,10 @@ pub struct Settings {
     /// Fichiers envoyés par les gens (« Mes fichiers ») et place permise par compte, en Mo.
     pub uploads_dir: PathBuf,
     pub upload_quota_mb: i64,
+    /// Modèles de séparation du karaoké, place laissée aux pistes (Mo) et fils de calcul.
+    pub models_dir: PathBuf,
+    pub karaoke_cache_max_mb: u64,
+    pub karaoke_threads: usize,
     /// Valeurs PUBLIQUES du projet Supabase, données aux apps natives par `GET /auth/config`.
     pub supabase_url: Option<String>,
     pub supabase_anon_key: Option<String>,
@@ -106,6 +110,9 @@ pub fn load() -> Settings {
         }),
         uploads_dir: var("UPLOADS_DIR").map_or_else(|| root.join("data/uploads"), |d| if Path::new(&d).is_absolute() { PathBuf::from(d) } else { root.join(d) }),
         upload_quota_mb: var("UPLOAD_QUOTA_MB").and_then(|v| v.parse().ok()).unwrap_or(1024),
+        models_dir: var("MODELS_DIR").map_or_else(|| root.join("data/models"), |d| if Path::new(&d).is_absolute() { PathBuf::from(d) } else { root.join(d) }),
+        karaoke_cache_max_mb: var("KARAOKE_CACHE_MAX_MB").and_then(|v| v.parse().ok()).unwrap_or(1500),
+        karaoke_threads: var("KARAOKE_THREADS").and_then(|v| v.parse().ok()).unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(2))),
         api_token: var("API_TOKEN"),
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
         lastfm_user: var("LASTFM_USER"),

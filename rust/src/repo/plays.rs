@@ -98,3 +98,15 @@ pub async fn plays_latest(db: &SqlitePool, user_id: i64, origin: &str) -> Result
 pub async fn plays_timestamps(db: &SqlitePool, user_id: i64, origin: &str) -> Result<std::collections::HashSet<String>> {
     Ok(sqlx::query_scalar("SELECT played_at FROM plays WHERE user_id=? AND origin=?").bind(user_id).bind(origin).fetch_all(db).await?.into_iter().collect())
 }
+
+/// Titres les plus écoutés depuis `since`, tous comptes confondus (karaoké préparé la nuit).
+pub async fn plays_top_tracks(db: &SqlitePool, since: &str, limit: i64) -> Result<Vec<(String, String)>> {
+    sqlx::query_as(
+        "SELECT source, source_id FROM plays WHERE source IS NOT NULL AND source_id IS NOT NULL AND played_at >= ?
+         GROUP BY source, source_id ORDER BY COUNT(*) DESC, MAX(played_at) DESC LIMIT ?",
+    )
+    .bind(since)
+    .bind(limit)
+    .fetch_all(db)
+    .await
+}

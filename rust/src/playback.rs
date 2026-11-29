@@ -642,23 +642,10 @@ pub async fn wrong_version(s: &AppState, source: &str, source_id: &str) -> Resul
         }
     }
     pb.drop_live_track(source, source_id);
-    forget_karaoke(s, source, source_id);
+    s.karaoke.forget(&s.settings, source, source_id);
     pb.forget_track_failures(source, source_id);
     tracing::info!("Source {video_id:?} écartée pour {source}:{source_id} (mauvaise version signalée)");
     Ok(video_id)
-}
-
-/// Pistes karaoké du titre (voix / instru, deux qualités) : elles venaient du mauvais enregistrement.
-fn forget_karaoke(s: &AppState, source: &str, source_id: &str) {
-    let safe = |t: &str| {
-        let r: String = t.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
-        if r.is_empty() { "track".to_owned() } else { r }
-    };
-    for tag in ["", "_fast"] {
-        for stem in ["vocals", "instrumental"] {
-            let _ = std::fs::remove_file(s.settings.karaoke_dir.join(format!("{}_{}{tag}_{stem}.m4a", safe(source), safe(source_id))));
-        }
-    }
 }
 
 /// Message Telegram aux admins du bot (au mieux, jamais bloquant).

@@ -25,6 +25,8 @@ mod deezer;
 mod discord_storage;
 mod download;
 mod http;
+mod karaoke;
+mod separation;
 mod lastfm;
 mod limits;
 mod links;
@@ -58,6 +60,11 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // `sona separate …` : le calcul du karaoké, dans son propre processus (sa sortie est lue par le serveur).
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "separate") {
+        std::process::exit(separation::command(&args[2..]));
+    }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
@@ -96,6 +103,7 @@ async fn main() -> anyhow::Result<()> {
         _ => None,
     };
     let state = app::AppState {
+        karaoke: Default::default(),
         tv: Default::default(),
         parties: Default::default(),
         devices: Default::default(),

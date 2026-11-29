@@ -42,6 +42,7 @@ pub fn spawn_all(s: &AppState) {
     });
     tokio::spawn(run_backups(s.db.clone(), s.settings.backup_dir.clone(), s.http.clone()));
     tokio::spawn(auto_sync_loop(s.clone()));
+    tokio::spawn(crate::karaoke::run_nightly(s.clone()));
 }
 
 // ── Sauvegardes ──────────────────────────────────────────────────────────────
