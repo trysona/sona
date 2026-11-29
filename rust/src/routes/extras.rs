@@ -275,12 +275,17 @@ async fn blend(State(s): State<AppState>, Approved(c): Approved, Path(account_id
 
 const RELEASE_WINDOW_DAYS: i64 = 21;
 
-async fn releases(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Vec<Value>>, ApiError> {
+/// (nom, identifiant Deezer) des artistes les plus écoutés des 90 derniers jours.
+pub(super) async fn favourite_artists(s: &AppState, user_id: i64) -> Result<Vec<(String, String)>, ApiError> {
     let since = to_utc_iso(&(Utc::now() - Duration::days(90)));
-    let plays = repo::plays_between(&s.db, c.user_id, Some(&since), None).await.map_err(ApiError::internal)?;
+    let plays = repo::plays_between(&s.db, user_id, Some(&since), None).await.map_err(ApiError::internal)?;
     let mut ranked = top_artists(&plays, 15);
-    crate::artist_photos::fix(&s, &mut ranked, 15).await;
-    let artists: Vec<(String, String)> = ranked.into_iter().filter(|a| a.source.as_deref() == Some("deezer")).filter_map(|a| a.source_id.filter(|i| !i.is_empty()).map(|i| (a.name, i))).collect();
+    crate::artist_photos::fix(s, &mut ranked, 15).await;
+    Ok(ranked.into_iter().filter(|a| a.source.as_deref() == Some("deezer")).filter_map(|a| a.source_id.filter(|i| !i.is_empty()).map(|i| (a.name, i))).collect())
+}
+
+async fn releases(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Vec<Value>>, ApiError> {
+    let artists = favourite_artists(&s, c.user_id).await?;
 
     let today = chrono::Local::now().date_naive();
     let oldest = today - Duration::days(RELEASE_WINDOW_DAYS);

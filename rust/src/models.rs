@@ -159,7 +159,7 @@ pub struct Album {
 }
 
 /// Une sortie est effective à minuit (heure de Paris) le jour de sa date ; `None` quand la date manque ou n'a pas de sens.
-fn release_moment(date: Option<&str>) -> Option<chrono::DateTime<chrono_tz::Tz>> {
+pub fn release_moment(date: Option<&str>) -> Option<chrono::DateTime<chrono_tz::Tz>> {
     let day = chrono::NaiveDate::parse_from_str(date?.get(..10)?, "%Y-%m-%d").ok().filter(|d| chrono::Datelike::year(d) >= 1900)?;
     day.and_hms_opt(0, 0, 0)?.and_local_timezone(chrono_tz::Europe::Paris).earliest()
 }

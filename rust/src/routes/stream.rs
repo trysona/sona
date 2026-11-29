@@ -215,7 +215,7 @@ async fn local_file(s: &AppState, is_admin: bool, source: &str, source_id: &str,
 }
 
 /// Fichier du cache, avec `Range` simple, `ETag`, `Last-Modified` (comme `FileResponse` de Starlette).
-async fn serve_file(s: AppState, req: Request, file_path: String, content_type: String, touch_it: bool, extra: Vec<(&'static str, String)>) -> Result<Response, ApiError> {
+pub(super) async fn serve_file(s: AppState, req: Request, file_path: String, content_type: String, touch_it: bool, extra: Vec<(&'static str, String)>) -> Result<Response, ApiError> {
     if touch_it {
         touch(file_path.clone());
     }

@@ -452,10 +452,11 @@ async fn autres_editions_d_un_album() {
     let app = router(st);
     let (_, raw) = call(&app, "GET", "secret", "/albums/deezer/5/versions", None).await;
     assert_eq!(json(&raw).as_array().unwrap().iter().map(|a| a["source_id"].as_str().unwrap()).collect::<Vec<_>>(), ["6"]);
-    // La fiche album et la liste d'albums d'un artiste (albums annoncés) sont à Python : relayées.
+    // La fiche album et la liste d'albums d'un artiste sont servies ici.
     for p in ["/albums/deezer/5", "/artists/deezer/9/albums"] {
-        assert_eq!(call(&app, "GET", "secret", p, None).await.0, StatusCode::NOT_FOUND, "{p}");
+        assert_eq!(call(&app, "GET", "secret", p, None).await.0, StatusCode::OK, "{p}");
     }
+    assert_eq!(call(&app, "GET", "secret", "/albums/deezer/5/motion/autre.mp4", None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]

@@ -310,6 +310,8 @@ impl Deezer {
                 t.track_number = full.track_number;
                 t.artists = full.artists;
                 t.isrc = t.isrc.take().or(full.isrc);
+                // Un titre sorti avant son album (single) garde sa propre date.
+                t.release_date = full.release_date.or(t.release_date.take());
                 t.bpm = t.bpm.or(full.bpm);
             }
         }
