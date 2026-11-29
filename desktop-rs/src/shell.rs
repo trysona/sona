@@ -209,11 +209,27 @@ fn saved_bounds(value: &Value) -> Option<(f64, f64, f64, f64)> {
     Some((value["x"].as_f64()?, value["y"].as_f64()?, value["width"].as_f64()?, value["height"].as_f64()?))
 }
 
+/// Une taille retenue qui remplit ou dépasse l'écran (écran changé, ancien défaut)
+/// est ignorée : « restaurer » ne changerait rien de visible.
+fn fits(areas: &[(f64, f64, f64, f64)], (_, _, w, h): (f64, f64, f64, f64)) -> bool {
+    areas.iter().any(|&(_, _, aw, ah)| w <= aw && h <= ah && (w < aw || h < ah))
+}
+
 /// Taille minimale jamais plus grande que l'écran (petit écran ou zoom 125-150 %).
+/// Seulement quand elle change, jamais agrandie ni en plein écran : sous Windows,
+/// la reposer redimensionne la fenêtre et casse l'agrandissement en cours.
 fn fit_minimum(win: &WebviewWindow) {
+    if win.is_maximized().unwrap_or(true) || win.is_fullscreen().unwrap_or(true) {
+        return;
+    }
     if let Ok(Some(m)) = win.current_monitor() {
         let size = m.work_area().size.to_logical::<f64>(m.scale_factor());
-        let _ = win.set_min_size(Some(LogicalSize::new(size.width.min(940.0), size.height.min(620.0))));
+        let wanted = (size.width.min(940.0), size.height.min(620.0));
+        let state = win.state::<App>();
+        let changed = std::mem::replace(&mut *lock(&state.min_size), wanted) != wanted;
+        if changed {
+            let _ = win.set_min_size(Some(LogicalSize::new(wanted.0, wanted.1)));
+        }
     }
 }
 
@@ -328,7 +344,8 @@ pub fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         })
         .build()?;
 
-    if let Some(bounds) = saved_bounds(&state.settings.get("bounds")).filter(|b| visible_on(&work_areas(&win), *b)) {
+    let areas = work_areas(&win);
+    if let Some(bounds) = saved_bounds(&state.settings.get("bounds")).filter(|b| visible_on(&areas, *b) && fits(&areas, *b)) {
         let _ = win.set_position(LogicalPosition::new(bounds.0, bounds.1));
         let _ = win.set_size(LogicalSize::new(bounds.2, bounds.3));
     }
@@ -737,5 +754,8 @@ mod tests {
         assert!(visible_on(&screen, (100.0, 100.0, 1320.0, 860.0)));
         assert!(!visible_on(&screen, (3000.0, 100.0, 1320.0, 860.0)));
         assert!(!visible_on(&screen, (100.0, 1030.0, 380.0, 116.0)));
+        assert!(fits(&screen, (100.0, 100.0, 1320.0, 860.0)));
+        assert!(!fits(&screen, (300.0, 110.0, 1920.0, 1087.0)));
+        assert!(!fits(&screen, (0.0, 0.0, 1920.0, 1040.0)));
     }
 }
