@@ -9,6 +9,9 @@ use serde_json::Value;
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct TrackInfo {
+    /// Écoutes chez Deezer (`rank`) : départage la recherche, jamais envoyé à l'app.
+    #[serde(default, skip_serializing)]
+    pub popularity: Option<i64>,
     pub source: String,
     pub source_id: String,
     pub title: String,
@@ -72,7 +75,7 @@ impl From<TrackInfo> for Track {
 impl From<Track> for TrackInfo {
     /// Un titre de l'API (playlist, corps de requête) : sans extrait officiel ni ISRC.
     fn from(t: Track) -> Self {
-        TrackInfo {
+        TrackInfo { popularity: None,
             source: t.source,
             source_id: t.source_id,
             title: t.title,

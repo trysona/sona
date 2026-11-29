@@ -122,7 +122,18 @@ pub fn tidy_results(query: &str, tracks: Vec<TrackInfo>) -> Vec<TrackInfo> {
         return kept;
     }
     let is_exact = |t: &TrackInfo| core_title(&t.title) == wanted && versions(&t.title).is_empty();
-    let (mut exact, rest): (Vec<_>, Vec<_>) = kept.into_iter().partition(is_exact);
+    let (mut exact, mut rest): (Vec<_>, Vec<_>) = kept.into_iter().partition(is_exact);
+    // Le titre exact passe devant, sauf s'il est au moins deux fois moins écouté que le titre qui commence par la saisie :
+    // « music sounds » mène au tube de Stardust et non à un « Music Sounds » obscur.
+    let tube = match (rest.first(), exact.first()) {
+        (Some(lead), Some(anchor)) => {
+            matches!((lead.popularity, anchor.popularity), (Some(l), Some(a)) if l >= 2 * a) && core_title(&lead.title).starts_with(&wanted)
+        }
+        _ => false,
+    };
+    if tube {
+        exact.insert(0, rest.remove(0));
+    }
     exact.extend(rest);
     exact
 }
@@ -288,5 +299,23 @@ impl SuggestCache {
             store.clear();
         }
         store.insert(key, (Instant::now(), value));
+    }
+}
+
+#[cfg(test)]
+mod tests_tube {
+    use super::*;
+
+    #[test]
+    fn le_tube_passe_devant_un_titre_exact_obscur() {
+        let track = |title: &str, popularity: i64| {
+            let mut t: TrackInfo = serde_json::from_value(serde_json::json!({"source": "deezer", "source_id": title, "title": title, "artist": title})).unwrap();
+            t.popularity = Some(popularity);
+            t
+        };
+        let titles = |v: Vec<TrackInfo>| v.into_iter().map(|t| t.title).collect::<Vec<_>>();
+        let results = |exact: i64| vec![track("Music Sounds Better With You", 800), track("Music Sounds", exact)];
+        assert_eq!(titles(tidy_results("music sounds", results(100))), ["Music Sounds Better With You", "Music Sounds"]);
+        assert_eq!(titles(tidy_results("music sounds", results(500))), ["Music Sounds", "Music Sounds Better With You"]);
     }
 }

@@ -63,7 +63,7 @@ fn track_from_public_data(id: &str, oembed: &Value, tags: &HashMap<String, Vec<S
     let well_formed = description.len() == 4;
     let artist = first("music:musician_description").or_else(|| well_formed.then(|| description[0].clone()));
     let duration = first("music:duration").filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-    TrackInfo {
+    TrackInfo { popularity: None,
         source: "spotify".into(),
         source_id: id.to_owned(),
         title: first("og:title").or_else(|| oe("title")).unwrap_or_else(|| "Titre inconnu".into()),
@@ -200,7 +200,7 @@ pub fn parse_embed_playlist(page: &str) -> Result<crate::import_playlist::Extern
             continue; // épisode de podcast, fichier local…
         }
         let artist = item.get("subtitle").and_then(Value::as_str).unwrap_or("").replace('\u{a0}', " ").split_whitespace().collect::<Vec<_>>().join(" ");
-        tracks.push(TrackInfo {
+        tracks.push(TrackInfo { popularity: None,
             source: "spotify".into(),
             source_id: uri.rsplit(':').next().unwrap_or("").to_owned(),
             title: item.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("Titre inconnu").to_owned(),

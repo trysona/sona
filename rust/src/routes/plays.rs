@@ -240,7 +240,7 @@ async fn now_playing(State(s): State<AppState>, Approved(c): Approved, ApiJson(p
     if c.account.as_ref().is_none_or(|a| a.share_listening) {
         s.presence.set_playing(
             c.user_id,
-            TrackInfo {
+            TrackInfo { popularity: None,
                 source: p.source.clone().unwrap_or_default(),
                 source_id: p.source_id.clone().unwrap_or_default(),
                 title: title.clone(),

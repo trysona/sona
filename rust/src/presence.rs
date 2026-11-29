@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn efface_apres_la_duree_plus_la_marge() {
         let p = Presence::default();
-        let mut t = crate::models::TrackInfo { source: "x".into(), source_id: "1".into(), title: "T".into(), artist: "A".into(), album: None, year: None, duration_seconds: Some(100), cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: vec![] };
+        let mut t = crate::models::TrackInfo { popularity: None, source: "x".into(), source_id: "1".into(), title: "T".into(), artist: "A".into(), album: None, year: None, duration_seconds: Some(100), cover_url: None, artist_source_id: None, album_source_id: None, preview_url: None, isrc: None, bpm: None, disc_number: None, track_number: None, artists: vec![] };
         p.set_playing(1, t.clone(), 0.0);
         assert!(p.get_at(1, Utc::now() + Duration::seconds(129)).is_some());
         assert!(p.get_at(1, Utc::now() + Duration::seconds(131)).is_none());

@@ -102,7 +102,7 @@ fn song_id(lockup: &Value) -> Option<String> {
 }
 
 fn track(source_id: String, title: &str, artist: String, album: Option<&str>, duration_ms: &Value, cover_url: Option<String>) -> TrackInfo {
-    TrackInfo {
+    TrackInfo { popularity: None,
         source: "apple".into(),
         source_id,
         title: title.to_owned(),

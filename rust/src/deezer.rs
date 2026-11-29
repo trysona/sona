@@ -82,7 +82,8 @@ fn year_from_date(date: Option<String>) -> Option<String> {
 
 /// Plus grande image disponible (`_xl` = 1000 px).
 fn largest_image(d: &Value, prefix: &str) -> Option<String> {
-    ["xl", "big", "medium"].iter().find_map(|s| text(d, &format!("{prefix}_{s}")))
+    // Album annoncé sans pochette : Deezer donne une adresse au hash vide (`/cover//1000x1000…`), qui n'affiche rien.
+    ["xl", "big", "medium"].iter().find_map(|s| text(d, &format!("{prefix}_{s}"))).filter(|u| !u.contains(&format!("/{prefix}//")))
 }
 
 fn contributors(d: &Value) -> Vec<Value> {
@@ -104,6 +105,7 @@ fn track_from_json(d: &Value) -> Result<TrackInfo> {
     let id = truthy_id(d.get("id")).or_else(|| d.get("id").map(scalar)).ok_or_else(|| DeezerError("Deezer : titre sans identifiant".into()))?;
     let (album, artist) = (obj(d, "album"), obj(d, "artist"));
     Ok(TrackInfo {
+        popularity: int(d, "rank").filter(|r| *r > 0),
         source: "deezer".into(),
         source_id: id,
         title: text(d, "title").or_else(|| text(d, "title_short")).unwrap_or_else(|| "Titre inconnu".into()),
@@ -161,7 +163,14 @@ pub struct AlbumMeta {
     pub genres: Vec<String>,
 }
 
+/// Quota de Deezer : 50 requêtes / 5 s par adresse. Une recherche en lance une quinzaine : on reste sous 40 / 5 s et on retente les
+/// échecs passagers, sinon Deezer répond « Quota limit exceeded » et la recherche retombe sur Apple sans le titre célèbre cherché.
+const RATE_MAX: usize = 40;
+const RATE_WINDOW: Duration = Duration::from_secs(5);
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(700), Duration::from_millis(1600)];
+
 pub struct Deezer {
+    sent: tokio::sync::Mutex<std::collections::VecDeque<std::time::Instant>>,
     http: reqwest::Client,
     base: String,
     cache: Cache,
@@ -182,23 +191,50 @@ fn segment(s: &str) -> String {
 impl Deezer {
     pub fn new(base: &str) -> Self {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("client Deezer");
-        Deezer { http, base: base.trim_end_matches('/').to_owned(), cache: Cache::default() }
+        Deezer { sent: Default::default(), http, base: base.trim_end_matches('/').to_owned(), cache: Cache::default() }
+    }
+
+    /// Attend, au besoin, pour rester sous `RATE_MAX` requêtes par `RATE_WINDOW`.
+    async fn throttle(&self) {
+        let mut sent = self.sent.lock().await;
+        loop {
+            while sent.front().is_some_and(|at| at.elapsed() >= RATE_WINDOW) {
+                sent.pop_front();
+            }
+            if sent.len() < RATE_MAX {
+                sent.push_back(std::time::Instant::now());
+                return;
+            }
+            let wait = sent.front().map_or(RATE_WINDOW, |at| RATE_WINDOW.saturating_sub(at.elapsed()));
+            tokio::time::sleep(wait + Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Un essai ; le booléen dit si l'échec est passager (quota, panne, coupure) et mérite d'être retenté.
+    async fn get_once(&self, path: &str, params: &[(&str, String)]) -> std::result::Result<Value, (DeezerError, bool)> {
+        self.throttle().await;
+        let resp = self.http.get(format!("{}{path}", self.base)).query(params).send().await.map_err(|e| (DeezerError(crate::http::error_text(e)), true))?;
+        let status = resp.status().as_u16();
+        let resp = resp.error_for_status().map_err(|e| (DeezerError(crate::http::error_text(e)), status == 429 || status >= 500))?;
+        let data: Value = resp.json().await.map_err(|e| (DeezerError(e.to_string()), false))?;
+        match data.get("error").filter(|e| !e.is_null() && *e != &Value::Bool(false) && *e != &Value::String(String::new())) {
+            // 4 = quota dépassé, 700 = service indisponible.
+            Some(error) => Err((DeezerError(error_message(error)), matches!(error["code"].as_i64(), Some(4 | 700)))),
+            None => Ok(data),
+        }
     }
 
     async fn get(&self, path: &str, params: &[(&str, String)]) -> Result<Value> {
-        let resp = self
-            .http
-            .get(format!("{}{path}", self.base))
-            .query(params)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(|e| DeezerError(crate::http::error_text(e)))?;
-        let data: Value = resp.json().await.map_err(|e| DeezerError(e.to_string()))?;
-        match data.get("error").filter(|e| !e.is_null() && *e != &Value::Bool(false) && *e != &Value::String(String::new())) {
-            Some(error) => Err(DeezerError(error_message(error))),
-            None => Ok(data),
+        for delay in RETRY_DELAYS {
+            match self.get_once(path, params).await {
+                Err((e, true)) => {
+                    tracing::info!("Deezer {path} : {e}, nouvel essai");
+                    tokio::time::sleep(delay).await;
+                }
+                other => return other.map_err(|(e, _)| e),
+            }
         }
+        self.get_once(path, params).await.map_err(|(e, _)| e)
     }
 
     async fn cached<T: Clone>(
@@ -223,7 +259,17 @@ impl Deezer {
         self.cached("album", id, |c| if let Cached::Album(a) = c { Some(a.clone()) } else { None }, Cached::Album, async {
             let d = self.get(&format!("/album/{}", segment(id)), &[]).await?;
             let mut tracks = Vec::new();
-            for t in data(d.get("tracks").unwrap_or(&Value::Null)) {
+            let mut embedded: Vec<Value> = data(d.get("tracks").unwrap_or(&Value::Null)).into_iter().cloned().collect();
+            // `/album/<id>` n'imbrique que 25 titres : au-delà, la liste complète est ailleurs.
+            if int(&d, "nb_tracks").is_some_and(|n| (embedded.len() as i64) < n) {
+                if let Ok(full) = self.get(&format!("/album/{}/tracks", segment(id)), &[("limit", "500".to_owned())]).await {
+                    let all: Vec<Value> = data(&full).into_iter().cloned().collect();
+                    if !all.is_empty() {
+                        embedded = all;
+                    }
+                }
+            }
+            for t in &embedded {
                 // Les titres imbriqués n'ont pas d'objet album complet.
                 let mut merged = t.clone();
                 merged["album"] = serde_json::json!({

@@ -360,7 +360,7 @@ fn artist_song(item: &Value, artist_name: &str, channel_id: &str) -> Option<Trac
         .and_then(Value::as_str)
         .map(|u| resize_url(u, DISPLAY_SIZE));
     let joined = artists.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ");
-    Some(TrackInfo {
+    Some(TrackInfo { popularity: None,
         source: "youtube".into(),
         source_id: video_id.to_owned(),
         title: title.unwrap_or_else(|| "Titre inconnu".into()),

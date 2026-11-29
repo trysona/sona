@@ -45,7 +45,7 @@ fn s(v: &Value, key: &str) -> Option<String> {
 pub fn track_from_entry(entry: &Value) -> TrackInfo {
     let cover = entry.get("thumbnails").and_then(Value::as_array).and_then(|t| t.last()).and_then(|t| t.get("url")).and_then(Value::as_str).map(str::to_owned);
     let year = entry.get("release_year").filter(|y| !y.is_null() && **y != 0).map(|y| y.as_str().map_or_else(|| y.to_string(), str::to_owned));
-    TrackInfo {
+    TrackInfo { popularity: None,
         source: "youtube".into(),
         source_id: s(entry, "id").unwrap_or_default(),
         title: s(entry, "track").or_else(|| s(entry, "title")).unwrap_or_else(|| "Titre inconnu".into()),
@@ -94,7 +94,7 @@ pub async fn youtube_playlist_for_import(ytmusic: &crate::ytmusic::YtMusic, ytdl
 /// Résultat de la recherche YouTube brute (`_search_tracks_ytdlp_sync`) : métadonnées plus pauvres que YouTube Music.
 pub fn track_from_search(entry: &Value) -> Option<TrackInfo> {
     let text = |k: &str| entry[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-    Some(TrackInfo {
+    Some(TrackInfo { popularity: None,
         source: "youtube".into(),
         source_id: text("id")?,
         title: text("title").unwrap_or_else(|| "Titre inconnu".into()),
@@ -155,7 +155,7 @@ pub async fn youtube_playlist_info(ytdlp: &Ytdlp, playlist_id: &str) -> Result<c
         .into_iter()
         .flatten()
         .filter(|i| i.is_object())
-        .map(|item| TrackInfo {
+        .map(|item| TrackInfo { popularity: None,
             source: "youtube".into(),
             source_id: text(item, "id").unwrap_or_default(),
             title: text(item, "title").unwrap_or_else(|| "Titre inconnu".into()),
@@ -212,7 +212,7 @@ pub fn soundcloud_track(data: &Value) -> TrackInfo {
     let artwork = s(data, "artwork_url").or_else(|| s(user, "avatar_url")).map(|a| a.replace("-large.", "-t500x500."));
     let created = s(data, "release_date").or_else(|| s(data, "created_at")).unwrap_or_default();
     let year: String = created.chars().take(4).collect();
-    TrackInfo {
+    TrackInfo { popularity: None,
         source: "soundcloud".into(),
         source_id: data.get("id").filter(|i| !i.is_null() && **i != 0).map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned)).unwrap_or_default(),
         title,
