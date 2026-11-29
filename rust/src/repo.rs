@@ -21,6 +21,8 @@ mod connect;
 pub use connect::*;
 mod uploads;
 pub use uploads::*;
+mod tv;
+pub use tv::*;
 pub use imports::*;
 pub use local::*;
 pub use exclusives::*;

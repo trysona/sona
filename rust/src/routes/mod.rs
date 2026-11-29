@@ -31,6 +31,7 @@ mod share;
 mod share_assets;
 mod share_page;
 mod stream;
+mod tv;
 mod uploads;
 mod settings;
 
@@ -67,6 +68,7 @@ pub fn router() -> Router<AppState> {
         .merge(home::routes())
         .merge(instrumental::routes())
         .merge(internal::routes())
+        .merge(tv::routes())
         .merge(uploads::routes())
         .merge(lastfm_import::routes())
         .merge(library::routes())

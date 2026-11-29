@@ -48,6 +48,7 @@ mod social;
 mod stats;
 mod stream_health;
 mod vault;
+mod tv_cast;
 mod versions;
 mod ytdlp;
 mod ytmusic;
@@ -95,6 +96,7 @@ async fn main() -> anyhow::Result<()> {
         _ => None,
     };
     let state = app::AppState {
+        tv: Default::default(),
         parties: Default::default(),
         devices: Default::default(),
         connect: Default::default(),
