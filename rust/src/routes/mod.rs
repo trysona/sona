@@ -3,8 +3,6 @@
 mod accounts;
 mod admin_youtube;
 mod catalog;
-mod connect;
-mod device_login;
 mod djradio;
 mod exclusives;
 mod exclusives_write;
@@ -52,8 +50,6 @@ pub fn router() -> Router<AppState> {
         .merge(accounts::routes())
         .merge(admin_youtube::routes())
         .merge(catalog::routes())
-        .merge(connect::routes())
-        .merge(device_login::routes())
         .merge(exclusives::routes())
         .merge(djradio::routes())
         .merge(extras::routes())

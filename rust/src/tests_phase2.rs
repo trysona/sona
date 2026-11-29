@@ -120,13 +120,6 @@ async fn catalogue_deezer_et_relais() {
     // Sans jeton : refus avant toute requête.
     assert_eq!(call(&app, "GET", "nope", "/tracks/spotify/abc", None).await.0, StatusCode::UNAUTHORIZED);
 
-    // Album : titres complétés (disque, artistes) depuis leur fiche ; le titre 2 (introuvable) suit le disque du 1er.
-    let (_, raw) = call(&app, "GET", "secret", "/albums/deezer/5", None).await;
-    let v = json(&raw);
-    assert_eq!((v["track_count"].as_i64(), v["tracks"][0]["disc_number"].as_i64(), v["tracks"][1]["disc_number"].as_i64()), (Some(2), Some(2), Some(2)));
-    assert_eq!(v["tracks"][0]["album"], "Alb");
-    assert_eq!(v["tracks"][0]["artists"][1]["name"], "Feat");
-
     // Artiste, populaires (tri par rang, doublon de titre écarté), playlist.
     let (_, raw) = call(&app, "GET", "secret", "/artists/deezer/9", None).await;
     assert_eq!(raw, r#"{"source":"deezer","source_id":"9","name":"Art","picture_url":"http://p","fans":1234}"#);
@@ -296,10 +289,7 @@ async fn apple_et_cascade() {
     let (s, raw) = call(&app, "GET", "secret", "/tracks/apple/999", None).await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Morceau introuvable sur Apple Music.")));
 
-    // Album, artiste, populaires, proches (toujours vides).
-    let (_, raw) = call(&app, "GET", "secret", "/albums/apple/200", None).await;
-    let v = json(&raw);
-    assert_eq!((v["track_count"].as_i64(), v["duration_seconds"].as_i64(), v["tracks"].as_array().unwrap().len()), (Some(2), Some(430), 2));
+    // Artiste, populaires, proches (toujours vides) ; les fiches album sont à Python.
     assert_eq!(call(&app, "GET", "secret", "/artists/apple/300", None).await.1, r#"{"source":"apple","source_id":"300","name":"Ärt","picture_url":null,"fans":null}"#);
     assert_eq!(json(&call(&app, "GET", "secret", "/artists/apple/300/top-tracks", None).await.1).as_array().unwrap().len(), 2);
     assert_eq!(call(&app, "GET", "secret", "/artists/apple/300/related", None).await.1, "[]");
@@ -342,8 +332,8 @@ async fn spotify_sans_identifiants() {
     // Sans la page : titre et pochette d'oEmbed seulement.
     let (_, raw) = call(&app, "GET", "secret", "/tracks/spotify/nopage", None).await;
     assert_eq!((json(&raw)["title"].as_str(), json(&raw)["artist"].as_str()), (Some("oEmbed titre"), Some("Artiste inconnu")));
-    // Albums, artistes, populaires, radio : l'API n'est pas configurée ; proches : liste vide.
-    for p in ["/albums/spotify/x", "/artists/spotify/x", "/artists/spotify/x/top-tracks", "/artists/spotify/x/radio"] {
+    // Artistes, populaires, radio : l'API n'est pas configurée ; proches : liste vide.
+    for p in ["/artists/spotify/x", "/artists/spotify/x/top-tracks", "/artists/spotify/x/radio"] {
         let (s, raw) = call(&app, "GET", "secret", p, None).await;
         assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Identifiants de l'API Spotify absents")), "{p}");
     }
@@ -456,29 +446,16 @@ async fn connexion_lastfm() {
 }
 
 #[tokio::test]
-async fn albums_d_un_artiste() {
+async fn autres_editions_d_un_album() {
     let mut st = state(&fake_python().await).await;
     st.deezer = Arc::new(Deezer::new(&fake_deezer(Arc::new(AtomicUsize::new(0))).await));
     let app = router(st);
-    fn ids(v: &Value) -> Vec<&str> {
-        v.as_array().unwrap().iter().map(|a| a["source_id"].as_str().unwrap()).collect()
-    }
-
-    // Édition la plus récente en avant, l'autre dans « other_versions » ; l'artiste vient de la fiche de l'artiste.
-    let (s, raw) = call(&app, "GET", "secret", "/artists/deezer/9/albums", None).await;
-    let v = json(&raw);
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!((ids(&v["albums"]), ids(&v["singles"]), ids(&v["other_versions"])), (vec!["6"], vec!["7"], vec!["5"]));
-    assert_eq!(v["albums"][0]["artist"], "Art");
-    assert!(raw.starts_with(r#"{"albums":[{"source":"deezer","source_id":"6""#), "{raw}");
-    // Autres éditions d'un album : sa jumelle seulement.
     let (_, raw) = call(&app, "GET", "secret", "/albums/deezer/5/versions", None).await;
-    assert_eq!(ids(&json(&raw)), ["6"]);
-    // Spotify sans identifiants : 502 ; YouTube : pas d'albums (comme Python) ; SoundCloud : Python.
-    assert_eq!(call(&app, "GET", "secret", "/artists/spotify/x/albums", None).await.0, StatusCode::BAD_GATEWAY);
-    let (s, raw) = call(&app, "GET", "secret", "/artists/youtube/x/albums", None).await;
-    assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"albums":[],"singles":[],"other_versions":[]}"#));
-    assert_eq!(call(&app, "GET", "secret", "/artists/soundcloud/x/albums", None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(json(&raw).as_array().unwrap().iter().map(|a| a["source_id"].as_str().unwrap()).collect::<Vec<_>>(), ["6"]);
+    // La fiche album et la liste d'albums d'un artiste (albums annoncés) sont à Python : relayées.
+    for p in ["/albums/deezer/5", "/artists/deezer/9/albums"] {
+        assert_eq!(call(&app, "GET", "secret", p, None).await.0, StatusCode::NOT_FOUND, "{p}");
+    }
 }
 
 #[tokio::test]

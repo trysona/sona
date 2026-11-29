@@ -15,9 +15,7 @@ mod artist_bio;
 mod cache;
 mod auth;
 mod config;
-mod connect;
 mod db;
-mod device_login;
 mod deezer;
 mod discord_storage;
 mod download;
@@ -107,8 +105,6 @@ async fn main() -> anyhow::Result<()> {
         lastfm_imports: Default::default(),
         tastes: Default::default(),
         photos: Default::default(),
-        devices: Default::default(),
-        connect: Default::default(),
         mixes: Default::default(),
         lyrics,
     };

@@ -21,14 +21,12 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/tracks/{source}/{source_id}", get(track))
         .route("/tracks/{source}/{source_id}/credits", get(credits))
-        .route("/albums/{source}/{source_id}", get(album))
         .route("/playlists/{source}/{source_id}", get(playlist))
         .route("/artists/{source}/{source_id}", get(artist))
         .route("/artists/{source}/{source_id}/top-tracks", get(top_tracks))
         .route("/artists/{source}/{source_id}/related", get(related))
         .route("/artists/{source}/{source_id}/bio", get(bio))
         .route("/artists/{source}/{source_id}/radio", get(radio))
-        .route("/artists/{source}/{source_id}/albums", get(artist_albums))
         .route("/albums/{source}/{source_id}/versions", get(album_versions))
 }
 
@@ -146,26 +144,6 @@ async fn track(
     Ok(Served::Here(Json(t.into())))
 }
 
-async fn album(
-    State(s): State<AppState>,
-    Approved(c): Approved,
-    Path((source, id)): Path<(String, String)>,
-    req: Request,
-) -> Result<Served<Album>, ApiError> {
-    let a: AlbumInfo = match (source.as_str(), &s.playback.ytdlp) {
-        ("youtube", Some(y)) => crate::media::youtube_playlist_info(y, &id).await.map_err(provider)?,
-        _ => match ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify) {
-            Src::Deezer => s.deezer.album(&id).await.map_err(provider)?,
-            Src::Apple => s.apple.album(&id).await.map_err(provider)?,
-            Src::Spotify => return Err(spotify_unavailable()),
-        },
-    };
-    repo::history_add(&s.db, c.user_id, &a.source, &a.source_id, &a.title, Some(&a.artist), a.cover_url.as_deref())
-        .await
-        .map_err(ApiError::internal)?;
-    Ok(Served::Here(Json(a.into())))
-}
-
 async fn playlist(
     State(s): State<AppState>,
     _: Approved,
@@ -271,37 +249,8 @@ async fn albums_of(s: &AppState, v: Src, artist_id: &str) -> Result<(Vec<AlbumIn
     }
 }
 
-#[derive(serde::Serialize)]
-struct ArtistAlbums {
-    albums: Vec<Album>,
-    singles: Vec<Album>,
-    other_versions: Vec<Album>,
-}
-
 /// Albums et singles, du plus récent au plus ancien, une seule édition de chaque ; les éditions
 /// écartées (deluxe, remasterisé…) vont dans `other_versions`.
-async fn artist_albums(
-    State(s): State<AppState>,
-    _: Approved,
-    Path((source, id)): Path<(String, String)>,
-    req: Request,
-) -> Result<Served<ArtistAlbums>, ApiError> {
-    // YouTube Music n'expose pas d'albums exploitables ici : une fiche d'artiste sans albums reste plus honnête que des vignettes qui cassent.
-    let (albums, singles) = if source == "youtube" {
-        (Vec::new(), Vec::new())
-    } else {
-        albums_of(&s, ported!(s, source, req, Src::Deezer, Src::Apple, Src::Spotify), &id).await?
-    };
-    let (main_albums, mut others) = versions::split_versions(albums);
-    let (main_singles, other_singles) = versions::split_versions(singles);
-    others.extend(other_singles);
-    Ok(Served::Here(Json(ArtistAlbums {
-        albums: main_albums.into_iter().map(Into::into).collect(),
-        singles: main_singles.into_iter().map(Into::into).collect(),
-        other_versions: versions::newest_first(others).into_iter().map(Into::into).collect(),
-    })))
-}
-
 /// Autres éditions d'un album (« Autres versions » en bas de sa page) ; ne touche pas à l'historique.
 async fn album_versions(
     State(s): State<AppState>,

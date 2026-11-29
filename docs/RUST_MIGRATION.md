@@ -92,12 +92,13 @@ Fait : connexion par compte Sona (jetons Supabase, sanctions, propriétaire, inv
 chiffrement de ce qui part sur Discord, scrobbling des comptes Sona, « Mes fichiers » dans les playlists, retrait des fonctions
 supprimées. Rendus à Python (refaits) : « écoute ensemble » et radios. `rust/` est un espace de travail (`sona` + `sona-accounts`).
 
+Aussi fait : musique locale réservée aux admins, quota de téléchargements. Rendus à Python : analyse audio, fiche album et liste
+d'albums d'un artiste (albums annoncés, Apple Music), Connect et connexion d'appareil (leur mémoire doit rester dans un seul processus).
+
 Reste à reprendre dans les routes portées :
 
-- fiches album (`released`, `upcoming`, `release_at`) et discographie d'artiste YouTube ;
 - recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur) ;
-- `/stream` et analyse audio (tempo, grille, tonalité : 8 colonnes de plus), arrêt après trois titres illisibles, jetons hors des journaux ;
-- Connect et connexion d'appareil (`clientip.py`), page de partage, `/stats` (bloc Last.fm des comptes Sona), `/health`, accueil ;
+- page de partage, `/stats` (bloc Last.fm des comptes Sona), `/health`, accueil ;
 - `STORAGE_KEY`, `SONA_ACCOUNTS_URL`, `INTERNAL_API_SECRET` à vérifier dans `deploy/rust.sh` avant la bascule.
 
 Aucune comparaison avec le vrai service de comptes : tout est vérifié contre de faux services.
