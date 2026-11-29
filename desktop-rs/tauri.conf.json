@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sona",
+  "identifier": "app.sona.desktop.dev",
+  "build": { "frontendDist": "../web" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../desktop/icons/sona.ico"]
+  },
+  "plugins": { "deep-link": { "desktop": { "schemes": ["sona"] } } }
+}
