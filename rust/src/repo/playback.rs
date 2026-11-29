@@ -125,39 +125,6 @@ pub async fn known_track(db: &SqlitePool, source: &str, source_id: &str) -> Resu
 
 // -- Analyse AutoMix ---------------------------------------------------------
 
-#[derive(sqlx::FromRow, Clone, Debug, PartialEq)]
-pub struct AnalysisRow {
-    pub loudness: f64,
-    pub start: f64,
-    pub mix_out: f64,
-    pub end_time: f64,
-    pub duration: f64,
-}
-
-pub async fn analysis_get(db: &SqlitePool, source: &str, source_id: &str) -> Result<Option<AnalysisRow>> {
-    sqlx::query_as("SELECT loudness, start, mix_out, end_time, duration FROM track_analysis WHERE source=? AND source_id=?").bind(source).bind(source_id).fetch_optional(db).await
-}
-
-pub async fn analysis_set(db: &SqlitePool, source: &str, source_id: &str, a: &AnalysisRow) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO track_analysis (source, source_id, loudness, start, mix_out, end_time, duration, analyzed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(source, source_id) DO UPDATE SET loudness=excluded.loudness, start=excluded.start,
-         mix_out=excluded.mix_out, end_time=excluded.end_time, duration=excluded.duration, analyzed_at=excluded.analyzed_at",
-    )
-    .bind(source)
-    .bind(source_id)
-    .bind(a.loudness)
-    .bind(a.start)
-    .bind(a.mix_out)
-    .bind(a.end_time)
-    .bind(a.duration)
-    .bind(now())
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
 pub async fn analysis_delete(db: &SqlitePool, source: &str, source_id: &str) -> Result<()> {
     sqlx::query("DELETE FROM track_analysis WHERE source=? AND source_id=?").bind(source).bind(source_id).execute(db).await?;
     Ok(())

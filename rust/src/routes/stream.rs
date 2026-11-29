@@ -1,4 +1,4 @@
-//! Le groupe lecture (`app/api/routers/stream.py`) : `/stream`, `/prepare`, `/analysis`, `/wrong-version`
+//! Le groupe lecture (`app/api/routers/stream.py`) : `/stream`, `/prepare`, `/wrong-version` (`/analysis` : Python, qui analyse le fichier en cache à la demande)
 //! et le diagnostic admin. Ils partagent l'état de `playback.rs`, d'où leur bascule d'un bloc.
 //!
 //! Restent chez Python : Spotify avec identifiants d'API, sources inconnues, `HEAD`, `Range` multiple, mal formé
@@ -32,7 +32,6 @@ pub fn routes() -> Router<AppState> {
         .route("/stream/{source}/{source_id}", get(stream))
         .route("/stream/{source}/{source_id}/prepare", post(prepare))
         .route("/stream/{source}/{source_id}/wrong-version", post(wrong_version))
-        .route("/analysis/{source}/{source_id}", get(analysis))
         .route("/admin/diagnose/{source}/{source_id}", post(diagnose))
         .route("/admin/diagnose/{source}/{source_id}/unreject", post(unreject))
         .route("/health", get(health))
@@ -293,19 +292,6 @@ async fn prepare(State(s): State<AppState>, Approved(c): Approved, Path((source,
     }
     playback::ensure_file(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin)).await?;
     Ok(axum::Json(serde_json::json!({"ready": true})).into_response())
-}
-
-/// Analyse audio d'un titre pour l'AutoMix (sonie, début, outro, fin), calculée à la mise en cache.
-async fn analysis(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>) -> Result<axum::Json<serde_json::Value>, ApiError> {
-    let Some(a) = repo::analysis_get(&s.db, &source, &source_id).await.map_err(ApiError::internal)? else {
-        if let Some((path, _)) = repo::stream_cache_get(&s.db, &source, &source_id, "auto", "best").await.map_err(ApiError::internal)? {
-            if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
-                playback::spawn_analysis(&s, &source, &source_id, path.into());
-            }
-        }
-        return Err(ApiError::new(StatusCode::NOT_FOUND, "Analyse pas encore prête."));
-    };
-    Ok(axum::Json(serde_json::json!({"loudness": a.loudness, "start": a.start, "mix_out": a.mix_out, "end": a.end_time, "duration": a.duration})))
 }
 
 /// « Mauvaise version ? » : la source servie est écartée pour de bon, son fichier supprimé.
