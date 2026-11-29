@@ -467,7 +467,8 @@ fn max_cache_bytes(s: &AppState) -> u64 {
 
 /// Chemin et type du fichier audio prêt à servir : depuis le cache, ou après téléchargement + vérification
 /// (un seul à la fois par morceau).
-pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str) -> Result<(String, String), Fail> {
+/// `by` : (compte, admin) qui demande ; un compte ne déclenche que 40 téléchargements par tranche de 10 minutes.
+pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool)) -> Result<(String, String), Fail> {
     let pb = &s.playback;
     if let Some(c) = cached_file(s, source, source_id, fmt, quality).await? {
         return Ok(c);
@@ -496,6 +497,7 @@ pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &
     if let Some(f) = pb.recent_failure(&k) {
         return Err(f);
     }
+    crate::limits::download(by.0, by.1).map_err(|m| Fail(StatusCode::TOO_MANY_REQUESTS, m.to_owned()))?;
     let result = {
         let _slot = pb.download_slot.acquire().await;
         resolve_and_download(s, source, source_id, quality, fmt).await
@@ -603,14 +605,14 @@ pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key) -
 }
 
 /// Télécharge et vérifie le fichier en arrière-plan pendant la lecture directe : les écoutes suivantes partent du cache.
-pub fn warm(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str) {
+pub fn warm(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool)) {
     let k = key(source, source_id, fmt, quality);
     if !s.playback.warming.lock().unwrap().insert(k.clone()) {
         return;
     }
     let (s, source, source_id, quality, fmt) = (s.clone(), source.to_owned(), source_id.to_owned(), quality.to_owned(), fmt.to_owned());
     tokio::spawn(async move {
-        if let Err(f) = ensure_file(&s, &source, &source_id, &quality, &fmt).await {
+        if let Err(f) = ensure_file(&s, &source, &source_id, &quality, &fmt, by).await {
             tracing::info!("Mise en cache de {source}:{source_id} après lecture directe impossible : {}", f.1);
         }
         s.playback.warming.lock().unwrap().remove(&k);

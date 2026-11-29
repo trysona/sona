@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::{int_param, share::request_base};
 use crate::{
     app::AppState,
-    auth::{ApiError, Approved},
+    auth::{Admin, ApiError, Approved},
     local_library,
     models::Track,
     repo::{self, LocalRow},
@@ -73,8 +73,9 @@ fn local_track(base: &str, r: &LocalRow) -> LocalTrack {
     }
 }
 
-async fn status(State(s): State<AppState>, _: Approved) -> Result<Json<Value>, ApiError> {
-    let Some(root) = &s.settings.local_music_dir else {
+async fn status(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Value>, ApiError> {
+    // La musique locale est celle du propriétaire.
+    let Some(root) = s.settings.local_music_dir.as_ref().filter(|_| c.is_admin) else {
         return Ok(Json(json!({ "enabled": false, "tracks": 0 })));
     };
     let (_, total) = repo::local_list(&s.db, "", 0, 1).await.map_err(internal)?;
@@ -82,12 +83,12 @@ async fn status(State(s): State<AppState>, _: Approved) -> Result<Json<Value>, A
 }
 
 /// Relit le dossier : nouveaux fichiers ajoutés, modifiés relus, disparus oubliés.
-async fn scan(State(s): State<AppState>, _: Approved) -> Result<Json<Value>, ApiError> {
+async fn scan(State(s): State<AppState>, _: Admin) -> Result<Json<Value>, ApiError> {
     let root = root(&s)?;
     Ok(Json(local_library::scan(&s.db, &root).await.map_err(internal)?))
 }
 
-async fn tracks(State(s): State<AppState>, _: Approved, headers: HeaderMap, RawQuery(raw): RawQuery) -> Result<Json<Value>, ApiError> {
+async fn tracks(State(s): State<AppState>, _: Admin, headers: HeaderMap, RawQuery(raw): RawQuery) -> Result<Json<Value>, ApiError> {
     let offset = int_param(raw.as_deref(), "offset", 0, 0, None)?;
     let limit = int_param(raw.as_deref(), "limit", 50, 1, Some(200))?;
     let q = url_value(raw.as_deref(), "q");
@@ -104,7 +105,7 @@ fn url_value(raw: Option<&str>, name: &str) -> String {
     pairs.get(name).cloned().unwrap_or_default()
 }
 
-async fn one(State(s): State<AppState>, _: Approved, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<LocalTrack>, ApiError> {
+async fn one(State(s): State<AppState>, _: Admin, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<LocalTrack>, ApiError> {
     let row = repo::local_get(&s.db, &id).await.map_err(internal)?.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Titre inconnu."))?;
     Ok(Json(local_track(&request_base(&headers), &row)))
 }

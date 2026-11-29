@@ -144,7 +144,7 @@ async fn relay(s: &AppState, range: Option<HeaderValue>, live: &playback::LiveSo
     Ok(out)
 }
 
-async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>, Query(q): Query<Params>, req: Request) -> Result<Response, ApiError> {
+async fn stream(State(s): State<AppState>, Approved(c): Approved, Path((source, source_id)): Path<(String, String)>, Query(q): Query<Params>, req: Request) -> Result<Response, ApiError> {
     let (quality, format) = check_params(&q)?;
     let mut live = true;
     if let Some(raw) = q.get("live") {
@@ -158,7 +158,7 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
         return serve_file(s, req, file.to_string_lossy().into_owned(), ctype, false, Vec::new()).await;
     }
     if req.method() == axum::http::Method::GET {
-        if let Some((path, ctype, row)) = local_file(&s, &source, &source_id, quality).await {
+        if let Some((path, ctype, row)) = local_file(&s, c.is_admin, &source, &source_id, quality).await {
             let extra = vec![("X-Audio-Quality", crate::local_library::row_quality_label(&row)), ("X-Audio-Lossless", row.lossless.to_string())];
             return serve_file(s, req, path.to_string_lossy().into_owned(), ctype.to_owned(), false, extra).await;
         }
@@ -180,7 +180,7 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
     let k = playback::key(&source, &source_id, format, quality);
     if live && format != "mp3" {
         if let Some(direct) = playback::live_source(&s, &source, &source_id, &k).await {
-            playback::warm(&s, &source, &source_id, quality, format);
+            playback::warm(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin));
             match relay(&s, req.headers().get(header::RANGE).cloned(), &direct).await {
                 Ok(resp) => {
                     s.playback.health.record(true, None);
@@ -193,14 +193,15 @@ async fn stream(State(s): State<AppState>, _: Approved, Path((source, source_id)
             }
         }
     }
-    let (file, ctype) = playback::ensure_file(&s, &source, &source_id, quality, format).await?;
+    let (file, ctype) = playback::ensure_file(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin)).await?;
     serve_file(s, req, file, ctype, false, Vec::new()).await
 }
 
 /// Fichier de ta musique locale à servir tel quel (sans réencodage), ou `None`. Un titre `local` vient forcément de là ; avec la qualité
 /// « Lossless », un titre d'une autre source est remplacé par ton fichier s'il existe (ISRC, sinon artiste + titre).
-async fn local_file(s: &AppState, source: &str, source_id: &str, quality: &str) -> Option<(std::path::PathBuf, &'static str, repo::LocalRow)> {
-    let root = s.settings.local_music_dir.clone()?;
+async fn local_file(s: &AppState, is_admin: bool, source: &str, source_id: &str, quality: &str) -> Option<(std::path::PathBuf, &'static str, repo::LocalRow)> {
+    // La musique locale est celle du propriétaire.
+    let root = s.settings.local_music_dir.clone().filter(|_| is_admin)?;
     let row = if source == "local" {
         repo::local_get(&s.db, source_id).await.ok()?
     } else if quality == "lossless" {
@@ -275,13 +276,13 @@ async fn serve_file(s: AppState, req: Request, file_path: String, content_type: 
 
 /// Télécharge et vérifie le morceau sans l'envoyer : l'app l'appelle avant la lecture (iOS abandonne sur une
 /// réponse trop lente) et pour le morceau suivant (enchaînement instantané).
-async fn prepare(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>, Query(q): Query<Params>, req: Request) -> Result<Response, ApiError> {
+async fn prepare(State(s): State<AppState>, Approved(c): Approved, Path((source, source_id)): Path<(String, String)>, Query(q): Query<Params>, req: Request) -> Result<Response, ApiError> {
     let (quality, format) = check_params(&q)?;
     if source == "exclusive" {
         super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
         return Ok(axum::Json(serde_json::json!({"ready": true})).into_response());
     }
-    if local_file(&s, &source, &source_id, quality).await.is_some() {
+    if local_file(&s, c.is_admin, &source, &source_id, quality).await.is_some() {
         return Ok(axum::Json(serde_json::json!({"ready": true, "local": true})).into_response());
     }
     if source == "local" {
@@ -290,7 +291,7 @@ async fn prepare(State(s): State<AppState>, _: Approved, Path((source, source_id
     if !handled(&s, &source) || s.playback.ytdlp.is_none() {
         return Ok(python(s, req).await);
     }
-    playback::ensure_file(&s, &source, &source_id, quality, format).await?;
+    playback::ensure_file(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin)).await?;
     Ok(axum::Json(serde_json::json!({"ready": true})).into_response())
 }
 
@@ -322,7 +323,7 @@ async fn diagnose(State(s): State<AppState>, _: Owner, Path((source, source_id))
         return Ok(python(s, req).await);
     }
     s.playback.forget_track_failures(&source, &source_id);
-    let _: Result<_, Fail> = playback::ensure_file(&s, &source, &source_id, "best", "auto").await; // le compte rendu dit pourquoi
+    let _: Result<_, Fail> = playback::ensure_file(&s, &source, &source_id, "best", "auto", (0, true)).await; // le compte rendu dit pourquoi
     let Some(mut report) = s.playback.last_report(&source, &source_id) else {
         return Ok(axum::Json(serde_json::json!({"ready": true, "message": "Ce titre est déjà prêt sur le serveur : il se lance depuis le cache."})).into_response());
     };
