@@ -1,6 +1,8 @@
 mod app;
 mod artwork;
 mod artist_photos;
+mod audio_analysis;
+mod audio_features;
 mod audio_match;
 mod accounts;
 mod apple;

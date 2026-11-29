@@ -125,6 +125,58 @@ pub async fn known_track(db: &SqlitePool, source: &str, source_id: &str) -> Resu
 
 // -- Analyse AutoMix ---------------------------------------------------------
 
+#[derive(sqlx::FromRow, Clone, Debug, Default, PartialEq)]
+pub struct AnalysisRow {
+    pub loudness: f64,
+    pub start: f64,
+    pub mix_out: f64,
+    pub end_time: f64,
+    pub duration: f64,
+    pub bpm: Option<f64>,
+    pub beat_offset: Option<f64>,
+    pub downbeat: Option<f64>,
+    pub key_camelot: Option<String>,
+    pub key_name: Option<String>,
+    pub key_confidence: Option<f64>,
+    pub tempo_confidence: Option<f64>,
+    pub version: Option<i64>,
+}
+
+pub async fn analysis_get(db: &SqlitePool, source: &str, source_id: &str) -> Result<Option<AnalysisRow>> {
+    sqlx::query_as("SELECT loudness, start, mix_out, end_time, duration, bpm, beat_offset, downbeat, key_camelot, key_name, key_confidence, tempo_confidence, version FROM track_analysis WHERE source=? AND source_id=?")
+        .bind(source)
+        .bind(source_id)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn analysis_set(db: &SqlitePool, source: &str, source_id: &str, a: &AnalysisRow) -> Result<()> {
+    sqlx::query(
+        "INSERT OR REPLACE INTO track_analysis (source, source_id, loudness, start, mix_out, end_time, duration, analyzed_at,
+             bpm, beat_offset, downbeat, key_camelot, key_name, key_confidence, tempo_confidence, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(source)
+    .bind(source_id)
+    .bind(a.loudness)
+    .bind(a.start)
+    .bind(a.mix_out)
+    .bind(a.end_time)
+    .bind(a.duration)
+    .bind(now())
+    .bind(a.bpm)
+    .bind(a.beat_offset)
+    .bind(a.downbeat)
+    .bind(&a.key_camelot)
+    .bind(&a.key_name)
+    .bind(a.key_confidence)
+    .bind(a.tempo_confidence)
+    .bind(a.version.unwrap_or(1))
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub async fn analysis_delete(db: &SqlitePool, source: &str, source_id: &str) -> Result<()> {
     sqlx::query("DELETE FROM track_analysis WHERE source=? AND source_id=?").bind(source).bind(source_id).execute(db).await?;
     Ok(())

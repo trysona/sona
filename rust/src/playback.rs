@@ -18,7 +18,7 @@ use tokio::sync::Semaphore;
 
 use crate::{
     app::AppState,
-    audio_match,
+    audio_analysis, audio_match,
     auth::ApiError,
     download, media,
     models::TrackInfo,
@@ -92,6 +92,7 @@ pub struct Playback {
     warming: Mutex<HashSet<Key>>,
     reports: Mutex<Vec<(Pair, Arc<Mutex<Value>>)>>,
     download_slot: Semaphore,
+    analysis_slot: Semaphore,
     extract_slot: Semaphore,
     /// Fichier de cookies YouTube ; remplaçable depuis l'app (`/admin/youtube-cookies`).
     cookies: std::sync::RwLock<Option<std::path::PathBuf>>,
@@ -116,6 +117,7 @@ impl Playback {
             warming: Default::default(),
             reports: Default::default(),
             download_slot: Semaphore::new(1),
+            analysis_slot: Semaphore::new(1),
             extract_slot: Semaphore::new(1),
             cookies: Default::default(),
         }
@@ -489,6 +491,7 @@ pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &
         repo::stream_cache_set(&s.db, source, source_id, fmt, quality, &path.to_string_lossy(), &ctype).await.map_err(internal)?;
         prune_cache(&s.settings.stream_cache_dir, max_cache_bytes(s), Some(&path));
         pb.failures.lock().unwrap().remove(&k);
+        spawn_analysis(s, source, source_id, path.clone());
         return Ok((path.to_string_lossy().into_owned(), ctype));
     }
     if let Some(f) = pb.recent_failure(&k) {
@@ -508,10 +511,32 @@ pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &
     };
     prune_cache(&s.settings.stream_cache_dir, max_cache_bytes(s), Some(&dest));
     pb.failures.lock().unwrap().remove(&k);
-    // Copie de secours dans le coffre Drivecord, en arrière-plan (la lecture n'attend pas).
+    // Analyse pour l'AutoMix, puis copie de secours dans le coffre Drivecord : en arrière-plan (la lecture n'attend pas).
+    spawn_analysis(s, source, source_id, dest.clone());
     let ctype = content_type(&dest);
     pb.vault.spawn_upload(source, source_id, fmt, quality, dest.clone(), ctype.to_owned());
     Ok((dest.to_string_lossy().into_owned(), ctype.to_owned()))
+}
+
+pub fn spawn_analysis(s: &AppState, source: &str, source_id: &str, path: PathBuf) {
+    let (s, source, source_id) = (s.clone(), source.to_owned(), source_id.to_owned());
+    tokio::spawn(async move {
+        let result = {
+            let _slot = s.playback.analysis_slot.acquire().await;
+            if let Ok(Some(known)) = repo::analysis_get(&s.db, &source, &source_id).await {
+                if known.version.unwrap_or(1) >= audio_analysis::VERSION {
+                    return;
+                }
+            }
+            audio_analysis::analyze(&path, &s.settings.ffmpeg_path).await
+        };
+        if let Some(mut row) = result {
+            row.version = Some(audio_analysis::VERSION);
+            if let Err(e) = repo::analysis_set(&s.db, &source, &source_id, &row).await {
+                tracing::warn!("Analyse de {source}:{source_id} non enregistrée : {e}");
+            }
+        }
+    });
 }
 
 /// Flux direct de la source la plus probable (la même que le chemin complet essaie en premier), ou `None` pour se

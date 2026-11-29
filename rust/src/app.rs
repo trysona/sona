@@ -111,7 +111,7 @@ pub(crate) mod tests {
         let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
         sqlx::raw_sql(include_str!("../../app/db/schema.sql")).execute(&db).await.unwrap();
         // Colonnes ajoutées par les migrations de `app/db/database.py`.
-        sqlx::raw_sql("ALTER TABLE plays ADD COLUMN lat REAL; ALTER TABLE plays ADD COLUMN lon REAL; ALTER TABLE exclusives ADD COLUMN persona TEXT; ALTER TABLE exclusives ADD COLUMN album TEXT; ALTER TABLE exclusives ADD COLUMN album_kind TEXT; ALTER TABLE exclusives ADD COLUMN track_number INTEGER; ALTER TABLE exclusives ADD COLUMN release_order INTEGER;").execute(&db).await.unwrap();
+        sqlx::raw_sql("ALTER TABLE plays ADD COLUMN lat REAL; ALTER TABLE plays ADD COLUMN lon REAL; ALTER TABLE exclusives ADD COLUMN persona TEXT; ALTER TABLE exclusives ADD COLUMN album TEXT; ALTER TABLE exclusives ADD COLUMN album_kind TEXT; ALTER TABLE exclusives ADD COLUMN track_number INTEGER; ALTER TABLE exclusives ADD COLUMN release_order INTEGER; ALTER TABLE track_analysis ADD COLUMN bpm REAL; ALTER TABLE track_analysis ADD COLUMN beat_offset REAL; ALTER TABLE track_analysis ADD COLUMN downbeat REAL; ALTER TABLE track_analysis ADD COLUMN key_camelot TEXT; ALTER TABLE track_analysis ADD COLUMN key_name TEXT; ALTER TABLE track_analysis ADD COLUMN key_confidence REAL; ALTER TABLE track_analysis ADD COLUMN tempo_confidence REAL; ALTER TABLE track_analysis ADD COLUMN version INTEGER NOT NULL DEFAULT 1;").execute(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO app_accounts (id, lastfm_username, status, user_id, created_at)
              VALUES (7, 'Lola', 'pending', 70, '2026-01-01T00:00:00')",
