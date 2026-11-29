@@ -2,7 +2,6 @@
 
 mod accounts;
 mod admin_youtube;
-mod browse;
 mod catalog;
 mod connect;
 mod device_login;
@@ -52,7 +51,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(accounts::routes())
         .merge(admin_youtube::routes())
-        .merge(browse::routes())
         .merge(catalog::routes())
         .merge(connect::routes())
         .merge(device_login::routes())

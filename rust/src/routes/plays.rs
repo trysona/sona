@@ -35,6 +35,11 @@ pub fn routes() -> Router<AppState> {
         .route("/stats/recap", get(get_recap))
 }
 
+/// Compte Sona : Last.fm passe par le service de comptes (clé chiffrée, file et réessais chez lui).
+fn sona_link(s: &AppState, account: Option<&crate::auth::Account>) -> Option<(String, std::sync::Arc<crate::accounts::SonaAccounts>)> {
+    Some((account?.supabase_uid.clone()?, s.accounts.clone()?))
+}
+
 #[derive(Deserialize)]
 struct PlayIn {
     title: String,
@@ -174,7 +179,14 @@ async fn add_plays(State(s): State<AppState>, Approved(c): Approved, ApiJson(bod
     let added = repo::plays_add(&s.db, c.user_id, &plays).await.map_err(ApiError::internal)?;
     let count = added.len();
     // Aussi sur le profil Last.fm : en arrière-plan, un Last.fm lent ou en panne ne retarde pas l'app.
-    if let (Some(account), Some(lastfm)) = (c.account.as_ref(), s.lastfm.clone()) {
+    if let Some((uid, accounts)) = sona_link(&s, c.account.as_ref()) {
+        tokio::spawn(async move {
+            for p in added {
+                let at = stats::parse_iso(&p.played_at).timestamp();
+                accounts.scrobble(&uid, "scrobble", &p.artist, &p.title, p.album.as_deref(), p.duration_seconds, at).await;
+            }
+        });
+    } else if let (Some(account), Some(lastfm)) = (c.account.as_ref(), s.lastfm.clone()) {
         if count > 0 && account.scrobble_to_lastfm {
             if let Some(key) = account.lastfm_session_key.clone() {
                 let (state, user_id) = (s.clone(), c.user_id);
@@ -249,7 +261,9 @@ async fn now_playing(State(s): State<AppState>, Approved(c): Approved, ApiJson(p
             p.position_seconds.as_ref().and_then(|n| n.as_f64()).unwrap_or(0.0),
         );
     }
-    if let (Some(account), Some(lastfm)) = (c.account.as_ref(), s.lastfm.clone()) {
+    if let Some((uid, accounts)) = sona_link(&s, c.account.as_ref()) {
+        tokio::spawn(async move { accounts.scrobble(&uid, "now_playing", &artist, &title, p.album.as_deref(), p.duration_seconds, Utc::now().timestamp()).await });
+    } else if let (Some(account), Some(lastfm)) = (c.account.as_ref(), s.lastfm.clone()) {
         if let (true, Some(key)) = (account.scrobble_to_lastfm, account.lastfm_session_key.clone()) {
             let (state, user_id) = (s.clone(), c.user_id);
             tokio::spawn(async move {

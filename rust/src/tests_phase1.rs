@@ -115,6 +115,9 @@ async fn playlists() {
     );
     let id = v["id"].as_i64().unwrap();
     let path = format!("/me/playlists/{id}");
+    // « Mes fichiers » : seuls les siens.
+    let (s, raw) = call(&app, "POST", own, "/me/playlists", Some(&format!(r#"{{"name":"f","tracks":[{}]}}"#, tr("absent", "upload")))).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::NOT_FOUND, Some("Fichier introuvable.")));
     let (e1, e2) = (v["entries"][0]["entry_id"].as_i64().unwrap(), v["entries"][1]["entry_id"].as_i64().unwrap());
 
     // Validation : 422 (longueur) avant 400 (source inconnue) ; listes bornées.

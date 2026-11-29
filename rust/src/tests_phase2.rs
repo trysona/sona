@@ -693,17 +693,6 @@ async fn radios_et_moments() {
     crate::app::tests::befriend(&mut st).await;
     let app = router(st);
 
-    // Radios : liste fixe (images du CDN Deezer, sans appel réseau) ; titres d'une station.
-    let (s, raw) = call(&app, "GET", "secret", "/browse/radios", None).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(raw.starts_with(r#"[{"title":"Rap & Hip-Hop","radios":[{"id":"39021","title":"Rap français","picture_url":"https://api.deezer.com/radio/39021/image?size=xl"}"#), "{raw}");
-    assert_eq!(json(&raw).as_array().unwrap().len(), 9);
-    let (_, raw) = call(&app, "GET", "secret", "/radios/55/tracks", None).await;
-    assert_eq!(json(&raw).as_array().unwrap().len(), 2);
-    let (s, raw) = call(&app, "GET", "secret", "/radios/abc/tracks", None).await;
-    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Identifiant de radio invalide.")));
-    assert_eq!(call(&app, "GET", "secret", "/radios/9/tracks", None).await.0, StatusCode::BAD_GATEWAY);
-
     // Moments : posés par soi, vus avec ses amis ; texte blanc → null ; seuls les siens se retirent.
     let (s, raw) = call(&app, "POST", "tok-ok", "/moments/deezer/1", Some(r#"{"position":12.5,"emoji":"🔥","text":"  ce drop  "}"#)).await;
     assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"id":1}"#));

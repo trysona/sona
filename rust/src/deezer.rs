@@ -445,6 +445,7 @@ impl Deezer {
     }
 
     /// Titres d'une station thématique : un nouveau tirage à chaque appel, donc jamais gardé.
+    #[allow(dead_code)] // les radios sont revenues à Python (refaites) : à reprendre au prochain portage
     pub async fn radio_tracks(&self, radio_id: &str) -> Result<Vec<TrackInfo>> {
         let d = self.get(&format!("/radio/{}/tracks", segment(radio_id)), &[("limit", "25".into())]).await?;
         data(&d).map(track_from_json).collect()

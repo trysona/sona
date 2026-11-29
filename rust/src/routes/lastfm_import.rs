@@ -54,9 +54,16 @@ pub fn routes() -> Router<AppState> {
         .route("/library/lastfm-loved/import", get(loved_status).post(start_loved))
 }
 
-/// Le compte Last.fm connecté, sinon (ancien jeton unique) celui de `LASTFM_USER`.
-fn username(s: &AppState, c: &Caller) -> Option<String> {
-    c.account.as_ref().map(|a| a.lastfm_username.clone()).or_else(|| s.settings.lastfm_user.clone()).filter(|u| !u.is_empty())
+/// Le pseudo Last.fm de l'appelant : relié à son compte Sona (le nom interne `sb:…` n'en est pas un), celui de son ancien compte,
+/// sinon (ancien jeton unique) `LASTFM_USER`.
+async fn username(s: &AppState, c: &Caller) -> Option<String> {
+    let Some(a) = &c.account else { return s.settings.lastfm_user.clone().filter(|u| !u.is_empty()) };
+    if let (Some(uid), Some(accounts)) = (&a.supabase_uid, &s.accounts) {
+        if let (Some(linked), _) = accounts.lastfm_link(uid).await {
+            return Some(linked);
+        }
+    }
+    Some(a.lastfm_username.clone()).filter(|u| !u.is_empty() && !u.starts_with("sb:"))
 }
 
 fn history_of(s: &AppState, user_id: i64) -> History {
@@ -75,19 +82,19 @@ fn update_loved(s: &AppState, user_id: i64, change: impl FnOnce(&mut Loved)) {
     change(s.lastfm_imports.loved.lock().unwrap().entry(user_id).or_default());
 }
 
-fn history_json(s: &AppState, c: &Caller) -> Json<Value> {
+async fn history_json(s: &AppState, c: &Caller) -> Json<Value> {
     let mut out = json!(history_of(s, c.user_id));
-    out["configured"] = json!(s.settings.lastfm_api_key.is_some() && username(s, c).is_some());
+    out["configured"] = json!(s.settings.lastfm_api_key.is_some() && username(s, c).await.is_some());
     Json(out)
 }
 
 async fn history_status(State(s): State<AppState>, Approved(c): Approved) -> Json<Value> {
-    history_json(&s, &c)
+    history_json(&s, &c).await
 }
 
 /// Tout la première fois, puis seulement les nouveautés.
 async fn start_history(State(s): State<AppState>, Approved(c): Approved) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let (Some(key), Some(name)) = (s.settings.lastfm_api_key.clone(), username(&s, &c)) else {
+    let (Some(key), Some(name)) = (s.settings.lastfm_api_key.clone(), username(&s, &c).await) else {
         return Err(ApiError(
             StatusCode::SERVICE_UNAVAILABLE,
             json!("Import Last.fm non configuré : renseigne LASTFM_API_KEY (et LASTFM_USER) dans le .env du serveur."),
@@ -107,7 +114,7 @@ async fn start_history(State(s): State<AppState>, Approved(c): Approved) -> Resu
         let client = Lastfm::new(&s.settings.lastfm_base, &key, "");
         tokio::spawn(run_history(s.clone(), client, c.user_id, name));
     }
-    Ok((StatusCode::ACCEPTED, history_json(&s, &c)))
+    Ok((StatusCode::ACCEPTED, history_json(&s, &c).await))
 }
 
 /// Page par page ; relançable sans risque, les écoutes déjà présentes sont ignorées.
@@ -149,7 +156,7 @@ async fn loved_status(State(s): State<AppState>, Approved(c): Approved) -> Json<
 }
 
 async fn start_loved(State(s): State<AppState>, Approved(c): Approved) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let (Some(name), Some(client)) = (username(&s, &c), s.lastfm.clone()) else {
+    let (Some(name), Some(client)) = (username(&s, &c).await, s.lastfm.clone()) else {
         return Err(ApiError(StatusCode::BAD_REQUEST, json!("Aucun compte Last.fm relié.")));
     };
     let start = {

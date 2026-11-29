@@ -84,15 +84,23 @@ de les porter ? Cela revient à rester en 7a pour eux (Rust devant, un petit Pyt
 
 Vérification Linux : la compilation release et les 62 tests passent sous Ubuntu x86_64 (WSL) ; un serveur `ubuntu-latest` est prévu en CI (`.github/workflows/tests.yml`, job `rust`).
 
-## À rattraper depuis `master` (fusionné le 26/11, base précédente : 13/11)
+## Rattrapage de `master` v3 (fusionné le 29/11)
 
-**La phase 7a ne doit pas être lancée avant** : les routes déjà portées répondent encore comme l'ancien Python.
+**La phase 7a ne doit toujours pas être lancée** : des routes portées répondent encore comme avant la v3.
 
-- Routes nouvelles (relayées à Python, donc fonctionnelles) : pochettes et portraits animés (`/albums|artists/…/motion`, `apple_motion.py`),
-  `/releases/upcoming` (`upcoming.py`), `/nearby` (connexion sans QR code).
-- Routes **portées qui ont changé côté Python** : fiches album (titres `released`, `upcoming`, `release_at`), recherche (Deezer retenté et limité
-  en débit, tube devant un titre exact obscur), discographie d'artiste YouTube, Connect et connexion d'appareil (`clientip.py`), page de partage,
-  `/stream` et analyse audio (tempo, grille, tonalité : `audio_features.py`, 8 colonnes de plus dans `track_analysis`), likes SoundCloud.
+Fait : connexion par compte Sona (jetons Supabase, sanctions, propriétaire, invités, limites), cercle d'amis du service de comptes,
+chiffrement de ce qui part sur Discord, scrobbling des comptes Sona, « Mes fichiers » dans les playlists, retrait des fonctions
+supprimées. Rendus à Python (refaits) : « écoute ensemble » et radios. `rust/` est un espace de travail (`sona` + `sona-accounts`).
+
+Reste à reprendre dans les routes portées :
+
+- fiches album (`released`, `upcoming`, `release_at`) et discographie d'artiste YouTube ;
+- recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur) ;
+- `/stream` et analyse audio (tempo, grille, tonalité : 8 colonnes de plus), arrêt après trois titres illisibles, jetons hors des journaux ;
+- Connect et connexion d'appareil (`clientip.py`), page de partage, `/stats` (bloc Last.fm des comptes Sona), `/health`, accueil ;
+- `STORAGE_KEY`, `SONA_ACCOUNTS_URL`, `INTERNAL_API_SECRET` à vérifier dans `deploy/rust.sh` avant la bascule.
+
+Aucune comparaison avec le vrai service de comptes : tout est vérifié contre de faux services.
 
 ## Lancer en local
 

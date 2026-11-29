@@ -21,7 +21,7 @@ use crate::{
     repo::{self, PLAYLIST_VISIBILITIES, Playlist, PlaylistEntry, PlaylistPatch, TrackIn},
 };
 
-const KNOWN_SOURCES: [&str; 5] = ["deezer", "apple", "spotify", "youtube", "soundcloud"];
+pub(super) const KNOWN_SOURCES: [&str; 6] = ["deezer", "apple", "spotify", "youtube", "soundcloud", "upload"];
 const DEFAULT_NAME: &str = "Nouvelle playlist";
 
 pub fn routes() -> Router<AppState> {
@@ -139,6 +139,17 @@ async fn detail(s: &AppState, c: &Caller, id: i64) -> Result<PlaylistDetailOut, 
     Ok(PlaylistDetailOut { playlist: out(db, user_id, playlist).await?, entries })
 }
 
+/// On ne met dans une playlist que SES fichiers (« Mes fichiers ») : les autres ne pourraient pas les écouter.
+pub(super) async fn check_own_files<'a>(db: &SqlitePool, user_id: i64, tracks: impl Iterator<Item = (&'a str, &'a str)>) -> Result<(), ApiError> {
+    for (_, id) in tracks.filter(|(source, _)| *source == "upload") {
+        let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM uploads WHERE id=? AND user_id=?").bind(id).bind(user_id).fetch_optional(db).await.map_err(ApiError::internal)?;
+        if owned.is_none() {
+            return Err(ApiError::new(StatusCode::NOT_FOUND, "Fichier introuvable."));
+        }
+    }
+    Ok(())
+}
+
 fn check_tracks(tracks: &[TrackIn]) -> Result<(), ApiError> {
     let unknown: BTreeSet<&str> =
         tracks.iter().map(|t| t.source.as_str()).filter(|s| !KNOWN_SOURCES.contains(s)).collect();
@@ -182,6 +193,7 @@ async fn create(
     }
     check_items("tracks", body.tracks.len(), 0, 1000)?;
     check_tracks(&body.tracks)?;
+    check_own_files(&s.db, c.user_id, body.tracks.iter().map(|t| (t.source.as_str(), t.source_id.as_str()))).await?;
     let name = Some(body.name.trim()).filter(|n| !n.is_empty()).unwrap_or(DEFAULT_NAME);
     let id = repo::playlist_create(&s.db, c.user_id, name, body.description.as_deref()).await.map_err(ApiError::internal)?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
@@ -275,6 +287,7 @@ async fn add_tracks(
     check_items("tracks", body.tracks.len(), 1, 1000)?;
     accessible(&s, &c, id, true).await?;
     check_tracks(&body.tracks)?;
+    check_own_files(&s.db, c.user_id, body.tracks.iter().map(|t| (t.source.as_str(), t.source_id.as_str()))).await?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
     Ok(Json(detail(&s, &c, id).await?))
 }

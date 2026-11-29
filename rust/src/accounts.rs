@@ -128,6 +128,27 @@ impl SonaAccounts {
         serde_json::from_value(data).map_err(|e| e.to_string())
     }
 
+    /// Last.fm relié à un compte Sona (la clé reste chiffrée chez le service) : (pseudo, scrobbling actif).
+    pub async fn lastfm_link(&self, uid: &str) -> (Option<String>, bool) {
+        match self.json_of(self.http.get(format!("{}/internal/lastfm/{uid}", self.base))).await {
+            Ok(v) => (v["username"].as_str().filter(|u| !u.is_empty()).map(str::to_owned), v["scrobbling"] == true),
+            Err(e) => {
+                tracing::info!("Liaison Last.fm illisible : {e}");
+                (None, false)
+            }
+        }
+    }
+
+    /// `kind` : `scrobble` ou `now_playing`. Au mieux : un scrobbling raté ne bloque jamais la lecture.
+    pub async fn scrobble(&self, uid: &str, kind: &str, artist: &str, track: &str, album: Option<&str>, duration: Option<i64>, timestamp: i64) {
+        let body = json!({ "user_id": uid, "kind": kind, "artist": artist, "track": track, "album": album, "duration": duration, "timestamp": timestamp });
+        if let Ok(resp) = self.post("/internal/scrobble", body).await {
+            if !resp.status().is_success() {
+                tracing::info!("Scrobbling refusé ({})", resp.status().as_u16());
+            }
+        }
+    }
+
     async fn fetch_profile(&self, uid: &str) -> Result<Option<Value>, Denied> {
         let resp = self.post("/internal/profiles", json!({ "ids": [uid] })).await?;
         if !resp.status().is_success() {

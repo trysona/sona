@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{
     body_error, check_items, check_len, decode_body, path_id,
-    playlists::{PlaylistOut, out, owned},
+    playlists::{KNOWN_SOURCES, PlaylistOut, check_own_files, out, owned},
 };
 use crate::{
     app::AppState,
@@ -40,7 +40,6 @@ pub fn routes() -> Router<AppState> {
         .route("/me/playlists/{playlist_id}/import/{item_id}", post(fix))
 }
 
-const KNOWN_SOURCES: [&str; 5] = ["deezer", "apple", "spotify", "youtube", "soundcloud"];
 
 fn bad(msg: &str) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, msg)
@@ -249,6 +248,7 @@ async fn fix(State(s): State<AppState>, Approved(c): Approved, Path((id, item)):
             if !KNOWN_SOURCES.contains(&track.source.as_str()) {
                 return Err(bad(&format!("Source inconnue : {}", track.source)));
             }
+            check_own_files(&s.db, c.user_id, std::iter::once((track.source.as_str(), track.source_id.as_str()))).await?;
             import_playlist::fix_item(&s, id, item, "replace", Some(track_to_info(track))).await
         }
         "accept" | "remove" => import_playlist::fix_item(&s, id, item, &body.action, None).await,
