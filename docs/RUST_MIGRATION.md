@@ -84,28 +84,24 @@ de les porter ? Cela revient à rester en 7a pour eux (Rust devant, un petit Pyt
 
 Vérification Linux : la compilation release et les 62 tests passent sous Ubuntu x86_64 (WSL) ; un serveur `ubuntu-latest` est prévu en CI (`.github/workflows/tests.yml`, job `rust`).
 
-## Rattrapage de `master` v3 (fusionné le 29/11)
+## Rattrapage de `master` v3 (fusionné le 29/11) et suite
 
-**La phase 7a ne doit toujours pas être lancée** : des routes portées répondent encore comme avant la v3.
+Rust sert toute l'API **sauf** : le karaoké (6 routes, `/karaoke/*` et les pistes séparées), `/recognize` et le portrait détouré des
+radios (`/radios/{id}/cover`). Python répond pour ceux-là.
 
-Fait : connexion par compte Sona (jetons Supabase, sanctions, propriétaire, invités, limites), cercle d'amis du service de comptes,
-chiffrement de ce qui part sur Discord, scrobbling des comptes Sona, « Mes fichiers » dans les playlists, retrait des fonctions
-supprimées. Rendus à Python (refaits) : « écoute ensemble » et radios. `rust/` est un espace de travail (`sona` + `sona-accounts`).
+Portés après la v3 : comptes Sona et amis, chiffrement Discord, Écoute ensemble, Connect et connexion d'appareil, « Mes fichiers »,
+routes internes du service de comptes, rattachement d'un ancien compte, fiches album et albums annoncés, pochettes animées, radios,
+analyse audio (identique à Python sur 8 titres réels), TV / PS5 (faux serveur seulement).
 
-Aussi fait : musique locale réservée aux admins, quota de téléchargements. Rendus à Python : analyse audio, fiche album et liste
-d'albums d'un artiste (albums annoncés, Apple Music).
+En attente d'une décision :
 
-Aussi fait : recherche (Deezer retenté et limité en débit, tube devant un titre exact obscur), dates de sortie des titres et albums,
-bloc Last.fm des statistiques, logo de la page de partage. Le `.env` du dépôt est lu par Rust comme par Python : rien à ajouter à
-`deploy/rust.sh`.
+- **karaoké et portraits de radios** : il faut ONNX Runtime (crate `ort`, qui télécharge un binaire à la compilation) et, pour
+  vérifier, les modèles (~90 Mo) ;
+- **`/recognize`** : la seule base Rust pour l'empreinte Shazam (SongRec) est sous GPL-3.0.
 
-Connect et connexion d'appareil sont revenus en Rust avec les changements de la v3 (casque Quest, « appareils à proximité ») :
-comparaison réelle, un seul écart connu (une seule erreur de validation signalée au lieu de toutes).
+Tant qu'une route reste à Python, la phase 7b (retirer Python, schéma et tâches de fond propres à Rust) n'a pas lieu d'être.
 
-Comparaison réelle du 29/11 (40 requêtes, ancien jeton, sans service de comptes) : **0 écart**.
-
-Avant la bascule, il reste à vérifier ce qui ne peut pas l'être ici : la connexion par compte Sona, les amis et le scrobbling contre le
-vrai `sona-accounts` ; les fichiers chiffrés avec la vraie `STORAGE_KEY`. Les routes « albums annoncés » sont à Python.
+Avant la phase 7a, à vérifier contre le vrai service : comptes Sona, amis, scrobbling, fichiers chiffrés avec la vraie `STORAGE_KEY`.
 
 ## Lancer en local
 
