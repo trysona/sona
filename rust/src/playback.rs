@@ -99,6 +99,11 @@ pub struct Playback {
 }
 
 impl Playback {
+    /// La place des travaux lourds, partagée avec les téléchargements.
+    pub async fn heavy_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        self.download_slot.acquire().await.ok()
+    }
+
     pub fn new(ytdlp: Option<Ytdlp>, ytmusic: YtMusic, soundcloud: media::Soundcloud, vault: Vault, version: String) -> Self {
         Playback {
             ytdlp: ytdlp.map(Arc::new),

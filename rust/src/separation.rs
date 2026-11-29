@@ -265,6 +265,40 @@ pub fn command(args: &[String]) -> i32 {
     }
 }
 
+/// Détourage U²-Net (covers des radios) : image 320×320 `rgb24` → masque 0–255 de même taille.
+fn mask(rgb: &[u8], model_path: &Path) -> Result<Vec<u8>, ort::Error> {
+    const SIDE: usize = crate::radio_covers::SIDE;
+    let environment = ort::init().build()?;
+    let mut session = Session::builder(&environment)?.commit_from_file(model_path)?;
+    let max = f32::from(rgb.iter().copied().max().unwrap_or(0).max(1));
+    let (mean, deviation) = ([0.485f32, 0.456, 0.406], [0.229f32, 0.224, 0.225]);
+    let mut data = vec![0.0f32; 3 * SIDE * SIDE];
+    for (i, pixel) in rgb.chunks_exact(3).enumerate() {
+        for c in 0..3 {
+            data[c * SIDE * SIDE + i] = (f32::from(pixel[c]) / max - mean[c]) / deviation[c];
+        }
+    }
+    let name = session.inputs()[0].name().to_owned();
+    let outputs = session.run(ort::inputs![name => TensorRef::from_array_view(([1usize, 3, SIDE, SIDE], &data[..]))?])?;
+    let (_, values) = outputs[0].try_extract_tensor::<f32>()?;
+    let values = &values[..SIDE * SIDE];
+    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
+    let span = (values.iter().fold(f32::NEG_INFINITY, |m, v| m.max(*v)) - low).max(1e-6);
+    Ok(values.iter().map(|v| ((v - low) / span * 255.0) as u8).collect())
+}
+
+/// `sona mask <modèle>` : l'image sur l'entrée, le masque sur la sortie.
+pub fn mask_command(args: &[String]) -> i32 {
+    let run = || -> Result<(), String> {
+        let [model_path] = args else { return Err("arguments manquants".into()) };
+        let mut rgb = vec![0u8; 3 * crate::radio_covers::SIDE * crate::radio_covers::SIDE];
+        std::io::Read::read_exact(&mut std::io::stdin(), &mut rgb).map_err(|e| e.to_string())?;
+        let out = mask(&rgb, Path::new(model_path)).map_err(|e| e.to_string())?;
+        std::io::stdout().write_all(&out).map_err(|e| e.to_string())
+    };
+    run().map_or_else(|e| { eprintln!("erreur {e}"); 1 }, |()| 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

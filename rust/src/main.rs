@@ -27,6 +27,7 @@ mod download;
 mod http;
 mod karaoke;
 mod separation;
+mod radio_covers;
 mod shazam;
 mod lastfm;
 mod limits;
@@ -65,6 +66,9 @@ async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|a| a == "separate") {
         std::process::exit(separation::command(&args[2..]));
+    }
+    if args.get(1).is_some_and(|a| a == "mask") {
+        std::process::exit(separation::mask_command(&args[2..]));
     }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))

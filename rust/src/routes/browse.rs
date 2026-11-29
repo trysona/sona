@@ -1,5 +1,7 @@
-//! Radios thématiques (`app/api/routers/browse.py`). Les portraits détourés des covers (`/radios/{id}/cover`) restent à Python.
+//! Radios thématiques (`app/api/routers/browse.py`).
 
+use axum::response::{IntoResponse, Response};
+use axum::http::header;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -15,7 +17,7 @@ use crate::{
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/browse/radios", get(radios)).route("/radios/{radio_id}/tracks", get(radio_tracks))
+    Router::new().route("/browse/radios", get(radios)).route("/radios/{radio_id}/tracks", get(radio_tracks)).route("/radios/{radio_id}/cover", get(radio_cover))
 }
 
 /// Radios triées à la main : `/radio/genres` de Deezer mélange les vraies stations à des dizaines de
@@ -59,6 +61,21 @@ async fn radios(_: Approved) -> Json<Vec<RadioGroup>> {
             })
             .collect(),
     )
+}
+
+/// Portrait détouré de la cover. Sans compte (une balise `<img>` n'envoie pas de jeton), donc limité aux radios de la liste.
+async fn radio_cover(State(s): State<AppState>, Path(radio_id): Path<String>) -> Result<Response, ApiError> {
+    if !CURATED_RADIOS.iter().flat_map(|(_, radios)| radios.iter()).any(|(id, _)| *id == radio_id) {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Radio inconnue."));
+    }
+    let image = match crate::radio_covers::cover(&s, &radio_id) {
+        Some(path) => tokio::fs::read(path).await.ok(),
+        None => None,
+    };
+    Ok(match image {
+        Some(data) => ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "public, max-age=86400")], data).into_response(),
+        None => (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")], Json(serde_json::json!({"detail": "Cover pas encore prête."}))).into_response(),
+    })
 }
 
 /// Nouveau tirage à chaque appel : l'app en redemande quand la file se vide.

@@ -145,6 +145,16 @@ async fn build(s: &AppState, radio_id: &str, query: &str, apple: Option<(&str, u
 
 /// Une sélection de `limit` titres du réservoir de la radio ; `None` : pas de thème, ou réservoir trop maigre.
 pub async fn tracks(s: &AppState, radio_id: &str, limit: usize) -> Option<Vec<TrackInfo>> {
+    pooled(s, radio_id, |pool| (pool.len() >= limit).then(|| draw(pool, limit))).await
+}
+
+/// Les `limit` titres les mieux notés du réservoir (covers des radios).
+pub async fn best(s: &AppState, radio_id: &str, limit: usize) -> Option<Vec<TrackInfo>> {
+    pooled(s, radio_id, |pool| (!pool.is_empty()).then(|| pool.iter().take(limit).map(|(_, t)| t.clone()).collect())).await
+}
+
+/// Le réservoir de la radio, bâti au besoin ; `None` : pas de thème, ou rien à en tirer.
+async fn pooled(s: &AppState, radio_id: &str, pick: impl FnOnce(&Scored) -> Option<Vec<TrackInfo>>) -> Option<Vec<TrackInfo>> {
     let (id, query, apple) = THEMES.iter().copied().find(|t| t.0 == radio_id)?;
     let slot: Slot = POOLS.lock().unwrap().entry(id).or_default().clone();
     let mut held = slot.lock().await;
@@ -156,7 +166,7 @@ pub async fn tracks(s: &AppState, radio_id: &str, limit: usize) -> Option<Vec<Tr
         }
     }
     let (_, pool) = held.as_ref()?;
-    (pool.len() >= limit).then(|| draw(pool, limit))
+    pick(pool)
 }
 
 #[cfg(test)]
