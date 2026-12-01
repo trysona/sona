@@ -40,5 +40,7 @@ strip = true
 panic = "abort"
 
 [features]
+# Embarque desktop/iphone (compilé avant) : le module iPhone est alors dans l'exécutable, installé ou portable.
+embed_iphone = []
 # Inspecter la page (SONA_CDP_PORT) pendant le développement ; jamais dans la version publiée.
 inspect = []

@@ -60,9 +60,37 @@ fn this(app: &AppHandle) -> &Iphone {
     &app.state::<App>().inner().iphone
 }
 
-fn helper_path() -> Option<PathBuf> {
+#[cfg(feature = "embed_iphone")]
+const EMBEDDED: &[u8] = include_bytes!("../../desktop/iphone/target/release/sona-iphone.exe");
+
+/// Le module livré dans l'exécutable, écrit une fois par version dans le dossier local de l'app.
+fn embedded(app: &AppHandle) -> Option<PathBuf> {
+    #[cfg(feature = "embed_iphone")]
+    {
+        let dir = app.path().app_local_data_dir().ok()?.join("bin");
+        let file = dir.join(format!("sona-iphone-{}.exe", app.package_info().version));
+        if std::fs::metadata(&file).map(|m| m.len()).ok() != Some(EMBEDDED.len() as u64) {
+            std::fs::create_dir_all(&dir).ok()?;
+            for old in std::fs::read_dir(&dir).ok()?.flatten() {
+                let _ = std::fs::remove_file(old.path());
+            }
+            let tmp = file.with_extension("tmp");
+            std::fs::write(&tmp, EMBEDDED).ok()?;
+            std::fs::rename(&tmp, &file).ok()?;
+        }
+        return Some(file);
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = app;
+        None
+    }
+}
+
+fn helper_path(app: &AppHandle) -> Option<PathBuf> {
     let beside = std::env::current_exe().ok()?.parent()?.join("sona-iphone.exe");
     let mut candidates = vec![beside];
+    candidates.extend(embedded(app));
     // Pendant le développement : le module compilé dans desktop/iphone, ou celui donné.
     if cfg!(feature = "inspect") {
         candidates.extend(std::env::var_os("SONA_IPHONE_EXE").map(PathBuf::from));
@@ -105,7 +133,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let missing = "Le module iPhone n'est pas inclus dans cette version de Sona.";
-    let exe = helper_path().ok_or(missing)?;
+    let exe = helper_path(app).ok_or(missing)?;
     let dir = crate::data_dir(app).join("iphone");
     let _ = std::fs::create_dir_all(&dir);
     let mut child = Command::new(exe)
@@ -514,7 +542,7 @@ fn remind_expiring(app: &AppHandle) {
 
 pub fn init(app: &AppHandle) {
     let auto = app.state::<App>().settings.get("iphoneAuto") != false;
-    let available = helper_path().is_some();
+    let available = helper_path(app).is_some();
     {
         let mut model = lock(&this(app).model);
         model["auto"] = auto.into();

@@ -29,5 +29,12 @@ Avec `--features inspect` : `SONA_CDP_PORT` ouvre l'inspection de la page, `SONA
 | `src/remote.rs`, `src/discord.rs` | Plugin Stream Deck, statut Discord |
 | `src/iphone.rs`, `src/updater.rs` | Onglet iPhone (pilote `desktop/iphone`), mises à jour |
 
-Reste à faire avant de remplacer l'ancienne : installateur et reprise depuis l'appli Electron, module iPhone embarqué,
-fabrication et publication par GitHub Actions.
+## Installateur et reprise
+
+`tauri.release.conf.json` donne à la version publiée son identifiant (`app.sona.desktop`). L'installateur (NSIS, par utilisateur,
+5 Mo) désinstalle d'abord l'app Electron si elle est là (`installer-hooks.nsh` ; ses réglages sont gardés) et relance Sona
+quand c'est une mise à jour (`/S --force-run`, la commande que l'ancienne appli sait déjà envoyer).
+`--features embed_iphone` embarque le module iPhone (compilé avant dans `desktop/iphone`) : installateur et version portable l'ont.
+
+Fabrication et publication : `.github/workflows/windows-rust.yml`. Rien n'est publié tant que la variable du dépôt
+`WINDOWS_RUST_PUBLIE` n'est pas « oui » ; à ce moment-là, supprimer `windows.yml` (même version « windows »).

@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sona",
+  "mainBinaryName": "Sona",
   "identifier": "app.sona.desktop.dev",
   "build": { "frontendDist": "../web" },
   "app": {
@@ -11,7 +12,15 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": ["../desktop/icons/sona.ico"]
+    "icon": ["../desktop/icons/sona.ico"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer-hooks.nsh",
+        "languages": ["French"],
+        "displayLanguageSelector": false
+      }
+    }
   },
   "plugins": { "deep-link": { "desktop": { "schemes": ["sona"] } } }
 }

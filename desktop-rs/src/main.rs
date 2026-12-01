@@ -683,6 +683,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(exe) = std::env::current_exe() {
         let _ = win::jump_list(&id, &exe, &shell::JUMP_ACTIONS);
     }
+    // L'ancienne appli avait noté son propre exécutable dans la clé « Run » : on la remet sur celui-ci.
+    if released(&handle) && state.settings.bool("launchAtLogin") {
+        let _ = launch_at_login(&handle, true);
+    }
     iphone::init(&handle);
     updater::init(&handle);
     watch(handle.clone());

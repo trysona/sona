@@ -204,8 +204,9 @@ async fn download(app: &AppHandle, latest: &Value) -> Result<(), String> {
     }
     lock(app).downloading = Some(1.0);
     push(app);
-    // L'installateur ferme l'ancienne version, s'installe au même endroit et relance Sona (/R).
-    std::process::Command::new(&dest).args(["/S", "/R"]).spawn().map_err(disk)?;
+    // L'installateur ferme l'ancienne version, s'installe au même endroit et relance Sona (--force-run,
+    // comme l'app Electron : la même commande installe les deux).
+    std::process::Command::new(&dest).args(["/S", "--force-run"]).spawn().map_err(disk)?;
     Ok(())
 }
 
