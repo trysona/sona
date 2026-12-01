@@ -16,14 +16,17 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::win::{self, ThumbButton};
+use crate::media;
 use crate::{lock, App};
 
 const BRIDGE: &str = include_str!("bridge.js");
 
 /// Les fonctions désactivées sont celles de Tauri (à redonner dès qu'on en ajoute).
 /// Ensuite : zones de la page qui déplacent la fenêtre, musique sans clic, et
-/// pas de ralentissement quand la fenêtre est cachée.
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+/// pas de ralentissement quand la fenêtre est cachée. `HardwareMediaKeyHandling` est coupé : le moteur
+/// n'ouvre plus sa propre séance dans le panneau multimédia de Windows (« msedgewebview2.exe »),
+/// Sona s'y présente lui-même (media.rs).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling \
     --enable-features=msWebView2EnableDraggableRegions \
     --autoplay-policy=no-user-gesture-required \
     --disable-background-timer-throttling --disable-renderer-backgrounding \
@@ -137,6 +140,11 @@ pub fn report(app: &AppHandle, state: Value) {
         remote.broadcast(&live);
     }
     let _ = app.emit_to("mini", "mini:state", &live);
+    if let Some(media) = &*lock(&app_state.media) {
+        if let Err(e) = media.update(&live) {
+            eprintln!("panneau multimédia : {e}");
+        }
+    }
     app_state.discord.update(&live);
     if let Some(Ok(Some(monitor))) = app.get_webview_window("main").map(|w| w.primary_monitor()) {
         app_state.wallpaper.update(&live, (monitor.size().width, monitor.size().height));
@@ -390,6 +398,12 @@ pub fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         _ => {}
     });
 
+    // Panneau multimédia de Windows : Sona s'y présente lui-même (sinon « msedgewebview2.exe »).
+    let buttons = app.clone();
+    match media::Media::new(win.hwnd()?, move |action| control(&buttons, action)) {
+        Ok(media) => *lock(&state.media) = Some(media),
+        Err(e) => eprintln!("panneau multimédia indisponible : {e}"),
+    }
     let handle = app.clone();
     win::watch_window(win.hwnd()?, move |event| {
         let app = handle.clone();

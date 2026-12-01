@@ -6,6 +6,7 @@
 mod discord;
 mod glyphs;
 mod iphone;
+mod media;
 mod remote;
 mod settings;
 mod shell;
@@ -49,6 +50,7 @@ pub struct App {
     pub bounds_dirty: AtomicBool,
     pub was_maximized: AtomicBool,
     pub min_size: Mutex<(f64, f64)>,
+    pub media: Mutex<Option<media::Media>>,
     pub mini_position: Mutex<Option<(f64, f64)>>,
     pending_link: Mutex<Option<String>>,
     pending_action: Mutex<Option<String>>,
@@ -665,6 +667,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         bounds_dirty: AtomicBool::new(false),
         was_maximized: AtomicBool::new(false),
         min_size: Mutex::default(),
+        media: Mutex::default(),
         mini_position: Mutex::default(),
         pending_link: Mutex::new(link),
         pending_action: Mutex::new(jump_action(&args)),
