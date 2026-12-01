@@ -1,0 +1,220 @@
+//! Appels au serveur Sona (mêmes routes que la page web) et modèles reçus.
+
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+const INDEX: &str = include_str!("../../web/index.html");
+
+/// Une valeur `<meta name="…" content="…">` de web/index.html (adresses publiques du serveur).
+fn meta(name: &str) -> String {
+    INDEX
+        .split_once(&format!("name=\"{name}\""))
+        .and_then(|(_, rest)| rest.split_once("content=\""))
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(value, _)| value.trim().trim_end_matches('/').to_string())
+        .unwrap_or_default()
+}
+
+pub struct Config {
+    pub server: String,
+    pub supabase_url: String,
+    pub supabase_key: String,
+    pub accounts: String,
+    pub site: String,
+}
+
+pub fn config() -> &'static Config {
+    static CONFIG: OnceLock<Config> = OnceLock::new();
+    CONFIG.get_or_init(|| Config {
+        server: meta("sona-server"),
+        supabase_url: meta("sona-supabase-url"),
+        supabase_key: meta("sona-supabase-key"),
+        accounts: meta("sona-accounts"),
+        site: Some(meta("sona-site")).filter(|s| !s.is_empty()).unwrap_or_else(|| "https://www.trysona.fr".into()),
+    })
+}
+
+pub fn http() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("Sona-Windows/", env!("CARGO_PKG_VERSION")))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .expect("client HTTP")
+    })
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Track {
+    pub source: String,
+    pub source_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub artist: String,
+    #[serde(default)]
+    pub album: Option<String>,
+    #[serde(default)]
+    pub duration_seconds: Option<i64>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Mix {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub covers: Vec<String>,
+    #[serde(default)]
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Release {
+    pub source: String,
+    pub source_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub artist: String,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Playlist {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub track_count: Option<i64>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub covers: Option<Vec<String>>,
+    #[serde(default)]
+    pub import_status: Option<String>,
+}
+
+/// Tout ce que montre l'accueil : gardé tel quel sur le disque pour s'afficher au lancement avant le réseau.
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct Home {
+    #[serde(default)]
+    pub mixes: Vec<Mix>,
+    #[serde(default)]
+    pub recent: Vec<Track>,
+    #[serde(default)]
+    pub releases: Vec<Release>,
+    #[serde(default)]
+    pub playlists: Vec<Playlist>,
+}
+
+#[derive(Debug)]
+pub enum ApiError {
+    /// Le jeton n'est plus accepté : il faut le renouveler (ou se reconnecter).
+    Unauthorized,
+    Other(String),
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ApiError::Unauthorized => write!(f, "Session expirée"),
+            ApiError::Other(m) => write!(f, "{m}"),
+        }
+    }
+}
+
+pub async fn get<T: serde::de::DeserializeOwned>(path: &str, token: &str) -> Result<T, ApiError> {
+    let response = http()
+        .get(format!("{}{path}", config().server))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(format!("Serveur injoignable : {e}")))?;
+    match response.status().as_u16() {
+        401 => return Err(ApiError::Unauthorized),
+        code if !response.status().is_success() => return Err(ApiError::Other(format!("Erreur {code}"))),
+        _ => {}
+    }
+    response.json().await.map_err(|e| ApiError::Other(format!("Réponse illisible : {e}")))
+}
+
+/// L'accueil : les cinq appels en parallèle, chacun toléré en échec (comme la page web).
+pub async fn home(token: &str) -> Result<Home, ApiError> {
+    let (mixes, recent, releases, playlists) = tokio::join!(
+        get::<Vec<Mix>>("/home/mixes", token),
+        get::<Vec<Track>>("/plays/recent?limit=80", token),
+        get::<Vec<Release>>("/releases", token),
+        get::<Vec<Playlist>>("/me/playlists", token),
+    );
+    let refused = matches!(mixes, Err(ApiError::Unauthorized))
+        || matches!(recent, Err(ApiError::Unauthorized))
+        || matches!(releases, Err(ApiError::Unauthorized))
+        || matches!(playlists, Err(ApiError::Unauthorized));
+    if refused {
+        return Err(ApiError::Unauthorized);
+    }
+    Ok(Home {
+        mixes: mixes.unwrap_or_default(),
+        recent: recent.unwrap_or_default(),
+        releases: releases.unwrap_or_default(),
+        playlists: playlists.unwrap_or_default(),
+    })
+}
+
+/// Adresse d'écoute d'un titre (le jeton est dans l'adresse : le lecteur ne peut pas porter d'en-tête).
+pub fn stream_url(track: &Track, token: &str) -> String {
+    let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+    format!("{}/stream/{}/{}?token={}&quality=best", config().server, enc(&track.source), enc(&track.source_id), enc(token))
+}
+
+/// Pochette en taille voulue (adresses Deezer `…/1000x1000-….jpg`).
+pub fn cover_size(url: &str, size: u32) -> String {
+    let Some((base, name)) = url.rsplit_once('/') else { return url.into() };
+    let Some((dims, rest)) = name.split_once(['-', '.']) else { return url.into() };
+    let square = dims.split_once('x').is_some_and(|(a, b)| a == b && a.parse::<u32>().is_ok());
+    if square && name.ends_with(".jpg") {
+        format!("{base}/{size}x{size}{}{rest}", &name[dims.len()..dims.len() + 1])
+    } else {
+        url.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adresses_publiques_lues_dans_la_page() {
+        let c = config();
+        assert!(c.server.starts_with("https://"), "{}", c.server);
+        assert!(c.supabase_url.contains("supabase"));
+        assert!(c.supabase_key.len() > 20);
+        assert!(c.accounts.starts_with("https://"));
+    }
+
+    #[test]
+    fn adresse_d_ecoute_et_pochette() {
+        let t = Track { source: "deezer".into(), source_id: "a b/1".into(), ..Default::default() };
+        let url = stream_url(&t, "jeton+1");
+        assert!(url.contains("/stream/deezer/a%20b%2F1?token=jeton%2B1&quality=best"), "{url}");
+        assert_eq!(cover_size("https://d/x/1000x1000-000000-80-0-0.jpg", 300), "https://d/x/300x300-000000-80-0-0.jpg");
+        assert_eq!(cover_size("https://d/x/a.png", 300), "https://d/x/a.png");
+    }
+
+    #[test]
+    fn accueil_tolere_les_champs_manquants() {
+        let home: Home = serde_json::from_str(r#"{"mixes":[{"id":"m","tracks":[{"source":"d","source_id":"1","extra":1}]}]}"#).unwrap();
+        assert_eq!(home.mixes[0].tracks[0].source_id, "1");
+        assert!(home.recent.is_empty());
+    }
+}

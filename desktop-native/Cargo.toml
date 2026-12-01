@@ -1,0 +1,41 @@
+[package]
+name = "sona-native"
+version = "2.6.0"
+description = "Sona pour Windows, interface 100 % Rust (Slint)"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "Sona"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", features = ["raw-window-handle-06"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "io-util", "macros", "fs"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+open = "5"
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_System_Com", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem",
+  "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_System_IO",
+  "Media", "Media_Core", "Media_Playback", "Foundation", "Storage_Streams",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Dev rapide : dépendances (Slint, image…) optimisées même en debug, sinon l'interface saccade.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
