@@ -1,0 +1,64 @@
+package fr.trysona.sona
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import fr.trysona.sona.auth.AuthManager
+import fr.trysona.sona.auth.AuthState
+import fr.trysona.sona.auth.SupabaseAuth
+import fr.trysona.sona.ui.AppGate
+import fr.trysona.sona.ui.SonaTheme
+import fr.trysona.sona.ui.SplashScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        AuthManager.init(applicationContext)
+        handle(intent)
+        // Au retour dans l'appli : un accès accordé (ou révoqué) entre-temps est pris en compte.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { AuthManager.refresh() } }
+        setContent {
+            SonaTheme {
+                var showSplash by androidx.compose.runtime.remember { mutableStateOf(true) }
+                var leaving by androidx.compose.runtime.remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    // Au moins le temps de l'animation, puis dès que le compte est vérifié (6 s au plus).
+                    val started = System.currentTimeMillis()
+                    delay(2300)
+                    while (AuthManager.state.value == AuthState.Checking && System.currentTimeMillis() - started < 6000) delay(150)
+                    leaving = true; delay(1000); showSplash = false
+                }
+                Box(Modifier.fillMaxSize()) {
+                    AppGate()
+                    if (showSplash) SplashScreen(leaving)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "sona" && data.host == "auth") SupabaseAuth.onCallback(data)
+    }
+}
