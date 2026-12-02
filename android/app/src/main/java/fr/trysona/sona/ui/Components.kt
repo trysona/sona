@@ -92,13 +92,14 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, style = Typo.title, color = Tone.primary, modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp))
 
 @Composable
-fun ScreenTitle(text: String) = Text(text, style = Typo.largeTitle, color = Tone.primary, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
+fun ScreenTitle(text: String) = Text(text, style = Typo.largeTitle, color = if (LocalThemeMode.current == ThemeMode.Gta) GtaColor.pink else Tone.primary, fontFamily = if (LocalThemeMode.current == ThemeMode.Gta) PricedownFamily else null, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
 
 /** Actions d'un titre (menu ⋯ ou appui long), comme le menu contextuel iOS. */
 @Composable
 fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null, content: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     Box {
         content { open = true }
@@ -109,6 +110,7 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
             item("Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
             item("Ajouter à une playlist") { addToList = true }
             if (DownloadManager.isDownloaded(track)) item("Supprimer le téléchargement") { DownloadManager.remove(track) } else item("Télécharger") { DownloadManager.enqueue(listOf(track)) }
+            item("Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
             item("Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
             item("Lancer la radio du titre") { scope.launch { runCatching { PlayerManager.playDjRadio(track) } } }
             if (onArtist != null && track.artistSourceId != null) item("Voir l'artiste") { onArtist(track) }

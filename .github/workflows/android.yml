@@ -1,0 +1,39 @@
+name: Android
+
+# Compile l'APK de Sona. Sans secrets de signature (PR), l'APK reste non signé ; sur master,
+# SONA_KEYSTORE_B64 (clé encodée en base64), SONA_KEYSTORE_PASSWORD et SONA_KEY_ALIAS donnent un APK signé en artefact.
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - name: Chemin du SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+      - name: Clé de signature (si fournie)
+        env:
+          KEYSTORE_B64: ${{ secrets.SONA_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SONA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SONA_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sona.keystore"
+            printf 'storeFile=sona.keystore\nalias=%s\npassword=%s\n' "${KEY_ALIAS:-sona}" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/keystore.properties"
+            echo "SONA_KEYSTORE_PROPS=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
+          fi
+      - name: Compiler
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sona-android-apk
+          path: android/app/build/outputs/apk/release/*.apk

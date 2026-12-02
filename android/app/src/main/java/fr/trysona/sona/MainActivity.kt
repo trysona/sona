@@ -19,6 +19,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import fr.trysona.sona.auth.AuthManager
 import fr.trysona.sona.auth.AuthState
 import fr.trysona.sona.auth.SupabaseAuth
+import fr.trysona.sona.net.dailyTrack
+import fr.trysona.sona.net.mixes
 import fr.trysona.sona.ui.AppGate
 import fr.trysona.sona.ui.SonaTheme
 import fr.trysona.sona.ui.SplashScreen
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AuthManager.init(applicationContext)
+        fr.trysona.sona.connect.ConnectManager.start(applicationContext)
         handle(intent)
         // Lie la session média : démarre le service (notification, écran verrouillé).
         androidx.media3.session.MediaController.Builder(this, androidx.media3.session.SessionToken(this, android.content.ComponentName(this, fr.trysona.sona.player.PlaybackService::class.java))).buildAsync()
@@ -55,12 +58,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); fr.trysona.sona.connect.ConnectManager.foreground = true }
+    override fun onStop() { super.onStop(); fr.trysona.sona.connect.ConnectManager.foreground = false }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
     }
 
     private fun handle(intent: Intent?) {
+        if (intent?.getBooleanExtra("wake", false) == true) lifecycleScope.launch { runCatching { fr.trysona.sona.player.PlayerManager.startWake(fr.trysona.sona.net.SonaApi.let { api -> with(api) { mixes().firstOrNull()?.tracks ?: listOfNotNull(dailyTrack().track) } }) } }
         val data = intent?.data ?: return
         if (data.scheme == "sona" && data.host == "auth") SupabaseAuth.onCallback(data)
     }

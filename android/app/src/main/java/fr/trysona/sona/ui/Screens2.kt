@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import fr.trysona.sona.net.importPlaylist
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -215,6 +216,7 @@ fun StatsScreen(nav: Nav) {
                         Metric("${r.plays}", "écoutes"); Metric("${r.minutes}", "minutes"); Metric("${r.artists}", "artistes"); Metric("${r.streakDays}", "jours d'affilée")
                     }
                 }
+                if (period != "day") item { PillButton("Voir mon récap", { nav.open("recap|$period|$offset") }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), secondary = true) }
                 if (r.topArtists.isNotEmpty()) item { SectionTitle("Artistes") }
                 items(r.topArtists.take(5)) { a -> CardRow(a.name, "${a.plays} écoutes · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, circle = true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
                 if (r.topTracks.isNotEmpty()) item { SectionTitle("Titres") }
@@ -239,17 +241,20 @@ fun MyPlaylistsList(nav: Nav) {
     var refresh by remember { mutableStateOf(0) }
     val state by load(refresh) { SonaApi.playlists() }
     var creating by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Loaded(state) { list ->
             LazyColumn {
                 item { PillButton("Nouvelle playlist", { creating = true }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), icon = Icons.Filled.Add, secondary = true) }
+                item { PillButton("Importer depuis un lien", { importing = true }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), secondary = true) }
                 items(list, key = { it.id }) { p ->
                     CardRow(p.name, buildString { append("${p.trackCount} titres"); if (p.importing) append(" · import ${p.importDone}/${p.importTotal ?: "?"}"); if (!p.mine) append(" · ${p.ownerName}") }, p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) }
                 }
             }
         }
     }
+    if (importing) NameDialog("Importer (lien Spotify, Apple Music, Deezer, YouTube…)", "", { importing = false }) { url -> scope.launch { runCatching { SonaApi.importPlaylist(url) }; refresh++ } }
     if (creating) NameDialog("Nouvelle playlist", "", { creating = false }) { name -> scope.launch { runCatching { SonaApi.createPlaylist(name) }; refresh++ } }
 }
 
@@ -344,6 +349,18 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
         }
+        item { SettingsTitle("Plus") }
+        item { LinkRow("Appareils (Sona Connect, TV)") { nav.open("devices") } }
+        item { LinkRow("Mode voiture") { nav.open("car") } }
+        item { LinkRow("Réveil musical") { nav.open("wake") } }
+        item { LinkRow("Reconnaître un titre") { nav.open("recognize") } }
+        item { LinkRow("Exclus") { nav.open("exclusives") } }
+        item { LinkRow("Liens de partage") { nav.open("shares") } }
+        item { LinkRow("Page « J'écoute » publique") { nav.open("public") } }
+        if (account?.isAdmin == true) {
+            item { LinkRow("Santé de la lecture") { nav.open("admin-streaming") } }
+            item { LinkRow("Accès à l'app") { nav.open("admin-accounts") } }
+        }
         item { SettingsTitle("Compte") }
         item { ToggleRow("Partager mon écoute avec mes amis", "Tes amis voient ce que tu écoutes en direct.", share) { share = it; scope.launch { runCatching { SonaApi.updateMe(shareListening = it) }.getOrNull()?.let(AuthManager::update) } } }
         item { ToggleRow("Envoyer mes écoutes sur Last.fm", "Chaque morceau écouté au moins à moitié est ajouté à ton profil Last.fm.", scrobble) { scrobble = it; scope.launch { runCatching { SonaApi.updateMe(scrobble = it) }.getOrNull()?.let(AuthManager::update) } } }
@@ -355,6 +372,12 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item { ToggleRow("Lecture automatique", "Quand la file se termine, la radio du dernier titre continue.", autoplay) { autoplay = it; Prefs.putBool("autoplay", it); scope.launch { runCatching { SonaApi.updateSettings(autoplay = it) } } } }
+        item { SettingsTitle("Notifications") }
+        item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.recaps) }; ToggleRow("Récaps de la semaine et du mois", "Le lundi et le 1er du mois.", v) { v = it; fr.trysona.sona.system.Notifs.recaps = it } }
+        item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.dailyTrack) }; ToggleRow("Titre du jour", "Chaque matin vers 9 h 30.", v) { v = it; fr.trysona.sona.system.Notifs.dailyTrack = it } }
+        item { SettingsTitle("Apparence") }
+        item { var v by remember { mutableStateOf(Look.gtaEnabled) }; ToggleRow("Thème GTA VI", "Toute l'appli passe à Vice City quand un titre de GTA VI joue.", v) { v = it; Look.gtaEnabled = it } }
+        item { var v by remember { mutableStateOf(Look.archiveEnabled) }; ToggleRow("Thème archive", "Monospace et noir bleuté pour les artistes à identités.", v) { v = it; Look.archiveEnabled = it } }
         item { SettingsTitle("Téléchargements") }
         item { var wifi by remember { mutableStateOf(fr.trysona.sona.player.DownloadManager.wifiOnly) }; ToggleRow("Télécharger en Wi-Fi uniquement", "Pas de téléchargement en données mobiles.", wifi) { wifi = it; fr.trysona.sona.player.DownloadManager.wifiOnly = it } }
         item { SettingsTitle("Serveur") }
@@ -409,3 +432,6 @@ fun DownloadsList(nav: Nav) {
         itemsIndexed(tracks) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, "Téléchargés") }, onArtist = nav::artist, onAlbum = nav::album) }
     }
 }
+
+@Composable
+private fun LinkRow(title: String, onClick: () -> Unit) = Text(title, style = Typo.rowTitle, color = Color.White, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp))

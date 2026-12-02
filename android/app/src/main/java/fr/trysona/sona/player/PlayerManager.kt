@@ -100,7 +100,12 @@ object PlayerManager {
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 1_500, 3_000).build())
             .build()
         player.addListener(Listener())
+        dataFactory = factory
+        appContext = context.applicationContext
+        scope.launch { while (true) { delay(200); tickFade() } }
     }
+
+    fun uriFor(t: Track) = DownloadManager.file(t)?.toUri() ?: SonaApi.streamUrl(t.source, t.sourceId, quality).toUri()
 
     private fun item(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.id)
@@ -207,6 +212,68 @@ object PlayerManager {
 
     fun positionMs() = player.currentPosition
 
+    // MARK: - Fondu enchaîné (AutoMix léger), voix de DJ, karaoké
+
+    internal var dataFactory: androidx.media3.datasource.DataSource.Factory? = null
+    internal lateinit var appContext: Context
+    private var swapping = false
+
+    /** Fondu enchaîné en secondes (0 : coupé). Équivalent simplifié d'AutoMix : le titre s'efface puis le suivant monte. */
+    var fadeSeconds: Int
+        get() = Prefs.getString("fadeSeconds", "0").toIntOrNull() ?: 0
+        set(v) = Prefs.putString("fadeSeconds", v.toString())
+
+    private var fadeFactor = 1f
+    private var duckFactor = 1f
+    private fun applyVolume() { player.volume = (fadeFactor * duckFactor).coerceIn(0f, 1f) }
+
+    /** Baisse la musique le temps d'une annonce du DJ. */
+    fun setDucked(on: Boolean) { duckFactor = if (on) 0.25f else 1f; applyVolume() }
+
+    private fun tickFade() {
+        if (waking) return
+        val fade = fadeSeconds * 1000L
+        var f = 1f
+        val dur = player.duration
+        if (fade > 0 && player.isPlaying && dur > 0 && !swapping) {
+            val pos = player.currentPosition
+            val out = if (player.hasNextMediaItem() || refill != null) ((dur - pos).toFloat() / fade).coerceIn(0f, 1f) else 1f
+            val inn = (pos.toFloat() / fade).coerceIn(0f, 1f)
+            f = minOf(out, inn).coerceAtLeast(0.08f)
+        }
+        if (f != fadeFactor) { fadeFactor = f; applyVolume() }
+    }
+
+    /** Remplace la source du titre en cours (pistes karaoké…) en gardant la position ; [uri] null : retour à l'original. */
+    fun swapCurrentUri(uri: android.net.Uri?) {
+        val s = _state.value
+        val t = s.current ?: return
+        val pos = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        swapping = true
+        val base = item(t)
+        val item = if (uri == null) base else base.buildUpon().setUri(uri).build()
+        player.replaceMediaItem(s.index, item)
+        player.seekTo(s.index, pos)
+        player.playWhenReady = wasPlaying
+        scope.launch { delay(800); swapping = false }
+    }
+
+    /** Lecteur auxiliaire (piste de voix du karaoké), même source de données que le principal. */
+    fun newAuxPlayer(): ExoPlayer = ExoPlayer.Builder(appContext)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(appContext).setDataSourceFactory(dataFactory!!)).build()
+
+    /** Réveil : lance les titres en faisant monter le son sur une minute. */
+    private var waking = false
+    fun startWake(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        play(tracks, 0, "Réveil"); waking = true
+        scope.launch {
+            for (i in 1..60) { fadeFactor = i / 60f; applyVolume(); delay(1000) }
+            fadeFactor = 1f; applyVolume(); waking = false
+        }
+    }
+
     // MARK: - File sans fin
 
     private fun maybeAppendThen(after: () -> Unit = {}) {
@@ -238,6 +305,7 @@ object PlayerManager {
 
     private class Listener : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (swapping) { _state.update { it.copy(index = player.currentMediaItemIndex) }; return }
             closeListen()
             val idx = player.currentMediaItemIndex
             val track = _state.value.queue.getOrNull(idx)
@@ -245,6 +313,8 @@ object PlayerManager {
             if (track != null) {
                 listenTrack = track; listenStart = Instant.now(); listened = 0.0; lastTick = if (player.isPlaying) System.currentTimeMillis() else 0L
                 played += track.id
+                DjVoice.trackStarted(track)
+                fr.trysona.sona.system.SonaWidget.update(appContext)
                 scope.launch(Dispatchers.IO) { runCatching { SonaApi.nowPlaying(track, 0.0) } }
                 if (_state.value.sleep?.endOfTrack == true && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     player.pause(); _state.update { it.copy(sleep = null) }
@@ -257,6 +327,7 @@ object PlayerManager {
             accumulate()
             lastTick = if (isPlaying) System.currentTimeMillis() else 0L
             _state.update { it.copy(playing = isPlaying) }
+            fr.trysona.sona.system.SonaWidget.update(appContext)
             val t = listenTrack ?: return
             // Pause : plus « en train d'écouter » pour les amis.
             scope.launch(Dispatchers.IO) { runCatching { if (isPlaying) SonaApi.nowPlaying(t, player.currentPosition / 1000.0) else SonaApi.stopNowPlaying() } }

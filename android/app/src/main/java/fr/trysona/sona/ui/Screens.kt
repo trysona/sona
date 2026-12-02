@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -36,6 +37,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +75,7 @@ class Nav(
     val friend: (Int) -> Unit,
     val settings: () -> Unit,
     val party: () -> Unit,
+    val open: (String) -> Unit,
     val back: () -> Unit,
 ) {
     fun artist(t: Track) { t.artistSourceId?.let { artist(t.artistRouteSource, it) } }
@@ -130,7 +133,7 @@ fun SearchScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle("Rechercher")
+        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ScreenTitle("Rechercher") }; IconButton({ nav.open("recognize") }) { Icon(androidx.compose.material.icons.Icons.Filled.Mic, "Reconnaître un titre", tint = Color.White) } }
         OutlinedTextField(
             query, { query = it; if (it.isBlank()) submitted = "" }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
             placeholder = { Text("Titres, artistes, albums, liens", color = Tone.tertiary) },
@@ -280,6 +283,9 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PillButton("Lecture", { PlayerManager.play(album.tracks, 0, album.title) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                         PillButton("Aléatoire", { PlayerManager.playShuffled(album.tracks, album.title) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        TextButton({ fr.trysona.sona.player.DownloadManager.enqueue(album.tracks) }) { Text("⇩", color = Color.White) }
+                        TextButton({ createAndShare(scope, ctx, if (isPlaylist) "playlist" else "album", source, id) }) { Text("⤴", color = Color.White) }
                         IconButton({
                             liked = !liked
                             scope.launch { runCatching { if (liked) SonaApi.addToLibrary(kind, source, id) else SonaApi.removeFromLibrary(kind, source, id) } }

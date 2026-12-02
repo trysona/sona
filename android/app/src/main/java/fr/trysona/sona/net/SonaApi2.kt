@@ -52,3 +52,6 @@ suspend fun SonaApi.updateSettings(quality: String? = null, autoplay: Boolean? =
     })))
 
 suspend fun SonaApi.health(): ServerHealth = Api.get("/health", authenticated = false)
+
+suspend fun SonaApi.recap(period: String, offset: Int): Recap =
+    Api.get("/stats/recap", mapOf("period" to period, "offset" to offset.toString(), "tz" to TimeZone.getDefault().id))

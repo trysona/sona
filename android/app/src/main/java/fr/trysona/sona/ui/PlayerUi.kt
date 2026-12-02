@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -149,6 +150,8 @@ fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: 
     val track = s.current ?: run { LaunchedEffect(Unit) { onClose() }; return }
     val base = rememberCoverColor(track.coverUrl)
     var page by remember { mutableStateOf(PlayerPage.Cover) }
+    var showSound by remember { mutableStateOf(false) }
+    if (showSound) SoundDialog { showSound = false }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base, Color.Black)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -203,6 +206,7 @@ fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: 
                 IconButton({ page = if (page == PlayerPage.Lyrics) PlayerPage.Cover else PlayerPage.Lyrics }) {
                     Icon(Icons.Filled.Lyrics, "Paroles", tint = if (page == PlayerPage.Lyrics) Color.White else Tone.tertiary)
                 }
+                IconButton({ showSound = true }) { Icon(Icons.Filled.Tune, "Son", tint = Tone.tertiary) }
                 SleepButton(s.sleep)
                 IconButton({ page = if (page == PlayerPage.Queue) PlayerPage.Cover else PlayerPage.Queue }) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, "File d'attente", tint = if (page == PlayerPage.Queue) Color.White else Tone.tertiary)

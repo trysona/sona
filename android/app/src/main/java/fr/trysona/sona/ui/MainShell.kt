@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayCircle
@@ -34,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -55,6 +59,7 @@ sealed interface Dest {
     data class Friend(val id: Int) : Dest
     data object Settings : Dest
     data object Party : Dest
+    data class Page(val name: String) : Dest
     data class Album(val source: String, val id: String, val playlist: Boolean) : Dest
     data class Artist(val source: String, val id: String) : Dest
 }
@@ -75,15 +80,20 @@ fun MainShell(startOnLibrary: Boolean = false) {
         friend = { stack += Dest.Friend(it) },
         settings = { stack += Dest.Settings },
         party = { stack += Dest.Party },
+        open = { stack += Dest.Page(it) },
         back = { if (stack.isNotEmpty()) stack.removeLast() },
     )
     // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
+    LoginRequestDialog()
     BackHandler(showPlayer) { showPlayer = false }
     BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
 
-    Box(Modifier.fillMaxSize()) {
+    val mode = currentThemeMode()
+    val bg = when (mode) { ThemeMode.Gta -> Brush.verticalGradient(listOf(GtaColor.night, Color(0xFF3B0A5E), GtaColor.night)); ThemeMode.Archive -> Brush.verticalGradient(listOf(ArchiveColor.canvas, ArchiveColor.canvas)); else -> Brush.verticalGradient(listOf(Color.Black, Color.Black)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalThemeMode provides mode, androidx.compose.material3.LocalTextStyle provides (if (mode == ThemeMode.Archive) androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) else androidx.compose.material3.LocalTextStyle.current)) {
+    Box(Modifier.fillMaxSize().background(bg)) {
         Scaffold(
-            containerColor = Tone.background,
+            containerColor = Color.Transparent,
             bottomBar = {
                 Column {
                     if (player.current != null) MiniPlayer { showPlayer = true }
@@ -93,7 +103,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
                                 selected = tab == t, onClick = { if (tab == t) stacks.getValue(t).clear() else tab = t },
                                 icon = { Icon(t.icon, t.title) }, label = { Text(t.title, style = Typo.caption) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color.White, selectedTextColor = Color.White, indicatorColor = Tone.surfaceStrong,
+                                    selectedIconColor = mode.accent(), selectedTextColor = mode.accent(), indicatorColor = Tone.surfaceStrong,
                                     unselectedIconColor = Tone.tertiary, unselectedTextColor = Tone.tertiary,
                                 ),
                             )
@@ -110,6 +120,14 @@ fun MainShell(startOnLibrary: Boolean = false) {
                     is Dest.Friend -> FriendScreen(d.id, nav)
                     Dest.Settings -> SettingsScreen(nav)
                     Dest.Party -> PartyScreen(nav)
+                    is Dest.Page -> when (d.name) {
+                        "exclusives" -> ExclusivesScreen(nav); "shares" -> SharesScreen(nav); "public" -> PublicLinkScreen(nav)
+                        "recognize" -> RecognizeScreen(nav); "admin-streaming" -> AdminScreen(nav, true); "admin-accounts" -> AdminScreen(nav, false)
+                        "devices" -> DevicesScreen(nav)
+                        "car" -> CarScreen(nav); "wake" -> WakeScreen(nav)
+                        "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
+                        else -> if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")
+                    }
                     null -> when (tab) {
                         AppTab.Home -> HomeScreen(nav)
                         AppTab.Library -> LibraryScreen(nav)
@@ -128,4 +146,11 @@ fun MainShell(startOnLibrary: Boolean = false) {
             )
         }
     }
+    }
+}
+
+@Composable
+fun PageTitleBar(title: String, nav: Nav) = androidx.compose.foundation.layout.Row(Modifier.statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.material3.IconButton(nav.back) { Icon(androidx.compose.material.icons.Icons.Filled.Close, "Fermer", tint = Color.White) }
+    Text(title, style = Typo.largeTitle, color = Color.White)
 }

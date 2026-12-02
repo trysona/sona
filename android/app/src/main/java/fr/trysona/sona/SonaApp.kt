@@ -17,6 +17,9 @@ class SonaApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AuthManager.init(this)
         PlayerManager.init(this)
+        fr.trysona.sona.system.Notifs.schedule(this)
+        fr.trysona.sona.system.WakeAlarm.schedule(this)
+        fr.trysona.sona.player.Karaoke.start()
         fr.trysona.sona.player.DownloadManager.init(this)
     }
 

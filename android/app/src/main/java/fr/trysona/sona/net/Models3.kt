@@ -133,3 +133,29 @@ data class Friend(
 
 @Serializable
 data class ServerHealth(val status: String = "", val version: String? = null)
+
+@Serializable
+data class RecapPersonality(val title: String = "", val emoji: String = "", val description: String = "")
+
+@Serializable
+data class RecapDay(val label: String = "", val minutes: Int = 0)
+
+@Serializable
+data class RecapRank(val rank: Int = 0, val total: Int = 0)
+
+@Serializable
+data class Recap(
+    val period: String = "", val offset: Int = 0, val label: String = "",
+    val plays: Int = 0, val minutes: Int = 0, @SerialName("previous_minutes") val previousMinutes: Int = 0,
+    val artists: Int = 0, val tracks: Int = 0,
+    @SerialName("top_artists") val topArtists: List<RankedStat> = emptyList(),
+    @SerialName("top_tracks") val topTracks: List<RankedStat> = emptyList(),
+    @SerialName("top_albums") val topAlbums: List<RankedStat> = emptyList(),
+    val discoveries: List<RankedStat> = emptyList(),
+    @SerialName("discovered_count") val discoveredCount: Int = 0,
+    @SerialName("top_hour") val topHour: Int? = null, @SerialName("top_weekday") val topWeekday: String? = null,
+    @SerialName("streak_days") val streakDays: Int = 0,
+    @SerialName("biggest_day") val biggestDay: RecapDay? = null,
+    val personality: RecapPersonality? = null,
+    @SerialName("friends_rank") val friendsRank: RecapRank? = null,
+)
