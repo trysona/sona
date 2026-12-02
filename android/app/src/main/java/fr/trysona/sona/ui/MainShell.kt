@@ -125,8 +125,9 @@ fun MainShell(startOnLibrary: Boolean = false) {
                         "recognize" -> RecognizeScreen(nav); "admin-streaming" -> AdminScreen(nav, true); "admin-accounts" -> AdminScreen(nav, false)
                         "devices" -> DevicesScreen(nav)
                         "car" -> CarScreen(nav); "wake" -> WakeScreen(nav)
+                        "discover" -> DiscoverScreen(nav); "challenges" -> ChallengesScreen(nav)
                         "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
-                        else -> if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")
+                        else -> if (d.name.startsWith("import|")) ImportReportScreen(d.name.substringAfter("|").toInt(), nav) else if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")
                     }
                     null -> when (tab) {
                         AppTab.Home -> HomeScreen(nav)

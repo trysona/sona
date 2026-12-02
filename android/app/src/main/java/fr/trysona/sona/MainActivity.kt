@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); fr.trysona.sona.connect.ConnectManager.foreground = true }
+    override fun onStart() { super.onStart(); fr.trysona.sona.connect.ConnectManager.foreground = true; lifecycleScope.launch { fr.trysona.sona.player.DownloadManager.smartRun() } }
     override fun onStop() { super.onStop(); fr.trysona.sona.connect.ConnectManager.foreground = false }
 
     override fun onNewIntent(intent: Intent) {

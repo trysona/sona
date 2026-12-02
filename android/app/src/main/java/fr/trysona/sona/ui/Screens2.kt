@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import fr.trysona.sona.net.importPlaylist
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
@@ -86,6 +88,8 @@ fun HomeScreen(nav: Nav) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ScreenTitle("Écouter") }
+                IconButton({ nav.open("challenges") }) { Icon(Icons.Filled.EmojiEvents, "Défis", tint = Color.White) }
+                IconButton({ nav.open("discover") }) { Icon(Icons.Filled.Explore, "Découvrir", tint = Color.White) }
                 IconButton(nav.party) { Icon(Icons.Filled.Groups, "Écoute ensemble", tint = Color.White) }
                 IconButton(nav.settings) { Icon(Icons.Filled.Settings, "Réglages", tint = Color.White) }
             }
@@ -285,6 +289,7 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
                         PillButton("Lecture", { PlayerManager.play(tracks, 0, p.name) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                         PillButton("Aléatoire", { PlayerManager.playShuffled(tracks, p.name) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
                     }
+                    if (p.origin != null && !p.importing) TextButton({ nav.open("import|${p.id}") }) { Text("Rapport d'import", color = Color.White) }
                     if (p.mine) TextButton({ scope.launch { runCatching { SonaApi.deletePlaylist(id) }; nav.back() } }) { Text("Supprimer la playlist", color = Tone.danger) }
                 }
             }
@@ -349,6 +354,7 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
         }
+        item { LovedImportRow() }
         item { SettingsTitle("Plus") }
         item { LinkRow("Appareils (Sona Connect, TV)") { nav.open("devices") } }
         item { LinkRow("Mode voiture") { nav.open("car") } }
@@ -374,12 +380,14 @@ fun SettingsScreen(nav: Nav) {
         item { ToggleRow("Lecture automatique", "Quand la file se termine, la radio du dernier titre continue.", autoplay) { autoplay = it; Prefs.putBool("autoplay", it); scope.launch { runCatching { SonaApi.updateSettings(autoplay = it) } } } }
         item { SettingsTitle("Notifications") }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.recaps) }; ToggleRow("Récaps de la semaine et du mois", "Le lundi et le 1er du mois.", v) { v = it; fr.trysona.sona.system.Notifs.recaps = it } }
+        item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.releases) }; ToggleRow("Nouvelles sorties de mes artistes", "Quand un artiste de ta bibliothèque sort un titre.", v) { v = it; fr.trysona.sona.system.Notifs.releases = it } }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.dailyTrack) }; ToggleRow("Titre du jour", "Chaque matin vers 9 h 30.", v) { v = it; fr.trysona.sona.system.Notifs.dailyTrack = it } }
         item { SettingsTitle("Apparence") }
         item { var v by remember { mutableStateOf(Look.gtaEnabled) }; ToggleRow("Thème GTA VI", "Toute l'appli passe à Vice City quand un titre de GTA VI joue.", v) { v = it; Look.gtaEnabled = it } }
         item { var v by remember { mutableStateOf(Look.archiveEnabled) }; ToggleRow("Thème archive", "Monospace et noir bleuté pour les artistes à identités.", v) { v = it; Look.archiveEnabled = it } }
         item { SettingsTitle("Téléchargements") }
         item { var wifi by remember { mutableStateOf(fr.trysona.sona.player.DownloadManager.wifiOnly) }; ToggleRow("Télécharger en Wi-Fi uniquement", "Pas de téléchargement en données mobiles.", wifi) { wifi = it; fr.trysona.sona.player.DownloadManager.wifiOnly = it } }
+        item { var v by remember { mutableStateOf(fr.trysona.sona.player.DownloadManager.smart) }; ToggleRow("Téléchargements intelligents", "À l'ouverture en Wi-Fi, ton Mix du jour est téléchargé d'avance.", v) { v = it; fr.trysona.sona.player.DownloadManager.smart = it } }
         item { SettingsTitle("Serveur") }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {

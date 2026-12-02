@@ -7,6 +7,7 @@ import fr.trysona.sona.auth.SupabaseAuth
 import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
 import fr.trysona.sona.net.SonaApi
+import fr.trysona.sona.net.mixes
 import fr.trysona.sona.net.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,20 @@ object DownloadManager {
     fun isDownloaded(track: Track) = file(track) != null
     fun totalBytes() = _state.value.items.sumOf { it.bytes }
 
+
+    /** Téléchargements intelligents : à l\x27ouverture en Wi-Fi, le Mix du jour est téléchargé d\x27avance. */
+    var smart: Boolean
+        get() = Prefs.getBool("downloads.smart", false)
+        set(v) = Prefs.putBool("downloads.smart", v)
+
+    suspend fun smartRun() {
+        if (!smart) return
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val unmetered = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+        if (!unmetered) return
+        val mix = runCatching { with(SonaApi) { mixes() } }.getOrNull()?.firstOrNull() ?: return
+        enqueue(mix.tracks.take(25))
+    }
     private fun persist() {
         val s = _state.value
         Prefs.putString("downloads.items", Api.json.encodeToString(itemsSer, s.items))
