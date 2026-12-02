@@ -1,14 +1,25 @@
 package fr.trysona.sona.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -17,13 +28,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import fr.trysona.sona.net.SonaApi
+import fr.trysona.sona.player.PlayerManager
+import kotlinx.coroutines.launch
 
 enum class AppTab(val title: String, val icon: ImageVector) {
     Home("Écouter", Icons.Filled.PlayCircle),
@@ -33,29 +50,92 @@ enum class AppTab(val title: String, val icon: ImageVector) {
     Search("Rechercher", Icons.Filled.Search),
 }
 
-/** Coquille de l'appli : cinq onglets comme `RootTabView` (le mini-lecteur viendra s'y poser à l'étape 2). */
+sealed interface Dest {
+    data class Album(val source: String, val id: String, val playlist: Boolean) : Dest
+    data class Artist(val source: String, val id: String) : Dest
+}
+
+/** Coquille de l'appli : cinq onglets (une pile de navigation chacun), mini-lecteur au-dessus de la barre, lecteur plein écran. */
 @Composable
 fun MainShell(startOnLibrary: Boolean = false) {
     var tab by rememberSaveable { mutableStateOf(if (startOnLibrary) AppTab.Library else AppTab.Home) }
-    Scaffold(
-        containerColor = Tone.background,
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0B0B0B), contentColor = Color.White) {
-                AppTab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
-                        icon = { Icon(t.icon, t.title) }, label = { Text(t.title, style = Typo.caption) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White, selectedTextColor = Color.White, indicatorColor = Tone.surfaceStrong,
-                            unselectedIconColor = Tone.tertiary, unselectedTextColor = Tone.tertiary,
-                        ),
-                    )
+    val stacks = remember { AppTab.entries.associateWith { mutableStateListOf<Dest>() } }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    val player by PlayerManager.state.collectAsStateCompat()
+    val stack = stacks.getValue(tab)
+    val nav = Nav(
+        album = { s, i -> stack += Dest.Album(s, i, false) },
+        playlist = { s, i -> stack += Dest.Album(s, i, true) },
+        artist = { s, i -> stack += Dest.Artist(s, i) },
+        back = { if (stack.isNotEmpty()) stack.removeLast() },
+    )
+    // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
+    BackHandler(showPlayer) { showPlayer = false }
+    BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Tone.background,
+            bottomBar = {
+                Column {
+                    if (player.current != null) MiniPlayer { showPlayer = true }
+                    NavigationBar(containerColor = Color(0xFF0B0B0B), contentColor = Color.White) {
+                        AppTab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t, onClick = { if (tab == t) stacks.getValue(t).clear() else tab = t },
+                                icon = { Icon(t.icon, t.title) }, label = { Text(t.title, style = Typo.caption) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color.White, selectedTextColor = Color.White, indicatorColor = Tone.surfaceStrong,
+                                    unselectedIconColor = Tone.tertiary, unselectedTextColor = Tone.tertiary,
+                                ),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (val d = stack.lastOrNull()) {
+                    is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
+                    is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
+                    null -> when (tab) {
+                        AppTab.Home -> HomeScreen(nav)
+                        AppTab.Library -> LibraryScreen(nav)
+                        AppTab.Search -> SearchScreen(nav)
+                        AppTab.Friends -> EmptyState("Amis", "Bientôt.")
+                        AppTab.Stats -> EmptyState("Stats", "Bientôt.")
+                    }
                 }
             }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            Text(tab.title, style = Typo.largeTitle, color = Tone.primary)
+        }
+        AnimatedVisibility(showPlayer && player.current != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            FullPlayer(
+                onClose = { showPlayer = false },
+                onOpenArtist = { t -> nav.artist(t) },
+                onOpenAlbum = { t -> nav.album(t) },
+            )
+        }
+    }
+}
+
+/** Accueil provisoire (étape 4 : reprendre l'écoute, mixes, titre du jour…) : les radios par genre. */
+@Composable
+fun HomeScreen(nav: Nav) {
+    val radios by load(Unit) { SonaApi.radioGroups() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenTitle("Écouter")
+        Loaded(radios) { groups ->
+            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                groups.forEach { g ->
+                    item { SectionTitle(g.title) }
+                    item {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(g.radios) { r -> Tile(r.title, null, r.pictureUrl) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } } }
+                        }
+                    }
+                }
+            }
         }
     }
 }

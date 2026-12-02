@@ -28,3 +28,4 @@ rust/target/
 
 # Fichiers locaux du CLI Supabase
 supabase/.temp/
+/Sona-android.apk

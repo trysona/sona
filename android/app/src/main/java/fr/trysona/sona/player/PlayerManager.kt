@@ -1,0 +1,280 @@
+package fr.trysona.sona.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import fr.trysona.sona.auth.SupabaseAuth
+import fr.trysona.sona.net.Api
+import fr.trysona.sona.net.Prefs
+import fr.trysona.sona.net.SonaApi
+import fr.trysona.sona.net.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+/** Source d'une radio sans fin : redemande un tirage au serveur quand « À suivre » s'épuise. */
+typealias Refill = suspend (alreadyPlayed: List<String>) -> List<Track>
+
+data class SleepTimer(val endsAtMillis: Long?, val endOfTrack: Boolean)
+
+data class PlayerState(
+    val queue: List<Track> = emptyList(),
+    val index: Int = -1,
+    val playing: Boolean = false,
+    val buffering: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val durationMs: Long = 0,
+    val error: String? = null,
+    val contextName: String? = null,
+    val sleep: SleepTimer? = null,
+) {
+    val current: Track? get() = queue.getOrNull(index)
+    val upNext: List<Track> get() = if (index in queue.indices) queue.drop(index + 1) else emptyList()
+}
+
+/**
+ * Lecteur de Sona (équivalent de `PlayerManager.swift`, étape 2 : file d'attente, radios sans fin, aléatoire/répétition,
+ * minuteur, écoutes envoyées au serveur). La lecture elle-même est un ExoPlayer partagé avec le service média
+ * ([PlaybackService]) : notification, écran verrouillé et boutons Bluetooth viennent de la MediaSession.
+ */
+@OptIn(UnstableApi::class)
+object PlayerManager {
+    lateinit var player: ExoPlayer
+        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _state = MutableStateFlow(PlayerState())
+    val state: StateFlow<PlayerState> = _state
+
+    private var refill: Refill? = null
+    private var refilling = false
+    private var played = mutableListOf<String>()
+    private var originalUpNext: List<Track>? = null
+    private var sleepJob: Job? = null
+
+    // Écoute en cours, pour l'enregistrer quand elle se termine.
+    private var listenTrack: Track? = null
+    private var listenStart: Instant = Instant.now()
+    private var listened = 0.0
+    private var lastTick = 0L
+
+    var quality: String
+        get() = Prefs.getString("quality", "best")
+        set(v) = Prefs.putString("quality", v)
+
+    fun init(context: Context) {
+        val client: OkHttpClient = Api.http.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
+        // Jeton frais à chaque ouverture de flux : celui du compte est court.
+        val factory = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client)) { spec: DataSpec ->
+            val token = runBlocking { SupabaseAuth.freshAccessToken() } ?: Prefs.bearer
+            spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $token"))
+        }
+        player = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(factory))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 1_500, 3_000).build())
+            .build()
+        player.addListener(Listener())
+    }
+
+    private fun item(t: Track): MediaItem = MediaItem.Builder()
+        .setMediaId(t.id)
+        .setUri(SonaApi.streamUrl(t.source, t.sourceId, quality).toUri())
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
+                .setArtworkUri(t.coverUrl?.toUri()).build()
+        ).build()
+
+    // MARK: - Lancer
+
+    /** Joue [tracks] à partir de [index]. [refill] : radio sans fin (tirage demandé quand la file s'épuise). */
+    fun play(tracks: List<Track>, index: Int = 0, name: String? = null, refill: Refill? = null) {
+        val playable = tracks.filter { it.isReleased }
+        if (playable.isEmpty()) return
+        val start = tracks.getOrNull(index)?.let { s -> playable.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
+        this.refill = refill
+        played = mutableListOf()
+        originalUpNext = null
+        _state.update { it.copy(queue = playable, index = start, shuffle = false, error = null, contextName = name) }
+        player.setMediaItems(playable.map(::item), start, 0)
+        player.prepare(); player.play()
+    }
+
+    fun play(track: Track, context: List<Track> = emptyList(), name: String? = null) {
+        val list = if (context.any { it.id == track.id }) context else listOf(track) + context
+        play(list, list.indexOfFirst { it.id == track.id }, name)
+    }
+
+    fun playShuffled(tracks: List<Track>, name: String? = null) = play(tracks.shuffled(), 0, name)
+
+    /** Radio : un premier tirage, puis d'autres tant que la file s'épuise. */
+    suspend fun playStation(name: String?, fetch: Refill) {
+        val first = fetch(emptyList())
+        if (first.isEmpty()) { _state.update { it.copy(error = "Cette radio n'a rien renvoyé.") }; return }
+        play(first, 0, name, fetch)
+    }
+
+    suspend fun playDjRadio(seed: Track) = playStation("Radio · ${seed.title}") { played -> SonaApi.djRadio(seed, played) }
+
+    fun playNext(tracks: List<Track>) = insert(tracks, atNext = true)
+    fun playLater(tracks: List<Track>) = insert(tracks, atNext = false)
+
+    private fun insert(tracks: List<Track>, atNext: Boolean) {
+        if (tracks.isEmpty()) return
+        val s = _state.value
+        if (s.queue.isEmpty()) { play(tracks); return }
+        val at = if (atNext) s.index + 1 else s.queue.size
+        _state.update { it.copy(queue = it.queue.toMutableList().apply { addAll(at, tracks) }) }
+        player.addMediaItems(at, tracks.map(::item))
+    }
+
+    // MARK: - Commandes
+
+    fun togglePlayPause() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
+    fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() else maybeAppendThen { if (player.hasNextMediaItem()) player.seekToNextMediaItem() } }
+
+    /** Comme Musique : plus de 3 s écoulées, « précédent » revient au début du titre. */
+    fun previous() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }
+    fun seekTo(ms: Long) = player.seekTo(ms)
+    fun skipTo(index: Int) { if (index in _state.value.queue.indices) { player.seekToDefaultPosition(index); player.play() } }
+
+    fun removeAt(index: Int) {
+        val s = _state.value
+        if (index !in s.queue.indices || index == s.index) return
+        _state.update { it.copy(queue = it.queue.toMutableList().apply { removeAt(index) }, index = if (index < it.index) it.index - 1 else it.index) }
+        player.removeMediaItem(index)
+    }
+
+    fun move(from: Int, to: Int) {
+        val s = _state.value
+        if (from == to || from !in s.queue.indices || to !in s.queue.indices || from == s.index || to <= s.index) return
+        _state.update { st -> st.copy(queue = st.queue.toMutableList().apply { add(to, removeAt(from)) }) }
+        player.moveMediaItem(from, to)
+    }
+
+    /** Aléatoire : mélange « À suivre » (l'ordre d'origine revient en le coupant), comme sur iOS. */
+    fun toggleShuffle() {
+        val s = _state.value
+        if (s.index !in s.queue.indices) return
+        val head = s.queue.take(s.index + 1)
+        val upcoming = s.queue.drop(s.index + 1)
+        val newUp = if (!s.shuffle) { originalUpNext = upcoming; upcoming.shuffled() } else (originalUpNext?.filter { o -> upcoming.any { it.id == o.id } } ?: upcoming)
+        _state.update { it.copy(queue = head + newUp, shuffle = !s.shuffle) }
+        if (s.index + 1 < player.mediaItemCount) player.removeMediaItems(s.index + 1, player.mediaItemCount)
+        player.addMediaItems(newUp.map(::item))
+    }
+
+    fun cycleRepeat() {
+        val next = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+        player.repeatMode = next
+        _state.update { it.copy(repeat = next) }
+    }
+
+    fun setSleepTimer(timer: SleepTimer?) {
+        sleepJob?.cancel()
+        _state.update { it.copy(sleep = timer) }
+        val ends = timer?.endsAtMillis ?: return
+        sleepJob = scope.launch {
+            delay((ends - System.currentTimeMillis()).coerceAtLeast(0))
+            player.pause(); _state.update { it.copy(sleep = null) }
+        }
+    }
+
+    fun positionMs() = player.currentPosition
+
+    // MARK: - File sans fin
+
+    private fun maybeAppendThen(after: () -> Unit = {}) {
+        val r = refill ?: return
+        if (refilling) return
+        refilling = true
+        scope.launch {
+            try {
+                val more = r(played).filter { n -> _state.value.queue.none { it.id == n.id } }
+                if (more.isNotEmpty()) { insert(more, atNext = false); after() }
+            } catch (_: Exception) { /* on réessaiera au prochain titre */ } finally { refilling = false }
+        }
+    }
+
+    // MARK: - Écoutes
+
+    private fun closeListen() {
+        val t = listenTrack ?: return
+        accumulate()
+        Scrobbler.record(t, listenStart, listened, (player.duration.takeIf { it > 0 } ?: ((t.durationSeconds ?: 0) * 1000L)) / 1000.0)
+        listenTrack = null
+    }
+
+    private fun accumulate() {
+        val now = System.currentTimeMillis()
+        if (lastTick != 0L && player.isPlaying) listened += (now - lastTick) / 1000.0
+        lastTick = if (player.isPlaying) now else 0L
+    }
+
+    private class Listener : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            closeListen()
+            val idx = player.currentMediaItemIndex
+            val track = _state.value.queue.getOrNull(idx)
+            _state.update { it.copy(index = idx, durationMs = 0, error = null) }
+            if (track != null) {
+                listenTrack = track; listenStart = Instant.now(); listened = 0.0; lastTick = if (player.isPlaying) System.currentTimeMillis() else 0L
+                played += track.id
+                scope.launch(Dispatchers.IO) { runCatching { SonaApi.nowPlaying(track, 0.0) } }
+                if (_state.value.sleep?.endOfTrack == true && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    player.pause(); _state.update { it.copy(sleep = null) }
+                }
+                if (_state.value.queue.size - idx <= 3) maybeAppendThen()
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            accumulate()
+            lastTick = if (isPlaying) System.currentTimeMillis() else 0L
+            _state.update { it.copy(playing = isPlaying) }
+            val t = listenTrack ?: return
+            // Pause : plus « en train d'écouter » pour les amis.
+            scope.launch(Dispatchers.IO) { runCatching { if (isPlaying) SonaApi.nowPlaying(t, player.currentPosition / 1000.0) else SonaApi.stopNowPlaying() } }
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            _state.update { it.copy(buffering = state == Player.STATE_BUFFERING, durationMs = player.duration.takeIf { d -> d > 0 } ?: it.durationMs) }
+            if (state == Player.STATE_ENDED) {
+                closeListen()
+                // Fin de la file : si une radio est branchée, on continue ; sinon silence.
+                maybeAppendThen { player.seekToNextMediaItem(); player.play() }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _state.update { it.copy(error = "Lecture impossible : ${error.cause?.message ?: error.message}") }
+            // Un titre qui ne se lit pas ne doit pas bloquer la file : on passe au suivant.
+            if (player.hasNextMediaItem()) { player.prepare(); player.seekToNextMediaItem(); player.play() }
+        }
+    }
+}

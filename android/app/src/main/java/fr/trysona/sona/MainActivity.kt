@@ -31,6 +31,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AuthManager.init(applicationContext)
         handle(intent)
+        // Lie la session média : démarre le service (notification, écran verrouillé).
+        androidx.media3.session.MediaController.Builder(this, androidx.media3.session.SessionToken(this, android.content.ComponentName(this, fr.trysona.sona.player.PlaybackService::class.java))).buildAsync()
+        if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         // Au retour dans l'appli : un accès accordé (ou révoqué) entre-temps est pris en compte.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { AuthManager.refresh() } }
         setContent {
