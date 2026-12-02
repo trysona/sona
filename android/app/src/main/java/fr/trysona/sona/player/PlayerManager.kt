@@ -104,7 +104,7 @@ object PlayerManager {
 
     private fun item(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.id)
-        .setUri(SonaApi.streamUrl(t.source, t.sourceId, quality).toUri())
+        .setUri(DownloadManager.file(t)?.toUri() ?: SonaApi.streamUrl(t.source, t.sourceId, quality).toUri())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
                 .setArtworkUri(t.coverUrl?.toUri()).build()

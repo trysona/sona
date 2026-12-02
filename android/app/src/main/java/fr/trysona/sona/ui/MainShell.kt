@@ -54,6 +54,7 @@ sealed interface Dest {
     data class UserPlaylist(val id: Int) : Dest
     data class Friend(val id: Int) : Dest
     data object Settings : Dest
+    data object Party : Dest
     data class Album(val source: String, val id: String, val playlist: Boolean) : Dest
     data class Artist(val source: String, val id: String) : Dest
 }
@@ -73,6 +74,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
         userPlaylist = { stack += Dest.UserPlaylist(it) },
         friend = { stack += Dest.Friend(it) },
         settings = { stack += Dest.Settings },
+        party = { stack += Dest.Party },
         back = { if (stack.isNotEmpty()) stack.removeLast() },
     )
     // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
@@ -107,6 +109,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
                     is Dest.UserPlaylist -> UserPlaylistScreen(d.id, nav)
                     is Dest.Friend -> FriendScreen(d.id, nav)
                     Dest.Settings -> SettingsScreen(nav)
+                    Dest.Party -> PartyScreen(nav)
                     null -> when (tab) {
                         AppTab.Home -> HomeScreen(nav)
                         AppTab.Library -> LibraryScreen(nav)

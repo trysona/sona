@@ -45,6 +45,7 @@ import coil3.compose.AsyncImage
 import fr.trysona.sona.net.ApiError
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.player.DownloadManager
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +108,7 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
             item("Lire ensuite") { PlayerManager.playNext(listOf(track)) }
             item("Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
             item("Ajouter à une playlist") { addToList = true }
+            if (DownloadManager.isDownloaded(track)) item("Supprimer le téléchargement") { DownloadManager.remove(track) } else item("Télécharger") { DownloadManager.enqueue(listOf(track)) }
             item("Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
             item("Lancer la radio du titre") { scope.launch { runCatching { PlayerManager.playDjRadio(track) } } }
             if (onArtist != null && track.artistSourceId != null) item("Voir l'artiste") { onArtist(track) }

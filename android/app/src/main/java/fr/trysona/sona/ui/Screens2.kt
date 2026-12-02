@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
@@ -35,6 +36,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +85,7 @@ fun HomeScreen(nav: Nav) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ScreenTitle("Écouter") }
+                IconButton(nav.party) { Icon(Icons.Filled.Groups, "Écoute ensemble", tint = Color.White) }
                 IconButton(nav.settings) { Icon(Icons.Filled.Settings, "Réglages", tint = Color.White) }
             }
         }
@@ -352,6 +355,8 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item { ToggleRow("Lecture automatique", "Quand la file se termine, la radio du dernier titre continue.", autoplay) { autoplay = it; Prefs.putBool("autoplay", it); scope.launch { runCatching { SonaApi.updateSettings(autoplay = it) } } } }
+        item { SettingsTitle("Téléchargements") }
+        item { var wifi by remember { mutableStateOf(fr.trysona.sona.player.DownloadManager.wifiOnly) }; ToggleRow("Télécharger en Wi-Fi uniquement", "Pas de téléchargement en données mobiles.", wifi) { wifi = it; fr.trysona.sona.player.DownloadManager.wifiOnly = it } }
         item { SettingsTitle("Serveur") }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -378,5 +383,29 @@ private fun ToggleRow(title: String, detail: String, value: Boolean, onChange: (
             Text(detail, style = Typo.rowSubtitle, color = Tone.secondary)
         }
         Switch(value, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Color.White, checkedThumbColor = Color.Black))
+    }
+}
+
+// MARK: - Téléchargements
+
+@Composable
+fun DownloadsList(nav: Nav) {
+    val s by fr.trysona.sona.player.DownloadManager.state.collectAsState()
+    val tracks = s.items.map { it.track }
+    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text("${tracks.size} titres · ${"%.1f".format(fr.trysona.sona.player.DownloadManager.totalBytes() / 1_048_576.0)} Mo", style = Typo.rowSubtitle, color = Tone.secondary)
+                if (tracks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    PillButton("Lecture", { PlayerManager.play(tracks, 0, "Téléchargés") }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
+                    PillButton("Tout supprimer", { fr.trysona.sona.player.DownloadManager.removeAll() }, Modifier.weight(1f), secondary = true)
+                }
+            }
+        }
+        if (s.queue.isNotEmpty()) {
+            item { SectionTitle("En attente") }
+            items(s.queue) { t -> Text("${t.title} — ${s.failures[t.id] ?: if (s.activeId == t.id) "téléchargement…" else "en file"}", color = Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+        }
+        itemsIndexed(tracks) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, "Téléchargés") }, onArtist = nav::artist, onAlbum = nav::album) }
     }
 }

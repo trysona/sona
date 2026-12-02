@@ -17,6 +17,7 @@ class SonaApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AuthManager.init(this)
         PlayerManager.init(this)
+        fr.trysona.sona.player.DownloadManager.init(this)
     }
 
     /** Pochettes et photos rechargées sans cesse en défilant : cache mémoire + disque généreux. */
