@@ -97,13 +97,16 @@ fun ScreenTitle(text: String) = Text(text, style = Typo.largeTitle, color = Tone
 @Composable
 fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null, content: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var addToList by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Box {
         content { open = true }
+        if (addToList) AddToPlaylistDialog(listOf(track)) { addToList = false }
         DropdownMenu(open, { open = false }, containerColor = Color(0xFF1C1C1E)) {
             @Composable fun item(label: String, action: () -> Unit) = DropdownMenuItem(text = { Text(label, color = Color.White) }, onClick = { open = false; action() })
             item("Lire ensuite") { PlayerManager.playNext(listOf(track)) }
             item("Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
+            item("Ajouter à une playlist") { addToList = true }
             item("Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
             item("Lancer la radio du titre") { scope.launch { runCatching { PlayerManager.playDjRadio(track) } } }
             if (onArtist != null && track.artistSourceId != null) item("Voir l'artiste") { onArtist(track) }

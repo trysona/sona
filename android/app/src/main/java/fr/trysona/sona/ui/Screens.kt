@@ -69,6 +69,9 @@ class Nav(
     val album: (source: String, id: String) -> Unit,
     val playlist: (source: String, id: String) -> Unit,
     val artist: (source: String, id: String) -> Unit,
+    val userPlaylist: (Int) -> Unit,
+    val friend: (Int) -> Unit,
+    val settings: () -> Unit,
     val back: () -> Unit,
 ) {
     fun artist(t: Track) { t.artistSourceId?.let { artist(t.artistRouteSource, it) } }
@@ -213,10 +216,10 @@ fun SearchScreen(nav: Nav) {
 @Composable
 fun LibraryScreen(nav: Nav) {
     var kind by rememberSaveable { mutableStateOf("track") }
-    val kinds = listOf("track" to "Titres", "album" to "Albums", "artist" to "Artistes", "playlist" to "Playlists")
+    val kinds = listOf("track" to "Titres", "album" to "Albums", "artist" to "Artistes", "playlist" to "Playlists", "mine" to "Mes playlists")
     var refresh by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    val page by load(kind to refresh) { SonaApi.library(kind, 0, 200) }
+    val page by load(kind to refresh) { if (kind == "mine") fr.trysona.sona.net.LibraryPage() else SonaApi.library(kind, 0, 200) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenTitle("Bibliothèque")
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -225,6 +228,7 @@ fun LibraryScreen(nav: Nav) {
                     selectedContainerColor = Color.White, selectedLabelColor = Color.Black, containerColor = Tone.surface, labelColor = Color.White))
             }
         }
+        if (kind == "mine") { MyPlaylistsList(nav); return@Column }
         Loaded(page) { p ->
             if (p.items.isEmpty()) EmptyState("Rien ici pour l'instant", "Ajoute des titres, albums et artistes depuis leur menu.")
             else {

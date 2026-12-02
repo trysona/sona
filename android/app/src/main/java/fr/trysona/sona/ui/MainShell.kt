@@ -51,6 +51,9 @@ enum class AppTab(val title: String, val icon: ImageVector) {
 }
 
 sealed interface Dest {
+    data class UserPlaylist(val id: Int) : Dest
+    data class Friend(val id: Int) : Dest
+    data object Settings : Dest
     data class Album(val source: String, val id: String, val playlist: Boolean) : Dest
     data class Artist(val source: String, val id: String) : Dest
 }
@@ -67,6 +70,9 @@ fun MainShell(startOnLibrary: Boolean = false) {
         album = { s, i -> stack += Dest.Album(s, i, false) },
         playlist = { s, i -> stack += Dest.Album(s, i, true) },
         artist = { s, i -> stack += Dest.Artist(s, i) },
+        userPlaylist = { stack += Dest.UserPlaylist(it) },
+        friend = { stack += Dest.Friend(it) },
+        settings = { stack += Dest.Settings },
         back = { if (stack.isNotEmpty()) stack.removeLast() },
     )
     // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
@@ -98,12 +104,15 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 when (val d = stack.lastOrNull()) {
                     is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
                     is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
+                    is Dest.UserPlaylist -> UserPlaylistScreen(d.id, nav)
+                    is Dest.Friend -> FriendScreen(d.id, nav)
+                    Dest.Settings -> SettingsScreen(nav)
                     null -> when (tab) {
                         AppTab.Home -> HomeScreen(nav)
                         AppTab.Library -> LibraryScreen(nav)
                         AppTab.Search -> SearchScreen(nav)
-                        AppTab.Friends -> EmptyState("Amis", "Bientôt.")
-                        AppTab.Stats -> EmptyState("Stats", "Bientôt.")
+                        AppTab.Friends -> FriendsScreen(nav)
+                        AppTab.Stats -> StatsScreen(nav)
                     }
                 }
             }
@@ -114,28 +123,6 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 onOpenArtist = { t -> nav.artist(t) },
                 onOpenAlbum = { t -> nav.album(t) },
             )
-        }
-    }
-}
-
-/** Accueil provisoire (étape 4 : reprendre l'écoute, mixes, titre du jour…) : les radios par genre. */
-@Composable
-fun HomeScreen(nav: Nav) {
-    val radios by load(Unit) { SonaApi.radioGroups() }
-    val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle("Écouter")
-        Loaded(radios) { groups ->
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                groups.forEach { g ->
-                    item { SectionTitle(g.title) }
-                    item {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(g.radios) { r -> Tile(r.title, null, r.pictureUrl) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } } }
-                        }
-                    }
-                }
-            }
         }
     }
 }
