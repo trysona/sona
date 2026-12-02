@@ -148,6 +148,7 @@ data class PlayPayload(
     @SerialName("duration_seconds") val durationSeconds: Int? = null,
     @SerialName("listened_seconds") val listenedSeconds: Int,
     @SerialName("played_at") val playedAt: String,
+    val lat: Double? = null, val lon: Double? = null,
 )
 
 @Serializable

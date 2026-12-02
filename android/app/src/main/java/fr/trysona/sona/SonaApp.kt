@@ -2,6 +2,7 @@ package fr.trysona.sona
 
 import android.app.Application
 import coil3.ImageLoader
+import kotlinx.coroutines.launch
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -10,6 +11,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import fr.trysona.sona.auth.AuthManager
 import fr.trysona.sona.net.Api
+import fr.trysona.sona.net.partiesActive
 import fr.trysona.sona.player.PlayerManager
 
 class SonaApp : Application(), SingletonImageLoader.Factory {
@@ -19,6 +21,18 @@ class SonaApp : Application(), SingletonImageLoader.Factory {
         PlayerManager.init(this)
         fr.trysona.sona.system.Notifs.schedule(this)
         fr.trysona.sona.system.WakeAlarm.schedule(this)
+        // Sessions d'écoute ensemble lancées par des amis : notification (tant que l'appli tourne), comme sur iOS.
+        val seen = mutableSetOf<String>()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+            while (true) {
+                kotlinx.coroutines.delay(120_000)
+                if (!fr.trysona.sona.system.Notifs.friends || !fr.trysona.sona.net.Prefs.hasCredentials) continue
+                runCatching { with(fr.trysona.sona.net.SonaApi) { partiesActive() } }.getOrNull()?.filter { !it.joined }?.forEach { p ->
+                    if (seen.add(p.code)) fr.trysona.sona.system.Notifs.post(this@SonaApp, 100 + seen.size, "Écoute ensemble", "${p.hostName ?: "Un ami"} a lancé une session", "encre://party?code=${p.code}")
+                }
+            }
+        }
+        fr.trysona.sona.system.CarMode.register(this)
         fr.trysona.sona.player.Karaoke.start()
         fr.trysona.sona.player.DownloadManager.init(this)
     }

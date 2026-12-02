@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -145,7 +146,7 @@ private enum class PlayerPage { Cover, Lyrics, Queue }
 
 /** Lecteur plein écran : fond aux couleurs de la pochette, pochette qui se rétracte en pause, glisser pour changer de titre. */
 @Composable
-fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: (Track) -> Unit) {
+fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: (Track) -> Unit, onOpenMoments: () -> Unit = {}) {
     val s by PlayerManager.state.collectAsStateCompat()
     val track = s.current ?: run { LaunchedEffect(Unit) { onClose() }; return }
     val base = rememberCoverColor(track.coverUrl)
@@ -188,6 +189,7 @@ fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: 
                     }
                 }
             }
+            if (page == PlayerPage.Cover) TextButton({ onClose(); onOpenMoments() }) { Text("✨ Moments", color = Tone.secondary) }
             SeekBar()
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 IconButton(PlayerManager::previous, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Précédent", tint = Color.White, modifier = Modifier.size(40.dp)) }

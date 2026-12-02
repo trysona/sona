@@ -220,6 +220,7 @@ fun StatsScreen(nav: Nav) {
                         Metric("${r.plays}", "écoutes"); Metric("${r.minutes}", "minutes"); Metric("${r.artists}", "artistes"); Metric("${r.streakDays}", "jours d'affilée")
                     }
                 }
+                item { PillButton("Carte d'écoute", { nav.open("map") }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), secondary = true) }
                 if (period != "day") item { PillButton("Voir mon récap", { nav.open("recap|$period|$offset") }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), secondary = true) }
                 if (r.topArtists.isNotEmpty()) item { SectionTitle("Artistes") }
                 items(r.topArtists.take(5)) { a -> CardRow(a.name, "${a.plays} écoutes · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, circle = true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
@@ -378,9 +379,11 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item { ToggleRow("Lecture automatique", "Quand la file se termine, la radio du dernier titre continue.", autoplay) { autoplay = it; Prefs.putBool("autoplay", it); scope.launch { runCatching { SonaApi.updateSettings(autoplay = it) } } } }
+        item { LocationToggle() }
         item { SettingsTitle("Notifications") }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.recaps) }; ToggleRow("Récaps de la semaine et du mois", "Le lundi et le 1er du mois.", v) { v = it; fr.trysona.sona.system.Notifs.recaps = it } }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.releases) }; ToggleRow("Nouvelles sorties de mes artistes", "Quand un artiste de ta bibliothèque sort un titre.", v) { v = it; fr.trysona.sona.system.Notifs.releases = it } }
+        item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.friends) }; ToggleRow("Parties lancées par mes amis", "Une notification quand un ami lance une écoute ensemble (appli ouverte ou en lecture).", v) { v = it; fr.trysona.sona.system.Notifs.friends = it } }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.dailyTrack) }; ToggleRow("Titre du jour", "Chaque matin vers 9 h 30.", v) { v = it; fr.trysona.sona.system.Notifs.dailyTrack = it } }
         item { SettingsTitle("Apparence") }
         item { var v by remember { mutableStateOf(Look.gtaEnabled) }; ToggleRow("Thème GTA VI", "Toute l'appli passe à Vice City quand un titre de GTA VI joue.", v) { v = it; Look.gtaEnabled = it } }
@@ -443,3 +446,14 @@ fun DownloadsList(nav: Nav) {
 
 @Composable
 private fun LinkRow(title: String, onClick: () -> Unit) = Text(title, style = Typo.rowTitle, color = Color.White, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp))
+
+@Composable
+private fun LocationToggle() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(fr.trysona.sona.player.Scrobbler.mapPlays) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    ToggleRow("Placer mes écoutes sur la carte", "Lieu arrondi à ~1 km, jamais plus précis.", on) {
+        on = it; fr.trysona.sona.player.Scrobbler.mapPlays = it
+        if (it && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) permission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+}

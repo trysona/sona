@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import fr.trysona.sona.net.SonaApi
+import fr.trysona.sona.net.dailyTrack
+import fr.trysona.sona.net.mixes
+import fr.trysona.sona.net.openShare
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 
@@ -84,6 +87,26 @@ fun MainShell(startOnLibrary: Boolean = false) {
         back = { if (stack.isNotEmpty()) stack.removeLast() },
     )
     // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
+    // Liens encre://… (notifications, widget, raccourcis) : mêmes destinations que sur iOS.
+    val link by fr.trysona.sona.system.DeepLinks.pending.collectAsStateCompat()
+    androidx.compose.runtime.LaunchedEffect(link) {
+        val uri = link ?: return@LaunchedEffect
+        fr.trysona.sona.system.DeepLinks.pending.value = null
+        showPlayer = false
+        stack.clear()
+        when (uri.host) {
+            "recap" -> nav.open("recap|${if (uri.getQueryParameter("period") == "week") "week" else "month"}|-1")
+            "album" -> { val s = uri.getQueryParameter("source"); val i = uri.getQueryParameter("id"); if (s != null && i != null) { tab = AppTab.Home; stacks.getValue(AppTab.Home) += Dest.Album(s, i, false) } }
+            "party" -> { uri.getQueryParameter("code")?.let { fr.trysona.sona.party.PartyManager.join(it) }; nav.party() }
+            "daily" -> runCatching { with(SonaApi) { dailyTrack().track } }.getOrNull()?.let { PlayerManager.play(listOf(it), 0, "Titre du jour"); showPlayer = true }
+            "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { if (PlayerManager.state.value.current != null) PlayerManager.player.play() else runCatching { with(SonaApi) { mixes().firstOrNull()?.tracks } }.getOrNull()?.let { PlayerManager.play(it, 0, "Mode voiture") } } }
+            "shazam" -> nav.open("recognize")
+            "devices" -> nav.open("devices")
+            "share" -> uri.getQueryParameter("token")?.let { t -> runCatching { with(SonaApi) { openShare(t) } }.getOrNull()?.let { c -> PlayerManager.play(c.tracks, 0, c.title); showPlayer = true } }
+            "player" -> if (PlayerManager.state.value.current != null) showPlayer = true
+            "djradio" -> PlayerManager.state.value.current?.let { runCatching { PlayerManager.playDjRadio(it) }; showPlayer = true }
+        }
+    }
     LoginRequestDialog()
     BackHandler(showPlayer) { showPlayer = false }
     BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
@@ -96,7 +119,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
             containerColor = Color.Transparent,
             bottomBar = {
                 Column {
-                    if (player.current != null) MiniPlayer { showPlayer = true }
+                    val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
+                    if (remote != null) RemoteMiniPlayer() else if (player.current != null) MiniPlayer { showPlayer = true }
                     NavigationBar(containerColor = Color(0xFF0B0B0B), contentColor = Color.White) {
                         AppTab.entries.forEach { t ->
                             NavigationBarItem(
@@ -126,6 +150,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
                         "devices" -> DevicesScreen(nav)
                         "car" -> CarScreen(nav); "wake" -> WakeScreen(nav)
                         "discover" -> DiscoverScreen(nav); "challenges" -> ChallengesScreen(nav)
+                        "moments" -> MomentsScreen(nav); "map" -> MapScreen(nav)
                         "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
                         else -> if (d.name.startsWith("import|")) ImportReportScreen(d.name.substringAfter("|").toInt(), nav) else if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")
                     }
@@ -144,6 +169,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 onClose = { showPlayer = false },
                 onOpenArtist = { t -> nav.artist(t) },
                 onOpenAlbum = { t -> nav.album(t) },
+                onOpenMoments = { nav.open("moments") },
             )
         }
     }

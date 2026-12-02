@@ -118,6 +118,8 @@ fun LoginScreen() {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(16.dp))
             Text("Connexion au serveur…", style = Typo.rowSubtitle, color = Tone.secondary)
         }
+        val lastfm by AuthManager.lastfmEnabled.collectAsState()
+        if (lastfm) PillButton("Se connecter avec Last.fm", { scope.launch { AuthManager.signInWithLastfm(context) } }, Modifier.padding(top = 8.dp), secondary = true)
         error?.let { Text(it, style = Typo.rowSubtitle, color = Tone.danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
         if (showServer) {
             field("Adresse du serveur", server, { server = it })

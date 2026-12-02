@@ -70,5 +70,6 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("wake", false) == true) lifecycleScope.launch { runCatching { fr.trysona.sona.player.PlayerManager.startWake(fr.trysona.sona.net.SonaApi.let { api -> with(api) { mixes().firstOrNull()?.tracks ?: listOfNotNull(dailyTrack().track) } }) } }
         val data = intent?.data ?: return
         if (data.scheme == "sona" && data.host == "auth") SupabaseAuth.onCallback(data)
+        fr.trysona.sona.system.DeepLinks.handle(data)
     }
 }

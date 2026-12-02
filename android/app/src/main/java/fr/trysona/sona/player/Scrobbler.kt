@@ -28,6 +28,22 @@ object Scrobbler {
 
     private fun save(list: List<PlayPayload>) = Prefs.putString(key, Api.json.encodeToString(serializer, list))
 
+
+    var mapPlays: Boolean
+        get() = Prefs.getBool("mapPlays", true)
+        set(v) = Prefs.putBool("mapPlays", v)
+
+    /** Lieu de l\x27écoute pour la carte : seulement si la localisation est autorisée et l\x27option active, arrondi à ~1 km. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun place(): Pair<Double, Double>? {
+        if (!mapPlays) return null
+        val ctx = PlayerManager.appContext
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val lm = ctx.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+        val loc = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER).firstNotNullOfOrNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() } ?: return null
+        if (System.currentTimeMillis() - loc.time > 3 * 3600_000L) return null
+        return Math.round(loc.latitude * 100) / 100.0 to Math.round(loc.longitude * 100) / 100.0
+    }
     fun qualifies(listened: Double, duration: Double) = duration > 30 && listened >= minOf(duration / 2, 240.0)
 
     @Synchronized
@@ -36,7 +52,7 @@ object Scrobbler {
         val list = load()
         list += PlayPayload(
             track.title, track.artist, track.album, track.source, track.sourceId, track.artistSourceId, track.albumSourceId,
-            track.coverUrl, track.durationSeconds, listened.toInt(), startedAt.toString(),
+            track.coverUrl, track.durationSeconds, listened.toInt(), startedAt.toString(), place()?.first, place()?.second,
         )
         save(list)
         flush()

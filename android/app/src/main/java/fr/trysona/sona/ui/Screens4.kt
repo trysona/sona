@@ -94,6 +94,7 @@ fun CarScreen(nav: Nav) {
     androidx.compose.runtime.DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth()) { IconButton(nav.back) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) } }
+        CarDevicePicker()
         Artwork(s.current?.coverUrl, 220.dp, corner = 20.dp)
         Text(s.current?.title ?: "Rien en lecture", style = Typo.largeTitle, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
         Text(s.current?.artist ?: "", style = Typo.title, color = Tone.secondary, maxLines = 1)

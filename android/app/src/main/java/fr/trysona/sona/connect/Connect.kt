@@ -75,6 +75,9 @@ object ConnectManager {
     val activeDeviceId = MutableStateFlow<String?>(null)
     val loginRequest = MutableStateFlow<DeviceLoginRequest?>(null)
     val message = MutableStateFlow<String?>(null)
+    /** Appareil piloté depuis ce téléphone (mini-télécommande), gardé d'un lancement à l'autre. */
+    val remoteTarget = MutableStateFlow(Prefs.getString("connect.target").ifEmpty { null })
+    fun setRemote(id: String?) { remoteTarget.value = id; Prefs.putString("connect.target", id ?: "") }
     @Volatile var foreground = false
     private var loop: Job? = null
     private val answered = mutableSetOf<String>()

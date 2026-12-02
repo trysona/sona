@@ -21,6 +21,7 @@ data class AppAccount(
 @Serializable
 data class AuthConfig(
     @SerialName("lastfm_enabled") val lastfmEnabled: Boolean = false,
+    @SerialName("api_key") val apiKey: String? = null,
     @SerialName("supabase_url") val supabaseUrl: String? = null,
     @SerialName("supabase_anon_key") val supabaseAnonKey: String? = null,
 )

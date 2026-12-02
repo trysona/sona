@@ -6,6 +6,7 @@ import fr.trysona.sona.net.ApiError
 import fr.trysona.sona.net.AppAccount
 import fr.trysona.sona.net.AuthConfig
 import fr.trysona.sona.net.Prefs
+import fr.trysona.sona.net.loginWithLastfm
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -96,6 +97,7 @@ object AuthManager {
         val config = runCatching { Api.get<AuthConfig>("/auth/config", authenticated = false) }.getOrNull() ?: return
         SupabaseAuth.configure(config.supabaseUrl, config.supabaseAnonKey)
         supabaseEnabled.value = SupabaseAuth.configured
+        lastfmEnabled.value = config.lastfmEnabled
     }
 
     suspend fun signIn(email: String, password: String) = run { SupabaseAuth.signIn(email, password) }
@@ -110,6 +112,29 @@ object AuthManager {
         } catch (e: Exception) {
             error.value = e.message
         } finally { working.value = false }
+    }
+
+    val lastfmEnabled = MutableStateFlow(false)
+
+    /** « Se connecter avec Last.fm » : page Last.fm dans un onglet, retour du serveur sur `encre://lastfm?token=…`, puis échange. */
+    suspend fun signInWithLastfm(context: Context) {
+        working.value = true; error.value = null
+        try {
+            val config = Api.get<AuthConfig>("/auth/config", authenticated = false)
+            val key = config.apiKey
+            if (!config.lastfmEnabled || key == null) { error.value = "La connexion Last.fm n'est pas configurée sur le serveur."; return }
+            val wait = kotlinx.coroutines.CompletableDeferred<android.net.Uri>()
+            fr.trysona.sona.system.DeepLinks.lastfm = { wait.complete(it) }
+            val url = android.net.Uri.parse("https://www.last.fm/api/auth/").buildUpon().appendQueryParameter("api_key", key)
+                .appendQueryParameter("cb", Prefs.baseUrl + "/auth/lastfm/callback").build()
+            androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, url)
+            val back = try { wait.await() } finally { fr.trysona.sona.system.DeepLinks.lastfm = null }
+            val token = back.getQueryParameter("token")
+            if (token == null) { error.value = "Last.fm n'a pas renvoyé d'autorisation."; return }
+            val login = fr.trysona.sona.net.SonaApi.let { with(it) { loginWithLastfm(token) } }
+            Prefs.sessionToken = login.sessionToken
+            apply(login.account)
+        } catch (e: Exception) { error.value = e.message } finally { working.value = false }
     }
 
     /** « J'ai un jeton » : l'ancien jeton unique du serveur, réservé à l'administrateur. */

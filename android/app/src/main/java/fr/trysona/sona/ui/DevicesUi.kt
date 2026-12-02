@@ -1,5 +1,6 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ fun DevicesScreen(nav: Nav) {
                 Text(d.name + if (d.playing) "  ▶" else "", style = Typo.rowTitle, color = Color.White)
                 d.track?.let { Text("${it.title} — ${it.artist}", style = Typo.rowSubtitle, color = Tone.secondary) }
                 Row {
+                    TextButton({ ConnectManager.setRemote(d.id) }) { Text("Piloter") }
                     TextButton({ ConnectManager.command(d.id, "toggle") }) { Text(if (d.playing) "Pause" else "Lecture") }
                     TextButton({ ConnectManager.command(d.id, "previous") }) { Text("⏮") }
                     TextButton({ ConnectManager.command(d.id, "next") }) { Text("⏭") }
@@ -96,4 +98,25 @@ fun LoginRequestDialog() {
         text = { Text("Le code affiché sur son écran doit être ${r.userCode}. Si tu ne reconnais pas l'appareil, refuse.", color = Tone.secondary) },
         confirmButton = { TextButton({ ConnectManager.answerLogin(r, true) }) { Text("Autoriser") } },
         dismissButton = { TextButton({ ConnectManager.answerLogin(r, false) }) { Text("Refuser") } })
+}
+
+/** Mini-télécommande : la musique joue sur un autre appareil (PC, casque…) que ce téléphone pilote. */
+@Composable
+fun RemoteMiniPlayer() {
+    val target by ConnectManager.remoteTarget.collectAsState()
+    val devices by ConnectManager.devices.collectAsState()
+    val device = devices.firstOrNull { it.id == target } ?: return
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).background(Color(0xFF1C1C1E), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Artwork(device.track?.coverUrl, 44.dp, corner = 6.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(device.track?.title ?: "Rien en lecture", style = Typo.rowTitle, color = Color.White, maxLines = 1)
+            Text("Sur ${device.name}", style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1)
+        }
+        TextButton({ ConnectManager.command(device.id, "toggle") }) { Text(if (device.playing) "⏸" else "▶", color = Color.White) }
+        TextButton({ ConnectManager.command(device.id, "next") }) { Text("⏭", color = Color.White) }
+        TextButton({ ConnectManager.setRemote(null) }) { Text("✕", color = Tone.tertiary) }
+    }
 }
