@@ -108,10 +108,13 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
 @Composable
 fun ScreenTitle(text: String) = ScreenHeader(text)
 
+/** Une entrée de plus dans le menu d'un titre (celles du lecteur). */
+class MenuExtra(val icon: ImageVector, val label: String, val action: () -> Unit)
+
 /** Actions d'un titre (menu ⋯ ou appui long) : une feuille qui monte du bas, le titre en tête. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null, content: @Composable (open: () -> Unit) -> Unit) {
+fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null, extras: List<MenuExtra> = emptyList(), content: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -140,6 +143,7 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
             else item(Icons.Rounded.Download, "Télécharger") { DownloadManager.enqueue(listOf(track)) }
             item(Icons.Rounded.FavoriteBorder, "Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
             item(Icons.Rounded.Share, "Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
+            extras.forEach { item(it.icon, it.label, action = it.action) }
             if (onArtist != null && track.artistSourceId != null) item(Icons.Rounded.Person, "Voir l'artiste") { onArtist(track) }
             if (onAlbum != null && track.albumSourceId != null) item(Icons.Rounded.Album, "Voir l'album") { onAlbum(track) }
             if (onRemove != null) item(Icons.Rounded.Delete, "Retirer", Tone.danger, onRemove)

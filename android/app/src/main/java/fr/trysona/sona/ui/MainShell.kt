@@ -168,6 +168,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 onOpenArtist = { t -> nav.artist(t) },
                 onOpenAlbum = { t -> nav.album(t) },
                 onOpenMoments = { nav.open("moments") },
+                onOpenDevices = { nav.open("devices") },
+                onOpenCar = { nav.open("car") },
             )
         }
     }
@@ -182,7 +184,7 @@ fun PageTitleBar(title: String, nav: Nav) = BackHeader(title, nav.back)
 private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
-        if (remote != null) RemoteMiniPlayer() else if (hasTrack) MiniPlayer(openPlayer)
+        if (remote != null) RemoteMiniPlayer() else if (hasTrack) MiniPlayer(onOpen = openPlayer)
         Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) {
             AppTab.entries.forEach { t ->
                 val on = t == tab
