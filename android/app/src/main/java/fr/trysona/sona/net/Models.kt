@@ -14,7 +14,13 @@ data class AppAccount(
     @SerialName("scrobble_to_lastfm") val scrobbleToLastfm: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("share_listening") val shareListening: Boolean? = null,
+    /** Compte Sona (et non un ancien compte Last.fm). */
+    val sona: Boolean? = null,
+    /** Propriétaire de Sona ; absent des anciens serveurs : les administrateurs en tiennent lieu. */
+    @SerialName("is_owner") val isOwner: Boolean? = null,
 ) {
+    val managesPlayback: Boolean get() = isOwner ?: isAdmin
+    val kindLabel: String get() = if (sona == true) "Compte Sona" else "Last.fm · $username"
     val name: String get() = displayName ?: username
 }
 

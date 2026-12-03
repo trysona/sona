@@ -130,6 +130,7 @@ object DownloadManager {
         }
         val target = File(dir, name)
         tmp.renameTo(target)
+        if (_state.value.queue.none { it.id == track.id }) { target.delete(); return@withContext }
         _state.update { it.copy(items = listOf(Item(track, name, target.length(), System.currentTimeMillis())) + it.items.filterNot { i -> i.track.id == track.id }) }
     }
 }

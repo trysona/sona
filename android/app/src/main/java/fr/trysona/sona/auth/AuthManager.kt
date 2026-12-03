@@ -104,6 +104,9 @@ object AuthManager {
     suspend fun account(action: suspend () -> Unit): Boolean { run(action); return error.value == null }
     suspend fun signIn(provider: String, context: Context) = run { SupabaseAuth.signIn(provider, context) }
 
+    /** Retour arrivé après coup (appli fermée ou revenue au premier plan entre-temps). */
+    suspend fun resumeOAuth(callback: android.net.Uri) = run { SupabaseAuth.finishOAuth(callback) }
+
     private suspend fun run(action: suspend () -> Unit) {
         working.value = true; error.value = null
         try {
@@ -148,6 +151,9 @@ object AuthManager {
     }
 
     suspend fun signOut() {
+        // La musique s'arrête et la file n'est pas reproposée au compte suivant.
+        fr.trysona.sona.player.PlayerManager.forgetAccount()
+        fr.trysona.sona.connect.ConnectManager.setRemote(null)
         SupabaseAuth.signOut()
         Prefs.sessionToken = ""; Prefs.token = ""; cached = null
         _state.value = AuthState.SignedOut

@@ -144,14 +144,19 @@ object ConnectManager {
         }
     }
 
-    fun command(target: String, action: String, position: Double? = null, volume: Double? = null, index: Int? = null, queue: List<Track>? = null, name: String? = null) {
+    fun command(target: String, action: String, position: Double? = null, volume: Double? = null, index: Int? = null, queue: List<Track>? = null, name: String? = null, done: () -> Unit = {}) {
         scope.launch {
-            runCatching {
+            try {
                 Api.send("/connect/command", "POST", body = Api.json.encodeToString(buildJsonObject {
                     put("device_id", deviceId); put("target", target); put("action", action)
                     position?.let { put("position", it) }; volume?.let { put("volume", it) }; index?.let { put("index", it) }; name?.let { put("name", it) }
                     queue?.let { put("queue", Api.json.encodeToJsonElement(ListSerializer(Track.serializer()), it)) }
                 }))
+                // Position et volume choisis restent à l'écran : le curseur ne revient pas en arrière.
+                devices.value = devices.value.map { if (it.id == target) it.copy(position = position ?: it.position, volume = volume ?: it.volume) else it }
+                done()
+            } catch (e: Exception) {
+                message.value = if (action == "transfer") e.message else "${devices.value.firstOrNull { it.id == target }?.name ?: "L'appareil"} ne répond pas"
             }
             delay(200); sync()
         }
@@ -168,8 +173,7 @@ object ConnectManager {
     fun sendTo(device: ConnectDevice) {
         val s = PlayerManager.state.value
         if (s.queue.isEmpty()) return
-        command(device.id, "transfer", position = PlayerManager.positionMs() / 1000.0, index = s.index, queue = s.queue, name = s.contextName)
-        PlayerManager.player.pause()
+        command(device.id, "transfer", position = PlayerManager.positionMs() / 1000.0, index = s.index, queue = s.queue, name = s.contextName) { PlayerManager.player.pause() }
     }
 
     fun answerLogin(request: DeviceLoginRequest, approve: Boolean) {

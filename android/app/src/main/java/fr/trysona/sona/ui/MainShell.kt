@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import fr.trysona.sona.net.SonaApi
-import fr.trysona.sona.net.dailyTrack
 import fr.trysona.sona.net.mixes
 import fr.trysona.sona.net.openShare
 import fr.trysona.sona.player.PlayerManager
@@ -98,13 +97,11 @@ fun MainShell(startOnLibrary: Boolean = false) {
             "recap" -> nav.open("recap|${if (uri.getQueryParameter("period") == "week") "week" else "month"}|-1")
             "album" -> { val s = uri.getQueryParameter("source"); val i = uri.getQueryParameter("id"); if (s != null && i != null) { tab = AppTab.Home; stacks.getValue(AppTab.Home) += Dest.Album(s, i, false) } }
             "party" -> { uri.getQueryParameter("code")?.let { fr.trysona.sona.party.PartyManager.join(it) }; nav.party() }
-            "daily" -> runCatching { with(SonaApi) { dailyTrack().track } }.getOrNull()?.let { PlayerManager.play(listOf(it), 0, "Titre du jour"); showPlayer = true }
             "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { if (PlayerManager.state.value.current != null) PlayerManager.player.play() else runCatching { with(SonaApi) { mixes().firstOrNull()?.tracks } }.getOrNull()?.let { PlayerManager.play(it, 0, "Mode voiture") } } }
             "shazam" -> nav.open("recognize")
             "devices" -> nav.open("devices")
             "share" -> uri.getQueryParameter("token")?.let { t -> runCatching { with(SonaApi) { openShare(t) } }.getOrNull()?.let { c -> PlayerManager.play(c.tracks, 0, c.title); showPlayer = true } }
             "player" -> if (PlayerManager.state.value.current != null) showPlayer = true
-            "djradio" -> PlayerManager.state.value.current?.let { runCatching { PlayerManager.playDjRadio(it) }; showPlayer = true }
         }
     }
     LoginRequestDialog()
@@ -146,10 +143,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
                     Dest.Party -> PartyScreen(nav)
                     is Dest.Page -> when (d.name) {
                         "exclusives" -> ExclusivesScreen(nav); "shares" -> SharesScreen(nav); "public" -> PublicLinkScreen(nav)
-                        "recognize" -> RecognizeScreen(nav); "admin-streaming" -> AdminScreen(nav, true); "admin-accounts" -> AdminScreen(nav, false)
+                        "recognize" -> RecognizeScreen(nav); "admin-streaming" -> AdminScreen(nav)
                         "devices" -> DevicesScreen(nav)
                         "car" -> CarScreen(nav); "wake" -> WakeScreen(nav)
-                        "discover" -> DiscoverScreen(nav); "challenges" -> ChallengesScreen(nav)
+                        "discover" -> DiscoverScreen(nav)
                         "moments" -> MomentsScreen(nav); "map" -> MapScreen(nav)
                         "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
                         else -> if (d.name.startsWith("import|")) ImportReportScreen(d.name.substringAfter("|").toInt(), nav) else if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")

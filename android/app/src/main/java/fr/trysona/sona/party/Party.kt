@@ -87,10 +87,11 @@ object PartyManager {
     private suspend fun hostTick(s: PartyState) {
         val p = PlayerManager.state.value
         val cur = p.current
-        val key = Triple(cur?.id, !p.playing, PlayerManager.positionMs() / 5000)
+        val paused = !p.playing && !p.buffering
+        val key = Triple(cur?.id, paused, PlayerManager.positionMs() / 5000)
         if (key != lastSent) {
             lastSent = key
-            push(s.code, cur, PlayerManager.positionMs() / 1000.0, !p.playing)
+            push(s.code, cur, PlayerManager.positionMs() / 1000.0, paused)
         }
         // Titres proposés par les autres : repris dans la file de l'hôte.
         if (s.queue.isNotEmpty()) {

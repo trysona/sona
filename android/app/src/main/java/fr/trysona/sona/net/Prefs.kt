@@ -23,6 +23,10 @@ object Prefs {
         get() = sp.getString("sessionToken", "") ?: ""
         set(v) = sp.edit().putString("sessionToken", v).apply()
 
+    var oauthVerifier: String?
+        get() = sp.getString("oauthVerifier", null)
+        set(v) = sp.edit().putString("oauthVerifier", v).apply()
+
     var supabaseSession: String?
         get() = sp.getString("supabaseSession", null)
         set(v) = sp.edit().putString("supabaseSession", v).apply()

@@ -19,7 +19,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import fr.trysona.sona.auth.AuthManager
 import fr.trysona.sona.auth.AuthState
 import fr.trysona.sona.auth.SupabaseAuth
-import fr.trysona.sona.net.dailyTrack
 import fr.trysona.sona.net.mixes
 import fr.trysona.sona.ui.AppGate
 import fr.trysona.sona.ui.SonaTheme
@@ -68,9 +67,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        if (intent?.getBooleanExtra("wake", false) == true) lifecycleScope.launch { runCatching { fr.trysona.sona.player.PlayerManager.startWake(fr.trysona.sona.net.SonaApi.let { api -> with(api) { mixes().firstOrNull()?.tracks ?: listOfNotNull(dailyTrack().track) } }) } }
+        if (intent?.getBooleanExtra("wake", false) == true) lifecycleScope.launch { runCatching { fr.trysona.sona.player.PlayerManager.startWake(fr.trysona.sona.net.SonaApi.let { api -> with(api) { mixes().firstOrNull()?.tracks.orEmpty() } }) } }
         val data = intent?.data ?: return
-        if (data.scheme == "sona" && data.host == "auth") SupabaseAuth.onCallback(data)
+        if (data.scheme == "sona" && data.host == "auth" && !SupabaseAuth.onCallback(data)) lifecycleScope.launch { AuthManager.resumeOAuth(data) }
         fr.trysona.sona.system.DeepLinks.handle(data)
     }
 }

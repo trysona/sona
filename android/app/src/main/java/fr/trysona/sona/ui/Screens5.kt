@@ -26,12 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import fr.trysona.sona.net.SonaApi
-import fr.trysona.sona.net.challenges
 import fr.trysona.sona.net.fixImportItem
 import fr.trysona.sona.net.importReport
 import fr.trysona.sona.net.lovedImportStatus
-import fr.trysona.sona.net.memories
-import fr.trysona.sona.net.mood
 import fr.trysona.sona.net.releases
 import fr.trysona.sona.net.smartPlaylist
 import fr.trysona.sona.net.smartPlaylists
@@ -64,19 +61,14 @@ fun SmartList(nav: Nav) {
     Loaded(state) { list -> LazyColumn { items(list, key = { it.id }) { p -> CardRow(p.title, "${p.subtitle} · ${p.count} titres", p.covers.firstOrNull()) { open = p } } } }
 }
 
-/** Nouveautés de tes artistes, sorties annoncées, souvenirs et humeur du moment. */
+/** Nouveautés de tes artistes et sorties annoncées. */
 @Composable
 fun DiscoverScreen(nav: Nav) {
     val releases by load(Unit) { runCatching { SonaApi.releases() }.getOrDefault(emptyList()) }
     val upcoming by load(Unit) { runCatching { SonaApi.upcomingReleases() }.getOrDefault(emptyList()) }
-    val memories by load(Unit) { runCatching { SonaApi.memories() }.getOrDefault(emptyList()) }
-    val mood by load(Unit) { runCatching { SonaApi.mood() }.getOrNull() }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageTitleBar("Découvrir", nav)
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            (mood as? Load.Done)?.value?.takeIf { it.tracks.isNotEmpty() }?.let { m ->
-                item { CardRow("${m.emoji} ${m.title}", m.subtitle, m.tracks.firstOrNull()?.coverUrl) { PlayerManager.play(m.tracks, 0, m.title) } }
-            }
             (releases as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Nouvelles sorties") }
                 item { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list) { r -> Tile(r.title, "${r.artist} · ${r.ageLabel}", r.coverUrl) { nav.album(r.source, r.sourceId) } } } }
@@ -84,37 +76,6 @@ fun DiscoverScreen(nav: Nav) {
             (upcoming as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("À venir") }
                 items(list) { a -> CardRow(a.title, "${a.artist} · ${a.releaseDate ?: ""}", a.coverUrl) { nav.album(a.source, a.sourceId) } }
-            }
-            (memories as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
-                item { SectionTitle("Souvenirs") }
-                items(list, key = { it.yearsAgo }) { m -> CardRow("🕰️ ${m.label}", "${m.dateLabel} · ${m.plays} écoutes", m.tracks.firstOrNull()?.coverUrl) { PlayerManager.play(m.tracks, 0, m.label) } }
-            }
-        }
-    }
-}
-
-/** Défis de la semaine, badges et classements entre amis. */
-@Composable
-fun ChallengesScreen(nav: Nav) {
-    val state by load(Unit) { SonaApi.challenges() }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        PageTitleBar("Défis", nav)
-        Loaded(state) { c ->
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Text("${c.weekLabel} · encore ${c.endsInDays} j", style = Typo.rowSubtitle, color = Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp)) }
-                items(c.challenges, key = { it.id }) { ch ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text("${ch.icon} ${ch.title}" + if (ch.done) " ✓" else "", style = Typo.rowTitle, color = Color.White)
-                        LinearProgressIndicator({ (ch.value.toFloat() / ch.goal.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 4.dp), color = Color.White, trackColor = Tone.surfaceStrong)
-                        Text("${ch.value}/${ch.goal} ${ch.unit}", style = Typo.caption, color = Tone.secondary)
-                    }
-                }
-                item { SectionTitle("Badges") }
-                items(c.badges, key = { it.id }) { b -> Text("${b.icon} ${b.title} — ${b.description}" + if (b.earned) "  ✓" else "", color = if (b.earned) Color.White else Tone.tertiary, style = Typo.rowSubtitle, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-                c.friends?.boards?.forEach { board ->
-                    item { SectionTitle("${board.icon} ${board.title}") }
-                    itemsIndexed(board.ranking) { i, e -> Text("${i + 1}. ${e.name} — ${e.value} ${board.unit}" + if (e.me) " (toi)" else "", color = if (e.me) Color.White else Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp)) }
-                }
             }
         }
     }

@@ -3,9 +3,6 @@
     <shortcut android:shortcutId="recap" android:enabled="true" android:shortcutShortLabel="@string/sc_recap">
         <intent android:action="android.intent.action.VIEW" android:data="encre://recap?period=week" android:targetPackage="fr.trysona.sona" android:targetClass="fr.trysona.sona.MainActivity" />
     </shortcut>
-    <shortcut android:shortcutId="daily" android:enabled="true" android:shortcutShortLabel="@string/sc_daily">
-        <intent android:action="android.intent.action.VIEW" android:data="encre://daily" android:targetPackage="fr.trysona.sona" android:targetClass="fr.trysona.sona.MainActivity" />
-    </shortcut>
     <shortcut android:shortcutId="shazam" android:enabled="true" android:shortcutShortLabel="@string/sc_shazam">
         <intent android:action="android.intent.action.VIEW" android:data="encre://shazam" android:targetPackage="fr.trysona.sona" android:targetClass="fr.trysona.sona.MainActivity" />
     </shortcut>

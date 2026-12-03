@@ -61,8 +61,6 @@ suspend fun SonaApi.importPlaylist(url: String): UserPlaylist =
     Api.post("/me/playlists/import", Api.json.encodeToString(mapOf("url" to url)))
 suspend fun SonaApi.reimportPlaylist(id: Int): UserPlaylist = Api.post("/me/playlists/$id/sync")
 
-suspend fun SonaApi.adminAccounts(): List<AppAccount> = Api.get("/admin/accounts")
-suspend fun SonaApi.adminDecide(id: Int, action: String): AppAccount = Api.post("/admin/accounts/$id/$action")
 suspend fun SonaApi.streamingStatus(): StreamingStatus = Api.get("/admin/streaming")
 suspend fun SonaApi.streamingSelftest(): AdminResult = Api.post("/admin/streaming/selftest")
 

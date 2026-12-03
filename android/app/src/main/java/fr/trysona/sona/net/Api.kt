@@ -88,7 +88,8 @@ object Api {
         return when {
             status in setOf(502, 503, 504) && (text.isBlank() || text.startsWith("<")) ->
                 "Le serveur ne répond pas pour l'instant (il redémarre peut-être). Réessaie dans un moment."
-            status == 401 || status == 403 -> "Jeton refusé par le serveur."
+            status == 401 -> "Session expirée : reconnecte-toi."
+            status == 403 -> "Accès refusé."
             text.isBlank() || text.startsWith("<") -> "Erreur $status du serveur."
             else -> text.trim()
         }

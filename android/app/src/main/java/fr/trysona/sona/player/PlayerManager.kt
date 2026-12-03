@@ -119,7 +119,8 @@ object PlayerManager {
 
     /** Joue [tracks] à partir de [index]. [refill] : radio sans fin (tirage demandé quand la file s'épuise). */
     fun play(tracks: List<Track>, index: Int = 0, name: String? = null, refill: Refill? = null) {
-        val playable = tracks.filter { it.isReleased }
+        // Le même titre deux fois (playlist) ferait revenir « suivant » en arrière.
+        val playable = tracks.filter { it.isReleased }.distinctBy { it.id }
         if (playable.isEmpty()) return
         val start = tracks.getOrNull(index)?.let { s -> playable.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
         this.refill = refill
@@ -144,18 +145,23 @@ object PlayerManager {
         play(first, 0, name, fetch)
     }
 
-    suspend fun playDjRadio(seed: Track) = playStation("Radio · ${seed.title}") { played -> SonaApi.djRadio(seed, played) }
 
     fun playNext(tracks: List<Track>) = insert(tracks, atNext = true)
     fun playLater(tracks: List<Track>) = insert(tracks, atNext = false)
 
     private fun insert(tracks: List<Track>, atNext: Boolean) {
-        if (tracks.isEmpty()) return
         val s = _state.value
         if (s.queue.isEmpty()) { play(tracks); return }
-        val at = if (atNext) s.index + 1 else s.queue.size
-        _state.update { it.copy(queue = it.queue.toMutableList().apply { addAll(at, tracks) }) }
-        player.addMediaItems(at, tracks.map(::item))
+        // Un titre ne figure jamais deux fois : il quitte sa place avant d'en prendre une nouvelle.
+        val taken = (if (atNext) listOfNotNull(s.current) else listOfNotNull(s.current) + s.upNext).map { it.id }.toSet()
+        val fresh = tracks.distinctBy { it.id }.filter { it.id !in taken }
+        if (fresh.isEmpty()) return
+        val ids = fresh.map { it.id }.toSet()
+        for (i in s.queue.indices.reversed()) if (s.queue[i].id in ids) removeAt(i)
+        val now = _state.value
+        val at = if (atNext) now.index + 1 else now.queue.size
+        _state.update { it.copy(queue = it.queue.toMutableList().apply { addAll(at, fresh) }) }
+        player.addMediaItems(at, fresh.map(::item))
     }
 
     // MARK: - Commandes
@@ -165,6 +171,20 @@ object PlayerManager {
 
     /** Comme Musique : plus de 3 s écoulées, « précédent » revient au début du titre. */
     fun previous() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }
+    /** Le titre d'avant, même bien entamé (glissement du mini-lecteur) ; le début de celui-ci s'il n'y en a pas. */
+    fun previousTrack() { if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem() else player.seekTo(0) }
+    /** Y a-t-il un suivant ? En « répéter tout » ou en radio, toujours. */
+    val canNext get() = _state.value.upNext.isNotEmpty() || _state.value.repeat == Player.REPEAT_MODE_ALL || refill != null
+
+    /** Déconnexion : la musique s'arrête et la file est oubliée. */
+    fun forgetAccount() {
+        setSleepTimer(null)
+        listenTrack = null
+        refill = null; originalUpNext = null; played = mutableListOf()
+        player.stop(); player.clearMediaItems()
+        _state.value = PlayerState(repeat = player.repeatMode)
+    }
+
     fun seekTo(ms: Long) = player.seekTo(ms)
     fun skipTo(index: Int) { if (index in _state.value.queue.indices) { player.seekToDefaultPosition(index); player.play() } }
 
@@ -188,7 +208,11 @@ object PlayerManager {
         if (s.index !in s.queue.indices) return
         val head = s.queue.take(s.index + 1)
         val upcoming = s.queue.drop(s.index + 1)
-        val newUp = if (!s.shuffle) { originalUpNext = upcoming; upcoming.shuffled() } else (originalUpNext?.filter { o -> upcoming.any { it.id == o.id } } ?: upcoming)
+        val newUp = if (!s.shuffle) { originalUpNext = upcoming; upcoming.shuffled() } else {
+            // Un titre retiré pendant l'aléatoire ne revient pas ; un titre ajouté reste, à la suite.
+            val original = originalUpNext.orEmpty()
+            original.filter { o -> upcoming.any { it.id == o.id } } + upcoming.filter { u -> original.none { it.id == u.id } }
+        }
         _state.update { it.copy(queue = head + newUp, shuffle = !s.shuffle) }
         if (s.index + 1 < player.mediaItemCount) player.removeMediaItems(s.index + 1, player.mediaItemCount)
         player.addMediaItems(newUp.map(::item))
@@ -212,7 +236,7 @@ object PlayerManager {
 
     fun positionMs() = player.currentPosition
 
-    // MARK: - Fondu enchaîné (AutoMix léger), voix de DJ, karaoké
+    // MARK: - Fondu enchaîné (AutoMix léger), karaoké
 
     internal var dataFactory: androidx.media3.datasource.DataSource.Factory? = null
     internal lateinit var appContext: Context
@@ -224,11 +248,7 @@ object PlayerManager {
         set(v) = Prefs.putString("fadeSeconds", v.toString())
 
     private var fadeFactor = 1f
-    private var duckFactor = 1f
-    private fun applyVolume() { player.volume = (fadeFactor * duckFactor).coerceIn(0f, 1f) }
-
-    /** Baisse la musique le temps d'une annonce du DJ. */
-    fun setDucked(on: Boolean) { duckFactor = if (on) 0.25f else 1f; applyVolume() }
+    private fun applyVolume() { player.volume = fadeFactor.coerceIn(0f, 1f) }
 
     private fun tickFade() {
         if (waking) return
@@ -313,7 +333,6 @@ object PlayerManager {
             if (track != null) {
                 listenTrack = track; listenStart = Instant.now(); listened = 0.0; lastTick = if (player.isPlaying) System.currentTimeMillis() else 0L
                 played += track.id
-                DjVoice.trackStarted(track)
                 fr.trysona.sona.system.SonaWidget.update(appContext)
                 scope.launch(Dispatchers.IO) { runCatching { SonaApi.nowPlaying(track, 0.0) } }
                 if (_state.value.sleep?.endOfTrack == true && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {

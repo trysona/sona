@@ -1,5 +1,6 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -119,21 +120,25 @@ fun MiniPlayer(onOpen: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1E))
             .clickable(onClick = onOpen)
             .pointerInput(Unit) {
+                // Le titre suit le doigt : à gauche le suivant, à droite le précédent ; sans suivant, il résiste.
                 detectHorizontalDragGestures(
-                    onDragEnd = { if (drag < -120f) PlayerManager.next() else if (drag > 120f) PlayerManager.previous(); drag = 0f },
+                    onDragEnd = { if (drag < -120f && PlayerManager.canNext) PlayerManager.next() else if (drag > 120f) PlayerManager.previousTrack(); drag = 0f },
                     onDragCancel = { drag = 0f },
                 ) { _, d -> drag += d }
             },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(track.coverUrl, 44.dp, corner = 6.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer {
+                translationX = if (drag < 0 && !PlayerManager.canNext) drag / 4 else drag
+                alpha = 1 - (kotlin.math.abs(drag) / 600f).coerceAtMost(0.6f)
+            }) {
                 Text(track.title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (s.buffering) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
             else IconButton(PlayerManager::togglePlayPause) { Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/pause", tint = Color.White) }
-            IconButton(PlayerManager::next) { Icon(Icons.Filled.SkipNext, "Suivant", tint = Color.White) }
+            IconButton(PlayerManager::next, enabled = PlayerManager.canNext) { Icon(Icons.Filled.SkipNext, "Suivant", tint = if (PlayerManager.canNext) Color.White else Tone.tertiary) }
         }
         LinearProgressIndicator(
             progress = { if (s.durationMs > 0) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },

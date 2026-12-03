@@ -112,7 +112,6 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
             if (DownloadManager.isDownloaded(track)) item("Supprimer le téléchargement") { DownloadManager.remove(track) } else item("Télécharger") { DownloadManager.enqueue(listOf(track)) }
             item("Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
             item("Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
-            item("Lancer la radio du titre") { scope.launch { runCatching { PlayerManager.playDjRadio(track) } } }
             if (onArtist != null && track.artistSourceId != null) item("Voir l'artiste") { onArtist(track) }
             if (onAlbum != null && track.albumSourceId != null) item("Voir l'album") { onAlbum(track) }
             if (onRemove != null) item("Retirer", onRemove)

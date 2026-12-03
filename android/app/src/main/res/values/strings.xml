@@ -1,6 +1,5 @@
 <resources>
     <string name="sc_recap">Mon récap</string>
-    <string name="sc_daily">Titre du jour</string>
     <string name="sc_shazam">Reconnaître un titre</string>
     <string name="sc_car">Mode voiture</string>
     <string name="widget_desc">Lecture en cours : pause, précédent, suivant.</string>

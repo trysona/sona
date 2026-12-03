@@ -9,7 +9,6 @@ import java.util.TimeZone
 
 suspend fun SonaApi.recentPlays(limit: Int = 50): List<RecentPlay> = Api.get("/plays/recent", mapOf("limit" to limit.toString()))
 suspend fun SonaApi.mixes(refresh: Boolean = false): List<Mix> = Api.get("/home/mixes", if (refresh) mapOf("refresh" to "true") else emptyMap())
-suspend fun SonaApi.dailyTrack(): DailyTrack = Api.get("/home/daily")
 
 suspend fun SonaApi.stats(period: String, offset: Int): StatsReport =
     Api.get("/stats", mapOf("period" to period, "offset" to offset.toString(), "tz" to TimeZone.getDefault().id))

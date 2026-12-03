@@ -44,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import fr.trysona.sona.net.AppAccount
 import fr.trysona.sona.net.SonaApi
-import fr.trysona.sona.net.adminAccounts
-import fr.trysona.sona.net.adminDecide
 import fr.trysona.sona.net.createPublicLink
 import fr.trysona.sona.net.createShare
 import fr.trysona.sona.net.deletePublicLink
@@ -161,12 +159,12 @@ fun PublicLinkScreen(nav: Nav) {
 // MARK: - Administration
 
 @Composable
-fun AdminScreen(nav: Nav, streaming: Boolean) {
+fun AdminScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        PageHeader(if (streaming) "Santé de la lecture" else "Accès à l'app", nav)
-        if (streaming) {
+        PageHeader("Santé de la lecture", nav)
+        run {
             val state by load(refresh) { SonaApi.streamingStatus() }
             var result by remember { mutableStateOf<String?>(null) }
             Loaded(state) { s ->
@@ -180,31 +178,6 @@ fun AdminScreen(nav: Nav, streaming: Boolean) {
                     result?.let { Text(it, style = Typo.rowSubtitle, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }
                 }
             }
-        } else {
-            val state by load(refresh) { SonaApi.adminAccounts() }
-            Loaded(state) { list ->
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(list, key = { it.id ?: it.username.hashCode() }) { a -> AccountRow(a) { action -> a.id?.let { id -> scope.launch { runCatching { SonaApi.adminDecide(id, action) }; refresh++ } } } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountRow(a: AppAccount, act: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Artwork(a.avatarUrl, 40.dp, circle = true)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(a.name + if (a.isAdmin) "  · ADMIN" else "", style = Typo.rowTitle, color = Color.White)
-                Text("${a.username} · ${a.status}", style = Typo.rowSubtitle, color = Tone.secondary)
-            }
-        }
-        Row {
-            if (a.status != "approved") TextButton({ act("approve") }) { Text("Accepter") }
-            if (a.status != "rejected") TextButton({ act("reject") }) { Text(if (a.status == "approved") "Révoquer" else "Refuser", color = Tone.danger) }
-            TextButton({ act(if (a.isAdmin) "demote" else "promote") }) { Text(if (a.isAdmin) "Retirer admin" else "Nommer admin") }
         }
     }
 }

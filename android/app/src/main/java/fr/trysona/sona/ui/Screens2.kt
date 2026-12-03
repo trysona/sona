@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import fr.trysona.sona.net.importPlaylist
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -59,7 +58,6 @@ import fr.trysona.sona.net.Track
 import fr.trysona.sona.net.UserPlaylist
 import fr.trysona.sona.net.addToPlaylist
 import fr.trysona.sona.net.createPlaylist
-import fr.trysona.sona.net.dailyTrack
 import fr.trysona.sona.net.deletePlaylist
 import fr.trysona.sona.net.friend
 import fr.trysona.sona.net.friends
@@ -82,31 +80,14 @@ fun HomeScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val recent by load(Unit) { runCatching { SonaApi.recentPlays(30) }.getOrDefault(emptyList()) }
     val mixes by load(Unit) { runCatching { SonaApi.mixes() }.getOrDefault(emptyList()) }
-    val daily by load(Unit) { runCatching { SonaApi.dailyTrack() }.getOrNull() }
     val radios by load(Unit) { runCatching { SonaApi.radioGroups() }.getOrDefault(emptyList()) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ScreenTitle("Écouter") }
-                IconButton({ nav.open("challenges") }) { Icon(Icons.Filled.EmojiEvents, "Défis", tint = Color.White) }
                 IconButton({ nav.open("discover") }) { Icon(Icons.Filled.Explore, "Découvrir", tint = Color.White) }
                 IconButton(nav.party) { Icon(Icons.Filled.Groups, "Écoute ensemble", tint = Color.White) }
                 IconButton(nav.settings) { Icon(Icons.Filled.Settings, "Réglages", tint = Color.White) }
-            }
-        }
-        (daily as? Load.Done)?.value?.track?.let { t ->
-            item {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().background(Tone.surface, RoundedCornerShape(16.dp)).clickable { PlayerManager.play(listOf(t), 0, "Titre du jour") }.padding(16.dp)) {
-                    Text("✨ TITRE DU JOUR", style = Typo.caption, color = Tone.secondary)
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(t.coverUrl, 64.dp)
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text(t.title, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(t.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1)
-                            (daily as Load.Done).value?.reason?.takeIf { it.isNotBlank() }?.let { Text(it, style = Typo.caption, color = Tone.tertiary, maxLines = 2) }
-                        }
-                    }
-                }
             }
         }
         (recent as? Load.Done)?.value?.mapNotNull { it.track }?.distinctBy { it.id }?.takeIf { it.isNotEmpty() }?.let { tracks ->
@@ -350,7 +331,7 @@ fun SettingsScreen(nav: Nav) {
                     Artwork(it.avatarUrl, 56.dp, circle = true)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(it.name, style = Typo.headline, color = Color.White)
-                        Text(if (it.isAdmin) "Admin · ${it.username}" else it.username, style = Typo.rowSubtitle, color = Tone.secondary)
+                        Text(it.kindLabel, style = Typo.rowSubtitle, color = Tone.secondary)
                     }
                 }
             }
@@ -364,9 +345,8 @@ fun SettingsScreen(nav: Nav) {
         item { LinkRow("Exclus") { nav.open("exclusives") } }
         item { LinkRow("Liens de partage") { nav.open("shares") } }
         item { LinkRow("Page « J'écoute » publique") { nav.open("public") } }
-        if (account?.isAdmin == true) {
+        if (account?.managesPlayback == true) {
             item { LinkRow("Santé de la lecture") { nav.open("admin-streaming") } }
-            item { LinkRow("Accès à l'app") { nav.open("admin-accounts") } }
         }
         item { SettingsTitle("Compte") }
         item { ToggleRow("Partager mon écoute avec mes amis", "Tes amis voient ce que tu écoutes en direct.", share) { share = it; scope.launch { runCatching { SonaApi.updateMe(shareListening = it) }.getOrNull()?.let(AuthManager::update) } } }
@@ -384,7 +364,6 @@ fun SettingsScreen(nav: Nav) {
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.recaps) }; ToggleRow("Récaps de la semaine et du mois", "Le lundi et le 1er du mois.", v) { v = it; fr.trysona.sona.system.Notifs.recaps = it } }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.releases) }; ToggleRow("Nouvelles sorties de mes artistes", "Quand un artiste de ta bibliothèque sort un titre.", v) { v = it; fr.trysona.sona.system.Notifs.releases = it } }
         item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.friends) }; ToggleRow("Parties lancées par mes amis", "Une notification quand un ami lance une écoute ensemble (appli ouverte ou en lecture).", v) { v = it; fr.trysona.sona.system.Notifs.friends = it } }
-        item { var v by remember { mutableStateOf(fr.trysona.sona.system.Notifs.dailyTrack) }; ToggleRow("Titre du jour", "Chaque matin vers 9 h 30.", v) { v = it; fr.trysona.sona.system.Notifs.dailyTrack = it } }
         item { SettingsTitle("Apparence") }
         item { var v by remember { mutableStateOf(Look.gtaEnabled) }; ToggleRow("Thème GTA VI", "Toute l'appli passe à Vice City quand un titre de GTA VI joue.", v) { v = it; Look.gtaEnabled = it } }
         item { var v by remember { mutableStateOf(Look.archiveEnabled) }; ToggleRow("Thème archive", "Monospace et noir bleuté pour les artistes à identités.", v) { v = it; Look.archiveEnabled = it } }

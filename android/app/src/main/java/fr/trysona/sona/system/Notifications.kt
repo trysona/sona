@@ -14,14 +14,13 @@ import androidx.work.WorkerParameters
 import fr.trysona.sona.MainActivity
 import fr.trysona.sona.net.Prefs
 import fr.trysona.sona.net.SonaApi
-import fr.trysona.sona.net.dailyTrack
 import fr.trysona.sona.net.releases
 import fr.trysona.sona.net.stats
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * Notifications (comme `NotificationManager.swift`, via WorkManager) : titre du jour le matin, récap de la semaine le lundi
+ * Notifications (comme `NotificationManager.swift`, via WorkManager) : sorties le matin, récap de la semaine le lundi
  * (et du mois le 1er). Réglées dans Réglages › Notifications.
  */
 object Notifs {
@@ -35,16 +34,13 @@ object Notifs {
     var friends: Boolean
         get() = Prefs.getBool("notif.friends", true)
         set(v) = Prefs.putBool("notif.friends", v)
-    var dailyTrack: Boolean
-        get() = Prefs.getBool("notif.daily", true)
-        set(v) { Prefs.putBool("notif.daily", v); schedule(null) }
 
     private var ctx: Context? = null
     fun schedule(context: Context?) {
         if (context != null) ctx = context.applicationContext
         val c = ctx ?: return
         val wm = WorkManager.getInstance(c)
-        if (!recaps && !dailyTrack && !releases) { wm.cancelUniqueWork("daily"); return }
+        if (!recaps && !releases) { wm.cancelUniqueWork("daily"); return }
         // Premier passage demain vers 9 h 30, puis toutes les 24 h.
         val first = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 9); set(Calendar.MINUTE, 30); if (before(Calendar.getInstance())) add(Calendar.DAY_OF_YEAR, 1) }
         wm.enqueueUniquePeriodicWork("daily", ExistingPeriodicWorkPolicy.UPDATE,
@@ -63,7 +59,6 @@ class DailyWorker(private val context: Context, params: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         if (!Prefs.hasCredentials) return Result.success()
         val cal = Calendar.getInstance()
-        if (Notifs.dailyTrack) runCatching { SonaApi.dailyTrack().track }.getOrNull()?.let { Notifs.post(context, 1, "✨ Titre du jour", "${it.title} — ${it.artist}", "encre://daily") }
         if (Notifs.releases) runCatching { fr.trysona.sona.net.SonaApi.let { with(it) { releases() } } }.getOrNull()?.firstOrNull { it.ageLabel == "Aujourd'hui" || it.ageLabel == "Hier" }?.let { Notifs.post(context, 4, "Nouvelle sortie", "${it.title} — ${it.artist}", "encre://album?source=${it.source}&id=${it.sourceId}") }
         if (Notifs.recaps) {
             if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY) runCatching { SonaApi.stats("week", -1) }.getOrNull()?.takeIf { it.plays > 0 }?.let { Notifs.post(context, 2, "Ton récap de la semaine", "${it.minutes} minutes d'écoute, ${it.plays} titres.", "encre://recap?period=week") }

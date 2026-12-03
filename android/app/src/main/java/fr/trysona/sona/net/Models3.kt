@@ -85,9 +85,6 @@ data class UserPlaylist(
 data class Mix(val id: String, val title: String = "", val subtitle: String = "", val covers: List<String> = emptyList(), val tracks: List<Track> = emptyList())
 
 @Serializable
-data class DailyTrack(val track: Track? = null, val reason: String = "")
-
-@Serializable
 data class FriendNowPlaying(val track: Track, @SerialName("started_at") val startedAt: String = "")
 
 @Serializable

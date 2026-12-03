@@ -118,8 +118,8 @@ object SupabaseAuth {
     }
 
 
-    /** Appelé par l'activité quand `sona://auth/callback` s'ouvre. */
-    fun onCallback(uri: Uri) { pendingCallback?.complete(uri) }
+    /** Appelé par l'activité quand `sona://auth/callback` s'ouvre. Faux si personne n'attendait ce retour. */
+    fun onCallback(uri: Uri): Boolean = pendingCallback?.complete(uri) == true
 
     /** Si l'utilisateur revient sans avoir terminé, on débloque l'attente. */
     fun cancelPending() { pendingCallback?.completeExceptionally(AuthFailure(null, cancelled = true)); pendingCallback = null }
@@ -132,12 +132,19 @@ object SupabaseAuth {
             .appendQueryParameter("redirect_to", "sona://auth/callback")
             .appendQueryParameter("code_challenge", challenge(verifier))
             .appendQueryParameter("code_challenge_method", "s256").build()
+        Prefs.oauthVerifier = verifier
         val wait = CompletableDeferred<Uri>().also { pendingCallback = it }
         CustomTabsIntent.Builder().build().launchUrl(context, authorize)
-        val callback = try { wait.await() } finally { pendingCallback = null }
+        finishOAuth(try { wait.await() } finally { pendingCallback = null })
+    }
+
+    /** Échange le retour du fournisseur contre une session ; le secret ne sert qu'une fois. */
+    suspend fun finishOAuth(callback: Uri) {
         callback.getQueryParameter("error_description")?.let { throw AuthFailure(it) }
         val code = callback.getQueryParameter("code") ?: throw AuthFailure("La connexion n'a pas abouti. Réessaie.")
+        val verifier = Prefs.oauthVerifier ?: throw AuthFailure("La connexion a expiré. Réessaie.")
         apply(token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) }))
+        Prefs.oauthVerifier = null
     }
 
     suspend fun signOut() {
