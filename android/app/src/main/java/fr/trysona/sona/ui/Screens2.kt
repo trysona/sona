@@ -1,5 +1,13 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,71 +81,39 @@ import fr.trysona.sona.net.userPlaylist
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 
-// MARK: - Écouter
-
-@Composable
-fun HomeScreen(nav: Nav) {
-    val scope = rememberCoroutineScope()
-    val recent by load(Unit) { runCatching { SonaApi.recentPlays(30) }.getOrDefault(emptyList()) }
-    val mixes by load(Unit) { runCatching { SonaApi.mixes() }.getOrDefault(emptyList()) }
-    val radios by load(Unit) { runCatching { SonaApi.radioGroups() }.getOrDefault(emptyList()) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ScreenTitle("Écouter") }
-                IconButton({ nav.open("discover") }) { Icon(Icons.Filled.Explore, "Découvrir", tint = Color.White) }
-                IconButton(nav.party) { Icon(Icons.Filled.Groups, "Écoute ensemble", tint = Color.White) }
-                IconButton(nav.settings) { Icon(Icons.Filled.Settings, "Réglages", tint = Color.White) }
-            }
-        }
-        (recent as? Load.Done)?.value?.mapNotNull { it.track }?.distinctBy { it.id }?.takeIf { it.isNotEmpty() }?.let { tracks ->
-            item { SectionTitle("Reprendre l'écoute") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    itemsIndexed(tracks.take(12)) { i, t -> Tile(t.title, t.artist, t.coverUrl) { PlayerManager.play(tracks, i, "Écouté récemment") } }
-                }
-            }
-        }
-        (mixes as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
-            item { SectionTitle("Faits pour toi") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list) { m -> Tile(m.title, m.subtitle, m.covers.firstOrNull(), width = 160.dp) { PlayerManager.play(m.tracks, 0, m.title) } }
-                }
-            }
-        }
-        (radios as? Load.Done)?.value?.forEach { g ->
-            item { SectionTitle(g.title) }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(g.radios) { r -> Tile(r.title, null, r.pictureUrl) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } } }
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Amis
 
 @Composable
 fun FriendsScreen(nav: Nav) {
     val state by load(Unit) { SonaApi.friends() }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle("Amis")
+        ScreenHeader("Amis")
         Loaded(state) { friends ->
             if (friends.isEmpty()) EmptyState("Pas encore d'amis", "Tes amis apparaissent ici avec ce qu'ils écoutent en direct.")
-            else LazyColumn {
-                items(friends) { f ->
-                    val np = f.nowPlaying?.track
-                    val last = f.lastPlay
-                    CardRow(f.name, when {
-                        np != null -> "▶ ${np.title} · ${np.artist}"
-                        last != null -> "${last.title} · ${last.artist}"
-                        else -> "Rien d'écouté récemment"
-                    }, f.avatarUrl ?: np?.coverUrl ?: last?.coverUrl, circle = true) { nav.friend(f.accountId) }
-                }
+            else LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Ceux qui écoutent en ce moment passent devant.
+                items(friends.sortedByDescending { it.nowPlaying != null }, key = { it.accountId }) { f -> FriendCard(f) { nav.friend(f.accountId) } }
             }
         }
+    }
+}
+
+@Composable
+private fun FriendCard(f: fr.trysona.sona.net.Friend, onClick: () -> Unit) {
+    val live = f.nowPlaying?.track
+    val title = live?.title ?: f.lastPlay?.title
+    val artist = live?.artist ?: f.lastPlay?.artist
+    val cover = live?.coverUrl ?: f.lastPlay?.coverUrl
+    Row(Modifier.fillMaxWidth().pressable(scale = 0.98f, onClick = onClick).background(Tone.surface, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Artwork(f.avatarUrl, 52.dp, circle = true)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(f.name, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (live != null) EqualizerBars(true, Modifier.padding(start = 8.dp).size(13.dp), Color(0xFF4ADE80))
+            }
+            Text(if (title == null) "Rien d'écouté récemment" else "$title · $artist", style = Typo.rowSubtitle, color = if (live != null) Color.White else Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (cover != null) Artwork(cover, 48.dp)
     }
 }
 
@@ -148,7 +124,7 @@ fun FriendScreen(id: Int, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(nav.back) { Icon(Icons.Filled.Close, "Retour", tint = Color.White) }
+                    CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back, Modifier.padding(end = 12.dp))
                     Artwork(f.avatarUrl, 56.dp, circle = true)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(f.name, style = Typo.title, color = Color.White)
@@ -182,42 +158,65 @@ fun StatsScreen(nav: Nav) {
     var offset by rememberSaveable { mutableStateOf(0) }
     val state by load(period to offset) { SonaApi.stats(period, offset) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle("Stats")
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(periods) { (k, label) ->
-                androidx.compose.material3.FilterChip(period == k, { period = k; offset = 0 }, { Text(label) }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color.White, selectedLabelColor = Color.Black, containerColor = Tone.surface, labelColor = Color.White))
-            }
-        }
+        ScreenHeader("Stats") { CircleButton(Icons.Rounded.Map, "Carte d'écoute", { nav.open("map") }) }
+        Pills(periods, period) { period = it; offset = 0 }
         Loaded(state) { r ->
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (period != "all") TextButton({ offset-- }) { Text("‹", color = Color.White) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (period != "all") CircleButton(Icons.Rounded.ChevronLeft, "Période précédente", { offset-- }, size = 40.dp)
                         Text(r.label, Modifier.weight(1f), style = Typo.headline, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        if (period != "all") TextButton({ if (offset < 0) offset++ }, enabled = offset < 0) { Text("›", color = if (offset < 0) Color.White else Tone.tertiary) }
+                        if (period != "all") CircleButton(Icons.Rounded.ChevronRight, "Période suivante", { if (offset < 0) offset++ }, size = 40.dp, tint = if (offset < 0) Color.White else Tone.tertiary)
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Metric("${r.plays}", "écoutes"); Metric("${r.minutes}", "minutes"); Metric("${r.artists}", "artistes"); Metric("${r.streakDays}", "jours d'affilée")
+                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("${r.minutes}", "minutes", Modifier.weight(1f)); Metric("${r.plays}", "écoutes", Modifier.weight(1f)) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("${r.artists}", "artistes", Modifier.weight(1f)); Metric("${r.streakDays}", "jours d'affilée", Modifier.weight(1f)) }
                     }
+                    if (r.timeline.size > 1) Timeline(r.timeline)
                 }
-                item { PillButton("Carte d'écoute", { nav.open("map") }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), secondary = true) }
-                if (period != "day") item { PillButton("Voir mon récap", { nav.open("recap|$period|$offset") }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), secondary = true) }
+                if (period != "day") item { PillButton("Voir mon récap", { nav.open("recap|$period|$offset") }, Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
                 if (r.topArtists.isNotEmpty()) item { SectionTitle("Artistes") }
-                items(r.topArtists.take(5)) { a -> CardRow(a.name, "${a.plays} écoutes · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, circle = true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
+                itemsIndexed(r.topArtists.take(5)) { i, a -> Ranked(i + 1, a.name, "${a.plays} écoutes · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
                 if (r.topTracks.isNotEmpty()) item { SectionTitle("Titres") }
-                items(r.topTracks.take(5)) { t -> CardRow(t.name, "${t.subtitle ?: ""} · ${t.plays} écoutes", t.coverUrl) {} }
+                itemsIndexed(r.topTracks.take(5)) { i, t -> Ranked(i + 1, t.name, "${t.subtitle ?: ""} · ${t.plays} écoutes", t.coverUrl, false) {} }
                 if (r.topAlbums.isNotEmpty()) item { SectionTitle("Albums") }
-                items(r.topAlbums.take(5)) { a -> CardRow(a.name, "${a.subtitle ?: ""} · ${a.plays} écoutes", a.coverUrl) { if (a.source != null && a.sourceId != null) nav.album(a.source, a.sourceId) } }
+                itemsIndexed(r.topAlbums.take(5)) { i, a -> Ranked(i + 1, a.name, "${a.subtitle ?: ""} · ${a.plays} écoutes", a.coverUrl, false) { if (a.source != null && a.sourceId != null) nav.album(a.source, a.sourceId) } }
             }
         }
     }
 }
 
 @Composable
-private fun Metric(value: String, label: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(value, style = Typo.title, color = Color.White)
-    Text(label, style = Typo.caption, color = Tone.secondary)
+private fun Metric(value: String, label: String, modifier: Modifier) = Column(modifier.background(Tone.surface, RoundedCornerShape(16.dp)).padding(16.dp)) {
+    Text(value, style = Typo.largeTitle, fontFamily = DisplayFamily, color = Color.White, maxLines = 1)
+    Text(label, style = Typo.rowSubtitle, color = Tone.secondary)
+}
+
+/** Minutes écoutées au fil de la période. */
+@Composable
+private fun Timeline(buckets: List<fr.trysona.sona.net.StatBucket>) {
+    val max = buckets.maxOf { it.minutes }.coerceAtLeast(1)
+    Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp).semantics(mergeDescendants = true) { contentDescription = "Minutes écoutées : " + buckets.joinToString { "${it.label} ${it.minutes}" } }) {
+        Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(if (buckets.size > 14) 2.dp else 6.dp), verticalAlignment = Alignment.Bottom) {
+            buckets.forEach { b -> Box(Modifier.weight(1f).fillMaxHeight((b.minutes.toFloat() / max).coerceAtLeast(0.03f)).background(if (b.minutes == max) Color.White else Color.White.copy(alpha = 0.28f), RoundedCornerShape(4.dp))) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(buckets.first().label, style = Typo.caption, color = Tone.tertiary)
+            Text(buckets.last().label, style = Typo.caption, color = Tone.tertiary)
+        }
+    }
+}
+
+@Composable
+private fun Ranked(rank: Int, title: String, subtitle: String, imageUrl: String?, circle: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$rank", style = Typo.title, fontFamily = DisplayFamily, color = if (rank == 1) Color.White else Tone.tertiary, modifier = Modifier.width(32.dp))
+        Artwork(imageUrl, 52.dp, circle = circle)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 // MARK: - Playlists perso
@@ -263,7 +262,7 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth()) { IconButton(nav.back) { Icon(Icons.Filled.Close, "Retour", tint = Color.White) } }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back) }
                     Artwork(p.coverUrl ?: p.covers.firstOrNull(), 220.dp, corner = 12.dp)
                     Text(p.name, style = Typo.title, color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     Text("${p.trackCount} titres · ${p.visibilityLabel}", style = Typo.rowSubtitle, color = Tone.secondary)
@@ -318,16 +317,11 @@ fun SettingsScreen(nav: Nav) {
     val qualities = listOf("lossless" to ("Lossless" to "Le fichier sans perte quand il existe"), "best" to ("Meilleure disponible" to "La meilleure qualité trouvée"), "standard" to ("Standard" to "Débit réduit, pour économiser les données"))
     var server by remember { mutableStateOf(Prefs.baseUrl) }
     LaunchedEffectOnce { runCatching { SonaApi.settings() }.getOrNull()?.let { quality = it.quality; PlayerManager.quality = it.quality } }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(nav.back) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) }
-                Text("Réglages", style = Typo.largeTitle, color = Color.White)
-            }
-        }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { BackHeader("Réglages", nav.back) }
         item {
             account?.let {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().background(Tone.surface, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Artwork(it.avatarUrl, 56.dp, circle = true)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(it.name, style = Typo.headline, color = Color.White)
@@ -386,7 +380,7 @@ fun SettingsScreen(nav: Nav) {
 private fun LaunchedEffectOnce(block: suspend () -> Unit) = androidx.compose.runtime.LaunchedEffect(Unit) { block() }
 
 @Composable
-private fun SettingsTitle(text: String) = Text(text.uppercase(), style = Typo.caption, color = Tone.tertiary, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+private fun SettingsTitle(text: String) = SectionTitle(text)
 
 @Composable
 private fun ToggleRow(title: String, detail: String, value: Boolean, onChange: (Boolean) -> Unit) {
@@ -424,7 +418,10 @@ fun DownloadsList(nav: Nav) {
 }
 
 @Composable
-private fun LinkRow(title: String, onClick: () -> Unit) = Text(title, style = Typo.rowTitle, color = Color.White, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp))
+private fun LinkRow(title: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, style = Typo.rowTitle, color = Color.White, modifier = Modifier.weight(1f))
+    Icon(Icons.Rounded.ChevronRight, null, tint = Tone.tertiary)
+}
 
 @Composable
 private fun LocationToggle() {

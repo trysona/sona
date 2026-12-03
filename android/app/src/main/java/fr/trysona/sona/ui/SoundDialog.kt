@@ -43,7 +43,7 @@ fun SoundDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Fondu enchaîné", style = Typo.headline, color = Color.White)
                 Text("Le titre s'efface et le suivant monte, sur la durée choisie.", style = Typo.rowSubtitle, color = Tone.secondary)
-                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0, 3, 6, 9, 12).forEach { s -> FilterChip(fade == s, { fade = s; PlayerManager.fadeSeconds = s }, { Text(if (s == 0) "Non" else "$s s") }, colors = chip) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

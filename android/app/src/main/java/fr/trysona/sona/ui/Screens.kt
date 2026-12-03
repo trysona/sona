@@ -1,5 +1,9 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,14 +137,14 @@ fun SearchScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ScreenTitle("Rechercher") }; IconButton({ nav.open("recognize") }) { Icon(androidx.compose.material.icons.Icons.Filled.Mic, "Reconnaître un titre", tint = Color.White) } }
+        ScreenHeader("Rechercher") { CircleButton(Icons.Filled.Mic, "Reconnaître un titre", { nav.open("recognize") }) }
         OutlinedTextField(
-            query, { query = it; if (it.isBlank()) submitted = "" }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
+            query, { query = it; if (it.isBlank()) submitted = "" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), singleLine = true,
             placeholder = { Text("Titres, artistes, albums, liens", color = Tone.tertiary) },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Tone.tertiary) },
             trailingIcon = { if (query.isNotEmpty()) IconButton({ query = ""; submitted = "" }) { Icon(Icons.Filled.Close, "Effacer", tint = Tone.tertiary) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { run(query) }),
-            shape = RoundedCornerShape(14.dp),
+            shape = CircleShape,
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Tone.surface, unfocusedContainerColor = Tone.surface,
                 focusedBorderColor = Tone.surfaceStrong, unfocusedBorderColor = Color.Transparent, cursorColor = Color.White),
         )
@@ -158,28 +162,20 @@ fun SearchScreen(nav: Nav) {
             }
             submitted.isEmpty() -> Loaded(radios) { groups ->
                 // Champ vide : radios thématiques par genre.
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     groups.forEach { g ->
                         item { SectionTitle(g.title) }
-                        item {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(g.radios) { r ->
-                                    Tile(r.title, null, r.pictureUrl, width = 120.dp) {
-                                        scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } }
-                                    }
-                                }
+                        items(g.radios.chunked(2)) { pair ->
+                            Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { r -> RadioCard(r, Modifier.weight(1f)) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } } }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
             }
             else -> Column(Modifier.fillMaxSize()) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Tout", "Titres", "Artistes", "Albums").forEach { f ->
-                        FilterChip(filter == f, { filter = f }, { Text(f) }, colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color.White, selectedLabelColor = Color.Black, containerColor = Tone.surface, labelColor = Color.White))
-                    }
-                }
+                Pills(listOf("Tout", "Titres", "Artistes", "Albums").map { it to it }, filter, Modifier.padding(top = 6.dp)) { filter = it }
                 error?.let { Text(it, color = Tone.danger, modifier = Modifier.padding(16.dp)) }
                 if (busy && tracks.isEmpty()) Loaded(Load.Loading) {}
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -225,13 +221,8 @@ fun LibraryScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val page by load(kind to refresh) { if (kind == "mine") fr.trysona.sona.net.LibraryPage() else SonaApi.library(kind, 0, 200) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle("Bibliothèque")
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            kinds.forEach { (k, label) ->
-                FilterChip(kind == k, { kind = k }, { Text(label) }, colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color.White, selectedLabelColor = Color.Black, containerColor = Tone.surface, labelColor = Color.White))
-            }
-        }
+        ScreenHeader("Bibliothèque")
+        Pills(kinds, kind) { kind = it }
         if (kind == "mine") { MyPlaylistsList(nav); return@Column }
         if (kind == "dl") { DownloadsList(nav); return@Column }
         if (kind == "smart") { SmartList(nav); return@Column }
@@ -274,23 +265,25 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base, Color.Black), endY = 1400f)).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth()) { IconButton(nav.back) { Icon(Icons.Filled.Close, "Retour", tint = Color.White) } }
-                    Artwork(album.coverUrl, 240.dp, corner = 12.dp)
-                    Text(album.title, style = Typo.title, color = Color.White, modifier = Modifier.padding(top = 16.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back) }
+                    Artwork(album.coverUrl, 260.dp, Modifier.shadow(32.dp, RoundedCornerShape(14.dp)), corner = 14.dp)
+                    Text(album.title, style = Typo.title, fontFamily = DisplayFamily, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
                     Text(
                         listOfNotNull(album.artist.takeIf { it.isNotBlank() }, album.year).joinToString(" · "), style = Typo.body, color = Tone.secondary,
                         modifier = Modifier.clickable(enabled = album.artistSourceId != null) { nav.artist(album.source, album.artistSourceId!!) },
                     )
-                    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton("Lecture", { PlayerManager.play(album.tracks, 0, album.title) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                         PillButton("Aléatoire", { PlayerManager.playShuffled(album.tracks, album.title) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        TextButton({ fr.trysona.sona.player.DownloadManager.enqueue(album.tracks) }) { Text("⇩", color = Color.White) }
-                        TextButton({ createAndShare(scope, ctx, if (isPlaylist) "playlist" else "album", source, id) }) { Text("⤴", color = Color.White) }
-                        IconButton({
+                    }
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        CircleButton(Icons.Rounded.Download, "Télécharger", { fr.trysona.sona.player.DownloadManager.enqueue(album.tracks) })
+                        CircleButton(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Bibliothèque", {
                             liked = !liked
                             scope.launch { runCatching { if (liked) SonaApi.addToLibrary(kind, source, id) else SonaApi.removeFromLibrary(kind, source, id) } }
-                        }) { Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Bibliothèque", tint = Color.White) }
+                        })
+                        CircleButton(Icons.Rounded.Share, "Partager", { createAndShare(scope, ctx, kind, source, id) })
                     }
                 }
             }
@@ -313,10 +306,10 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(320.dp)) {
-                    Artwork(a.pictureUrl, 320.dp, Modifier.fillMaxWidth(), corner = 0.dp)
+                    coil3.compose.AsyncImage(a.pictureUrl, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 300f)))
-                    IconButton(nav.back, Modifier.statusBarsPadding()) { Icon(Icons.Filled.Close, "Retour", tint = Color.White) }
-                    Text(a.name, style = Typo.hero, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
+                    CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back, Modifier.statusBarsPadding().padding(16.dp))
+                    Text(a.name, style = Typo.hero, fontFamily = DisplayFamily, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
                 }
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("Radio", { scope.launch { runCatching { PlayerManager.playStation("Radio · ${a.name}") { SonaApi.artistRadio(source, id) } } } }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)

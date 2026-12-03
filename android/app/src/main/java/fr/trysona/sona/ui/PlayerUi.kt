@@ -1,5 +1,44 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.IntOffset
+import coil3.compose.AsyncImage
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,28 +66,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,47 +131,72 @@ fun rememberCoverColor(url: String?): Color {
     return animateColorAsState(color, tween(600), label = "cover").value
 }
 
-/** Mini-lecteur posé au-dessus de la barre d'onglets : toucher l'ouvre, glisser change de titre. */
+/** Mini-lecteur : une capsule au-dessus des onglets. Toucher l'ouvre, glisser change de titre. */
 @Composable
 fun MiniPlayer(onOpen: () -> Unit) {
     val s by PlayerManager.state.collectAsStateCompat()
     val track = s.current ?: return
     val pos = positionMs()
+    val base = rememberCoverColor(track.coverUrl)
     var drag by remember { mutableFloatStateOf(0f) }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1E))
-            .clickable(onClick = onOpen)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).pressable(scale = 0.98f, onClick = onOpen).clip(CircleShape)
+            .background(Brush.horizontalGradient(listOf(base, Color(0xFF1B1B1F))))
             .pointerInput(Unit) {
                 // Le titre suit le doigt : à gauche le suivant, à droite le précédent ; sans suivant, il résiste.
                 detectHorizontalDragGestures(
                     onDragEnd = { if (drag < -120f && PlayerManager.canNext) PlayerManager.next() else if (drag > 120f) PlayerManager.previousTrack(); drag = 0f },
                     onDragCancel = { drag = 0f },
                 ) { _, d -> drag += d }
-            },
-    ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(track.coverUrl, 44.dp, corner = 6.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer {
-                translationX = if (drag < 0 && !PlayerManager.canNext) drag / 4 else drag
-                alpha = 1 - (kotlin.math.abs(drag) / 600f).coerceAtMost(0.6f)
-            }) {
-                Text(track.title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (s.buffering) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
-            else IconButton(PlayerManager::togglePlayPause) { Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/pause", tint = Color.White) }
-            IconButton(PlayerManager::next, enabled = PlayerManager.canNext) { Icon(Icons.Filled.SkipNext, "Suivant", tint = if (PlayerManager.canNext) Color.White else Tone.tertiary) }
+            .padding(start = 9.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(track.coverUrl, 46.dp, circle = true)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer {
+            translationX = if (drag < 0 && !PlayerManager.canNext) drag / 4 else drag
+            alpha = 1 - (abs(drag) / 600f).coerceAtMost(0.6f)
+        }) {
+            Text(track.title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = Typo.rowSubtitle, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        LinearProgressIndicator(
-            progress = { if (s.durationMs > 0) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },
-            Modifier.fillMaxWidth().height(2.dp), color = Color.White, trackColor = Color.Transparent,
-        )
+        // La progression entoure le bouton lecture.
+        Box(Modifier.size(48.dp).pressable(scale = 0.85f, onClick = PlayerManager::togglePlayPause), Alignment.Center) {
+            val progress = if (s.durationMs > 0) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+            Canvas(Modifier.size(38.dp)) {
+                val line = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(Color.White.copy(alpha = 0.2f), style = line)
+                drawArc(Color.White, -90f, 360f * progress, false, style = line)
+            }
+            if (s.buffering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+            else Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture/pause", Modifier.size(24.dp), tint = Color.White)
+        }
+        Box(Modifier.size(48.dp).pressable(enabled = PlayerManager.canNext, scale = 0.85f, onClick = PlayerManager::next), Alignment.Center) {
+            Icon(Icons.Rounded.FastForward, "Suivant", Modifier.size(28.dp), tint = if (PlayerManager.canNext) Color.White else Tone.tertiary)
+        }
     }
 }
 
 private enum class PlayerPage { Cover, Lyrics, Queue }
 
-/** Lecteur plein écran : fond aux couleurs de la pochette, pochette qui se rétracte en pause, glisser pour changer de titre. */
+/** La pochette, très floutée et assombrie : le fond vivant du lecteur. */
+@Composable
+private fun Backdrop(url: String?, base: Color) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Crossfade(url, animationSpec = tween(700), label = "backdrop") { shown ->
+            // Chargée toute petite puis étirée : floue sur tous les Android, et lissée à partir d'Android 12.
+            AsyncImage(
+                ImageRequest.Builder(context).data(shown).size(24).build(), null,
+                Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f }.blur(60.dp),
+                contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
+            )
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.9f)))))
+    }
+}
+
+/** Lecteur plein écran : pochette en fond flou, pochette qui se rétracte en pause ; glisser vers le bas le referme. */
 @Composable
 fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: (Track) -> Unit, onOpenMoments: () -> Unit = {}) {
     val s by PlayerManager.state.collectAsStateCompat()
@@ -157,76 +204,80 @@ fun FullPlayer(onClose: () -> Unit, onOpenArtist: (Track) -> Unit, onOpenAlbum: 
     val base = rememberCoverColor(track.coverUrl)
     var page by remember { mutableStateOf(PlayerPage.Cover) }
     var showSound by remember { mutableStateOf(false) }
+    var pulled by remember { mutableFloatStateOf(0f) }
     if (showSound) SoundDialog { showSound = false }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base, Color.Black)))) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Fermer", tint = Color.White, modifier = Modifier.size(32.dp)) }
-                Text(s.contextName ?: "Lecture en cours", Modifier.weight(1f), style = Typo.caption, color = Tone.secondary, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(48.dp))
+    // La boîte avale les touchers : rien de l'écran dessous ne réagit à travers le lecteur.
+    Box(Modifier.fillMaxSize().offset { IntOffset(0, pulled.toInt()) }.pointerInput(Unit) { detectTapGestures { } }) {
+        Backdrop(track.coverUrl, base)
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp).pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = { if (pulled > 220f) onClose(); pulled = 0f }, onDragCancel = { pulled = 0f },
+                    ) { _, d -> pulled = (pulled + d).coerceAtLeast(0f) }
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleButton(Icons.Rounded.KeyboardArrowDown, "Fermer le lecteur", onClose, size = 40.dp)
+                Text(s.contextName ?: "Lecture en cours", Modifier.weight(1f).padding(horizontal = 12.dp), style = Typo.caption, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TrackMenu(track, onArtist = { onClose(); onOpenArtist(it) }, onAlbum = { onClose(); onOpenAlbum(it) }) { open ->
+                    CircleButton(Icons.Rounded.MoreHoriz, "Plus d'actions", open, size = 40.dp)
+                }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (page) {
+            Crossfade(page, Modifier.weight(1f).fillMaxWidth(), label = "playerPage") { shown ->
+                when (shown) {
                     PlayerPage.Cover -> CoverPage(track, s.playing)
                     PlayerPage.Lyrics -> LyricsPage(track)
                     PlayerPage.Queue -> QueuePage()
                 }
             }
-            if (page != PlayerPage.Cover) {
-                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(track.coverUrl, 44.dp, corner = 6.dp)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(track.title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(track.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1)
-                    }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (page != PlayerPage.Cover) Artwork(track.coverUrl, 48.dp, Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(track.title, style = if (page == PlayerPage.Cover) Typo.largeTitle.copy(fontSize = 26.sp) else Typo.headline, fontFamily = DisplayFamily, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        track.artist, style = if (page == PlayerPage.Cover) Typo.body.copy(fontSize = 18.sp) else Typo.rowSubtitle, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(enabled = track.artistSourceId != null) { onClose(); onOpenArtist(track) },
+                    )
                 }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(track.title, style = Typo.largeTitle.copy(fontSize = 24.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            track.artist, style = Typo.body, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(enabled = track.artistSourceId != null) { onClose(); onOpenArtist(track) },
-                        )
-                    }
-                    TrackMenu(track, onArtist = { onClose(); onOpenArtist(it) }, onAlbum = { onClose(); onOpenAlbum(it) }) { open ->
-                        IconButton(open) { Icon(Icons.Filled.MoreVert, "Plus", tint = Color.White) }
-                    }
-                }
+                CircleButton(Icons.Rounded.AddReaction, "Moments", { onClose(); onOpenMoments() }, Modifier.padding(start = 12.dp), size = 40.dp)
             }
-            if (page == PlayerPage.Cover) TextButton({ onClose(); onOpenMoments() }) { Text("✨ Moments", color = Tone.secondary) }
             SeekBar()
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                IconButton(PlayerManager::previous, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Précédent", tint = Color.White, modifier = Modifier.size(40.dp)) }
-                Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).clickable(onClick = PlayerManager::togglePlayPause), Alignment.Center) {
-                    if (s.buffering) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = Color.Black)
-                    else Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/pause", tint = Color.Black, modifier = Modifier.size(40.dp))
-                }
-                IconButton(PlayerManager::next, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Suivant", tint = Color.White, modifier = Modifier.size(40.dp)) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                Transport(Icons.Rounded.FastRewind, "Précédent", 48.dp, PlayerManager::previous)
+                if (s.buffering) Box(Modifier.size(84.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 3.dp, color = Color.White) }
+                else Transport(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture/pause", 68.dp, PlayerManager::togglePlayPause)
+                Transport(Icons.Rounded.FastForward, "Suivant", 48.dp, PlayerManager::next)
             }
             s.error?.let { Text(it, style = Typo.caption, color = Tone.danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                IconButton(PlayerManager::toggleShuffle) { Icon(Icons.Filled.Shuffle, "Aléatoire", tint = if (s.shuffle) Color.White else Tone.tertiary) }
-                IconButton(PlayerManager::cycleRepeat) {
-                    Icon(if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Répéter", tint = if (s.repeat == Player.REPEAT_MODE_OFF) Tone.tertiary else Color.White)
-                }
-                IconButton({ page = if (page == PlayerPage.Lyrics) PlayerPage.Cover else PlayerPage.Lyrics }) {
-                    Icon(Icons.Filled.Lyrics, "Paroles", tint = if (page == PlayerPage.Lyrics) Color.White else Tone.tertiary)
-                }
-                IconButton({ showSound = true }) { Icon(Icons.Filled.Tune, "Son", tint = Tone.tertiary) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Toggle(Icons.Rounded.Shuffle, "Aléatoire", s.shuffle, PlayerManager::toggleShuffle)
+                Toggle(if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Répéter", s.repeat != Player.REPEAT_MODE_OFF, PlayerManager::cycleRepeat)
+                Toggle(Icons.Rounded.Lyrics, "Paroles", page == PlayerPage.Lyrics) { page = if (page == PlayerPage.Lyrics) PlayerPage.Cover else PlayerPage.Lyrics }
+                Toggle(Icons.Rounded.Tune, "Son", false) { showSound = true }
                 SleepButton(s.sleep)
-                IconButton({ page = if (page == PlayerPage.Queue) PlayerPage.Cover else PlayerPage.Queue }) {
-                    Icon(Icons.AutoMirrored.Filled.QueueMusic, "File d'attente", tint = if (page == PlayerPage.Queue) Color.White else Tone.tertiary)
-                }
+                Toggle(Icons.AutoMirrored.Rounded.QueueMusic, "File d'attente", page == PlayerPage.Queue) { page = if (page == PlayerPage.Queue) PlayerPage.Cover else PlayerPage.Queue }
             }
         }
     }
 }
 
+@Composable
+private fun Transport(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) =
+    Box(Modifier.size(84.dp).pressable(scale = 0.8f, onClick = onClick), Alignment.Center) { Icon(icon, label, Modifier.size(size), tint = Color.White) }
+
+/** Réglage du bas du lecteur : une pastille claire quand il est actif. */
+@Composable
+private fun Toggle(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) =
+    Box(
+        Modifier.size(48.dp).pressable(scale = 0.85f, onClick = onClick).clip(CircleShape).background(if (on) Color.White else Color.Transparent),
+        Alignment.Center,
+    ) { Icon(icon, if (on) "$label, activé" else label, Modifier.size(24.dp), tint = if (on) Color.Black else Color.White.copy(alpha = 0.65f)) }
+
 /** Pochette pleine largeur, qui se rétracte en pause ; glisser à l'horizontale passe au titre suivant/précédent. */
 @Composable
 private fun CoverPage(track: Track, playing: Boolean) {
-    val scale by animateFloatAsState(if (playing) 1f else 0.86f, tween(350), label = "cover")
+    val scale by animateFloatAsState(if (playing) 1f else 0.84f, androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 200f), label = "cover")
     var drag by remember { mutableFloatStateOf(0f) }
     Box(
         Modifier.fillMaxSize().pointerInput(track.id) {
@@ -237,32 +288,55 @@ private fun CoverPage(track: Track, playing: Boolean) {
         },
         Alignment.Center,
     ) {
-        Artwork(track.coverUrl, 400.dp, Modifier.fillMaxWidth().aspectRatio(1f).scale(scale), corner = 14.dp)
+        Crossfade(track.coverUrl, animationSpec = tween(350), label = "art") { url ->
+            Artwork(
+                url, 420.dp,
+                Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { translationX = drag * 0.6f; rotationZ = drag / 90f }.scale(scale)
+                    .shadow(if (playing) 40.dp else 16.dp, RoundedCornerShape(18.dp)),
+                corner = 18.dp,
+            )
+        }
     }
 }
 
+/** Barre de lecture sans poignée, qui s'épaissit sous le doigt, comme sur iOS. */
 @Composable
 private fun SeekBar() {
     val s by PlayerManager.state.collectAsStateCompat()
     val pos = positionMs()
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
+    var drag by remember { mutableStateOf<Float?>(null) }
     val duration = s.durationMs.coerceAtLeast(1)
-    val shown = if (dragging) dragValue else pos.toFloat()
+    val fraction = drag ?: (pos.toFloat() / duration).coerceIn(0f, 1f)
+    val shown = (fraction * duration).toLong()
+    val thickness by animateFloatAsState(if (drag != null) 14f else 7f, label = "thickness")
     Column {
-        // Barre qui s'épaissit sous le doigt, comme sur iOS.
-        val height by animateFloatAsState(if (dragging) 8f else 4f, label = "thickness")
-        Slider(
-            value = shown.coerceIn(0f, duration.toFloat()), valueRange = 0f..duration.toFloat(),
-            onValueChange = { dragging = true; dragValue = it },
-            onValueChangeFinished = { PlayerManager.seekTo(dragValue.toLong()); dragging = false },
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
-            modifier = Modifier.height((16 + height).dp),
-        )
+        Canvas(
+            Modifier.fillMaxWidth().height(28.dp)
+                .semantics {
+                    contentDescription = "Position dans le titre"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress { PlayerManager.seekTo((it * duration).toLong()); true }
+                }
+                .pointerInput(duration) { detectTapGestures { PlayerManager.seekTo((it.x / size.width * duration).toLong()) } }
+                .pointerInput(duration) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = { drag?.let { PlayerManager.seekTo((it * duration).toLong()) }; drag = null },
+                        onDragCancel = { drag = null },
+                    ) { change, _ -> drag = (change.position.x / size.width).coerceIn(0f, 1f) }
+                },
+        ) {
+            val h = thickness.dp.toPx()
+            val top = Offset(0f, (size.height - h) / 2)
+            val round = CornerRadius(h / 2)
+            drawRoundRect(Color.White.copy(alpha = 0.22f), top, Size(size.width, h), round)
+            drawRoundRect(Color.White.copy(alpha = if (drag != null) 1f else 0.85f), top, Size((size.width * fraction).coerceAtLeast(h), h), round)
+        }
         Row(Modifier.fillMaxWidth()) {
-            Text(fmt(shown.toLong()), style = Typo.caption, color = Tone.secondary)
+            val digits = Typo.caption.copy(fontFeatureSettings = "tnum")
+            Text(fmt(shown), style = digits, color = Color.White.copy(alpha = 0.65f))
             Spacer(Modifier.weight(1f))
-            Text("-" + fmt((duration - shown.toLong()).coerceAtLeast(0)), style = Typo.caption, color = Tone.secondary)
+            Text("-" + fmt((duration - shown).coerceAtLeast(0)), style = digits, color = Color.White.copy(alpha = 0.65f))
         }
     }
 }
@@ -273,7 +347,7 @@ private fun fmt(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s
 private fun SleepButton(active: SleepTimer?) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }) { Icon(Icons.Filled.Bedtime, "Minuteur", tint = if (active != null) Color.White else Tone.tertiary) }
+        Toggle(Icons.Rounded.Bedtime, "Minuteur", active != null) { open = true }
         DropdownMenu(open, { open = false }, containerColor = Color(0xFF1C1C1E)) {
             @Composable fun item(label: String, timer: SleepTimer?) = DropdownMenuItem(text = { Text(label, color = Color.White) }, onClick = { open = false; PlayerManager.setSleepTimer(timer) })
             listOf(15, 30, 45, 60).forEach { m -> item("$m minutes", SleepTimer(System.currentTimeMillis() + m * 60_000L, false)) }
@@ -289,22 +363,29 @@ private fun QueuePage() {
     val listState = rememberLazyListState()
     LaunchedEffect(s.index) { if (s.index > 0) listState.animateScrollToItem(s.index) }
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
-        item { Text("File d'attente", style = Typo.title, color = Color.White, modifier = Modifier.padding(vertical = 12.dp)) }
+        item { Text("File d'attente", style = Typo.title, fontFamily = DisplayFamily, color = Color.White, modifier = Modifier.padding(vertical = 12.dp)) }
         itemsIndexed(s.queue, key = { i, t -> "$i-${t.id}" }) { i, t ->
             val current = i == s.index
             Row(Modifier.fillMaxWidth().clickable { PlayerManager.skipTo(i) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(t.coverUrl, 44.dp, corner = 6.dp)
+                Artwork(t.coverUrl, 46.dp, Modifier.alpha(if (i < s.index) 0.45f else 1f))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(t.title, style = Typo.rowTitle.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Medium), color = Color.White.copy(alpha = if (i < s.index) 0.4f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.title, style = Typo.rowTitle.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Medium), color = Color.White.copy(alpha = if (i < s.index) 0.45f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artist, style = Typo.rowSubtitle, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (current) EqualizerBars(s.playing, Modifier.padding(end = 12.dp).size(16.dp))
                 if (i > s.index) {
-                    Text("↑", color = Tone.secondary, modifier = Modifier.clickable { PlayerManager.move(i, i - 1) }.padding(8.dp))
-                    Text("✕", color = Tone.secondary, modifier = Modifier.clickable { PlayerManager.removeAt(i) }.padding(8.dp))
+                    IconButton({ PlayerManager.move(i, i - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Monter", tint = Color.White.copy(alpha = 0.65f)) }
+                    IconButton({ PlayerManager.removeAt(i) }) { Icon(Icons.Rounded.Close, "Retirer de la file", tint = Color.White.copy(alpha = 0.65f)) }
                 }
             }
         }
     }
+}
+
+/** Les paroles s'effacent en haut et en bas au lieu d'être tranchées. */
+private fun Modifier.fadingEdges() = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.1f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
 }
 
 /** Paroles synchronisées (LRCLIB…) : la ligne chantée est nette, les autres s'estompent ; toucher une ligne y saute. */
@@ -323,7 +404,7 @@ private fun LyricsPage(track: Track) {
                 val listState = rememberLazyListState()
                 val active = if (lyrics.synced) lyrics.lines.indexOfLast { (it.time ?: Double.MAX_VALUE) * 1000 <= pos }.coerceAtLeast(0) else -1
                 LaunchedEffect(active) { if (active >= 0) listState.animateScrollToItem((active - 1).coerceAtLeast(0)) }
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize().fadingEdges(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 36.dp)) {
                     itemsIndexed(lyrics.lines) { i, line ->
                         val distance = if (active < 0) 0 else abs(i - active)
                         Text(

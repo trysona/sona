@@ -1,5 +1,22 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -17,10 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -65,7 +79,7 @@ fun <T> load(key: Any?, block: suspend () -> T): State<Load<T>> = produceState<L
 
 @Composable
 fun <T> Loaded(state: Load<T>, content: @Composable (T) -> Unit) = when (state) {
-    Load.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+    Load.Loading -> Skeleton()
     is Load.Failed -> EmptyState("Impossible de charger", state.message)
     is Load.Done -> content(state.value)
 }
@@ -89,32 +103,46 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, style = Typo.title, color = Tone.primary, modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+    Text(text, style = Typo.title, fontFamily = DisplayFamily, color = Tone.primary, modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp))
 
 @Composable
-fun ScreenTitle(text: String) = Text(text, style = Typo.largeTitle, color = if (LocalThemeMode.current == ThemeMode.Gta) GtaColor.pink else Tone.primary, fontFamily = if (LocalThemeMode.current == ThemeMode.Gta) PricedownFamily else null, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
+fun ScreenTitle(text: String) = ScreenHeader(text)
 
-/** Actions d'un titre (menu ⋯ ou appui long), comme le menu contextuel iOS. */
+/** Actions d'un titre (menu ⋯ ou appui long) : une feuille qui monte du bas, le titre en tête. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null, content: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    Box {
-        content { open = true }
-        if (addToList) AddToPlaylistDialog(listOf(track)) { addToList = false }
-        DropdownMenu(open, { open = false }, containerColor = Color(0xFF1C1C1E)) {
-            @Composable fun item(label: String, action: () -> Unit) = DropdownMenuItem(text = { Text(label, color = Color.White) }, onClick = { open = false; action() })
-            item("Lire ensuite") { PlayerManager.playNext(listOf(track)) }
-            item("Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
-            item("Ajouter à une playlist") { addToList = true }
-            if (DownloadManager.isDownloaded(track)) item("Supprimer le téléchargement") { DownloadManager.remove(track) } else item("Télécharger") { DownloadManager.enqueue(listOf(track)) }
-            item("Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
-            item("Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
-            if (onArtist != null && track.artistSourceId != null) item("Voir l'artiste") { onArtist(track) }
-            if (onAlbum != null && track.albumSourceId != null) item("Voir l'album") { onAlbum(track) }
-            if (onRemove != null) item("Retirer", onRemove)
+    content { open = true }
+    if (addToList) AddToPlaylistDialog(listOf(track)) { addToList = false }
+    if (open) ModalBottomSheet({ open = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF141416)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(track.coverUrl, 56.dp)
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(track.title, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            HorizontalDivider(color = Tone.separator)
+            @Composable fun item(icon: ImageVector, label: String, color: Color = Color.White, action: () -> Unit) =
+                Row(Modifier.fillMaxWidth().clickable { open = false; action() }.padding(horizontal = 24.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = color)
+                    Text(label, style = Typo.body, color = color, modifier = Modifier.padding(start = 18.dp))
+                }
+            item(Icons.AutoMirrored.Rounded.PlaylistPlay, "Lire ensuite") { PlayerManager.playNext(listOf(track)) }
+            item(Icons.AutoMirrored.Rounded.QueueMusic, "Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
+            item(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist") { addToList = true }
+            if (DownloadManager.isDownloaded(track)) item(Icons.Rounded.DownloadDone, "Supprimer le téléchargement") { DownloadManager.remove(track) }
+            else item(Icons.Rounded.Download, "Télécharger") { DownloadManager.enqueue(listOf(track)) }
+            item(Icons.Rounded.FavoriteBorder, "Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
+            item(Icons.Rounded.Share, "Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
+            if (onArtist != null && track.artistSourceId != null) item(Icons.Rounded.Person, "Voir l'artiste") { onArtist(track) }
+            if (onAlbum != null && track.albumSourceId != null) item(Icons.Rounded.Album, "Voir l'album") { onAlbum(track) }
+            if (onRemove != null) item(Icons.Rounded.Delete, "Retirer", Tone.danger, onRemove)
         }
     }
 }
@@ -124,25 +152,35 @@ fun TrackRow(
     track: Track, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, showCover: Boolean = true,
     onArtist: ((Track) -> Unit)? = null, onAlbum: ((Track) -> Unit)? = null, onRemove: (() -> Unit)? = null,
 ) {
-    val current = PlayerManager.state.collectAsStateCompat().value.current
-    val playing = current?.id == track.id
+    val s = PlayerManager.state.collectAsStateCompat().value
+    val playing = s.current?.id == track.id
     val enabled = track.isReleased
+    val accent = LocalThemeMode.current.accent()
     TrackMenu(track, onArtist, onAlbum, onRemove) { open ->
         Row(
-            modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = open).padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = open).padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (number != null) Text("$number", style = Typo.rowSubtitle, color = if (playing) Color.White else Tone.tertiary, modifier = Modifier.width(28.dp))
-            if (showCover) { Artwork(track.coverUrl, 48.dp); Spacer(Modifier.width(12.dp)) }
+            if (number != null) Box(Modifier.width(30.dp)) {
+                if (playing) EqualizerBars(s.playing, Modifier.size(14.dp), accent) else Text("$number", style = Typo.rowSubtitle, color = Tone.tertiary)
+            }
+            if (showCover) {
+                Box(Modifier.size(52.dp), Alignment.Center) {
+                    Artwork(track.coverUrl, 52.dp)
+                    if (playing && number == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)), Alignment.Center) { EqualizerBars(s.playing, Modifier.size(18.dp), accent) }
+                }
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
-                Text(track.title, style = Typo.rowTitle, color = if (!enabled) Tone.tertiary else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.title, style = Typo.rowTitle, color = if (!enabled) Tone.tertiary else if (playing) accent else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.tag).joinToString(" · "),
                     style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(track.durationLabel, style = Typo.rowSubtitle, color = Tone.tertiary, modifier = Modifier.padding(horizontal = 8.dp))
-            IconButton(open) { Icon(Icons.Filled.MoreVert, "Plus", tint = Tone.tertiary) }
+            if (DownloadManager.isDownloaded(track)) Icon(Icons.Rounded.DownloadDone, "Téléchargé", Modifier.padding(start = 8.dp).size(14.dp), tint = Tone.tertiary)
+            Text(track.durationLabel, style = Typo.rowSubtitle.copy(fontFeatureSettings = "tnum"), color = Tone.tertiary, modifier = Modifier.padding(start = 8.dp))
+            IconButton(open) { Icon(Icons.Rounded.MoreVert, "Plus d'actions", tint = Tone.tertiary) }
         }
     }
 }
@@ -153,21 +191,21 @@ fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateCompat(): State<T> = 
 @Composable
 fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(imageUrl, 56.dp, circle = circle)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Artwork(imageUrl, 60.dp, circle = circle, corner = 10.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Tone.tertiary)
     }
 }
 
 /** Vignette carrée sous un titre, pour les rangées horizontales. */
 @Composable
 fun Tile(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, width: Dp = 140.dp, onClick: () -> Unit) {
-    Column(Modifier.width(width).clickable(onClick = onClick), horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
-        Artwork(imageUrl, width, corner = 10.dp, circle = circle)
-        Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    Column(Modifier.width(width).pressable(onClick = onClick), horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
+        Artwork(imageUrl, width, corner = 12.dp, circle = circle)
+        Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }

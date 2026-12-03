@@ -34,7 +34,7 @@ object Tone {
     val separator = Color.White.copy(alpha = 0.08f)
     val primary = Color.White
     val secondary = Color.White.copy(alpha = 0.6f)
-    val tertiary = Color.White.copy(alpha = 0.35f)
+    val tertiary = Color.White.copy(alpha = 0.45f)
     val danger = Color(0xFFFF6B6B)
 }
 
