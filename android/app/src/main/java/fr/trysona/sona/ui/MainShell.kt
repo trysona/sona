@@ -1,5 +1,19 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package fr.trysona.sona.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -124,16 +138,37 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val mode = currentThemeMode()
     val bg = when (mode) { ThemeMode.Gta -> Brush.verticalGradient(listOf(GtaColor.night, Color(0xFF3B0A5E), GtaColor.night)); ThemeMode.Archive -> Brush.verticalGradient(listOf(ArchiveColor.canvas, ArchiveColor.canvas)); else -> Brush.verticalGradient(listOf(Color.Black, Color.Black)) }
     androidx.compose.runtime.CompositionLocalProvider(LocalThemeMode provides mode, androidx.compose.material3.LocalTextStyle provides (if (mode == ThemeMode.Archive) androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) else androidx.compose.material3.LocalTextStyle.current)) {
+    // Comme sur iOS, la barre se réduit quand on descend dans une page et revient quand on remonte.
+    var minimized by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(tab, stack.lastOrNull()) { minimized = false }
+    val scrollWatch = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -12f) minimized = true else if (consumed.y > 12f) minimized = false
+                return Offset.Zero
+            }
+        }
+    }
+    SharedTransitionLayout {
+    CompositionLocalProvider(LocalSharedScope provides this) {
     Box(Modifier.fillMaxSize().background(bg)) {
         Scaffold(
+            modifier = Modifier.nestedScroll(scrollWatch),
             containerColor = Color.Transparent,
-            bottomBar = { Dock(mode, tab, player.current != null, { if (tab == it) stacks.getValue(it).clear() else tab = it }) { showPlayer = true } },
+            bottomBar = { Dock(mode, tab, player.current != null, minimized, !showPlayer, { minimized = false; if (tab == it) stacks.getValue(it).clear() else tab = it }) { showPlayer = true } },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 androidx.compose.animation.AnimatedContent(
                     tab to stack.lastOrNull(), label = "page",
-                    transitionSpec = { (fadeIn(tween(220, delayMillis = 40)) + slideInVertically(tween(260)) { it / 40 }) togetherWith fadeOut(tween(90)) },
+                    transitionSpec = {
+                        // Une fiche ouverte ou refermée grandit depuis sa vignette : un simple fondu autour.
+                        if (targetState.second?.zoomKey() != null || initialState.second?.zoomKey() != null) fadeIn(tween(280)) togetherWith fadeOut(tween(280))
+                        else (fadeIn(tween(220, delayMillis = 40)) + slideInVertically(Motion.smooth()) { it / 30 }) togetherWith fadeOut(tween(90))
+                    },
                 ) { (shown, d) ->
+                CompositionLocalProvider(LocalPageScope provides this) {
+                val key = d?.zoomKey()
+                Box(if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()) {
                 when (d) {
                     is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
                     is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
@@ -160,9 +195,13 @@ fun MainShell(startOnLibrary: Boolean = false) {
                     }
                 }
                 }
+                }
+                }
             }
         }
-        AnimatedVisibility(showPlayer && player.current != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        // Le lecteur grandit depuis le mini-lecteur (transition zoom d'iOS) et y retourne.
+        AnimatedVisibility(showPlayer && player.current != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(260, delayMillis = 60))) {
+            Box(playerBounds(this)) {
             FullPlayer(
                 onClose = { showPlayer = false },
                 onOpenArtist = { t -> nav.artist(t) },
@@ -171,7 +210,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 onOpenDevices = { nav.open("devices") },
                 onOpenCar = { nav.open("car") },
             )
+            }
         }
+    }
+    }
     }
     }
 }
@@ -179,25 +221,51 @@ fun MainShell(startOnLibrary: Boolean = false) {
 @Composable
 fun PageTitleBar(title: String, nav: Nav) = BackHeader(title, nav.back)
 
-/** Bas d'écran, comme sur iOS 26 : le mini-lecteur et les onglets en deux capsules qui flottent. */
+/** Vignette et fiche partagent cette clé : la première grandit jusqu'à devenir la seconde. */
+private fun Dest.zoomKey(): String? = when (this) {
+    is Dest.Album -> "${if (playlist) "playlist" else "album"}:$source:$id"
+    is Dest.Artist -> "artist:$source:$id"
+    is Dest.UserPlaylist -> "mine:$id"
+    else -> null
+}
+
+/** Les bornes communes au mini-lecteur et au lecteur plein écran. */
 @Composable
-private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
-        if (remote != null) RemoteMiniPlayer() else if (hasTrack) MiniPlayer(onOpen = openPlayer)
-        Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) {
-            AppTab.entries.forEach { t ->
-                val on = t == tab
-                val tint by animateColorAsState(if (on) mode.accent() else Tone.secondary, label = "tab")
-                val back by animateColorAsState(if (on) Tone.surfaceStrong else Color.Transparent, label = "tabBack")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().semantics { selected = on }.pressable(scale = 0.9f) { select(t) }.clip(CircleShape).background(back),
-                    Arrangement.Center, Alignment.CenterHorizontally,
-                ) {
-                    Icon(t.icon, null, Modifier.size(23.dp), tint = tint)
-                    Text(t.title, style = Typo.caption.copy(fontSize = 10.sp), color = tint, maxLines = 1)
-                }
-            }
+private fun SharedTransitionScope.playerBounds(visibility: AnimatedVisibilityScope): Modifier = Modifier.sharedBounds(
+    rememberSharedContentState("player"), visibility,
+    boundsTransform = { _, _ -> Motion.smooth() },
+    resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(ContentScale.Crop, Alignment.TopCenter),
+    clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(32.dp)),
+)
+
+/** Bas d'écran, comme sur iOS 26 : mini-lecteur et onglets en capsules ; réduit, tout tient sur une rangée. */
+@Composable
+private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, minimized: Boolean, miniVisible: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
+    val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
+    val inline = minimized && hasTrack && remote == null
+    val shared = LocalSharedScope.current ?: return
+    @Composable
+    fun Mini(modifier: Modifier) = AnimatedVisibility(miniVisible, modifier, enter = fadeIn(), exit = fadeOut()) {
+        MiniPlayer(with(shared) { playerBounds(this@AnimatedVisibility) }, inline, openPlayer)
+    }
+    @Composable
+    fun Tab(t: AppTab, modifier: Modifier) {
+        val on = t == tab
+        val tint by animateColorAsState(if (on) mode.accent() else Tone.secondary, label = "tab")
+        val back by animateColorAsState(if (on) Tone.surfaceStrong else Color.Transparent, label = "tabBack")
+        Column(modifier.semantics { selected = on }.pressable(scale = 0.9f) { select(t) }.clip(CircleShape).background(back), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(t.icon, t.title, Modifier.size(23.dp), tint = tint)
+            if (!inline) Text(t.title, style = Typo.caption.copy(fontSize = 10.sp), color = tint, maxLines = 1)
+        }
+    }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 8.dp).animateContentSize(Motion.smooth()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (remote != null) RemoteMiniPlayer() else if (hasTrack && !inline) Mini(Modifier.fillMaxWidth().height(60.dp))
+        if (inline) Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(60.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) { Tab(tab, Modifier.fillMaxSize()) }
+            Mini(Modifier.weight(1f))
+            if (tab != AppTab.Search) Box(Modifier.size(60.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) { Tab(AppTab.Search, Modifier.fillMaxSize()) }
+        } else Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) {
+            AppTab.entries.forEach { Tab(it, Modifier.weight(1f).fillMaxHeight()) }
         }
     }
 }

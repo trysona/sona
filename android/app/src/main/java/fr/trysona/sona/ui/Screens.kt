@@ -181,11 +181,11 @@ fun SearchScreen(nav: Nav) {
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (filter == "Tout" || filter == "Artistes") {
                         if (artists.isNotEmpty()) item { SectionTitle("Artistes") }
-                        items(if (filter == "Tout") artists.take(3) else artists) { a -> CardRow(a.name, null, a.pictureUrl, circle = true) { nav.artist(a.source, a.sourceId) } }
+                        items(if (filter == "Tout") artists.take(3) else artists) { a -> CardRow(a.name, null, a.pictureUrl, circle = true, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } }
                     }
                     if (filter == "Tout" || filter == "Albums") {
                         if (albums.isNotEmpty()) item { SectionTitle("Albums") }
-                        items(if (filter == "Tout") albums.take(4) else albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl) { nav.album(al.source, al.sourceId) } }
+                        items(if (filter == "Tout") albums.take(4) else albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
                     }
                     if (filter == "Tout" || filter == "Titres") {
                         if (tracks.isNotEmpty()) item { SectionTitle("Titres") }
@@ -238,12 +238,14 @@ fun LibraryScreen(nav: Nav) {
                         }
                     }
                     items(p.items, key = { it.id }) { it ->
+                        Box(Modifier.animateItem().reveal(p.items.indexOf(it))) {
                         fun remove() { scope.launch { runCatching { SonaApi.removeFromLibrary(it.kind, it.source, it.sourceId) }; refresh++ } }
                         when (it.kind) {
                             "track" -> it.track?.let { t -> TrackRow(t, { playFromList(t, tracks, "Ta bibliothèque") }, onArtist = nav::artist, onAlbum = nav::album, onRemove = ::remove) }
-                            "artist" -> CardRow(it.title, null, it.coverUrl, circle = true) { nav.artist(it.source, it.sourceId) }
-                            "playlist" -> Box(Modifier.combinedClickable(onClick = { nav.playlist(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl) { nav.playlist(it.source, it.sourceId) } }
-                            else -> Box(Modifier.combinedClickable(onClick = { nav.album(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl) { nav.album(it.source, it.sourceId) } }
+                            "artist" -> CardRow(it.title, null, it.coverUrl, circle = true, zoomKey = "artist:${it.source}:${it.sourceId}") { nav.artist(it.source, it.sourceId) }
+                            "playlist" -> Box(Modifier.combinedClickable(onClick = { nav.playlist(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl, zoomKey = "playlist:${it.source}:${it.sourceId}") { nav.playlist(it.source, it.sourceId) } }
+                            else -> Box(Modifier.combinedClickable(onClick = { nav.album(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl, zoomKey = "album:${it.source}:${it.sourceId}") { nav.album(it.source, it.sourceId) } }
+                        }
                         }
                     }
                 }
@@ -264,7 +266,7 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
         val base = rememberCoverColor(album.coverUrl)
         LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base, Color.Black), endY = 1400f)).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().reveal(0).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back) }
                     Artwork(album.coverUrl, 260.dp, Modifier.shadow(32.dp, RoundedCornerShape(14.dp)), corner = 14.dp)
                     Text(album.title, style = Typo.title, fontFamily = DisplayFamily, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
@@ -288,7 +290,7 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
                 }
             }
             itemsIndexed(album.tracks) { i, t ->
-                TrackRow(t, { PlayerManager.play(album.tracks, i, album.title) }, number = i + 1, showCover = isPlaylist, onArtist = nav::artist, onAlbum = nav::album)
+                TrackRow(t, { PlayerManager.play(album.tracks, i, album.title) }, Modifier.reveal(minOf(i, 6) + 1), number = i + 1, showCover = isPlaylist, onArtist = nav::artist, onAlbum = nav::album)
             }
         }
     }
@@ -311,7 +313,7 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
                     CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back, Modifier.statusBarsPadding().padding(16.dp))
                     Text(a.name, style = Typo.hero, fontFamily = DisplayFamily, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
                 }
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.reveal(0).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("Radio", { scope.launch { runCatching { PlayerManager.playStation("Radio · ${a.name}") { SonaApi.artistRadio(source, id) } } } }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                     PillButton(if (following) "Suivi" else "Suivre", {
                         following = !following
@@ -321,14 +323,14 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
             }
             (top as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { tracks ->
                 item { SectionTitle("Populaires") }
-                itemsIndexed(tracks.take(5)) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, a.name) }, number = i + 1, onAlbum = nav::album) }
+                itemsIndexed(tracks.take(5)) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, a.name) }, Modifier.reveal(i + 1), number = i + 1, onAlbum = nav::album) }
             }
             (albums as? Load.Done)?.value?.let { al ->
                 fun row(title: String, list: List<Album>) {
                     if (list.isEmpty()) return
                     item { SectionTitle(title) }
                     item { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(list) { x -> Tile(x.title, x.year, x.coverUrl) { nav.album(x.source, x.sourceId) } }
+                        items(list) { x -> Tile(x.title, x.year, x.coverUrl, zoomKey = "album:${x.source}:${x.sourceId}") { nav.album(x.source, x.sourceId) } }
                     } }
                 }
                 row("Albums", al.albums); row("Singles et EP", al.singles)
@@ -336,7 +338,7 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
             (related as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Artistes similaires") }
                 item { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list) { x -> Tile(x.name, null, x.pictureUrl, circle = true, width = 110.dp) { nav.artist(x.source, x.sourceId) } }
+                    items(list) { x -> Tile(x.name, null, x.pictureUrl, circle = true, width = 110.dp, zoomKey = "artist:${x.source}:${x.sourceId}") { nav.artist(x.source, x.sourceId) } }
                 } }
             }
         }

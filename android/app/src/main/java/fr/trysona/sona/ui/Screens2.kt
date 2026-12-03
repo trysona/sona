@@ -92,7 +92,7 @@ fun FriendsScreen(nav: Nav) {
             if (friends.isEmpty()) EmptyState("Pas encore d'amis", "Tes amis apparaissent ici avec ce qu'ils écoutent en direct.")
             else LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Ceux qui écoutent en ce moment passent devant.
-                items(friends.sortedByDescending { it.nowPlaying != null }, key = { it.accountId }) { f -> FriendCard(f) { nav.friend(f.accountId) } }
+                itemsIndexed(friends.sortedByDescending { it.nowPlaying != null }, key = { _, f -> f.accountId }) { i, f -> Box(Modifier.animateItem().reveal(i)) { FriendCard(f) { nav.friend(f.accountId) } } }
             }
         }
     }
@@ -168,7 +168,7 @@ fun StatsScreen(nav: Nav) {
                         Text(r.label, Modifier.weight(1f), style = Typo.headline, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (period != "all") CircleButton(Icons.Rounded.ChevronRight, "Période suivante", { if (offset < 0) offset++ }, size = 40.dp, tint = if (offset < 0) Color.White else Tone.tertiary)
                     }
-                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.reveal(1).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("${r.minutes}", "minutes", Modifier.weight(1f)); Metric("${r.plays}", "écoutes", Modifier.weight(1f)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("${r.artists}", "artistes", Modifier.weight(1f)); Metric("${r.streakDays}", "jours d'affilée", Modifier.weight(1f)) }
                     }
@@ -188,7 +188,12 @@ fun StatsScreen(nav: Nav) {
 
 @Composable
 private fun Metric(value: String, label: String, modifier: Modifier) = Column(modifier.background(Tone.surface, RoundedCornerShape(16.dp)).padding(16.dp)) {
-    Text(value, style = Typo.largeTitle, fontFamily = DisplayFamily, color = Color.White, maxLines = 1)
+    // Le chiffre monte depuis zéro à l'apparition, puis glisse d'une période à l'autre.
+    var shown by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
+    val number = value.toIntOrNull() ?: 0
+    val count by androidx.compose.animation.core.animateIntAsState(if (shown) number else 0, androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.EaseOut), label = "count")
+    Text("$count", style = Typo.largeTitle.copy(fontFeatureSettings = "tnum"), fontFamily = DisplayFamily, color = Color.White, maxLines = 1)
     Text(label, style = Typo.rowSubtitle, color = Tone.secondary)
 }
 
@@ -196,9 +201,11 @@ private fun Metric(value: String, label: String, modifier: Modifier) = Column(mo
 @Composable
 private fun Timeline(buckets: List<fr.trysona.sona.net.StatBucket>) {
     val max = buckets.maxOf { it.minutes }.coerceAtLeast(1)
-    Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp).semantics(mergeDescendants = true) { contentDescription = "Minutes écoutées : " + buckets.joinToString { "${it.label} ${it.minutes}" } }) {
+    val grow = remember(buckets) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(buckets) { kotlinx.coroutines.delay(100); grow.animateTo(1f, Motion.smooth()) }
+    Column(Modifier.reveal(2).padding(horizontal = 20.dp).padding(top = 20.dp).semantics(mergeDescendants = true) { contentDescription = "Minutes écoutées : " + buckets.joinToString { "${it.label} ${it.minutes}" } }) {
         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(if (buckets.size > 14) 2.dp else 6.dp), verticalAlignment = Alignment.Bottom) {
-            buckets.forEach { b -> Box(Modifier.weight(1f).fillMaxHeight((b.minutes.toFloat() / max).coerceAtLeast(0.03f)).background(if (b.minutes == max) Color.White else Color.White.copy(alpha = 0.28f), RoundedCornerShape(4.dp))) }
+            buckets.forEach { b -> Box(Modifier.weight(1f).fillMaxHeight(((b.minutes.toFloat() / max) * grow.value).coerceIn(0.03f, 1f)).background(if (b.minutes == max) Color.White else Color.White.copy(alpha = 0.28f), RoundedCornerShape(4.dp))) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(buckets.first().label, style = Typo.caption, color = Tone.tertiary)
@@ -209,7 +216,7 @@ private fun Timeline(buckets: List<fr.trysona.sona.net.StatBucket>) {
 
 @Composable
 private fun Ranked(rank: Int, title: String, subtitle: String, imageUrl: String?, circle: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().reveal(rank + 2).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$rank", style = Typo.title, fontFamily = DisplayFamily, color = if (rank == 1) Color.White else Tone.tertiary, modifier = Modifier.width(32.dp))
         Artwork(imageUrl, 52.dp, circle = circle)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -234,7 +241,7 @@ fun MyPlaylistsList(nav: Nav) {
                 item { PillButton("Nouvelle playlist", { creating = true }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), icon = Icons.Filled.Add, secondary = true) }
                 item { PillButton("Importer depuis un lien", { importing = true }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), secondary = true) }
                 items(list, key = { it.id }) { p ->
-                    CardRow(p.name, buildString { append("${p.trackCount} titres"); if (p.importing) append(" · import ${p.importDone}/${p.importTotal ?: "?"}"); if (!p.mine) append(" · ${p.ownerName}") }, p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) }
+                    CardRow(p.name, zoomKey = "mine:${p.id}", subtitle = buildString { append("${p.trackCount} titres"); if (p.importing) append(" · import ${p.importDone}/${p.importTotal ?: "?"}"); if (!p.mine) append(" · ${p.ownerName}") }, imageUrl = p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) }
                 }
             }
         }

@@ -193,9 +193,9 @@ fun TrackRow(
 fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateCompat(): State<T> = collectAsState()
 
 @Composable
-fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, onClick: () -> Unit) {
+fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, zoomKey: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(imageUrl, 60.dp, circle = circle, corner = 10.dp)
+        Artwork(imageUrl, 60.dp, if (zoomKey != null) Modifier.zoom(zoomKey) else Modifier, circle = circle, corner = 10.dp)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -206,9 +206,9 @@ fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean
 
 /** Vignette carrée sous un titre, pour les rangées horizontales. */
 @Composable
-fun Tile(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, width: Dp = 140.dp, onClick: () -> Unit) {
-    Column(Modifier.width(width).pressable(onClick = onClick), horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
-        Artwork(imageUrl, width, corner = 12.dp, circle = circle)
+fun Tile(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, width: Dp = 140.dp, zoomKey: String? = null, onClick: () -> Unit) {
+    Column(Modifier.carouselItem().width(width).pressable(onClick = onClick), horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
+        Artwork(imageUrl, width, if (zoomKey != null) Modifier.zoom(zoomKey) else Modifier, corner = 12.dp, circle = circle)
         Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }

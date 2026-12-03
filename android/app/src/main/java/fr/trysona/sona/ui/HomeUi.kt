@@ -1,5 +1,18 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
+import fr.trysona.sona.net.exclusives
+import fr.trysona.sona.net.playlists
+import fr.trysona.sona.net.releases
+import fr.trysona.sona.net.upcomingReleases
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,44 +62,89 @@ import fr.trysona.sona.net.recentPlays
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 
-/** Accueil, comme `HomeView.swift` : le dernier titre en grand, les mix, les écoutes récentes, les radios. */
+/** Accueil, dans l'ordre de `HomeView.swift` : reprise, mix, exclus, sorties, raccourcis, playlists, écoutes, radios, artistes, titres. */
 @Composable
 fun HomeScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val recent by load(Unit) { runCatching { SonaApi.recentPlays(30) }.getOrDefault(emptyList()) }
     val mixes by load(Unit) { runCatching { SonaApi.mixes() }.getOrDefault(emptyList()) }
     val radios by load(Unit) { runCatching { SonaApi.radioGroups() }.getOrDefault(emptyList()) }
-    val tracks = (recent as? Load.Done)?.value?.mapNotNull { it.track }?.distinctBy { it.id }.orEmpty()
+    val exclusives by load(Unit) { runCatching { SonaApi.exclusives() }.getOrDefault(emptyList()) }
+    val releases by load(Unit) { runCatching { SonaApi.releases() }.getOrDefault(emptyList()) }
+    val soon by load(Unit) { runCatching { SonaApi.upcomingReleases() }.getOrDefault(emptyList()) }
+    val playlists by load(Unit) { runCatching { SonaApi.playlists() }.getOrDefault(emptyList()) }
+    val artists by load(Unit) { runCatching { SonaApi.library("artist", 0, 20).items }.getOrDefault(emptyList()) }
+    val library by load(Unit) { runCatching { SonaApi.library("track", 0, 20).items.mapNotNull { it.track } }.getOrDefault(emptyList()) }
+    fun <T> list(l: Load<List<T>>): List<T> = (l as? Load.Done)?.value.orEmpty()
+    val tracks = list(recent).mapNotNull { it.track }.distinctBy { it.id }
     fun radio(r: RadioStation) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             ScreenHeader("Écouter") {
+                CircleButton(Icons.Rounded.Devices, "Appareils", { nav.open("devices") })
                 CircleButton(Icons.Rounded.Explore, "Découvrir", { nav.open("discover") })
                 CircleButton(Icons.Rounded.Groups, "Écoute ensemble", nav.party)
                 CircleButton(Icons.Rounded.Settings, "Réglages", nav.settings)
             }
         }
-        tracks.firstOrNull()?.let { t -> item { HeroCard(t) { PlayerManager.play(tracks, 0, "Écouté récemment") } } }
+        tracks.firstOrNull()?.let { t -> item("hero") { Box(Modifier.reveal(0)) { HeroCard(t) { PlayerManager.play(tracks, 0, "Écoutés récemment") } } } }
         if (recent == Load.Loading) item { Skeleton(Modifier.height(480.dp)) }
-        (mixes as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
-            item { SectionTitle("Faits pour toi") }
-            item { Carousel { items(list) { m -> MixCard(m) { PlayerManager.play(m.tracks, 0, m.title) } } } }
+        list(mixes).takeIf { it.isNotEmpty() }?.let { l ->
+            section("mixes", "Faits pour toi", 1) { Carousel { items(l) { m -> MixCard(m) { PlayerManager.play(m.tracks, 0, m.title) } } } }
+        }
+        list(exclusives).takeIf { it.isNotEmpty() }?.let { l ->
+            section("exclus", "Exclus", 1) { Carousel { itemsIndexed(l.take(15)) { i, t -> Tile(t.title, t.artist, t.coverUrl, width = 150.dp) { PlayerManager.play(l, i, "Exclus") } } } }
+            item("allExclus") { LinkButton("Tout voir", { nav.open("exclusives") }, Modifier.padding(horizontal = 8.dp)) }
+        }
+        list(soon).takeIf { it.isNotEmpty() }?.let { l ->
+            section("soon", "Bientôt", 1) { Carousel { items(l) { a -> Tile(a.title, listOfNotNull(a.artist, a.releaseDate).joinToString(" · "), a.coverUrl, width = 150.dp, zoomKey = "album:${a.source}:${a.sourceId}") { nav.album(a.source, a.sourceId) } } } }
+        }
+        list(releases).takeIf { it.isNotEmpty() }?.let { l ->
+            section("releases", "Nouvelles sorties", 1) { Carousel { items(l) { r -> Tile(r.title, "${r.artist} · ${r.ageLabel}", r.coverUrl, width = 150.dp, zoomKey = "album:${r.source}:${r.sourceId}") { nav.album(r.source, r.sourceId) } } } }
+        }
+        item("quick") {
+            Row(Modifier.reveal(1).padding(horizontal = 20.dp).padding(top = 28.dp), Arrangement.spacedBy(12.dp)) {
+                Quick(Icons.Rounded.Mic, "Reconnaître un titre", Modifier.weight(1f)) { nav.open("recognize") }
+                Quick(Icons.Rounded.DirectionsCar, "Mode voiture", Modifier.weight(1f)) { nav.open("car") }
+            }
+        }
+        list(playlists).takeIf { it.isNotEmpty() }?.let { l ->
+            section("playlists", "Tes playlists", 1) { Carousel { items(l) { p -> Tile(p.name, "${p.trackCount} titres", p.coverUrl ?: p.covers.firstOrNull(), width = 150.dp, zoomKey = "mine:${p.id}") { nav.userPlaylist(p.id) } } } }
         }
         if (tracks.size > 1) {
-            item { SectionTitle("Écouté récemment") }
-            item { Carousel { itemsIndexed(tracks.drop(1).take(14)) { i, t -> Tile(t.title, t.artist, t.coverUrl, width = 132.dp) { PlayerManager.play(tracks, i + 1, "Écouté récemment") } } } }
+            section("recent", "Écouté récemment", 1) { Carousel { itemsIndexed(tracks.drop(1).take(14)) { i, t -> Tile(t.title, t.artist, t.coverUrl, width = 150.dp) { PlayerManager.play(tracks, i + 1, "Écoutés récemment") } } } }
         }
-        (radios as? Load.Done)?.value?.forEach { g ->
-            item { SectionTitle(g.title) }
-            item { Carousel { items(g.radios) { r -> RadioCard(r, Modifier.size(148.dp)) { radio(r) } } } }
+        list(radios).forEach { g ->
+            section("radio:${g.title}", g.title, 2) { Carousel { items(g.radios) { r -> RadioCard(r, Modifier.carouselItem().size(150.dp)) { radio(r) } } } }
+        }
+        list(artists).takeIf { it.isNotEmpty() }?.let { l ->
+            section("artists", "Vos artistes", 3) { Carousel { items(l) { a -> Tile(a.title, null, a.coverUrl, circle = true, width = 110.dp, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } } } }
+        }
+        list(library).takeIf { it.isNotEmpty() }?.let { l ->
+            item("libraryTitle") { SectionTitle("Vos titres", Modifier.reveal(4)) }
+            itemsIndexed(l) { i, t -> TrackRow(t, { PlayerManager.play(l, i, "Bibliothèque") }, Modifier.reveal(4), onArtist = nav::artist, onAlbum = nav::album) }
         }
     }
 }
 
+private fun LazyListScope.section(key: String, title: String, index: Int, content: @Composable () -> Unit) =
+    item(key) { Column(Modifier.reveal(index)) { SectionTitle(title); content() } }
+
 @Composable
-private fun Carousel(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) =
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), content = content)
+private fun Quick(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(modifier.height(54.dp).pressable(scale = 0.97f, onClick = onClick).clip(RoundedCornerShape(16.dp)).background(Tone.surfaceStrong).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+        Text(title, style = Typo.rowTitle.copy(fontSize = 14.sp), color = Color.White, maxLines = 2, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** Rangée horizontale qui s'arrête sur une vignette, comme `Carousel`. */
+@Composable
+private fun Carousel(content: LazyListScope.() -> Unit) {
+    val state = rememberLazyListState()
+    LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), content = content)
+}
 
 /** La pochette en grand, fondue dans un voile sombre, titre et bouton lecture posés dessus. */
 @Composable
@@ -102,11 +160,12 @@ private fun HeroCard(track: Track, onPlay: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.92f))))
         Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
+                Text("REPRENDRE", style = Typo.caption.copy(letterSpacing = 1.5.sp), color = Color.White.copy(alpha = 0.6f))
                 Text(track.title, style = Typo.largeTitle, fontFamily = DisplayFamily, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, style = Typo.body, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(56.dp).background(Color.White, CircleShape), Alignment.Center) {
-                Icon(if (playingIt) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture/pause", Modifier.size(32.dp), tint = Color.Black)
+                PlayPauseIcon(playingIt, 32.dp, Color.Black)
             }
         }
     }
@@ -115,7 +174,7 @@ private fun HeroCard(track: Track, onPlay: () -> Unit) {
 /** Un mix : sa pochette, son nom posé dessus. */
 @Composable
 private fun MixCard(mix: Mix, onClick: () -> Unit) {
-    Column(Modifier.width(216.dp).pressable(onClick = onClick)) {
+    Column(Modifier.carouselItem().width(216.dp).pressable(onClick = onClick)) {
         Box(Modifier.size(216.dp).clip(RoundedCornerShape(16.dp)).background(Tone.surfaceStrong)) {
             AsyncImage(mix.covers.firstOrNull(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))))

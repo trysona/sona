@@ -10,7 +10,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -226,7 +225,7 @@ private fun Synced(track: Track, lyrics: Lyrics) {
     val position = positionMs() / 1000.0 + 0.25 + offset
     val active = lines.indexOfLast { (it.time ?: 0.0) <= position }
     val listState = rememberLazyListState()
-    val interaction = listState.interactionSource as MutableInteractionSource
+    val interaction = listState.interactionSource
     var free by remember(track.id) { mutableStateOf(false) }
     var wave by remember { mutableStateOf(Wave()) }
     var clock by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -252,8 +251,9 @@ private fun Synced(track: Track, lyrics: Lyrics) {
             }
             clock = now
             wave = Wave(now, from, delay)
+            // Dans la même image que le décalage des lignes : aucun saut visible.
+            listState.dispatchRawDelta(delta)
         }
-        listState.scrollBy(delta)
     }
     LaunchedEffect(active, free) {
         if (free || active < 0) return@LaunchedEffect
