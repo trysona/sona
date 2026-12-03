@@ -6,7 +6,28 @@ import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.painterResource
+import fr.trysona.sona.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,8 +57,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -203,23 +222,30 @@ fun LoginScreen() {
                         }
                     } else when (step) {
                         Step.Form -> {
-                            Head(if (signup) "Crée ton compte" else "Content de te revoir", if (signup) "Gratuit, sans pub, ouvert à tout le monde." else "Connecte-toi pour retrouver ta musique.")
-                            Provider("Continuer avec Google", Modifier.fillMaxWidth(), !working, { GoogleMark() }, solid = true) { scope.launch { AuthManager.signIn("google", context) } }
+                            // Le titre glisse dans le sens de l'onglet choisi.
+                            AnimatedContent(
+                                signup, label = "head",
+                                transitionSpec = {
+                                    val dir = if (targetState) 1 else -1
+                                    (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { dir * it / 3 } + fadeIn(tween(300, delayMillis = 80))) togetherWith
+                                        (slideOutHorizontally(tween(300)) { -dir * it / 3 } + fadeOut(tween(150))) using SizeTransform(clip = false)
+                                },
+                            ) { up -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Head(if (up) "Crée ton compte" else "Content de te revoir", if (up) "Gratuit, sans pub, ouvert à tout le monde." else "Connecte-toi pour retrouver ta musique.") } }
+                            Provider("Continuer avec Google", Modifier.fillMaxWidth(), !working, { BrandLogo(R.drawable.logo_google) }, solid = true) { scope.launch { AuthManager.signIn("google", context) } }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Provider("Discord", Modifier.weight(1f), !working, { Icon(Icons.Filled.Forum, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("discord", context) } }
-                                Provider("GitHub", Modifier.weight(1f), !working, { Icon(Icons.Filled.Code, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("github", context) } }
+                                Provider("Discord", Modifier.weight(1f), !working, { BrandLogo(R.drawable.logo_discord) }, fill = Color(0xFF5865F2)) { scope.launch { AuthManager.signIn("discord", context) } }
+                                Provider("GitHub", Modifier.weight(1f), !working, { BrandLogo(R.drawable.logo_github) }) { scope.launch { AuthManager.signIn("github", context) } }
                             }
                             Text("ou avec ton e-mail", Modifier.fillMaxWidth(), style = Typo.caption, color = Tone.tertiary, textAlign = TextAlign.Center)
-                            Row(Modifier.fillMaxWidth().clip(CircleShape).background(Tone.surface).padding(4.dp)) {
-                                Segment("Connexion", !signup, Modifier.weight(1f)) { signup = false; local = null; AuthManager.error.value = null }
-                                Segment("Créer un compte", signup, Modifier.weight(1f)) { signup = true; local = null; AuthManager.error.value = null }
-                            }
+                            Tabs(signup) { signup = it; local = null; AuthManager.error.value = null }
                             Field("Adresse e-mail", email, { email = it }, KeyboardType.Email)
                             Field("Mot de passe", password, { password = it }, KeyboardType.Password, secret = true)
-                            if (signup) Text(
-                                if (password.isEmpty()) "10 caractères minimum, avec minuscules, majuscules et chiffres." else passwordProblem(password, email) ?: "Mot de passe accepté.",
-                                style = Typo.caption, color = if (password.isNotEmpty() && passwordProblem(password, email) != null) Tone.danger else Tone.secondary,
-                            )
+                            AnimatedVisibility(signup, enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = 320f)) + fadeIn(tween(300, delayMillis = 100)), exit = shrinkVertically(tween(260)) + fadeOut(tween(120))) {
+                                Text(
+                                    if (password.isEmpty()) "10 caractères minimum, avec minuscules, majuscules et chiffres." else passwordProblem(password, email) ?: "Mot de passe accepté.",
+                                    style = Typo.caption, color = if (password.isNotEmpty() && passwordProblem(password, email) != null) Tone.danger else Tone.secondary,
+                                )
+                            }
                             Turnstile(round) { captcha = it }
                             PillButton(if (signup) "Créer mon compte" else "Se connecter", {
                                 if (signup && passwordProblem(password, email) != null) local = passwordProblem(password, email)
@@ -230,7 +256,7 @@ fun LoginScreen() {
                             }, loading = working, enabled = captcha.isNotEmpty() && email.isNotBlank() && password.isNotEmpty())
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Link("Recevoir un code", captcha.isNotEmpty()) { protected({ SupabaseAuth.sendCode(email, it) }) { confirming = false; go(Step.Code) } }
-                                if (!signup) Link("Mot de passe oublié") { go(Step.Forgot) }
+                                AnimatedVisibility(!signup, enter = fadeIn(tween(300)) + slideInHorizontally { it / 2 }, exit = fadeOut(tween(150)) + slideOutHorizontally { it / 2 }) { Link("Mot de passe oublié") { go(Step.Forgot) } }
                             }
                         }
                         Step.Code, Step.ResetCode -> {
@@ -314,12 +340,26 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, keyb
     )
 }
 
+/** Onglets « Connexion / Créer un compte » : une pastille blanche glisse (avec un léger rebond) vers l'onglet choisi. */
 @Composable
-private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(38.dp).clip(CircleShape).background(if (selected) Color.White else Color.Transparent).clickable(onClick = onClick), Alignment.Center) {
-        Text(label, style = Typo.rowSubtitle.copy(fontWeight = FontWeight.SemiBold), color = if (selected) Color.Black else Tone.secondary)
+private fun Tabs(signup: Boolean, onSelect: (Boolean) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(Tone.surface).padding(4.dp)) {
+        val half = maxWidth / 2
+        val x by animateDpAsState(if (signup) half else 0.dp, spring(dampingRatio = 0.72f, stiffness = 340f), label = "pill")
+        Box(Modifier.offset(x = x).width(half).fillMaxHeight().clip(CircleShape).background(Color.White))
+        Row(Modifier.fillMaxSize()) {
+            listOf(false to "Connexion", true to "Créer un compte").forEach { (value, label) ->
+                val color by animateColorAsState(if (signup == value) Color.Black else Tone.secondary, tween(250), label = "tab")
+                Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable { onSelect(value) }, Alignment.Center) {
+                    Text(label, style = Typo.rowSubtitle.copy(fontWeight = FontWeight.SemiBold), color = color)
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun BrandLogo(id: Int) = Image(painterResource(id), null, Modifier.size(20.dp))
 
 @Composable
 private fun Link(label: String, enabled: Boolean = true, onClick: () -> Unit) =
@@ -334,14 +374,9 @@ private fun LastfmButton(working: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GoogleMark() = Box(Modifier.size(20.dp).border(1.5.dp, Color.Black, CircleShape), Alignment.Center) {
-    Text("G", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
-}
-
-@Composable
-private fun Provider(name: String, modifier: Modifier, enabled: Boolean, icon: @Composable () -> Unit, solid: Boolean = false, onClick: () -> Unit) {
+private fun Provider(name: String, modifier: Modifier, enabled: Boolean, icon: @Composable () -> Unit, solid: Boolean = false, fill: Color? = null, onClick: () -> Unit) {
     Row(
-        modifier.height(52.dp).clip(CircleShape).background(if (solid) Color.White else Tone.surfaceStrong).clickable(enabled = enabled, onClick = onClick),
+        modifier.height(52.dp).clip(CircleShape).background(fill ?: if (solid) Color.White else Tone.surfaceStrong).clickable(enabled = enabled, onClick = onClick),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
         icon()

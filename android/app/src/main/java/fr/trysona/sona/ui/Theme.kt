@@ -1,5 +1,6 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +76,9 @@ fun PillButton(
         if (loading) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp, color = if (secondary) Color.White else Color.Black)
         else Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) { Icon(icon, null, Modifier.height(20.dp)); Spacer(Modifier.width(8.dp)) }
-            Text(title, style = Typo.headline)
+            androidx.compose.animation.AnimatedContent(title, label = "title", transitionSpec = {
+                (androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut())
+            }) { Text(it, style = Typo.headline) }
         }
     }
 }
