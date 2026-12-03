@@ -100,7 +100,8 @@ object AuthManager {
         lastfmEnabled.value = config.lastfmEnabled
     }
 
-    suspend fun signIn(email: String, password: String) = run { SupabaseAuth.signIn(email, password) }
+    /** Action sur le compte Sona (erreur affichée) ; vrai si elle a réussi. */
+    suspend fun account(action: suspend () -> Unit): Boolean { run(action); return error.value == null }
     suspend fun signIn(provider: String, context: Context) = run { SupabaseAuth.signIn(provider, context) }
 
     private suspend fun run(action: suspend () -> Unit) {

@@ -1,18 +1,24 @@
 package fr.trysona.sona.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +38,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,13 +48,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -60,63 +67,83 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import fr.trysona.sona.auth.AuthManager
+import fr.trysona.sona.auth.SupabaseAuth
 import fr.trysona.sona.net.Prefs
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Fond vivant (équivalent de `LivingBackground`, sans `MeshGradient` sur Android) : des taches de couleur qui dérivent
- * lentement, chacune à sa vitesse, sous un voile sombre.
- */
+/** Fond vivant : des taches de couleur qui dérivent lentement, chacune à sa vitesse. */
 @Composable
 fun LivingBackground(colors: List<Color>, modifier: Modifier = Modifier) {
-    val t by elapsedSeconds()
+    val t = elapsedSeconds()
     Canvas(modifier.fillMaxSize().background(colors[1])) {
-        val spots = listOf(0.1f to 0.05f, 0.95f to 0.25f, 0.15f to 0.75f, 0.85f to 0.95f, 0.5f to 0.45f)
+        val spots = listOf(0.1f to 0.0f, 0.95f to 0.2f, 0.1f to 0.8f, 0.9f to 0.95f)
         spots.forEachIndexed { i, (x, y) ->
             val c = Offset(
-                size.width * (x + 0.16f * sin(t * (0.21f + 0.031f * i * 3) + i * 1.7f)),
-                size.height * (y + 0.10f * cos(t * (0.17f + 0.027f * i * 3) + i * 2.3f)),
+                size.width * (x + 0.18f * sin(t.value * (0.21f + 0.09f * i) + i * 1.7f)),
+                size.height * (y + 0.08f * cos(t.value * (0.17f + 0.08f * i) + i * 2.3f)),
             )
-            val color = colors[listOf(0, 3, 2, 0, 3)[i]]
-            val r = size.width * 0.95f
+            val color = colors[listOf(0, 3, 2, 3)[i]]
+            val r = size.width * 0.9f
             drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c, r), r, c)
         }
-        drawRect(Color.Black.copy(alpha = 0.18f))
     }
 }
 
-/** Apparition en cascade, comme `.reveal(n)`. */
+private enum class Step { Form, Code, Forgot, ResetCode, NewPassword }
+
+/** Anti-robot Cloudflare Turnstile (exigé pour les connexions par e-mail) ; la page est déclarée à l'adresse du site, seule autorisée. */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun Modifier.reveal(index: Int): Modifier {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(minOf(index, 8) * 60L); shown = true }
-    val p by animateFloatAsState(if (shown) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 130f), label = "reveal")
-    return this.alpha(p.coerceIn(0f, 1f)).padding(top = (8 * (1f - p)).coerceAtLeast(0f).dp)
+private fun Turnstile(round: Int, onToken: (String) -> Unit) {
+    key(round) {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().height(72.dp),
+            factory = { context ->
+                WebView(context).apply {
+                    setBackgroundColor(0)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    val view = this
+                    addJavascriptInterface(object {
+                        // Un jeton expiré ou une erreur arrivent vides : le bouton se re-désactive.
+                        @JavascriptInterface fun token(value: String) { view.post { onToken(value) } }
+                    }, "sona")
+                    loadDataWithBaseURL(
+                        "https://www.trysona.fr",
+                        """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                        <style>html,body{margin:0;background:transparent}</style>
+                        <script>function send(t){sona.token(typeof t==="string"?t:"")}function clear(){send("")}</script>
+                        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGUqT48G36H5nVLg" data-theme="dark" data-size="flexible"
+                             data-callback="send" data-expired-callback="clear" data-error-callback="clear"></div>""",
+                        "text/html", "utf-8", null,
+                    )
+                }
+            },
+            onRelease = { it.destroy() },
+        )
+    }
 }
 
-@Composable
-private fun Field(placeholder: String, value: String, onChange: (String) -> Unit, secure: Boolean = false, keyboard: KeyboardType = KeyboardType.Uri) {
-    BasicTextField(
-        value, onChange, Modifier.fillMaxWidth(), singleLine = true,
-        textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
-        visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (secure) KeyboardType.Password else keyboard, autoCorrectEnabled = false),
-        decorationBox = { inner ->
-            Box(Modifier.height(50.dp).clip(RoundedCornerShape(14.dp)).background(Tone.surfaceStrong).padding(horizontal = 16.dp), Alignment.CenterStart) {
-                if (value.isEmpty()) Text(placeholder, color = Tone.tertiary, fontSize = 16.sp)
-                inner()
-            }
-        },
-    )
+private fun passwordProblem(password: String, email: String): String? {
+    val local = email.substringBefore('@').lowercase()
+    return when {
+        password.length < 10 -> "10 caractères minimum."
+        password.none { it.isLowerCase() } || password.none { it.isUpperCase() } || password.none { it.isDigit() } -> "Il faut des minuscules, des majuscules et des chiffres."
+        local.length >= 4 && local in password.lowercase() -> "Ne reprends pas ton adresse e-mail."
+        else -> null
+    }
 }
 
-/** Premier écran, porté de `LoginView` : compte Sona (e-mail, Google, Discord, GitHub) ou Last.fm. */
+/** Compte Sona : le même parcours que le site (connexion, inscription, code par e-mail, mot de passe oublié, Google / Discord / GitHub). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LoginScreen() {
     val context = LocalContext.current
@@ -125,72 +152,131 @@ fun LoginScreen() {
     val error by AuthManager.error.collectAsState()
     val supabase by AuthManager.supabaseEnabled.collectAsState()
     val lastfm by AuthManager.lastfmEnabled.collectAsState()
-    var email by remember { mutableStateOf("") }
+    var step by rememberSaveable { mutableStateOf(Step.Form) }
+    var signup by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var showServer by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var captcha by remember { mutableStateOf("") }
+    var round by remember { mutableStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var local by remember { mutableStateOf<String?>(null) }
+    var recovery by remember { mutableStateOf<SupabaseAuth.Session?>(null) }
+    var advanced by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(Prefs.baseUrl) }
-    var showToken by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { AuthManager.loadSupabaseConfig() }
 
-    Box(Modifier.fillMaxSize()) {
-        LivingBackground(listOf(Color(0xFF3A0D14), Color(0xFF14090C), Color(0xFF0B0B10), Color(0xFF24090F)))
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            // Contenu calé en bas comme sur iOS ; défile quand le clavier ou un petit écran manque de place.
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 28.dp).padding(top = 24.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
-            ) {
-                SonaLogo(72.dp, Modifier.reveal(0))
-                Text("Sona", style = TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp), color = Tone.primary, modifier = Modifier.reveal(1))
-                Text("Ta musique, tes stats. Sur invitation.", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium), color = Tone.secondary, modifier = Modifier.reveal(2))
-                Spacer(Modifier.height(12.dp))
+    fun go(next: Step) { step = next; code = ""; notice = null; local = null; AuthManager.error.value = null }
+    BackHandler(step != Step.Form) { go(Step.Form) }
+    val validEmail = Regex("^\\S+@\\S+\\.\\S+$").matches(email.trim())
 
-                AnimatedVisibility(showServer) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Field("Adresse du serveur (https://…)", server, { server = it })
-                        PillButton("Enregistrer", { Prefs.baseUrl = server; scope.launch { AuthManager.loadSupabaseConfig() } }, secondary = true)
-                    }
-                }
-                if (supabase) {
-                    Column(Modifier.reveal(3), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Field("Adresse e-mail", email, { email = it }, keyboard = KeyboardType.Email)
-                        Field("Mot de passe", password, { password = it }, secure = true)
-                        PillButton("Se connecter", { scope.launch { AuthManager.signIn(email, password) } }, icon = Icons.Filled.Person,
-                            loading = working, enabled = email.isNotBlank() && password.isNotEmpty())
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Provider("Google", Modifier.weight(1f), !working, { GoogleMark() }) { scope.launch { AuthManager.signIn("google", context) } }
-                            Provider("Discord", Modifier.weight(1f), !working, { Icon(Icons.Filled.Forum, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("discord", context) } }
-                            Provider("GitHub", Modifier.weight(1f), !working, { Icon(Icons.Filled.Code, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("github", context) } }
+    /** Lance une demande protégée par l'anti-robot : le jeton ne sert qu'une fois. */
+    fun protected(action: suspend (String) -> Unit, then: () -> Unit = {}) {
+        if (!validEmail) { local = "Entre une adresse e-mail valide."; return }
+        local = null; notice = null
+        val used = captcha; captcha = ""
+        scope.launch { if (AuthManager.account { action(used) }) then(); round++ }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LivingBackground(listOf(Color(0xFF26233A), Color(0xFF08080B), Color(0xFF15202B), Color(0xFF1D1826)))
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 20.dp, vertical = 24.dp),
+                Arrangement.Center, Alignment.CenterHorizontally,
+            ) {
+                // Appui long sur le logo : réglages avancés (autre serveur, jeton), inutiles au quotidien.
+                SonaLogo(56.dp, Modifier.combinedClickable(onClick = {}, onLongClick = { advanced = !advanced }))
+                Text("Sona", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+                Column(
+                    Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.05f))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(28.dp)).padding(20.dp).animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!supabase) {
+                        if (lastfm) LastfmButton(working) { scope.launch { AuthManager.signInWithLastfm(context) } }
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), Color.White, 2.dp)
+                            Text("Connexion au serveur…", Modifier.padding(start = 10.dp), style = Typo.rowSubtitle, color = Tone.secondary)
                         }
-                        if (lastfm) Text("ou", style = Typo.rowSubtitle, color = Tone.tertiary)
+                    } else when (step) {
+                        Step.Form -> {
+                            Head(if (signup) "Crée ton compte" else "Content de te revoir", if (signup) "Gratuit, sans pub, ouvert à tout le monde." else "Connecte-toi pour retrouver ta musique.")
+                            Provider("Continuer avec Google", Modifier.fillMaxWidth(), !working, { GoogleMark() }, solid = true) { scope.launch { AuthManager.signIn("google", context) } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Provider("Discord", Modifier.weight(1f), !working, { Icon(Icons.Filled.Forum, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("discord", context) } }
+                                Provider("GitHub", Modifier.weight(1f), !working, { Icon(Icons.Filled.Code, null, Modifier.size(18.dp), Color.White) }) { scope.launch { AuthManager.signIn("github", context) } }
+                            }
+                            Text("ou avec ton e-mail", Modifier.fillMaxWidth(), style = Typo.caption, color = Tone.tertiary, textAlign = TextAlign.Center)
+                            Row(Modifier.fillMaxWidth().clip(CircleShape).background(Tone.surface).padding(4.dp)) {
+                                Segment("Connexion", !signup, Modifier.weight(1f)) { signup = false; local = null; AuthManager.error.value = null }
+                                Segment("Créer un compte", signup, Modifier.weight(1f)) { signup = true; local = null; AuthManager.error.value = null }
+                            }
+                            Field("Adresse e-mail", email, { email = it }, KeyboardType.Email)
+                            Field("Mot de passe", password, { password = it }, KeyboardType.Password, secret = true)
+                            if (signup) Text(
+                                if (password.isEmpty()) "10 caractères minimum, avec minuscules, majuscules et chiffres." else passwordProblem(password, email) ?: "Mot de passe accepté.",
+                                style = Typo.caption, color = if (password.isNotEmpty() && passwordProblem(password, email) != null) Tone.danger else Tone.secondary,
+                            )
+                            Turnstile(round) { captcha = it }
+                            PillButton(if (signup) "Créer mon compte" else "Se connecter", {
+                                if (signup && passwordProblem(password, email) != null) local = passwordProblem(password, email)
+                                else if (signup) {
+                                    var connected = true
+                                    protected({ connected = SupabaseAuth.signUp(email, password, it) }) { if (!connected) { confirming = true; go(Step.Code) } }
+                                } else protected({ SupabaseAuth.signIn(email, password, it) })
+                            }, loading = working, enabled = captcha.isNotEmpty() && email.isNotBlank() && password.isNotEmpty())
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                Link("Recevoir un code", captcha.isNotEmpty()) { protected({ SupabaseAuth.sendCode(email, it) }) { confirming = false; go(Step.Code) } }
+                                if (!signup) Link("Mot de passe oublié") { go(Step.Forgot) }
+                            }
+                        }
+                        Step.Code, Step.ResetCode -> {
+                            Head("Entre le code reçu", "Un code vient d'être envoyé à $email. Il est valable quelques minutes.")
+                            Field("Code reçu par e-mail", code, { code = it.take(8) }, KeyboardType.NumberPassword)
+                            PillButton("Continuer", {
+                                scope.launch {
+                                    if (step == Step.ResetCode) {
+                                        var s: SupabaseAuth.Session? = null
+                                        if (AuthManager.account { s = SupabaseAuth.verify("recovery", email, code) }) { recovery = s; password = ""; go(Step.NewPassword) }
+                                    } else AuthManager.account { SupabaseAuth.adopt(SupabaseAuth.verify(if (confirming) "signup" else "email", email, code)) }
+                                }
+                            }, loading = working, enabled = code.length >= 6)
+                            Link("Changer d'adresse") { go(Step.Form) }
+                        }
+                        Step.Forgot -> {
+                            Head("Mot de passe oublié", "Entre ton adresse : on t'envoie un code pour choisir un nouveau mot de passe.")
+                            Field("Adresse e-mail", email, { email = it }, KeyboardType.Email)
+                            Turnstile(round) { captcha = it }
+                            PillButton("Envoyer", { protected({ SupabaseAuth.recover(email, it) }) { go(Step.ResetCode) } }, loading = working, enabled = captcha.isNotEmpty() && email.isNotBlank())
+                            Link("Retour") { go(Step.Form) }
+                        }
+                        Step.NewPassword -> {
+                            Head("Nouveau mot de passe", "10 caractères minimum, avec minuscules, majuscules et chiffres.")
+                            Field("Nouveau mot de passe", password, { password = it }, KeyboardType.Password, secret = true)
+                            PillButton("Enregistrer", {
+                                val problem = passwordProblem(password, email)
+                                val s = recovery
+                                if (problem != null) local = problem else if (s != null) scope.launch { AuthManager.account { SupabaseAuth.updatePassword(s, password) } }
+                            }, loading = working, enabled = password.isNotEmpty())
+                        }
+                    }
+                    notice?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary) }
+                    (local ?: error)?.let { Text(it, style = Typo.rowSubtitle, color = Tone.danger) }
+                    if (advanced) {
+                        Field("Adresse du serveur", server, { server = it }, KeyboardType.Uri)
+                        PillButton("Enregistrer le serveur", { Prefs.baseUrl = server; scope.launch { AuthManager.loadSupabaseConfig() } }, secondary = true)
+                        Field("Jeton administrateur", token, { token = it }, KeyboardType.Password, secret = true)
+                        PillButton("Utiliser ce jeton", { scope.launch { AuthManager.useToken(token) } }, secondary = true, enabled = token.isNotBlank())
                     }
                 }
-                if (lastfm) {
-                    Row(
-                        Modifier.reveal(4).fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFD51007))
-                            .clickable(enabled = !working) { scope.launch { AuthManager.signInWithLastfm(context) } },
-                        Arrangement.Center, Alignment.CenterVertically,
-                    ) {
-                        if (working) CircularProgressIndicator(Modifier.size(20.dp), Color.White, 2.dp) else Icon(Icons.Filled.Sensors, null, tint = Color.White)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Se connecter avec Last.fm", style = Typo.headline, color = Color.White)
-                    }
-                }
-                if (!supabase && !lastfm) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), Color.White, 2.dp)
-                    Text("Connexion au serveur…", Modifier.padding(start = 10.dp), style = Typo.rowSubtitle, color = Tone.secondary)
-                }
-                error?.let { Text(it, style = Typo.rowSubtitle, color = Tone.danger) }
-                AnimatedVisibility(showToken) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Field("Jeton administrateur (API_TOKEN)", token, { token = it }, secure = true)
-                        PillButton("Utiliser ce jeton", { scope.launch { AuthManager.useToken(token) } }, icon = Icons.Filled.Key, secondary = true, loading = working, enabled = token.isNotBlank())
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
-                    Text(if (showServer) "Masquer le serveur" else "Changer de serveur", style = Typo.rowSubtitle, color = Tone.tertiary, modifier = Modifier.clickable { showServer = !showServer }.padding(vertical = 8.dp))
-                    Text(if (showToken) "Annuler" else "J'ai un jeton", style = Typo.rowSubtitle, color = Tone.tertiary, modifier = Modifier.clickable { showToken = !showToken }.padding(vertical = 8.dp))
+                Row(Modifier.padding(top = 16.dp)) {
+                    Text("En continuant, tu acceptes les ", style = Typo.caption, color = Tone.tertiary)
+                    Text("conditions", style = Typo.caption, color = Tone.secondary, modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://trysona.fr/conditions"))) })
+                    Text(" et la ", style = Typo.caption, color = Tone.tertiary)
+                    Text("confidentialité", style = Typo.caption, color = Tone.secondary, modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://trysona.fr/confidentialite"))) })
                 }
             }
         }
@@ -198,17 +284,67 @@ fun LoginScreen() {
 }
 
 @Composable
-private fun GoogleMark() = Box(Modifier.size(18.dp).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
-    Text("G", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
+private fun ColumnScope.Head(title: String, subtitle: String) {
+    Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = Color.White)
+    Text(subtitle, style = Typo.rowSubtitle, color = Tone.secondary, modifier = Modifier.padding(bottom = 4.dp))
 }
 
 @Composable
-private fun Provider(name: String, modifier: Modifier, enabled: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
+private fun Field(label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType, secret: Boolean = false) {
+    var visible by remember { mutableStateOf(false) }
+    BasicTextField(
+        value, onChange, Modifier.fillMaxWidth(), singleLine = true,
+        textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
+        decorationBox = { inner ->
+            Row(
+                Modifier.height(54.dp).clip(RoundedCornerShape(16.dp)).background(Tone.surface).border(1.dp, Tone.surfaceStrong, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Text(label, color = Tone.tertiary, fontSize = 16.sp)
+                    inner()
+                }
+                if (secret) Box(Modifier.size(46.dp).clip(CircleShape).clickable { visible = !visible }, Alignment.Center) {
+                    Icon(if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (visible) "Masquer le mot de passe" else "Afficher le mot de passe", Modifier.size(20.dp), Tone.secondary)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(38.dp).clip(CircleShape).background(if (selected) Color.White else Color.Transparent).clickable(onClick = onClick), Alignment.Center) {
+        Text(label, style = Typo.rowSubtitle.copy(fontWeight = FontWeight.SemiBold), color = if (selected) Color.Black else Tone.secondary)
+    }
+}
+
+@Composable
+private fun Link(label: String, enabled: Boolean = true, onClick: () -> Unit) =
+    Text(label, style = Typo.rowSubtitle, color = if (enabled) Tone.secondary else Tone.tertiary, modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp))
+
+@Composable
+private fun LastfmButton(working: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFD51007)).clickable(enabled = !working, onClick = onClick), Arrangement.Center, Alignment.CenterVertically) {
+        Icon(Icons.Filled.Sensors, null, tint = Color.White)
+        Text("Se connecter avec Last.fm", Modifier.padding(start = 10.dp), style = Typo.headline, color = Color.White)
+    }
+}
+
+@Composable
+private fun GoogleMark() = Box(Modifier.size(20.dp).border(1.5.dp, Color.Black, CircleShape), Alignment.Center) {
+    Text("G", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
+}
+
+@Composable
+private fun Provider(name: String, modifier: Modifier, enabled: Boolean, icon: @Composable () -> Unit, solid: Boolean = false, onClick: () -> Unit) {
     Row(
-        modifier.height(52.dp).clip(CircleShape).background(Tone.surfaceStrong).clickable(enabled = enabled, onClick = onClick),
+        modifier.height(52.dp).clip(CircleShape).background(if (solid) Color.White else Tone.surfaceStrong).clickable(enabled = enabled, onClick = onClick),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
         icon()
-        Text(name, Modifier.padding(start = 6.dp), style = Typo.rowSubtitle.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+        Text(name, Modifier.padding(start = 8.dp), style = Typo.rowSubtitle.copy(fontWeight = FontWeight.SemiBold), color = if (solid) Color.Black else Color.White, maxLines = 1)
     }
 }

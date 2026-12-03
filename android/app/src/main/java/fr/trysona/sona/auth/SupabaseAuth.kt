@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -63,9 +64,59 @@ object SupabaseAuth {
         Prefs.sessionToken = s?.accessToken ?: ""
     }
 
-    suspend fun signIn(email: String, password: String) {
-        apply(token("password", buildJsonObject { put("email", email.trim()); put("password", password) }))
+    // `captcha` : jeton anti-robot Turnstile, à usage unique, exigé par le projet pour les connexions par e-mail.
+    private fun JsonObjectBuilder.captcha(token: String) = put("gotrue_meta_security", buildJsonObject { put("captcha_token", token) })
+
+    suspend fun signIn(email: String, password: String, captcha: String) {
+        apply(token("password", buildJsonObject { put("email", email.trim()); put("password", password); captcha(captcha) }))
     }
+
+    /** Inscription. Renvoie faux si le projet demande d'abord de confirmer l'adresse (un code a été envoyé). */
+    suspend fun signUp(email: String, password: String, captcha: String): Boolean {
+        val o = post("signup", buildJsonObject { put("email", email.trim()); put("password", password); captcha(captcha) })
+        if (o["access_token"] == null) return false
+        apply(session(o)); return true
+    }
+
+    /** Code par e-mail : il connecte le compte, ou le crée s'il n'existe pas. */
+    suspend fun sendCode(email: String, captcha: String) { post("otp", buildJsonObject { put("email", email.trim()); put("create_user", true); captcha(captcha) }) }
+
+    /** Mot de passe oublié : même réponse que l'adresse existe ou non. */
+    suspend fun recover(email: String, captcha: String) { post("recover", buildJsonObject { put("email", email.trim()); captcha(captcha) }) }
+
+    /** [type] : « email » (code de connexion), « signup » (confirmation) ou « recovery ». La session n'est pas encore appliquée. */
+    suspend fun verify(type: String, email: String, code: String): Session =
+        session(post("verify", buildJsonObject { put("type", type); put("email", email.trim()); put("token", code.filterNot { it.isWhitespace() }) }))
+
+    fun adopt(s: Session) = apply(s)
+
+    /** Enregistre le nouveau mot de passe avec la session de récupération, puis connecte. */
+    suspend fun updatePassword(s: Session, password: String) {
+        post("user", buildJsonObject { put("password", password) }, method = "PUT", bearer = s.accessToken)
+        apply(s)
+    }
+
+    private suspend fun post(path: String, body: JsonObject, method: String = "POST", bearer: String? = null): JsonObject {
+        val base = url; val key = anonKey
+        if (base == null || key == null) throw AuthFailure("La connexion par compte Sona n'est pas configurée sur ce serveur.")
+        return withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("$base/auth/v1/$path").header("apikey", key)
+                .method(method, body.toString().toRequestBody("application/json".toMediaType()))
+            if (bearer != null) req.header("Authorization", "Bearer $bearer")
+            val (code, text) = try { Api.http.newCall(req.build()).execute().use { it.code to it.body.string() } }
+            catch (e: IOException) { throw AuthFailure("Réseau indisponible.") }
+            if (code !in 200..299) throw AuthFailure(message(text, code))
+            runCatching { Api.json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+        }
+    }
+
+    private fun session(o: JsonObject): Session {
+        fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+        fun num(k: String) = str(k)?.toDoubleOrNull()?.toLong()
+        val access = str("access_token") ?: throw AuthFailure("La connexion n'a pas abouti. Réessaie.")
+        return Session(access, str("refresh_token") ?: "", num("expires_at") ?: (nowSeconds() + (num("expires_in") ?: 3600)))
+    }
+
 
     /** Appelé par l'activité quand `sona://auth/callback` s'ouvre. */
     fun onCallback(uri: Uri) { pendingCallback?.complete(uri) }
@@ -132,12 +183,7 @@ object SupabaseAuth {
                 Api.http.newCall(req).execute().use { it.code to it.body.string() }
             } catch (e: IOException) { throw AuthFailure("Réseau indisponible.") }
             if (code !in 200..299) throw AuthFailure(message(text, code))
-            val o = Api.json.parseToJsonElement(text).jsonObject
-            fun num(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
-            Session(
-                o["access_token"]!!.jsonPrimitive.content, o["refresh_token"]!!.jsonPrimitive.content,
-                num("expires_at") ?: (nowSeconds() + (num("expires_in") ?: 3600)),
-            )
+            session(Api.json.parseToJsonElement(text).jsonObject)
         }
     }
 
@@ -149,6 +195,9 @@ object SupabaseAuth {
             "invalid login credentials" in m -> "E-mail ou mot de passe incorrect."
             "email not confirmed" in m -> "Confirme d'abord ton adresse e-mail (lien reçu par courriel)."
             "rate limit" in m || status == 429 -> "Trop de tentatives. Réessaie dans quelques minutes."
+            "captcha" in m -> "La vérification anti-robot a échoué : réessaie."
+            "already registered" in m -> "Un compte existe déjà avec cette adresse. Connecte-toi."
+            "expired or is invalid" in m -> "Code incorrect ou expiré."
             else -> raw.ifEmpty { "Connexion refusée ($status)." }
         }
     }
