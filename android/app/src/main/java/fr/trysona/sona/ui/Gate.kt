@@ -73,68 +73,6 @@ private fun CenterColumn(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun field(label: String, value: String, onChange: (String) -> Unit, secure: Boolean = false, keyboard: KeyboardType = KeyboardType.Uri) {
-    OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth().padding(vertical = 4.dp), singleLine = true, placeholder = { Text(label, color = Tone.tertiary) },
-        visualTransformation = if (secure) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (secure) KeyboardType.Password else keyboard),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Tone.surface, unfocusedContainerColor = Tone.surface,
-            focusedBorderColor = Tone.surfaceStrong, unfocusedBorderColor = Color.Transparent, cursorColor = Color.White,
-        ),
-    )
-}
-
-@Composable
-fun LoginScreen() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val working by AuthManager.working.collectAsState()
-    val error by AuthManager.error.collectAsState()
-    val supabase by AuthManager.supabaseEnabled.collectAsState()
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var showServer by remember { mutableStateOf(false) }
-    var server by remember { mutableStateOf(Prefs.baseUrl) }
-    var showToken by remember { mutableStateOf(false) }
-    var token by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { AuthManager.loadSupabaseConfig() }
-
-    CenterColumn {
-        Text("Sona", style = Typo.hero, color = Tone.primary)
-        Text("Ta musique, tes stats. Sur invitation.", style = Typo.body, color = Tone.secondary, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
-        if (supabase) {
-            field("E-mail", email, { email = it }, keyboard = KeyboardType.Email)
-            field("Mot de passe", password, { password = it }, secure = true)
-            Spacer(Modifier.height(10.dp))
-            PillButton("Se connecter", { scope.launch { AuthManager.signIn(email, password) } }, icon = Icons.Filled.Person,
-                loading = working, enabled = email.isNotBlank() && password.isNotEmpty())
-            Text("ou", style = Typo.rowSubtitle, color = Tone.tertiary, modifier = Modifier.padding(vertical = 10.dp))
-            SupabaseAuth.providers.forEach { (id, name) ->
-                PillButton(name, { scope.launch { AuthManager.signIn(id, context) } }, secondary = true, modifier = Modifier.padding(bottom = 8.dp))
-            }
-        } else {
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(16.dp))
-            Text("Connexion au serveur…", style = Typo.rowSubtitle, color = Tone.secondary)
-        }
-        val lastfm by AuthManager.lastfmEnabled.collectAsState()
-        if (lastfm) PillButton("Se connecter avec Last.fm", { scope.launch { AuthManager.signInWithLastfm(context) } }, Modifier.padding(top = 8.dp), secondary = true)
-        error?.let { Text(it, style = Typo.rowSubtitle, color = Tone.danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
-        if (showServer) {
-            field("Adresse du serveur", server, { server = it })
-            PillButton("Enregistrer", { Prefs.baseUrl = server; scope.launch { AuthManager.loadSupabaseConfig() } }, secondary = true)
-        }
-        if (showToken) {
-            field("Jeton administrateur", token, { token = it }, secure = true)
-            PillButton("Utiliser ce jeton", { scope.launch { AuthManager.useToken(token) } }, secondary = true, loading = working)
-        }
-        LinkButton(if (showServer) "Masquer le serveur" else "Changer de serveur", { showServer = !showServer })
-        LinkButton(if (showToken) "Annuler" else "J'ai un jeton", { showToken = !showToken })
-    }
-}
-
-@Composable
 private fun SignOutButton() {
     val scope = rememberCoroutineScope()
     PillButton("Se déconnecter", { scope.launch { AuthManager.signOut() } }, icon = Icons.Filled.Logout, secondary = true, modifier = Modifier.padding(top = 24.dp))

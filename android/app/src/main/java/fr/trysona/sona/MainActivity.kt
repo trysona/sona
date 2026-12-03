@@ -30,7 +30,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Appli sombre quel que soit le thème du téléphone : icônes de barres toujours claires.
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         AuthManager.init(applicationContext)
         fr.trysona.sona.connect.ConnectManager.start(applicationContext)
         handle(intent)
