@@ -47,9 +47,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     // Au moins le temps de l'animation, puis dès que le compte est vérifié (6 s au plus).
                     val started = System.currentTimeMillis()
-                    delay(2300)
+                    delay(fr.trysona.sona.ui.INTRO_MILLIS)
                     while (AuthManager.state.value == AuthState.Checking && System.currentTimeMillis() - started < 6000) delay(150)
-                    leaving = true; delay(1000); showSplash = false
+                    leaving = true; delay(fr.trysona.sona.ui.EXIT_MILLIS + 50); showSplash = false
                 }
                 Box(Modifier.fillMaxSize()) {
                     AppGate()

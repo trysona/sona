@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp" android:height="288dp" android:viewportWidth="4" android:viewportHeight="4">
-    <group android:translateX="1.5" android:translateY="1.5">
+<!-- Le « S » seul, dans la zone sûre d'une icône adaptative (108 dp, 72 dp visibles). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="34" android:translateY="34" android:scaleX="40" android:scaleY="40">
         <path android:fillColor="#D2D1D8" android:pathData="M0.93234,0.01324 L0.09127,0.01324 C0.04086,0.01324 0,0.0541 0,0.1045 L0,0.17648 C0.00001,0.19687 0.00684,0.21666 0.01941,0.23271 L0.33806,0.63988 C0.3567,0.66371 0.36011,0.69608 0.34686,0.72328 C0.33361,0.75047 0.306,0.76772 0.27575,0.76772 L0.09127,0.76772 C0.04086,0.76772 0,0.80858 0,0.85899 L0,0.8955 C0,0.9459 0.04086,0.98676 0.09127,0.98676 L0.86541,0.98676 C0.89543,0.98677 0.92353,0.97201 0.94057,0.94729 C0.95761,0.92257 0.9614,0.89106 0.95071,0.863 L0.92193,0.78743 C0.87547,0.66548 0.81079,0.55127 0.73009,0.44871 L0.66054,0.3603 C0.64181,0.3365 0.63831,0.30409 0.65153,0.27685 C0.66476,0.2496 0.69238,0.23229 0.72266,0.23228 L0.86382,0.23228 C0.89434,0.23228 0.92283,0.21703 0.93976,0.19164 L0.98862,0.11838 C1.00247,0.09763 1.00377,0.07093 0.992,0.04893 C0.98022,0.02693 0.95729,0.01321 0.93234,0.01324 Z" />
     </group>
 </vector>
