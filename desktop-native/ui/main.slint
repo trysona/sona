@@ -1,5 +1,7 @@
 // Sona pour Windows, 100 % Rust : l'interface (Slint). Toutes les longueurs sont logiques (Slint gère le zoom Windows).
 
+import { LineEdit, ListView } from "std-widgets.slint";
+
 export struct Card {
     id: string,
     cover: image,
@@ -10,6 +12,36 @@ export struct Card {
 export struct Shelf {
     title: string,
     cards: [Card],
+}
+
+// Une ligne d'une liste de titres (recherche, album, playlist, titres aimés).
+export struct Row {
+    title: string,
+    subtitle: string,
+    duration: string,
+}
+
+component TrackRow inherits Rectangle {
+    in property <Row> item;
+    in property <int> number;
+    callback clicked();
+    height: 56px;
+    border-radius: 10px;
+    background: touch.has-hover ? #ffffff12 : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 16px;
+        spacing: 14px;
+        Text { text: root.number; width: 34px; color: #f6f6f86b; font-size: 13px; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.item.title; color: #f6f6f8; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: root.item.subtitle; color: #f6f6f8a8; font-size: 12px; overflow: elide; }
+        }
+        Text { text: root.item.duration; width: 48px; color: #f6f6f8a8; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 component CardView inherits Rectangle {
@@ -52,13 +84,29 @@ component CardView inherits Rectangle {
 
 component NavItem inherits Rectangle {
     in property <string> label;
+    in property <string> icon;
     in property <bool> active: false;
+    // Sonami est rangée dans l'icône : celle-ci passe en noir pour rester lisible sur le chrome.
+    in property <bool> holds-sonami: false;
+    // Centre de l'icône dans la fenêtre, tel que la mise en page l'a placé.
+    out property <length> icon-x: symbol.absolute-position.x + symbol.width / 2;
+    out property <length> icon-y: symbol.absolute-position.y + symbol.height / 2;
     callback clicked();
     height: 40px;
     border-radius: 10px;
-    background: active ? #ffffff1f : touch.has-hover ? #ffffff10 : transparent;
-    Text {
+    background: holds-sonami ? transparent : active ? #ffffff1f : touch.has-hover ? #ffffff10 : transparent;
+    symbol := Path {
         x: 14px;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.holds-sonami ? #0a0a0a : root.active ? #ffffff : #f6f6f8b0;
+    }
+    Text {
+        x: 46px;
         text: root.label;
         color: root.active ? #ffffff : #f6f6f8b0;
         font-size: 14px;
@@ -69,7 +117,7 @@ component NavItem inherits Rectangle {
 }
 
 component IconButton inherits Rectangle {
-    in property <string> glyph;
+    in property <string> icon;
     in property <length> size: 40px;
     in property <bool> big: false;
     callback clicked();
@@ -77,12 +125,15 @@ component IconButton inherits Rectangle {
     height: size;
     border-radius: size / 2;
     background: big ? (touch.has-hover ? #ffffffff : #f6f6f8) : (touch.has-hover ? #ffffff1f : transparent);
-    Text {
-        text: root.glyph;
-        color: root.big ? #101012 : #f6f6f8;
-        font-size: root.big ? 18px : 16px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.big ? #101012 : #f6f6f8;
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -107,7 +158,36 @@ export component MainWindow inherits Window {
     in property <float> progress: 0;
     in property <string> time-text;
     in property <float> volume: 1;
+    // Page affichée : "home", "search" ou "list" (album, playlist, titres aimés).
+    in property <string> page: "home";
+    in property <bool> library-active: false;
+    in property <string> list-title;
+    in property <string> list-subtitle;
+    in property <image> list-cover;
+    in property <string> list-status;
+    in property <[Row]> rows;
 
+    // ── Sonami ──────────────────────────────────────────────────────────
+    // L'image basse résolution, agrandie sans lissage derrière les icônes et au-dessus du fond.
+    in property <image> sonami;
+    in property <length> sonami-width;
+    in property <length> sonami-height;
+    in property <bool> sonami-visible: false;
+    in property <bool> sonami-arrived: false;
+    // L'onglet où elle se range : "" (accueil), "search" ou "library".
+    in-out property <string> tab: "";
+    out property <length> dock-x: tab == "library" ? nav-library.icon-x : nav-search.icon-x;
+    out property <length> dock-y: tab == "library" ? nav-library.icon-y : nav-search.icon-y;
+    // La place libre de l'accueil (à droite du titre, au-dessus des rangées), écrite par la mise en page.
+    in-out property <length> free-left;
+    in-out property <length> free-top;
+    in-out property <length> free-right;
+    in-out property <length> free-bottom;
+
+    callback navigate(string);
+    callback search(string);
+    callback open-row(int);
+    callback play-all();
     callback login();
     callback open-card(string);
     callback toggle();
@@ -120,11 +200,28 @@ export component MainWindow inherits Window {
     callback play-next();
     callback play-previous();
 
+    // Fond de la barre latérale, puis Sonami, puis tout le reste par-dessus (elle ne capte aucun clic).
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 232px;
+        height: parent.height;
+        background: #ffffff08;
+    }
+    Image {
+        x: 0;
+        y: 0;
+        width: root.sonami-width;
+        height: root.sonami-height;
+        source: root.sonami;
+        image-rendering: pixelated;
+        visible: root.sonami-visible;
+    }
+
     HorizontalLayout {
         // Barre latérale
         Rectangle {
             width: 232px;
-            background: #ffffff08;
             VerticalLayout {
                 padding: 18px;
                 spacing: 6px;
@@ -137,9 +234,26 @@ export component MainWindow inherits Window {
                     height: 56px;
                     vertical-alignment: center;
                 }
-                NavItem { label: "Accueil"; active: true; }
-                NavItem { label: "Recherche"; }
-                NavItem { label: "Bibliothèque"; }
+                nav-home := NavItem {
+                    label: "Accueil";
+                    icon: "M12 3 L21 11 L18 11 L18 21 L14 21 L14 15 L10 15 L10 21 L6 21 L6 11 L3 11 Z";
+                    active: root.page == "home";
+                    clicked => { root.tab = ""; root.navigate("home"); }
+                }
+                nav-search := NavItem {
+                    label: "Recherche";
+                    icon: "M10 3 A7 7 0 1 0 14.2 15.6 L19.6 21 L21 19.6 L15.6 14.2 A7 7 0 0 0 10 3 Z M10 5 A5 5 0 1 1 10 15 A5 5 0 1 1 10 5 Z";
+                    active: root.page == "search";
+                    holds-sonami: root.tab == "search" && root.sonami-arrived;
+                    clicked => { root.tab = "search"; root.navigate("search"); }
+                }
+                nav-library := NavItem {
+                    label: "Bibliothèque";
+                    icon: "M4 4 L6 4 L6 20 L4 20 Z M9 4 L11 4 L11 20 L9 20 Z M13 5 L15 4.4 L20 19.4 L18 20 Z";
+                    active: root.page == "list" && root.library-active;
+                    holds-sonami: root.tab == "library" && root.sonami-arrived;
+                    clicked => { root.tab = "library"; root.navigate("library"); }
+                }
             }
         }
 
@@ -183,7 +297,53 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.logged-in : Flickable {
+            if root.logged-in && root.page != "home" : VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding-left: 32px;
+                padding-right: 24px;
+                padding-top: 28px;
+                padding-bottom: 100px;
+                spacing: 16px;
+
+                if root.page == "search" : LineEdit {
+                    placeholder-text: "Titres, artistes… puis Entrée";
+                    accepted(text) => { root.search(text); }
+                    init => { self.focus(); }
+                }
+                if root.page == "list" : HorizontalLayout {
+                    height: 140px;
+                    spacing: 20px;
+                    Image { source: root.list-cover; width: 140px; height: 140px; image-fit: cover; }
+                    VerticalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Text { text: root.list-title; color: #ffffff; font-size: 30px; font-weight: 800; overflow: elide; }
+                        Text { text: root.list-subtitle; color: #f6f6f8a8; font-size: 14px; overflow: elide; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: 130px;
+                                height: 40px;
+                                border-radius: 20px;
+                                background: all-touch.has-hover ? #ffffff : #f6f6f8;
+                                Text { text: "▶  Lecture"; color: #101012; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                all-touch := TouchArea { clicked => { root.play-all(); } }
+                            }
+                        }
+                    }
+                }
+                if root.list-status != "" : Text { text: root.list-status; color: #f6f6f8a8; font-size: 13px; }
+                ListView {
+                    for entry[index] in root.rows : TrackRow {
+                        item: entry;
+                        number: index + 1;
+                        clicked => { root.open-row(index); }
+                    }
+                }
+            }
+
+            if root.logged-in && root.page == "home" : Flickable {
                 content-height: content.preferred-height;
                 content := VerticalLayout {
                     padding-left: 32px;
@@ -191,11 +351,26 @@ export component MainWindow inherits Window {
                     padding-top: 28px;
                     padding-bottom: 120px;
                     spacing: 20px;
-                    Text {
-                        text: root.greeting;
-                        color: #ffffff;
-                        font-size: 34px;
-                        font-weight: 800;
+                    // L'en-tête laisse à Sonami la place à droite du titre.
+                    header := Rectangle {
+                        height: 300px;
+                        greeting-text := Text {
+                            x: 0;
+                            y: 0;
+                            text: root.greeting;
+                            color: #ffffff;
+                            font-size: 34px;
+                            font-weight: 800;
+                        }
+                        property <length> left: self.absolute-position.x + greeting-text.preferred-width + 24px;
+                        property <length> top: self.absolute-position.y - 28px;
+                        property <length> right: self.absolute-position.x + self.width + 16px;
+                        property <length> bottom: self.absolute-position.y + self.height;
+                        init => { root.free-left = self.left; root.free-top = self.top; root.free-right = self.right; root.free-bottom = self.bottom; }
+                        changed left => { root.free-left = self.left; }
+                        changed top => { root.free-top = self.top; }
+                        changed right => { root.free-right = self.right; }
+                        changed bottom => { root.free-bottom = self.bottom; }
                     }
                     for shelf in root.shelves : VerticalLayout {
                         spacing: 10px;
@@ -253,9 +428,9 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
-                    IconButton { glyph: "⏮"; clicked => { root.previous(); } }
-                    IconButton { glyph: root.playing ? "⏸" : "▶"; big: true; clicked => { root.toggle(); } }
-                    IconButton { glyph: "⏭"; clicked => { root.next(); } }
+                    IconButton { icon: "M20 5 L12 12 L20 19 Z M11 5 L3 12 L11 19 Z"; clicked => { root.previous(); } }
+                    IconButton { icon: root.playing ? "M6 4 L10 4 L10 20 L6 20 Z M14 4 L18 4 L18 20 L14 20 Z" : "M7 4 L20 12 L7 20 Z"; big: true; clicked => { root.toggle(); } }
+                    IconButton { icon: "M4 5 L12 12 L4 19 Z M13 5 L21 12 L13 19 Z"; clicked => { root.next(); } }
                 }
                 HorizontalLayout {
                     spacing: 10px;

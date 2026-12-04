@@ -171,10 +171,16 @@ pub async fn home(token: &str) -> Result<Home, ApiError> {
     })
 }
 
+/// Un texte placé dans une adresse.
+pub fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
 /// Adresse d'écoute d'un titre (le jeton est dans l'adresse : le lecteur ne peut pas porter d'en-tête).
 pub fn stream_url(track: &Track, token: &str) -> String {
-    let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
-    format!("{}/stream/{}/{}?token={}&quality=best", config().server, enc(&track.source), enc(&track.source_id), enc(token))
+    format!("{}/stream/{}/{}?token={}&quality=best", config().server, encode(&track.source), encode(&track.source_id), encode(token))
 }
 
 /// Pochette en taille voulue (adresses Deezer `…/1000x1000-….jpg`).
