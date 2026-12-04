@@ -3,12 +3,16 @@
 
 mod api;
 mod auth;
+mod beat;
 mod images;
 mod ipc;
+mod lists;
 mod player;
+mod pet;
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -62,6 +66,10 @@ struct Shared {
     session: tokio::sync::Mutex<Option<auth::Session>>,
     home: Mutex<Home>,
     queue: Mutex<Queue>,
+    /// Les titres de la liste affichée.
+    view: Mutex<Vec<Track>>,
+    /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
+    ticket: AtomicU64,
 }
 
 impl Shared {
@@ -195,6 +203,78 @@ fn write_cached_home(dir: &std::path::Path, home: &Home) {
     }
 }
 
+// ── Listes de titres ────────────────────────────────────────────────────
+
+fn clear_list(ui: &MainWindow, status: &str) {
+    ui.set_rows(ModelRc::new(VecModel::from(Vec::<Row>::new())));
+    ui.set_list_title(SharedString::new());
+    ui.set_list_subtitle(SharedString::new());
+    ui.set_list_cover(Default::default());
+    ui.set_list_status(status.into());
+}
+
+/// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
+fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, request: lists::Request) {
+    let ticket = shared.ticket.fetch_add(1, Ordering::SeqCst) + 1;
+    if let Some(ui) = window.upgrade() {
+        clear_list(&ui, "Chargement…");
+        let search = matches!(request, lists::Request::Search(_));
+        ui.set_page(if search { "search" } else { "list" }.into());
+        ui.set_library_active(matches!(request, lists::Request::Liked));
+    }
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let result = match shared.token().await {
+            Some(token) => lists::fetch(&request, &token).await,
+            None => Err(ApiError::Unauthorized),
+        };
+        if shared.ticket.load(Ordering::SeqCst) != ticket {
+            return;
+        }
+        match result {
+            Ok(listing) => {
+                *shared.view.lock().unwrap_or_else(|e| e.into_inner()) = listing.tracks.clone();
+                let cover = match &listing.cover {
+                    Some(url) => images::load(shared.dir.clone(), api::cover_size(url, images::SIZE)).await,
+                    None => None,
+                };
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    let rows: Vec<Row> = listing
+                        .tracks
+                        .iter()
+                        .map(|t| Row {
+                            title: t.title.as_str().into(),
+                            subtitle: t.artist.as_str().into(),
+                            duration: t.duration_seconds.map(|s| mmss(s as f64)).unwrap_or_default().into(),
+                        })
+                        .collect();
+                    ui.set_list_status(if rows.is_empty() { "Rien à afficher." } else { "" }.into());
+                    ui.set_list_title(listing.title.into());
+                    ui.set_list_subtitle(listing.subtitle.into());
+                    if let Some(pixels) = cover {
+                        ui.set_list_cover(pixels_to_image(pixels));
+                    }
+                    ui.set_rows(ModelRc::new(VecModel::from(rows)));
+                });
+            }
+            Err(e) => {
+                let message = e.to_string();
+                let _ = window.upgrade_in_event_loop(move |ui| ui.set_list_status(message.into()));
+            }
+        }
+    });
+}
+
+/// `sona://` ouvre cet exécutable : nécessaire pour revenir de la connexion dans le navigateur.
+/// Seulement sur demande (`--register-protocol`) tant que l'app habituelle est installée.
+fn register_protocol() -> windows_registry::Result<()> {
+    let exe = std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default();
+    let key = windows_registry::CURRENT_USER.create(r"Software\Classes\sona")?;
+    key.set_string("", "URL:Sona")?;
+    key.set_string("URL Protocol", "")?;
+    key.create(r"shell\open\command")?.set_string("", format!("\"{exe}\" \"%1\""))
+}
+
 // ── Lecture ─────────────────────────────────────────────────────────────
 
 fn mmss(seconds: f64) -> String {
@@ -205,11 +285,19 @@ fn mmss(seconds: f64) -> String {
 struct Ui {
     window: Weak<MainWindow>,
     shared: Arc<Shared>,
-    player: Rc<player::Player>,
     handle: tokio::runtime::Handle,
 }
 
 impl Ui {
+    /// Remplace la file par ces titres et commence à `index`.
+    fn play_list(&self, tracks: Vec<Track>, index: usize) {
+        if index >= tracks.len() {
+            return;
+        }
+        self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).tracks = tracks;
+        self.play_at(index);
+    }
+
     /// Joue `queue[index]`.
     fn play_at(&self, index: usize) {
         let track = {
@@ -276,7 +364,14 @@ fn main() {
         session: Default::default(),
         home: Default::default(),
         queue: Default::default(),
+        view: Default::default(),
+        ticket: AtomicU64::new(0),
     });
+    if std::env::args().any(|a| a == "--register-protocol") {
+        if let Err(e) = register_protocol() {
+            eprintln!("lien sona:// non enregistré : {e}");
+        }
+    }
     let window = MainWindow::new().expect("fenêtre");
     mark("fenêtre créée");
     let weak = window.as_weak();
@@ -300,11 +395,13 @@ fn main() {
         .expect("lecteur"),
     );
     mark("lecteur créé");
-    let ui = Rc::new(Ui { window: weak.clone(), shared: shared.clone(), player: player.clone(), handle: handle.clone() });
+    let ui = Rc::new(Ui { window: weak.clone(), shared: shared.clone(), handle: handle.clone() });
 
+    let beats = beat::Beats::default();
     {
-        let player = player.clone();
+        let (player, beats, handle) = (player.clone(), beats.clone(), handle.clone());
         window.on_start_playback(move |url, title, artist, album, cover| {
+            beats.load(url.to_string(), &handle);
             let cover = cover.to_string();
             if let Err(e) = player.play(&url, &title, &artist, &album, Some(cover.as_str()).filter(|c| !c.is_empty())) {
                 eprintln!("lecture : {e}");
@@ -345,19 +442,67 @@ fn main() {
         window.on_set_volume(move |v| player.set_volume(v as f64));
     }
     {
-        let (ui, shared) = (ui.clone(), shared.clone());
+        let (ui, shared, weak, handle) = (ui.clone(), shared.clone(), weak.clone(), handle.clone());
         window.on_open_card(move |id| {
             let id = id.to_string();
             let home = shared.home.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            let tracks: Option<(Vec<Track>, usize)> = match id.split_once(':') {
-                Some(("mix", mix_id)) => home.mixes.iter().find(|m| m.id == mix_id).map(|m| (m.tracks.clone(), 0)),
-                Some(("recent", i)) => i.parse::<usize>().ok().and_then(|i| home.recent.get(i)).map(|t| (vec![t.clone()], 0)),
-                _ => None,
-            };
-            if let Some((tracks, index)) = tracks {
-                shared.queue.lock().unwrap_or_else(|e| e.into_inner()).tracks = tracks;
-                ui.play_at(index);
+            match id.split_once(':') {
+                Some(("mix", mix_id)) => {
+                    if let Some(mix) = home.mixes.iter().find(|m| m.id == mix_id) {
+                        ui.play_list(mix.tracks.clone(), 0);
+                    }
+                }
+                Some(("recent", i)) => {
+                    if let Some(track) = i.parse::<usize>().ok().and_then(|i| home.recent.get(i)) {
+                        ui.play_list(vec![track.clone()], 0);
+                    }
+                }
+                Some(("pl", playlist)) => open_list(&weak, &shared, &handle, lists::Request::Playlist(playlist.into())),
+                Some(("rel", release)) => {
+                    if let Some((source, album)) = release.split_once('/') {
+                        open_list(&weak, &shared, &handle, lists::Request::Album { source: source.into(), id: album.into() });
+                    }
+                }
+                _ => {}
             }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_navigate(move |page| match page.as_str() {
+            "library" => open_list(&weak, &shared, &handle, lists::Request::Liked),
+            page => {
+                // Une réponse encore en route ne doit plus changer la page.
+                shared.ticket.fetch_add(1, Ordering::SeqCst);
+                shared.view.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                if let Some(ui) = weak.upgrade() {
+                    clear_list(&ui, "");
+                    ui.set_page(page.into());
+                }
+            }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_search(move |query| {
+            let query = query.trim().to_string();
+            if !query.is_empty() {
+                open_list(&weak, &shared, &handle, lists::Request::Search(query));
+            }
+        });
+    }
+    {
+        let (ui, shared) = (ui.clone(), shared.clone());
+        window.on_open_row(move |index| {
+            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            ui.play_list(tracks, index.max(0) as usize);
+        });
+    }
+    {
+        let (ui, shared) = (ui.clone(), shared.clone());
+        window.on_play_all(move || {
+            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            ui.play_list(tracks, 0);
         });
     }
     {
@@ -381,6 +526,19 @@ fn main() {
             ui.set_playing(state.playing);
             ui.set_progress(if state.duration > 0.0 { (state.position / state.duration) as f32 } else { 0.0 });
             ui.set_time_text(if state.duration > 0.0 { format!("{} / {}", mmss(state.position), mmss(state.duration)).into() } else { SharedString::new() });
+        });
+    }
+
+    // Sonami : simulée et dessinée sur le fil de l'interface.
+    let pet_timer = slint::Timer::default();
+    {
+        let (weak, player) = (weak.clone(), player.clone());
+        let mut pet = pet::Pet::new(beats.clone());
+        pet_timer.start(slint::TimerMode::Repeated, pet::frame_time(), move || {
+            if let Some(ui) = weak.upgrade() {
+                let state = player.state();
+                pet.tick(&ui, state.playing, state.position);
+            }
         });
     }
 
