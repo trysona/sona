@@ -1130,8 +1130,13 @@ fn main() {
             let lines: Vec<lyrics::Line> = (0..14).map(|i| lyrics::Line { time: Some(i as f64), text: format!("Ligne de paroles numéro {}", i + 1) }).collect();
             window.set_lyric_lines(ModelRc::new(VecModel::from(lines.iter().map(|l| SharedString::from(l.text.as_str())).collect::<Vec<_>>())));
             *lock(&shared.lyrics) = lyrics::Lyrics { synced: true, instrumental: false, lines };
-            if let Ok(panel) = std::env::var("SONA_PANEL") {
-                window.set_panel(panel.into());
+            match std::env::var("SONA_PANEL").as_deref() {
+                Ok("menu") => {
+                    window.set_panel("queue".into());
+                    window.invoke_row_menu(true, 2);
+                }
+                Ok(panel) => window.set_panel(panel.into()),
+                Err(_) => {}
             }
             if let Ok(page) = std::env::var("SONA_PAGE") {
                 window.set_page(page.into());

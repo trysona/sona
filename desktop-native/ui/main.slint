@@ -51,7 +51,16 @@ component TrackRow inherits Rectangle {
         Text { text: root.item.duration; width: 48px; color: #f6f6f8a8; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
         Rectangle {
             width: 30px;
-            Text { text: "⋯"; color: dots.has-hover ? #ffffff : #f6f6f890; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                height: 18px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M4 10 L8 10 L8 14 L4 14 Z M10 10 L14 10 L14 14 L10 14 Z M16 10 L20 10 L20 14 L16 14 Z";
+                fill: dots.has-hover ? #ffffff : #f6f6f890;
+            }
             dots := TouchArea { clicked => { root.more(); } }
         }
     }
@@ -510,7 +519,7 @@ export component MainWindow inherits Window {
                                 height: 40px;
                                 border-radius: 20px;
                                 background: all-touch.has-hover ? #ffffff : #f6f6f8;
-                                Text { text: "▶  Lecture"; color: #101012; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                Text { text: "Lecture"; color: #101012; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                                 all-touch := TouchArea { clicked => { root.play-all(); } }
                             }
                         }
