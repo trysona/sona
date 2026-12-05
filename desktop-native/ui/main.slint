@@ -2,7 +2,7 @@
 
 import { Theme, Icons, Icon, Pressable } from "theme.slint";
 import { HomeView, Mix, Recent, SolidButton } from "home.slint";
-import { SideRail, RailButton, PlayerBar, WindowButtons, Grip, Pin } from "chrome.slint";
+import { MiniPlayer, SideRail, RailButton, PlayerBar, WindowButtons, Grip, Pin } from "chrome.slint";
 import { ListPage, SettingsPage, SoonPage, SidePanel, Card, Shelf, Row } from "pages.slint";
 
 export { Mix, Recent, Pin, Card, Shelf, Row }
@@ -11,8 +11,11 @@ export component MainWindow inherits Window {
     title: "Sona";
     // Sur ordinateur, la fenêtre dessine elle-même ses boutons.
     no-frame: !root.mobile;
-    min-width: root.mobile ? 360px : 940px;
-    min-height: 620px;
+    min-width: root.mobile ? 360px : root.mini ? 380px : 940px;
+    min-height: root.mini ? 88px : 620px;
+    always-on-top: root.mini;
+    in-out property <bool> mini: false;
+    callback toggle-mini();
     preferred-width: 1320px;
     preferred-height: 860px;
     background: Theme.ground;
@@ -159,6 +162,8 @@ export component MainWindow inherits Window {
         if event.modifiers.control && event.text == Key.RightArrow { root.next(); return accept; }
         if event.modifiers.control && event.text == Key.LeftArrow { root.previous(); return accept; }
         if event.modifiers.control && (event.text == "f" || event.text == "F") { root.tab = "search"; root.navigate("search"); return accept; }
+        if event.modifiers.control && (event.text == "m" || event.text == "M") { root.toggle-mini(); return accept; }
+        if event.text == Key.Escape && root.mini { root.toggle-mini(); return accept; }
         if event.text == Key.Escape {
             if root.menu-visible { root.menu-pick(-1); } else { root.panel = ""; }
             return accept;
@@ -398,6 +403,24 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Par-dessus tout le reste.
+    if root.mini : MiniPlayer {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        cover: root.now-cover;
+        title: root.now-title;
+        artist: root.now-artist;
+        playing: root.playing;
+        progress: root.progress;
+        toggle => { root.toggle(); }
+        previous => { root.previous(); }
+        next => { root.next(); }
+        expand => { root.toggle-mini(); }
+        grabbed(c) => { root.window-grab(c); }
     }
     }
 }

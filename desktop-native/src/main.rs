@@ -987,7 +987,7 @@ fn main() {
             if let Some(ui) = weak.upgrade() {
                 app_menu.set(true);
                 ui.set_menu_title("Sona".into());
-                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Réglages"), "Ouvrir le site".into(), "Se déconnecter".into()])));
+                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Mini-lecteur"), "Réglages".into(), "Ouvrir le site".into(), "Se déconnecter".into()])));
                 ui.set_menu_visible(true);
             }
         });
@@ -1017,12 +1017,13 @@ fn main() {
                 window.set_menu_visible(false);
                 if app_menu.replace(false) {
                     match choice {
-                        0 => {
+                        0 => window.invoke_toggle_mini(),
+                        1 => {
                             window.set_tab("".into());
                             window.invoke_navigate("settings".into());
                         }
-                        1 => window.invoke_open_site(),
-                        2 => window.invoke_logout(),
+                        2 => window.invoke_open_site(),
+                        3 => window.invoke_logout(),
                         _ => {}
                     }
                     return;
@@ -1384,6 +1385,35 @@ fn main() {
         });
     }
     {
+        // La taille d'avant le mini-lecteur, et si la fenêtre était agrandie.
+        let before = Rc::new(std::cell::Cell::new((slint::PhysicalSize::new(0, 0), false)));
+        let weak = weak.clone();
+        window.on_toggle_mini(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mini = !ui.get_mini();
+            let maximized = if mini {
+                let maximized = ui.window().is_maximized();
+                ui.window().set_maximized(false);
+                before.set((ui.window().size(), maximized));
+                false
+            } else {
+                before.get().1
+            };
+            ui.set_mini(mini);
+            // La taille ne se change qu'une fois les nouvelles limites de la fenêtre prises en compte.
+            let (weak, size) = (ui.as_weak(), before.get().0);
+            slint::Timer::single_shot(Duration::from_millis(50), move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if mini {
+                    ui.window().set_size(slint::LogicalSize::new(380.0, 88.0));
+                } else {
+                    ui.window().set_size(size);
+                    ui.window().set_maximized(maximized);
+                }
+            });
+        });
+    }
+    {
         let weak = weak.clone();
         window.on_window_grab(move |code| {
             if let Some(hwnd) = weak.upgrade().and_then(|ui| system::hwnd(ui.window())) {
@@ -1491,6 +1521,9 @@ fn main() {
             if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
                 let cards = |kind: &str| (1..=14).map(|i| card(format!("art:essai/{i}"), &format!("{kind} {i}"), "Essai".into())).collect::<Vec<_>>();
                 window.set_list_shelves(shelf_model(vec![("Artistes".into(), cards("Artiste")), ("Albums".into(), cards("Album"))]));
+            }
+            if std::env::var_os("SONA_MINI").is_some() {
+                window.invoke_toggle_mini();
             }
             // L'onglet est demandé une fois Sonami posée sur l'accueil, comme au doigt.
             let tab_timer = slint::Timer::default();
