@@ -46,9 +46,12 @@ pub fn http() -> &'static reqwest::Client {
     })
 }
 
-#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Track {
+    // L'historique contient des écoutes sans source (import Last.fm) : `null` ne doit pas faire perdre la liste.
+    #[serde(default, deserialize_with = "or_empty")]
     pub source: String,
+    #[serde(default, deserialize_with = "or_empty")]
     pub source_id: String,
     #[serde(default)]
     pub title: String,
@@ -64,6 +67,10 @@ pub struct Track {
     pub artist_source_id: Option<String>,
     #[serde(default)]
     pub album_source_id: Option<String>,
+}
+
+fn or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
 impl Track {
@@ -160,6 +167,16 @@ pub async fn get<T: serde::de::DeserializeOwned>(path: &str, token: &str) -> Res
 
 /// Un envoi (écoute, « en train d'écouter », j'aime). La réponse n'est pas lue.
 pub async fn send(method: reqwest::Method, path: &str, token: &str, body: Option<serde_json::Value>) -> Result<(), ApiError> {
+    request(method, path, token, body).await.map(drop)
+}
+
+/// Une création : le serveur rend ce qu'il a fait.
+pub async fn create(path: &str, token: &str, body: serde_json::Value) -> Result<serde_json::Value, ApiError> {
+    let response = request(reqwest::Method::POST, path, token, Some(body)).await?;
+    response.json().await.map_err(|e| ApiError::Other(format!("Réponse illisible : {e}")))
+}
+
+async fn request(method: reqwest::Method, path: &str, token: &str, body: Option<serde_json::Value>) -> Result<reqwest::Response, ApiError> {
     let mut request = http().request(method, format!("{}{path}", config().server)).bearer_auth(token);
     if let Some(body) = body {
         request = request.json(&body);
@@ -168,8 +185,44 @@ pub async fn send(method: reqwest::Method, path: &str, token: &str, body: Option
     match response.status().as_u16() {
         401 => Err(ApiError::Unauthorized),
         code if !response.status().is_success() => Err(ApiError::Other(format!("Erreur {code}"))),
-        _ => Ok(()),
+        _ => Ok(response),
     }
+}
+
+/// Qui parle : le champ `sub` du jeton (lu, pas vérifié — c'est le serveur qui vérifie).
+pub fn subject(token: &str) -> Option<String> {
+    use base64::Engine;
+    let payload = token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    claims["sub"].as_str().filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).map(str::to_string)
+}
+
+/// Le prénom (ou le pseudo) du compte, pour la salutation.
+pub async fn first_name(token: &str) -> Option<String> {
+    let id = subject(token)?;
+    let rows: serde_json::Value = http()
+        .get(format!("{}/rest/v1/profiles?select=display_name,username&id=eq.{id}", config().supabase_url))
+        .header("apikey", &config().supabase_key)
+        .bearer_auth(token)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    pick_name(&rows[0])
+}
+
+fn pick_name(profile: &serde_json::Value) -> Option<String> {
+    ["display_name", "username"]
+        .iter()
+        .filter_map(|k| profile[*k].as_str())
+        .filter_map(|s| s.split_whitespace().next())
+        .map(|s| s.chars().take(30).collect())
+        .next()
 }
 
 /// L'accueil : les cinq appels en parallèle, chacun toléré en échec (comme la page web).
@@ -187,12 +240,37 @@ pub async fn home(token: &str) -> Result<Home, ApiError> {
     if refused {
         return Err(ApiError::Unauthorized);
     }
+    let mut mixes = mixes.unwrap_or_default();
+    let recent = recent.unwrap_or_default();
+    let room = crate::home::MIXES_MAX.saturating_sub(mixes.len());
+    mixes.extend(artist_mixes(token, crate::home::mix_seeds(&recent, room)).await);
     Ok(Home {
-        mixes: mixes.unwrap_or_default(),
-        recent: recent.unwrap_or_default(),
+        mixes,
+        recent,
         releases: releases.unwrap_or_default(),
         playlists: playlists.unwrap_or_default(),
     })
+}
+
+/// Le serveur ne fabrique que trois mixes : les autres sont les radios de tes artistes du moment.
+async fn artist_mixes(token: &str, seeds: Vec<crate::home::Seed>) -> Vec<Mix> {
+    let mut calls = tokio::task::JoinSet::new();
+    for (i, seed) in seeds.into_iter().enumerate() {
+        let token = token.to_string();
+        calls.spawn(async move {
+            let path = format!("/artists/{}/{}/radio", encode(&seed.source), encode(&seed.artist_id));
+            let tracks = get::<Vec<Track>>(&path, &token).await.unwrap_or_default();
+            (i, crate::home::artist_mix(seed, tracks))
+        });
+    }
+    let mut found = Vec::new();
+    while let Some(done) = calls.join_next().await {
+        if let Ok((i, Some(mix))) = done {
+            found.push((i, mix));
+        }
+    }
+    found.sort_by_key(|(i, _)| *i);
+    found.into_iter().map(|(_, mix)| mix).collect()
 }
 
 /// Un texte placé dans une adresse.
@@ -239,6 +317,21 @@ mod tests {
         assert!(url.contains("/stream/deezer/a%20b%2F1?token=jeton%2B1&quality=best"), "{url}");
         assert_eq!(cover_size("https://d/x/1000x1000-000000-80-0-0.jpg", 300), "https://d/x/300x300-000000-80-0-0.jpg");
         assert_eq!(cover_size("https://d/x/a.png", 300), "https://d/x/a.png");
+    }
+
+    #[test]
+    fn ecoute_sans_source_ne_perd_pas_l_historique() {
+        let plays: Vec<Track> = serde_json::from_str(r#"[{"source":null,"source_id":null,"title":"a"},{"source":"deezer","source_id":"1"}]"#).unwrap();
+        assert_eq!((plays.len(), plays[0].source.as_str(), plays[1].source.as_str()), (2, "", "deezer"));
+    }
+
+    #[test]
+    fn nom_du_compte() {
+        // En-tête.{"sub":"ab-12"}.signature
+        assert_eq!(subject("x.eyJzdWIiOiJhYi0xMiJ9.y").as_deref(), Some("ab-12"));
+        assert!(subject("pas un jeton").is_none());
+        assert_eq!(pick_name(&serde_json::json!({ "display_name": "", "username": "lea" })).as_deref(), Some("lea"));
+        assert_eq!(pick_name(&serde_json::json!({ "display_name": "Léa Martin" })).as_deref(), Some("Léa"));
     }
 
     #[test]

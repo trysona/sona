@@ -19,6 +19,17 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "French"
 
+; Mise à jour lancée par Sona : il lui faut un instant pour se fermer.
+Function .onInit
+  IfSilent 0 +2
+    Sleep 3000
+FunctionEnd
+
+Function .onInstSuccess
+  IfSilent 0 +2
+    Exec '"$INSTDIR\SonaRust.exe" --register-protocol'
+FunctionEnd
+
 Section
   SetOutPath "$INSTDIR"
   ; Nom propre à l'aperçu : on ne confond jamais ce programme avec le Sona habituel.

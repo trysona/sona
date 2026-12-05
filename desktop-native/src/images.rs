@@ -22,19 +22,22 @@ pub struct Pixels {
 }
 
 /// Alpha d'un coin arrondi de rayon `r` au point (x, y) d'une image `w` × `h` (bord lissé sur un pixel).
-fn corner_alpha(x: u32, y: u32, w: u32, h: u32, r: f32) -> f32 {
+pub fn corner_alpha(x: u32, y: u32, w: u32, h: u32, r: f32) -> f32 {
     let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
     let dx = (r - fx).max(fx - (w as f32 - r)).max(0.0);
     let dy = (r - fy).max(fy - (h as f32 - r)).max(0.0);
     (r - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0)
 }
 
-pub fn decode(bytes: &[u8]) -> Option<Pixels> {
+/// Coins des cartes : part du côté.
+const CORNER: f32 = 0.04;
+
+pub fn decode_rounded(bytes: &[u8], corner: f32) -> Option<Pixels> {
     let image = image::load_from_memory(bytes).ok()?;
     let image = image.resize_to_fill(SIZE, SIZE, image::imageops::FilterType::Triangle).to_rgba8();
     let (width, height) = image.dimensions();
     let mut rgba = image.into_raw();
-    let radius = width as f32 * 0.075;
+    let radius = width as f32 * corner;
     for y in 0..height {
         for x in 0..width {
             let a = corner_alpha(x, y, width, height, radius);
@@ -47,22 +50,29 @@ pub fn decode(bytes: &[u8]) -> Option<Pixels> {
     Some(Pixels { width, height, rgba })
 }
 
-/// L'image depuis le disque, sinon depuis le réseau (puis gardée).
+/// Le fichier d'une pochette, depuis le disque, sinon depuis le réseau (puis gardé).
+pub async fn bytes(dir: &Path, url: &str) -> Option<Vec<u8>> {
+    let file = file_for(dir, url);
+    if let Ok(bytes) = tokio::fs::read(&file).await {
+        return Some(bytes);
+    }
+    let response = http().get(url).send().await.ok()?.error_for_status().ok()?;
+    let bytes = response.bytes().await.ok()?.to_vec();
+    if let Some(parent) = file.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let _ = tokio::fs::write(&file, &bytes).await;
+    Some(bytes)
+}
+
 pub async fn load(dir: PathBuf, url: String) -> Option<Pixels> {
-    let file = file_for(&dir, &url);
-    let bytes = match tokio::fs::read(&file).await {
-        Ok(bytes) => bytes,
-        Err(_) => {
-            let response = http().get(&url).send().await.ok()?.error_for_status().ok()?;
-            let bytes = response.bytes().await.ok()?.to_vec();
-            if let Some(parent) = file.parent() {
-                let _ = tokio::fs::create_dir_all(parent).await;
-            }
-            let _ = tokio::fs::write(&file, &bytes).await;
-            bytes
-        }
-    };
-    tokio::task::spawn_blocking(move || decode(&bytes)).await.ok()?
+    load_rounded(dir, url, CORNER).await
+}
+
+/// `corner` : rayon des coins, en part du côté (0,5 : un disque).
+pub async fn load_rounded(dir: PathBuf, url: String, corner: f32) -> Option<Pixels> {
+    let bytes = bytes(&dir, &url).await?;
+    tokio::task::spawn_blocking(move || decode_rounded(&bytes, corner)).await.ok()?
 }
 
 #[cfg(test)]
@@ -75,7 +85,7 @@ mod tests {
         image::DynamicImage::new_rgb8(400, 300)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        let p = decode(&png).unwrap();
+        let p = decode_rounded(&png, CORNER).unwrap();
         assert_eq!((p.width, p.height), (SIZE, SIZE));
         let alpha = |x: u32, y: u32| p.rgba[((y * p.width + x) * 4 + 3) as usize];
         assert_eq!(alpha(0, 0), 0);

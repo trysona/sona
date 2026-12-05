@@ -13,13 +13,17 @@ mod win;
 mod commands;
 mod connect;
 mod discord;
+mod halftone;
 mod history;
+mod home;
 mod images;
 mod ipc;
 mod lists;
 mod live;
 mod lyrics;
 mod menu;
+mod offline;
+mod party;
 mod pet;
 mod player;
 mod prefs;
@@ -31,6 +35,7 @@ mod remote;
 #[path = "../../desktop-rs/src/settings.rs"]
 mod settings;
 mod tray;
+mod update;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -104,6 +109,13 @@ struct Shared {
     armed_seek: Mutex<Option<f64>>,
     /// Les titres de la liste affichée.
     view: Mutex<Vec<Track>>,
+    /// La dernière liste demandée : radio en cours d'écoute, playlist à renommer.
+    listed: Mutex<Option<lists::Request>>,
+    /// La session d'écoute en cours ; son numéro change quand on la quitte.
+    party: Mutex<Option<party::Live>>,
+    party_run: AtomicU64,
+    /// Titres en cours de téléchargement.
+    downloading: Mutex<std::collections::HashSet<String>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
     ticket: AtomicU64,
 }
@@ -152,66 +164,97 @@ struct Plain {
     id: String,
     title: String,
     subtitle: String,
-    cover: Option<String>,
 }
 
-fn card(id: String, title: &str, subtitle: String, cover: Option<String>) -> Plain {
-    Plain { id, title: title.into(), subtitle, cover }
-}
-
-/// Les rangées de l'accueil.
-fn shelves_of(home: &Home) -> Vec<(String, Vec<Plain>)> {
-    let mut seen = std::collections::HashSet::new();
-    let recent: Vec<_> = home
-        .recent
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| !t.source.is_empty() && seen.insert((t.source.clone(), t.source_id.clone())))
-        .take(20)
-        .map(|(i, t)| card(format!("recent:{i}"), &t.title, t.artist.clone(), t.cover_url.clone()))
-        .collect();
-    let mixes: Vec<_> = home
-        .mixes
-        .iter()
-        .filter(|m| !m.tracks.is_empty())
-        .map(|m| card(format!("mix:{}", m.id), &m.title, m.subtitle.clone().unwrap_or_default(), m.covers.first().cloned()))
-        .collect();
-    let playlists: Vec<_> = home
-        .playlists
-        .iter()
-        .filter(|p| p.import_status.as_deref() != Some("importing"))
-        .take(20)
-        .map(|p| {
-            let cover = p.cover_url.clone().or_else(|| p.covers.as_ref().and_then(|c| c.first().cloned()));
-            let count = p.track_count.unwrap_or(0);
-            card(format!("pl:{}", p.id), &p.name, format!("{count} titre{}", if count > 1 { "s" } else { "" }), cover)
-        })
-        .collect();
-    let releases: Vec<_> = home
-        .releases
-        .iter()
-        .map(|r| card(format!("rel:{}/{}", r.source, r.source_id), &r.title, format!("{} · {}", r.artist, r.kind.clone().unwrap_or_default()), r.cover_url.clone()))
-        .collect();
-    [("Pour toi", mixes), ("Écoutés récemment", recent), ("Tes playlists", playlists), ("Nouvelles sorties", releases)]
-        .into_iter()
-        .filter(|(_, cards)| !cards.is_empty())
-        .map(|(title, cards)| (title.to_string(), cards))
-        .collect()
+fn card(id: String, title: &str, subtitle: String) -> Plain {
+    Plain { id, title: title.into(), subtitle }
 }
 
 fn pixels_to_image(p: images::Pixels) -> slint::Image {
     slint::Image::from_rgba8(SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&p.rgba, p.width, p.height))
 }
 
-/// Montre l'accueil tout de suite (cartes sans pochette), puis charge les pochettes une à une.
-fn show_home(ui: &Weak<MainWindow>, shared: &Arc<Shared>, home: &Home, handle: &tokio::runtime::Handle) {
-    let shelves = shelves_of(home);
-    let urls: Vec<Vec<Option<String>>> = shelves.iter().map(|(_, cards)| cards.iter().map(|c| c.cover.clone()).collect()).collect();
+/// Montre l'accueil tout de suite (sans pochettes), puis charge celles-ci une à une.
+fn show_home(ui: &Weak<MainWindow>, shared: &Arc<Shared>, data: &Home, handle: &tokio::runtime::Handle) {
+    let mixes: Vec<(String, String, String, Option<String>)> = home::mixes(data)
+        .iter()
+        .map(|m| (format!("mix:{}", m.id), m.title.clone(), m.subtitle.clone().unwrap_or_default(), m.covers.first().cloned()))
+        .collect();
+    let recents: Vec<Track> = home::recents(data).into_iter().take(home::RECENTS_MAX).collect();
+    let pins = home::pins(data);
+    let mix_urls: Vec<Option<String>> = mixes.iter().map(|m| m.3.clone()).collect();
+    let recent_urls: Vec<Option<String>> = recents.iter().map(|t| t.cover_url.clone()).collect();
+    let pin_urls: Vec<Option<String>> = pins.iter().map(|p| p.2.clone()).collect();
     let _ = ui.upgrade_in_event_loop(move |ui| {
-        ui.set_shelves(shelf_model(shelves));
+        let mixes: Vec<Mix> = mixes
+            .into_iter()
+            .enumerate()
+            .map(|(i, (id, title, subtitle, _))| Mix { id: id.into(), label: format!("MIX {}", i + 1).into(), title: title.into(), subtitle: subtitle.into(), ..Default::default() })
+            .collect();
+        let recents: Vec<Recent> = recents
+            .iter()
+            .map(|t| Recent { title: t.title.as_str().into(), artist: t.artist.as_str().into(), duration: row(t).duration, cover: Default::default() })
+            .collect();
+        let pins: Vec<Pin> = pins.into_iter().map(|(id, title, _)| Pin { id: id.into(), title: title.into(), cover: Default::default() }).collect();
+        ui.set_mixes(ModelRc::new(VecModel::from(mixes)));
+        ui.set_recents(ModelRc::new(VecModel::from(recents)));
+        ui.set_pins(ModelRc::new(VecModel::from(pins)));
         ui.set_logged_in(true);
     });
-    load_covers(ui, shared, urls, handle, |ui| ui.get_shelves(), None);
+    for (i, url) in mix_urls.into_iter().enumerate() {
+        let Some(url) = url else { continue };
+        let (ui, dir) = (ui.clone(), shared.dir.clone());
+        handle.spawn(async move {
+            let Some((plain, hover)) = halftone::load(dir, api::cover_size(&url, 500)).await else { return };
+            let _ = ui.upgrade_in_event_loop(move |ui| {
+                set_at(&ui.get_mixes(), i, |mix: &mut Mix| {
+                    mix.cover = pixels_to_image(plain);
+                    mix.cover_hover = pixels_to_image(hover);
+                });
+            });
+        });
+    }
+    for (i, url) in recent_urls.into_iter().enumerate() {
+        let Some(url) = url else { continue };
+        let (ui, dir) = (ui.clone(), shared.dir.clone());
+        handle.spawn(async move {
+            let Some(pixels) = images::load_rounded(dir, api::cover_size(&url, images::SIZE), 0.087).await else { return };
+            let _ = ui.upgrade_in_event_loop(move |ui| set_at(&ui.get_recents(), i, |r: &mut Recent| r.cover = pixels_to_image(pixels)));
+        });
+    }
+    for (i, url) in pin_urls.into_iter().enumerate() {
+        let Some(url) = url else { continue };
+        let (ui, dir) = (ui.clone(), shared.dir.clone());
+        handle.spawn(async move {
+            let Some(pixels) = images::load_rounded(dir, api::cover_size(&url, images::SIZE), 0.18).await else { return };
+            let _ = ui.upgrade_in_event_loop(move |ui| set_at(&ui.get_pins(), i, |p: &mut Pin| p.cover = pixels_to_image(pixels)));
+        });
+    }
+}
+
+/// Modifie une ligne d'un modèle de l'interface, si elle existe encore.
+fn set_at<T: Clone + 'static>(model: &ModelRc<T>, index: usize, change: impl FnOnce(&mut T)) {
+    if let Some(vec) = model.as_any().downcast_ref::<VecModel<T>>() {
+        if let Some(mut item) = vec.row_data(index) {
+            change(&mut item);
+            vec.set_row_data(index, item);
+        }
+    }
+}
+
+fn greet(ui: &MainWindow, name: &str) {
+    let hour = home::local_hour();
+    ui.set_greeting_line(home::greeting_line(hour, name).into());
+    ui.set_greeting_title(home::greeting(hour).1.into());
+    ui.set_initial(name.chars().next().map_or_else(|| "S".to_string(), |c| c.to_uppercase().to_string()).into());
+}
+
+fn name_file(dir: &std::path::Path) -> PathBuf {
+    dir.join("nom.txt")
+}
+
+fn cached_name(dir: &std::path::Path) -> String {
+    std::fs::read_to_string(name_file(dir)).map(|s| s.trim().chars().take(30).collect()).unwrap_or_default()
 }
 
 /// Les rangées Slint (à construire sur le fil de l'interface).
@@ -284,6 +327,257 @@ fn clear_list(ui: &MainWindow, status: &str) {
     ui.set_list_cover(Default::default());
     ui.set_list_status(status.into());
     ui.set_list_shelves(shelf_model(Vec::new()));
+    ui.set_list_editable(false);
+    ui.set_list_tabs(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+}
+
+fn refresh_pins(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    let (window, shared, handle) = (window.clone(), shared.clone(), handle.clone());
+    let _ = window.clone().upgrade_in_event_loop(move |_| {
+        let home = lock(&shared.home).clone();
+        write_cached_home(&shared.dir, &home);
+        show_home(&window, &shared, &home, &handle);
+    });
+}
+
+/// Renomme (`Some`) ou supprime (`None`) la playlist affichée.
+fn edit_playlist(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, name: Option<String>) {
+    let Some(lists::Request::Playlist(id)) = lock(&shared.listed).clone() else { return };
+    let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        let path = format!("/me/playlists/{}", api::encode(&id));
+        let (method, body) = match &name {
+            Some(name) => (reqwest::Method::PATCH, Some(serde_json::json!({ "name": name }))),
+            None => (reqwest::Method::DELETE, None),
+        };
+        if let Err(e) = api::send(method, &path, &token, body).await {
+            let message = e.to_string();
+            let _ = window.upgrade_in_event_loop(move |ui| ui.set_list_status(message.into()));
+            return;
+        }
+        {
+            let mut home = lock(&shared.home);
+            match &name {
+                Some(name) => home.playlists.iter_mut().filter(|p| p.id == id).for_each(|p| p.name = name.clone()),
+                None => home.playlists.retain(|p| p.id != id),
+            }
+        }
+        refresh_pins(&window, &shared, &runtime);
+        let _ = window.upgrade_in_event_loop(move |ui| match name {
+            Some(name) => ui.set_list_title(name.into()),
+            None => ui.invoke_navigate("library".into()),
+        });
+    });
+}
+
+// ── Écoute ensemble ─────────────────────────────────────────────────────
+
+fn party_status(window: &Weak<MainWindow>, text: String) {
+    let _ = window.upgrade_in_event_loop(move |ui| ui.set_party_status(text.into()));
+}
+
+/// La session telle qu'affichée (fil de l'interface).
+fn show_party(ui: &MainWindow, shared: &Arc<Shared>) {
+    let live = lock(&shared.party);
+    let snap = live.as_ref().map(|l| &l.snap);
+    ui.set_party_code(snap.map(|s| s.code.clone()).unwrap_or_default().into());
+    ui.set_party_host(snap.is_some_and(|s| s.is_host));
+    let people = snap.map(|s| s.members.iter().map(|m| if m.is_host { format!("{} (hôte)", m.name) } else { m.name.clone() }).collect::<Vec<_>>().join(", "));
+    ui.set_party_members(people.unwrap_or_default().into());
+    let playing = snap.and_then(|s| s.track.as_ref()).map(|t| format!("{} — {}", t.title, t.artist));
+    ui.set_party_track(playing.unwrap_or_else(|| "Rien ne joue pour l'instant".into()).into());
+    let queue: Vec<Row> = snap.map(|s| s.queue.iter().map(|p| Row { subtitle: format!("{} · proposé par {}", p.track.artist, p.by).into(), ..row(&p.track) }).collect()).unwrap_or_default();
+    ui.set_party_queue(ModelRc::new(VecModel::from(queue)));
+}
+
+/// Les sessions en cours chez les amis.
+fn party_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        match api::get::<serde_json::Value>("/party/active", &token).await {
+            Ok(found) => {
+                let sessions: Vec<(String, String, String)> = found
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| {
+                        let code = p["code"].as_str()?.to_string();
+                        let host = format!("Chez {}", p["host_name"].as_str().unwrap_or("?"));
+                        let detail = p["track"]["title"].as_str().map_or_else(|| "Rien ne joue".into(), str::to_string);
+                        Some((code, host, detail))
+                    })
+                    .collect();
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    let cards: Vec<Session> = sessions.into_iter().map(|(code, host, detail)| Session { code: code.into(), host: host.into(), detail: detail.into() }).collect();
+                    ui.set_party_sessions(ModelRc::new(VecModel::from(cards)));
+                });
+            }
+            Err(e) => party_status(&window, e.to_string()),
+        }
+    });
+}
+
+/// Entre dans une session (`path` : création ou arrivée) puis la relit tant qu'on y reste.
+fn party_enter(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, path: String) {
+    let run = shared.party_run.fetch_add(1, Ordering::SeqCst) + 1;
+    party_status(window, "Connexion à la session…".into());
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        let joined = api::create(&path, &token, serde_json::json!({})).await.and_then(|v| serde_json::from_value::<party::Snapshot>(v).map_err(|e| ApiError::Other(format!("Réponse illisible : {e}"))));
+        let snap = match joined {
+            Ok(snap) => snap,
+            Err(e) => return party_status(&window, e.to_string()),
+        };
+        if shared.party_run.load(Ordering::SeqCst) != run {
+            return;
+        }
+        let code = api::encode(&snap.code);
+        *lock(&shared.party) = Some(party::Live::new(snap));
+        party_status(&window, String::new());
+        // Le serveur ne répond que quand quelque chose change, au plus tard après 20 s.
+        while shared.party_run.load(Ordering::SeqCst) == run {
+            let shown = shared.clone();
+            let _ = window.upgrade_in_event_loop(move |ui| show_party(&ui, &shown));
+            let Some(version) = lock(&shared.party).as_ref().map(|l| l.snap.version) else { break };
+            let Some(token) = shared.token().await else { break };
+            let fresh = api::get::<party::Snapshot>(&format!("/party/{code}?since={version}&wait=20"), &token).await;
+            if shared.party_run.load(Ordering::SeqCst) != run {
+                return;
+            }
+            match fresh {
+                Ok(snap) => {
+                    if let Some(live) = lock(&shared.party).as_mut() {
+                        live.update(snap);
+                    }
+                }
+                Err(ApiError::Other(m)) if m == "Erreur 404" || m == "Erreur 403" => {
+                    *lock(&shared.party) = None;
+                    party_status(&window, "La session d'écoute est terminée.".into());
+                    let shown = shared.clone();
+                    let _ = window.upgrade_in_event_loop(move |ui| show_party(&ui, &shown));
+                }
+                Err(_) => tokio::time::sleep(Duration::from_millis(2500)).await,
+            }
+        }
+    });
+}
+
+fn party_leave(ui: &MainWindow, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    shared.party_run.fetch_add(1, Ordering::SeqCst);
+    let left = lock(&shared.party).take();
+    if let Some(live) = left {
+        send(shared, handle, reqwest::Method::POST, format!("/party/{}/leave", api::encode(&live.snap.code)), None);
+    }
+    show_party(ui, shared);
+    party_list(&ui.as_weak(), shared, handle);
+}
+
+/// Un envoi dont la réponse est le nouvel état de la session.
+fn party_post(shared: &Arc<Shared>, handle: &tokio::runtime::Handle, path: String, body: serde_json::Value) {
+    let shared = shared.clone();
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        match api::create(&path, &token, body).await {
+            Ok(v) => {
+                if let (Ok(snap), Some(live)) = (serde_json::from_value::<party::Snapshot>(v), lock(&shared.party).as_mut()) {
+                    if snap.code == live.snap.code {
+                        live.update(snap);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("{path} : {e}");
+                if let Some(live) = lock(&shared.party).as_mut() {
+                    live.sent = None;
+                }
+            }
+        }
+    });
+}
+
+impl Ui {
+    /// Une fois par seconde : l'hôte publie et exécute, l'invité suit.
+    fn party_tick(&self, player: &player::Player) {
+        let state = player.state();
+        let mut guard = lock(&self.shared.party);
+        let Some(live) = guard.as_mut() else { return };
+        let current = lock(&self.shared.queue).current().cloned();
+        let key = current.as_ref().map(api::Track::key).unwrap_or_default();
+        let code = api::encode(&live.snap.code);
+        if !live.snap.is_host {
+            let action = party::follow(&live.snap, live.fetched.elapsed().as_secs_f64(), &key, state.position, state.duration, state.playing);
+            drop(guard);
+            match action {
+                party::Follow::Load(track, position) => {
+                    *lock(&self.shared.wanted_seek) = (position > 1.0).then_some(position);
+                    self.play_list(vec![*track], 0);
+                }
+                party::Follow::Pause => player.pause(),
+                party::Follow::Resume => player.resume(),
+                party::Follow::Seek(position) => player.seek(position),
+                party::Follow::Nothing => {}
+            }
+            return;
+        }
+        let mut orders = Vec::new();
+        for order in &live.snap.commands {
+            if order.id > live.last_order {
+                live.last_order = order.id;
+                orders.push(order.action.clone());
+            }
+        }
+        let skip = live.snap.skip.needed > 0 && live.snap.skip.votes >= live.snap.skip.needed && live.skipped != key && live.snap.track.as_ref().is_some_and(|t| t.key() == key);
+        if skip {
+            live.skipped = key.clone();
+            orders.push("next".into());
+        }
+        // La proposition la mieux placée : tout de suite si rien n'est prévu, sinon dans les 25 dernières secondes.
+        let (nothing_next, ending) = {
+            let queue = lock(&self.shared.queue);
+            (queue.index() + 1 >= queue.tracks().len(), state.duration > 0.0 && state.duration - state.position < 25.0)
+        };
+        let taken = live.snap.queue.first().filter(|_| current.is_some() && live.taken != key && (nothing_next || ending)).cloned();
+        if let Some(proposal) = &taken {
+            live.taken = key.clone();
+            live.snap.queue.remove(0);
+            party_post(&self.shared, &self.handle, format!("/party/{code}/queue/consume"), serde_json::json!({ "ids": [proposal.id] }));
+        }
+        let paused = !state.playing;
+        // Pendant le chargement d'un titre, on ne publie rien : la position ne veut encore rien dire.
+        let ready = current.is_none() || state.duration > 0.0;
+        let now = std::time::Instant::now();
+        if ready && party::must_publish(live.sent.as_ref(), &key, paused, state.position, now) {
+            live.sent = Some(party::Sent { key: key.clone(), paused, position: state.position, at: now });
+            party_post(&self.shared, &self.handle, format!("/party/{code}/state"), serde_json::json!({ "track": current, "position": state.position.max(0.0), "paused": paused }));
+        }
+        drop(guard);
+        if let Some(proposal) = taken {
+            lock(&self.shared.queue).insert_next(proposal.track);
+            self.show_queue();
+        }
+        let Some(ui) = self.window.upgrade() else { return };
+        for order in orders {
+            match order.as_str() {
+                "pause" => player.pause(),
+                "play" => player.resume(),
+                "next" => ui.invoke_play_next(),
+                "previous" => ui.invoke_play_previous(),
+                _ => {}
+            }
+        }
+    }
+}
+
+fn show_offline(ui: &MainWindow, shared: &Arc<Shared>) {
+    let tracks = offline::tracks(&shared.dir);
+    ui.set_list_title("Hors ligne".into());
+    ui.set_list_subtitle(format!("{} sur ce PC", tracks.len()).into());
+    ui.set_list_status(if tracks.is_empty() { "Rien pour l'instant : menu « … » d'un titre, « Écouter hors ligne »." } else { "" }.into());
+    ui.set_rows(ModelRc::new(VecModel::from(tracks.iter().map(row).collect::<Vec<_>>())));
+    *lock(&shared.view) = tracks;
 }
 
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
@@ -294,6 +588,19 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
         let search = matches!(request, lists::Request::Search(_));
         ui.set_page(if search { "search" } else { "list" }.into());
         ui.set_library_active(matches!(request, lists::Request::Library));
+        ui.set_section(request.section().into());
+        ui.set_list_editable(matches!(request, lists::Request::Playlist(_)));
+        *lock(&shared.listed) = Some(request.clone());
+        if let lists::Request::Stats(period) = request {
+            ui.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
+            ui.set_list_tab(period as i32);
+        }
+    }
+    if matches!(request, lists::Request::Offline) {
+        if let Some(ui) = window.upgrade() {
+            show_offline(&ui, shared);
+        }
+        return;
     }
     let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
     handle.spawn(async move {
@@ -317,7 +624,7 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
                     .into_iter()
                     .map(|(title, cards)| {
                         urls.push(cards.iter().map(|c| c.cover.clone()).collect::<Vec<_>>());
-                        (title, cards.into_iter().map(|c| card(c.id, &c.title, c.subtitle, c.cover)).collect())
+                        (title, cards.into_iter().map(|c| card(c.id, &c.title, c.subtitle)).collect())
                     })
                     .collect();
                 let (title, subtitle, tracks) = (listing.title, listing.subtitle, listing.tracks);
@@ -478,6 +785,39 @@ impl Ui {
         });
     }
 
+    /// Joue la liste affichée ; si c'est une radio, elle se rechargera toute seule.
+    fn play_view(&self, index: usize) {
+        let tracks = lock(&self.shared.view).clone();
+        let radio = match &*lock(&self.shared.listed) {
+            Some(lists::Request::Radio(id)) => Some(id.clone()),
+            _ => None,
+        };
+        if index >= tracks.len() {
+            return;
+        }
+        self.play_list(tracks, index);
+        lock(&self.shared.queue).radio = radio;
+        self.refill_radio();
+    }
+
+    fn refill_radio(&self) {
+        let Some(radio) = lock(&self.shared.queue).refill() else { return };
+        let (shared, window, handle) = (self.shared.clone(), self.window.clone(), self.handle.clone());
+        self.handle.spawn(async move {
+            let Some(token) = shared.token().await else { return };
+            let Ok(listing) = lists::fetch(&lists::Request::Radio(radio.clone()), &token).await else { return };
+            {
+                let mut queue = lock(&shared.queue);
+                if queue.radio.as_ref() != Some(&radio) {
+                    return;
+                }
+                queue.extend_new(listing.tracks);
+            }
+            shared.changed.notify_one();
+            let _ = window.upgrade_in_event_loop(move |ui| Ui { window: ui.as_weak(), shared, handle }.show_queue());
+        });
+    }
+
     /// Joue le titre de rang `index` dans la file.
     fn play_at(&self, index: usize) {
         let track = {
@@ -492,12 +832,18 @@ impl Ui {
         send(&self.shared, &self.handle, reqwest::Method::POST, "/plays/now".into(), Some(listening.now_playing()));
         *lock(&self.shared.listening) = Some(listening);
         self.show_queue();
+        self.refill_radio();
         self.load_lyrics(track.clone());
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
         self.handle.spawn(async move {
-            let Some(token) = shared.token().await else { return };
-            let url = api::stream_url(&track, &token);
+            let url = match offline::file(&shared.dir, &track) {
+                Some(path) => format!("file:///{}", path.display().to_string().replace('\\', "/")),
+                None => {
+                    let Some(token) = shared.token().await else { return };
+                    api::stream_url(&track, &token)
+                }
+            };
             let cover_url = track.cover_url.clone();
             let cover = match &cover_url {
                 Some(u) => images::load(shared.dir.clone(), api::cover_size(u, images::SIZE)).await,
@@ -601,6 +947,10 @@ fn main() {
         wanted_seek: Default::default(),
         armed_seek: Default::default(),
         view: Default::default(),
+        listed: Default::default(),
+        party: Default::default(),
+        party_run: Default::default(),
+        downloading: Default::default(),
         ticket: AtomicU64::new(0),
     });
     if std::env::args().any(|a| a == "--register-protocol") {
@@ -777,6 +1127,13 @@ fn main() {
                         open_list(&weak, &shared, &handle, lists::Request::Artist { source: source.into(), id: id.into() });
                     }
                 }
+                Some(("rad", radio)) => open_list(&weak, &shared, &handle, lists::Request::Radio(radio.into())),
+                Some(("ami", friend)) => {
+                    if let Ok(friend) = friend.parse() {
+                        open_list(&weak, &shared, &handle, lists::Request::Friend(friend));
+                    }
+                }
+                Some(("q", query)) => open_list(&weak, &shared, &handle, lists::Request::Search(query.into())),
                 Some(("rel", release)) => {
                     if let Some((source, album)) = release.split_once('/') {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: source.into(), id: album.into() });
@@ -790,6 +1147,28 @@ fn main() {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_navigate(move |page| match page.as_str() {
             "library" => open_list(&weak, &shared, &handle, lists::Request::Library),
+            "radio" => open_list(&weak, &shared, &handle, lists::Request::Radios),
+            "stats" => open_list(&weak, &shared, &handle, lists::Request::Stats(0)),
+            "friends" => open_list(&weak, &shared, &handle, lists::Request::Friends),
+            "offline" => open_list(&weak, &shared, &handle, lists::Request::Offline),
+            "party" => {
+                shared.ticket.fetch_add(1, Ordering::SeqCst);
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_section("party".into());
+                    ui.set_page("party".into());
+                    ui.set_party_status("".into());
+                    show_party(&ui, &shared);
+                }
+                party_list(&weak, &shared, &handle);
+            }
+            section @ "lock" => {
+                shared.ticket.fetch_add(1, Ordering::SeqCst);
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_section(section.into());
+                    ui.set_section_title("Modération".into());
+                    ui.set_page("soon".into());
+                }
+            }
             page => {
                 // Une réponse encore en route ne doit plus changer la page.
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
@@ -803,6 +1182,10 @@ fn main() {
     }
     {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_pick_tab(move |period| open_list(&weak, &shared, &handle, lists::Request::Stats(period.max(0) as usize)));
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_search(move |query| {
             let query = query.trim().to_string();
             if !query.is_empty() {
@@ -811,19 +1194,46 @@ fn main() {
         });
     }
     {
+        let ui = ui.clone();
+        window.on_open_row(move |index| ui.play_view(index.max(0) as usize));
+    }
+    {
+        let ui = ui.clone();
+        window.on_play_all(move || ui.play_view(0));
+    }
+    {
         let (ui, shared) = (ui.clone(), shared.clone());
-        window.on_open_row(move |index| {
-            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            ui.play_list(tracks, index.max(0) as usize);
+        window.on_play_hero(move || {
+            let first = home::mixes(&lock(&shared.home)).first().map(|m| m.tracks.clone());
+            if let Some(tracks) = first {
+                ui.play_list(tracks, 0);
+            }
         });
     }
     {
         let (ui, shared) = (ui.clone(), shared.clone());
-        window.on_play_all(move || {
-            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            ui.play_list(tracks, 0);
+        window.on_open_recent(move |index| {
+            let tracks = home::recents(&lock(&shared.home));
+            ui.play_list(tracks, index.max(0) as usize);
         });
     }
+    window.on_open_site(|| {
+        let _ = open::that_detached("https://www.trysona.fr/");
+    });
+    // Le menu « … » de la barre latérale partage la même feuille que celui d'un titre.
+    let app_menu = Rc::new(std::cell::Cell::new(false));
+    {
+        let (weak, app_menu) = (weak.clone(), app_menu.clone());
+        window.on_more_menu(move || {
+            if let Some(ui) = weak.upgrade() {
+                app_menu.set(true);
+                ui.set_menu_title("Sona".into());
+                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Mini-lecteur"), "Titres hors ligne".into(), "Réglages".into(), "Ouvrir le site".into(), "Se déconnecter".into()])));
+                ui.set_menu_visible(true);
+            }
+        });
+    }
+
     // Menu « ⋯ » d'un titre : ce qui a été proposé, pour exécuter la ligne choisie.
     let offered: Rc<RefCell<Option<(Track, usize, Vec<menu::Action>)>>> = Rc::default();
     {
@@ -833,7 +1243,17 @@ fn main() {
             let track = if queued { lock(&shared.queue).tracks().get(index).cloned() } else { lock(&shared.view).get(index).cloned() };
             let (Some(track), Some(ui)) = (track, weak.upgrade()) else { return };
             let liked = lock(&shared.liked).contains(&track.key());
-            let entries = menu::entries(&track, liked, queued, &lock(&shared.home).playlists);
+            let saved = if lock(&shared.downloading).contains(&track.key()) {
+                menu::Action::Downloading
+            } else if offline::file(&shared.dir, &track).is_some() {
+                menu::Action::Forget
+            } else {
+                menu::Action::Download
+            };
+            let mut entries = menu::entries(&track, liked, queued, saved, &lock(&shared.home).playlists);
+            if lock(&shared.party).as_ref().is_some_and(|l| !l.snap.is_host) {
+                entries.insert(0, ("Proposer à la session".into(), menu::Action::Propose));
+            }
             let labels: Vec<SharedString> = entries.iter().map(|e| e.0.as_str().into()).collect();
             ui.set_menu_title(format!("{} — {}", track.title, track.artist).into());
             ui.set_menu_items(ModelRc::new(VecModel::from(labels)));
@@ -846,6 +1266,23 @@ fn main() {
         window.on_menu_pick(move |choice| {
             if let Some(window) = weak.upgrade() {
                 window.set_menu_visible(false);
+                if app_menu.replace(false) {
+                    match choice {
+                        0 => window.invoke_toggle_mini(),
+                        1 => {
+                            window.set_tab("".into());
+                            window.invoke_navigate("offline".into());
+                        }
+                        2 => {
+                            window.set_tab("".into());
+                            window.invoke_navigate("settings".into());
+                        }
+                        3 => window.invoke_open_site(),
+                        4 => window.invoke_logout(),
+                        _ => {}
+                    }
+                    return;
+                }
             }
             let Some((track, index, actions)) = offered.borrow_mut().take() else { return };
             let Some(action) = usize::try_from(choice).ok().and_then(|c| actions.get(c).cloned()) else { return };
@@ -873,12 +1310,113 @@ fn main() {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: track.source.clone(), id });
                     }
                 }
+                menu::Action::Downloading => {}
+                menu::Action::Forget => {
+                    if let Err(e) = offline::forget(&shared.dir, &track) {
+                        eprintln!("hors ligne : {e}");
+                    }
+                    if matches!(*lock(&shared.listed), Some(lists::Request::Offline)) {
+                        open_list(&weak, &shared, &handle, lists::Request::Offline);
+                    }
+                }
+                menu::Action::Download => {
+                    if !lock(&shared.downloading).insert(track.key()) {
+                        return;
+                    }
+                    let (shared, weak) = (shared.clone(), weak.clone());
+                    handle.spawn(async move {
+                        let result = match shared.token().await {
+                            Some(token) => offline::download(&shared.dir, &track, &token).await,
+                            None => Err("pas connecté".into()),
+                        };
+                        lock(&shared.downloading).remove(&track.key());
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            let offline_page = matches!(*lock(&shared.listed), Some(lists::Request::Offline)) && ui.get_page() == "list";
+                            if offline_page {
+                                show_offline(&ui, &shared);
+                            }
+                            if let Err(e) = result {
+                                ui.set_menu_title(format!("« {} » n'a pas pu être gardé : {e}", track.title).into());
+                                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Fermer")])));
+                                ui.set_menu_visible(true);
+                            }
+                        });
+                    });
+                }
+                menu::Action::Propose => {
+                    let code = lock(&shared.party).as_ref().map(|l| api::encode(&l.snap.code));
+                    if let Some(code) = code {
+                        party_post(&shared, &handle, format!("/party/{code}/queue"), serde_json::json!({ "track": track }));
+                    }
+                }
+                menu::Action::NewPlaylist => {
+                    let body = serde_json::json!({ "name": track.title, "tracks": [track] });
+                    let (shared, weak, runtime) = (shared.clone(), weak.clone(), handle.clone());
+                    handle.spawn(async move {
+                        let Some(token) = shared.token().await else { return };
+                        match api::create("/me/playlists", &token, body).await {
+                            Ok(made) => {
+                                let Ok(playlist) = serde_json::from_value::<api::Playlist>(made) else { return };
+                                let id = playlist.id.clone();
+                                lock(&shared.home).playlists.insert(0, playlist);
+                                refresh_pins(&weak, &shared, &runtime);
+                                // On l'ouvre : le nom (celui du titre) s'y change tout de suite.
+                                let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_open_card(format!("pl:{id}").into()));
+                            }
+                            Err(e) => eprintln!("nouvelle playlist : {e}"),
+                        }
+                    });
+                }
                 menu::Action::AddTo(playlist) => {
                     let path = format!("/me/playlists/{}/tracks", api::encode(&playlist));
                     send(&shared, &handle, reqwest::Method::POST, path, Some(menu::add_body(&track)));
                 }
             }
             shared.changed.notify_one();
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_rename_playlist(move |name| {
+            let name = name.trim().to_string();
+            if !name.is_empty() {
+                edit_playlist(&weak, &shared, &handle, Some(name));
+            }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_delete_playlist(move || edit_playlist(&weak, &shared, &handle, None));
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_create(move || party_enter(&weak, &shared, &handle, "/party".into()));
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_join(move |code| {
+            let code: String = code.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
+            if !code.is_empty() {
+                party_enter(&weak, &shared, &handle, format!("/party/{code}/join"));
+            }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_leave(move || {
+            if let Some(ui) = weak.upgrade() {
+                party_leave(&ui, &shared, &handle);
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        window.on_party_copy(move || {
+            if let Some(code) = lock(&shared.party).as_ref().map(|l| l.snap.code.clone()) {
+                if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(code)) {
+                    eprintln!("presse-papiers : {e}");
+                }
+            }
         });
     }
     {
@@ -916,8 +1454,37 @@ fn main() {
     window.set_launch_at_login(shared.settings.bool("launchAtLogin"));
     window.set_discord_on(shared.settings.bool("discordEnabled"));
     window.set_deck_on(shared.settings.bool("remoteEnabled"));
+    let hotkeys = Rc::new(RefCell::new(if trial || !shared.settings.bool("globalKeys") { None } else { start_hotkeys(&weak).map_err(|e| eprintln!("{e}")).ok() }));
+    window.set_keys_on(shared.settings.bool("globalKeys"));
     window.set_device_name(live::device_name(&shared).into());
-    window.set_version(format!("Sona pour Windows {}", env!("CARGO_PKG_VERSION")).into());
+    window.set_version(format!("Sona pour Windows {}", update::VERSION).into());
+    // Recherche de mise à jour : au démarrage (copie installée seulement) et sur demande dans les réglages.
+    let available: Arc<Mutex<Option<update::Latest>>> = Arc::default();
+    let installed = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("uninstall.exe").is_file())).unwrap_or(false);
+    if installed && !trial {
+        check_update(&weak, &available, &handle);
+    }
+    {
+        let (weak, handle, available) = (weak.clone(), handle.clone(), available.clone());
+        window.on_update(move || {
+            let Some(latest) = lock(&available).clone() else { return check_update(&weak, &available, &handle) };
+            if let Some(ui) = weak.upgrade() {
+                ui.set_update_label("Téléchargement…".into());
+            }
+            let (weak, available) = (weak.clone(), available.clone());
+            handle.spawn(async move {
+                match update::install(&latest).await {
+                    Ok(()) => {
+                        let _ = slint::invoke_from_event_loop(|| drop(slint::quit_event_loop()));
+                    }
+                    Err(e) => {
+                        lock(&available).take();
+                        let _ = weak.upgrade_in_event_loop(move |ui| ui.set_update_label(e.into()));
+                    }
+                }
+            });
+        });
+    }
     {
         let (weak, shared, discord, deck) = (weak.clone(), shared.clone(), discord.clone(), deck.clone());
         window.on_setting(move |key, on| {
@@ -928,6 +1495,20 @@ fn main() {
                         eprintln!("lancement avec Windows : {e}");
                         ui.set_launch_at_login(!on);
                         return;
+                    }
+                }
+                "globalKeys" if !trial => {
+                    // On rend d'abord les anciens, sinon Windows les croit pris.
+                    hotkeys.borrow_mut().take();
+                    if on {
+                        match start_hotkeys(&weak) {
+                            Ok(keys) => *hotkeys.borrow_mut() = Some(keys),
+                            Err(e) => {
+                                eprintln!("{e}");
+                                ui.set_keys_on(false);
+                                return;
+                            }
+                        }
                     }
                 }
                 "discordEnabled" if !trial => discord.configure(on, &shared.settings.str("discordClientId")),
@@ -956,6 +1537,7 @@ fn main() {
             player.pause();
             auth::forget(&shared.dir);
             let _ = std::fs::remove_file(cache_file(&shared.dir));
+            let _ = std::fs::remove_file(name_file(&shared.dir));
             *lock(&shared.queue) = Default::default();
             lock(&shared.liked).clear();
             *lock(&shared.listening) = None;
@@ -988,7 +1570,13 @@ fn main() {
             let state = player.state();
             ui.set_playing(state.playing);
             ui.set_progress(if state.duration > 0.0 { (state.position / state.duration) as f32 } else { 0.0 });
-            ui.set_time_text(if state.duration > 0.0 { format!("{} / {}", mmss(state.position), mmss(state.duration)).into() } else { SharedString::new() });
+            let known = state.duration > 0.0;
+            ui.set_elapsed_text(if known { mmss(state.position).into() } else { SharedString::new() });
+            ui.set_duration_text(if known { mmss(state.duration).into() } else { SharedString::new() });
+            // La salutation suit l'heure.
+            if ticks % 240 == 0 {
+                greet(&ui, &cached_name(&shared.dir));
+            }
             *lock(&shared.playback) = live::Playback { position: state.position, duration: state.duration, playing: state.playing, volume: ui.get_volume() };
             if state.duration > 0.0 {
                 if let Some(position) = lock(&shared.armed_seek).take() {
@@ -1051,10 +1639,15 @@ fn main() {
             }
         });
     }
+    let party_timer = slint::Timer::default();
+    {
+        let (ui, player) = (ui.clone(), player.clone());
+        party_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || ui.party_tick(&player));
+    }
     // Barre des tâches (boutons, progression) et verrouillage du PC : dès que la fenêtre existe pour Windows.
     let taskbar_timer = slint::Timer::default();
     {
-        let (weak, player, shared) = (weak.clone(), player.clone(), shared.clone());
+        let (weak, shared) = (weak.clone(), shared.clone());
         let mut hooked = false;
         let mut buttons = String::new();
         let paused_by_lock = Arc::new(AtomicBool::new(false));
@@ -1133,12 +1726,76 @@ fn main() {
         let kept = tray.borrow().is_some();
         let shared = shared.clone();
         window.window().on_close_requested(move || {
-            if !kept || !shared.settings.bool("closeToTray") {
-                let _ = slint::quit_event_loop();
-            }
+            leaving(kept, &shared);
             slint::CloseRequestResponse::HideWindow
         });
     }
+    // Les boutons et les bords de la fenêtre sans cadre.
+    {
+        let (weak, shared, kept) = (weak.clone(), shared.clone(), tray.borrow().is_some());
+        window.on_window_close(move || {
+            if let Some(ui) = weak.upgrade() {
+                let _ = ui.window().hide();
+                leaving(kept, &shared);
+            }
+        });
+    }
+    {
+        let weak = weak.clone();
+        window.on_window_minimize(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().set_minimized(true);
+            }
+        });
+    }
+    {
+        let weak = weak.clone();
+        window.on_window_maximize(move || {
+            if let Some(ui) = weak.upgrade() {
+                let maximized = ui.window().is_maximized();
+                ui.window().set_maximized(!maximized);
+            }
+        });
+    }
+    {
+        // La taille d'avant le mini-lecteur, et si la fenêtre était agrandie.
+        let before = Rc::new(std::cell::Cell::new((slint::PhysicalSize::new(0, 0), false)));
+        let weak = weak.clone();
+        window.on_toggle_mini(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mini = !ui.get_mini();
+            let maximized = if mini {
+                let maximized = ui.window().is_maximized();
+                ui.window().set_maximized(false);
+                before.set((ui.window().size(), maximized));
+                false
+            } else {
+                before.get().1
+            };
+            ui.set_mini(mini);
+            // La taille ne se change qu'une fois les nouvelles limites de la fenêtre prises en compte.
+            let (weak, size) = (ui.as_weak(), before.get().0);
+            slint::Timer::single_shot(Duration::from_millis(50), move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if mini {
+                    ui.window().set_size(slint::LogicalSize::new(380.0, 88.0));
+                } else {
+                    ui.window().set_size(size);
+                    ui.window().set_maximized(maximized);
+                }
+            });
+        });
+    }
+    {
+        let weak = weak.clone();
+        window.on_window_grab(move |code| {
+            if let Some(hwnd) = weak.upgrade().and_then(|ui| system::hwnd(ui.window())) {
+                system::grab(hwnd, code);
+            }
+        });
+    }
+    window.set_mobile(cfg!(target_os = "android") || std::env::var("SONA_MOBILE").is_ok_and(|v| v == "1"));
+    greet(&window, &cached_name(&dir));
 
     // Sonami : simulée et dessinée sur le fil de l'interface.
     let pet_timer = slint::Timer::default();
@@ -1206,9 +1863,71 @@ fn main() {
             if let Ok(page) = std::env::var("SONA_PAGE") {
                 window.set_page(page.into());
             }
+            if let Some((w, h)) = std::env::var("SONA_SIZE").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))) {
+                window.window().set_size(slint::LogicalSize::new(w, h));
+            }
+            window.set_logged_in(true);
+            window.set_now_title("Lumière froide".into());
+            window.set_now_artist("Artiste A".into());
+            if let Some(url) = home::recents(&lock(&shared.home)).first().and_then(|t| t.cover_url.clone()) {
+                let (weak, dir) = (weak.clone(), dir.clone());
+                handle.spawn(async move {
+                    if let Some(pixels) = images::load_rounded(dir, url, 0.11).await {
+                        let _ = weak.upgrade_in_event_loop(move |ui| ui.set_now_cover(pixels_to_image(pixels)));
+                    }
+                });
+            }
+            if std::env::var_os("SONA_ALL").is_some_and(|v| !v.is_empty()) {
+                window.set_all_mixes(true);
+                window.set_all_recents(true);
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "list") {
+                window.set_list_editable(std::env::var_os("SONA_EDIT").is_some());
+                window.set_section("stats".into());
+                window.set_list_title("Statistiques".into());
+                window.set_list_subtitle("Cette semaine · 128 écoutes · 402 minutes · 31 artistes".into());
+                window.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
+                let cards = (1..=6).map(|i| card(format!("art:essai/{i}"), &format!("Artiste {i}"), "12 écoutes".into())).collect::<Vec<_>>();
+                window.set_list_shelves(shelf_model(vec![("Tes artistes".into(), cards)]));
+                window.set_rows(ModelRc::new(VecModel::from(lock(&shared.queue).tracks().iter().map(row).collect::<Vec<_>>())));
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
+                let cards = |kind: &str| (1..=14).map(|i| card(format!("art:essai/{i}"), &format!("{kind} {i}"), "Essai".into())).collect::<Vec<_>>();
+                window.set_list_shelves(shelf_model(vec![("Artistes".into(), cards("Artiste")), ("Albums".into(), cards("Album"))]));
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "party") {
+                let titles = lock(&shared.queue).tracks().to_vec();
+                *lock(&shared.party) = Some(party::Live::new(party::Snapshot {
+                    code: "K7QF2M".into(),
+                    members: vec![party::Member { name: "démo".into(), is_host: true }, party::Member { name: "Invité".into(), is_host: false }],
+                    track: titles.first().cloned(),
+                    queue: titles.iter().take(2).map(|t| party::Proposal { id: 1, track: t.clone(), by: "Invité".into() }).collect(),
+                    ..Default::default()
+                }));
+                window.set_section("party".into());
+                show_party(&window, &shared);
+            }
+            if std::env::var_os("SONA_MINI").is_some() {
+                window.invoke_toggle_mini();
+            }
+            // L'onglet est demandé une fois Sonami posée sur l'accueil, comme au doigt.
+            let tab_timer = slint::Timer::default();
+            if let Some(tab) = std::env::var("SONA_TAB").ok().filter(|t| !t.is_empty()) {
+                let weak = weak.clone();
+                tab_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(2), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_tab(tab.as_str().into());
+                        ui.invoke_navigate(tab.as_str().into());
+                    }
+                });
+            }
+            std::mem::forget(tab_timer);
             let weak = weak.clone();
             shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
                 if let Some(ui) = weak.upgrade() {
+                    ui.set_progress(0.36);
+                    ui.set_elapsed_text("1:12".into());
+                    ui.set_duration_text("3:21".into());
                     match ui.window().take_snapshot() {
                         Ok(pixels) => {
                             if let Err(e) = image::save_buffer(&file, pixels.as_bytes(), pixels.width(), pixels.height(), image::ExtendedColorType::Rgba8) {
@@ -1334,6 +2053,38 @@ fn start_remote(window: &Weak<MainWindow>, shared: &Arc<Shared>) -> Option<remot
     }
 }
 
+fn start_hotkeys(window: &Weak<MainWindow>) -> Result<system::HotKeys, String> {
+    let window = window.clone();
+    system::HotKeys::start(move |action| {
+        let _ = window.upgrade_in_event_loop(move |ui| match action {
+            "toggle" => ui.invoke_toggle(),
+            "next" => ui.invoke_play_next(),
+            _ => ui.invoke_play_previous(),
+        });
+    })
+}
+
+fn check_update(window: &Weak<MainWindow>, available: &Arc<Mutex<Option<update::Latest>>>, handle: &tokio::runtime::Handle) {
+    let (window, available) = (window.clone(), available.clone());
+    handle.spawn(async move {
+        let found = update::check().await;
+        let label = match &found {
+            Ok(Some(latest)) => format!("Installer Sona {}", latest.version),
+            Ok(None) => "Sona est à jour".into(),
+            Err(e) => e.clone(),
+        };
+        *lock(&available) = found.ok().flatten();
+        let _ = window.upgrade_in_event_loop(move |ui| ui.set_update_label(label.into()));
+    });
+}
+
+/// La fenêtre s'en va : Sona reste près de l'horloge, ou quitte si on l'a demandé ainsi.
+fn leaving(tray: bool, shared: &Shared) {
+    if !tray || !shared.settings.bool("closeToTray") {
+        let _ = slint::quit_event_loop();
+    }
+}
+
 fn reveal(ui: &MainWindow) {
     ui.window().set_minimized(false);
     let _ = ui.window().show();
@@ -1345,6 +2096,10 @@ async fn refresh_home(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &to
         Ok(home) => {
             if let Ok(library) = lists::fetch(&lists::Request::Library, &token).await {
                 *lock(&shared.liked) = library.tracks.iter().map(Track::key).collect();
+            }
+            if let Some(name) = api::first_name(&token).await {
+                let _ = std::fs::write(name_file(&shared.dir), &name);
+                let _ = weak.upgrade_in_event_loop(move |ui| greet(&ui, &name));
             }
             write_cached_home(&shared.dir, &home);
             *shared.home.lock().unwrap_or_else(|e| e.into_inner()) = home.clone();

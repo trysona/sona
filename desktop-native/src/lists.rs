@@ -1,4 +1,4 @@
-//! Les pages qui montrent des titres : recherche, album, playlist, artiste, bibliothèque. Toutes arrivent
+//! Les pages en liste : recherche, album, playlist, artiste, bibliothèque, radios, statistiques, amis. Toutes arrivent
 //! sous la même forme : un en-tête, des rangées de cartes (facultatives) et une liste de titres.
 
 use serde_json::Value;
@@ -7,7 +7,8 @@ use crate::api::{self, encode, ApiError, Track};
 
 #[derive(Default, Debug)]
 pub struct CardData {
-    /// `rel:source/id` (album), `art:source/id` (artiste), `pl:id` (playlist).
+    /// `rel:source/id` (album), `art:source/id` (artiste), `pl:id` (playlist),
+    /// `rad:id` (radio), `ami:id` (ami), `q:texte` (recherche).
     pub id: String,
     pub title: String,
     pub subtitle: String,
@@ -30,6 +31,28 @@ pub enum Request {
     Artist { source: String, id: String },
     Playlist(String),
     Library,
+    Radios,
+    Radio(String),
+    /// La période, en position dans [`PERIODS`].
+    Stats(usize),
+    Friends,
+    Friend(u64),
+    /// Les titres gardés sur le PC : lus du disque, sans serveur.
+    Offline,
+}
+
+pub const PERIODS: [(&str, &str); 4] = [("week", "Semaine"), ("month", "Mois"), ("year", "Année"), ("all", "Depuis toujours")];
+
+impl Request {
+    /// L'entrée de la barre latérale à laquelle la page appartient.
+    pub fn section(&self) -> &'static str {
+        match self {
+            Request::Radios | Request::Radio(_) => "radio",
+            Request::Stats(_) => "stats",
+            Request::Friends | Request::Friend(_) => "friends",
+            _ => "",
+        }
+    }
 }
 
 fn plural(count: usize, word: &str) -> String {
@@ -88,6 +111,56 @@ fn playlists(list: &Value) -> Vec<CardData> {
         .collect()
 }
 
+/// Artistes ou albums classés ; sans source (import Last.fm), la carte lance une recherche.
+fn ranked(list: &Value, prefix: &str) -> Vec<CardData> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            let name = optional(v, "name")?;
+            let id = match (optional(v, "source"), optional(v, "source_id")) {
+                (Some(source), Some(id)) => format!("{prefix}:{source}/{id}"),
+                _ => format!("q:{name}"),
+            };
+            let plays = plural(v["plays"].as_u64().unwrap_or(0) as usize, "écoute");
+            let cover = optional(v, "picture_url").or_else(|| optional(v, "cover_url"));
+            Some(CardData { id, title: name, subtitle: plays, cover })
+        })
+        .collect()
+}
+
+/// Les titres classés qu'on sait rejouer.
+fn ranked_tracks(list: &Value) -> Vec<Track> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            Some(Track { source: optional(v, "source")?, source_id: optional(v, "source_id")?, title: string(v, "name"), artist: string(v, "subtitle"), cover_url: optional(v, "cover_url"), ..Default::default() })
+        })
+        .collect()
+}
+
+fn friends(list: &Value) -> Vec<CardData> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let id = f["account_id"].as_u64()?;
+            let playing = &f["now_playing"]["track"];
+            let subtitle = if playing.is_object() {
+                format!("Écoute {}", string(playing, "title"))
+            } else {
+                optional(&f["last_play"], "title").map_or_else(|| "Rien d'écouté".into(), |t| format!("Dernier : {t}"))
+            };
+            Some(CardData { id: format!("ami:{id}"), title: friend_name(f), subtitle, cover: optional(f, "avatar_url") })
+        })
+        .collect()
+}
+
+fn friend_name(f: &Value) -> String {
+    optional(f, "display_name").unwrap_or_else(|| string(f, "username"))
+}
+
 fn shelves(all: Vec<(&str, Vec<CardData>)>) -> Vec<(String, Vec<CardData>)> {
     all.into_iter().filter(|(_, c)| !c.is_empty()).map(|(t, c)| (t.to_string(), c)).collect()
 }
@@ -141,6 +214,50 @@ fn read(request: &Request, parts: &[Value]) -> Listing {
                 ]),
             }
         }
+        Request::Radios => Listing {
+            title: "Radio".into(),
+            subtitle: "Des stations qui tirent de nouveaux titres à chaque écoute".into(),
+            shelves: body
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|group| {
+                    let stations = group["radios"].as_array().into_iter().flatten();
+                    let cards = stations
+                        .filter_map(|r| Some(CardData { id: format!("rad:{}", optional(r, "id")?), title: string(r, "title"), subtitle: "Radio".into(), cover: optional(r, "picture_url") }))
+                        .collect::<Vec<_>>();
+                    (string(group, "title"), cards)
+                })
+                .filter(|(_, c)| !c.is_empty())
+                .collect(),
+            ..Default::default()
+        },
+        Request::Radio(_) => {
+            let tracks = tracks_in(body);
+            Listing { title: "Radio".into(), subtitle: plural(tracks.len(), "titre"), tracks, ..Default::default() }
+        }
+        Request::Stats(_) => {
+            let count = |key: &str, word: &str| plural(body[key].as_u64().unwrap_or(0) as usize, word);
+            Listing {
+                title: "Statistiques".into(),
+                subtitle: format!("{} · {} · {} · {}", string(body, "label"), count("plays", "écoute"), count("minutes", "minute"), count("artists", "artiste")),
+                shelves: shelves(vec![("Tes artistes", ranked(&body["top_artists"], "art")), ("Tes albums", ranked(&body["top_albums"], "rel")), ("Découvertes", ranked(&body["discoveries"], "art"))]),
+                tracks: ranked_tracks(&body["top_tracks"]),
+                ..Default::default()
+            }
+        }
+        Request::Friends => {
+            let cards = friends(body);
+            Listing { title: "Amis".into(), subtitle: plural(cards.len(), "ami"), shelves: shelves(vec![("Tes amis", cards)]), ..Default::default() }
+        }
+        Request::Offline => Listing::default(),
+        Request::Friend(_) => Listing {
+            title: friend_name(body),
+            subtitle: body["compatibility"].as_u64().map_or_else(|| "Affinité pas encore calculée".into(), |c| format!("Affinité musicale : {c} %")),
+            cover: optional(body, "avatar_url"),
+            shelves: shelves(vec![("Ses artistes", ranked(&body["top_artists"], "art")), ("Ses playlists", playlists(&body["playlists"]))]),
+            tracks: tracks_in(&body["recent"]),
+        },
     }
 }
 
@@ -150,7 +267,7 @@ impl Request {
         match self {
             Request::Search(q) => {
                 let q = encode(q);
-                vec![format!("/search?q={q}&limit=40"), format!("/search/artists?q={q}&limit=12"), format!("/search/albums?q={q}&limit=12")]
+                vec![format!("/search?q={q}&limit=40"), format!("/search/artists?q={q}&limit=30"), format!("/search/albums?q={q}&limit=30")]
             }
             Request::Album { source, id } => vec![format!("/albums/{}/{}", encode(source), encode(id))],
             Request::Artist { source, id } => {
@@ -159,6 +276,13 @@ impl Request {
             }
             Request::Playlist(id) => vec![format!("/me/playlists/{}", encode(id))],
             Request::Library => vec!["/library/track?limit=500".into(), "/me/playlists".into(), "/library/album?limit=100".into(), "/library/artist?limit=100".into()],
+            Request::Radios => vec!["/browse/radios".into()],
+            Request::Radio(id) => vec![format!("/radios/{}/tracks", encode(id))],
+            // shortcut: le fuseau n'est pas envoyé (défaut du serveur), à ajouter si les heures paraissent décalées.
+            Request::Stats(period) => vec![format!("/stats?period={}", PERIODS[(*period).min(PERIODS.len() - 1)].0)],
+            Request::Friends => vec!["/friends".into()],
+            Request::Offline => Vec::new(),
+            Request::Friend(id) => vec![format!("/friends/{id}")],
         }
     }
 }
@@ -205,6 +329,18 @@ mod tests {
         assert_eq!((search.shelves.len(), search.shelves[0].1[0].id.as_str()), (1, "art:d/5"));
         let library = read(&Request::Library, &[json!({ "items": [{ "source": "d", "source_id": "1", "track": track() }] }), json!([{ "id": "p1", "name": "P", "track_count": 3 }])]);
         assert_eq!((library.tracks.len(), library.shelves[0].1[0].id.as_str(), library.shelves[0].1[0].subtitle.as_str()), (1, "pl:p1", "3 titres"));
+    }
+
+    #[test]
+    fn radios_statistiques_amis() {
+        let radios = read(&Request::Radios, &[json!([{ "title": "Pop", "radios": [{ "id": "7", "title": "Hits", "picture_url": null }] }])]);
+        assert_eq!((radios.shelves[0].0.as_str(), radios.shelves[0].1[0].id.as_str()), ("Pop", "rad:7"));
+        let stats = read(&Request::Stats(0), &[json!({ "label": "Cette semaine", "plays": 2, "top_artists": [{ "name": "A", "plays": 2, "source": null }], "top_tracks": [{ "name": "T", "subtitle": "A", "source": "d", "source_id": "1" }, { "name": "sans source" }] })]);
+        assert_eq!((stats.shelves[0].1[0].id.as_str(), stats.tracks.len(), stats.tracks[0].artist.as_str()), ("q:A", 1, "A"));
+        let friends = read(&Request::Friends, &[json!([{ "account_id": 3, "username": "bob", "display_name": null, "now_playing": { "track": { "title": "T" } } }])]);
+        let card = &friends.shelves[0].1[0];
+        assert_eq!((card.id.as_str(), card.title.as_str(), card.subtitle.as_str()), ("ami:3", "bob", "Écoute T"));
+        assert_eq!(Request::Stats(99).paths()[0], "/stats?period=all");
     }
 
     #[test]
