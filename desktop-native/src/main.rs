@@ -4,22 +4,31 @@
 mod api;
 mod auth;
 mod beat;
+mod commands;
+mod connect;
+mod discord;
 mod history;
 mod images;
 mod ipc;
 mod lists;
+mod live;
 mod lyrics;
 mod pet;
 mod player;
 mod prefs;
 mod queue;
+// Partagés avec la version Tauri : le lien Stream Deck et le fichier de réglages (mêmes clés que l'app Electron).
+#[path = "../../desktop-rs/src/remote.rs"]
+mod remote;
+#[path = "../../desktop-rs/src/settings.rs"]
+mod settings;
 mod tray;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -58,7 +67,8 @@ fn mark(step: &str) {
 
 fn data_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join(if cfg!(debug_assertions) { "Sona-native-dev" } else { "Sona-native" })
+    // La version publiée partage le dossier de l'app habituelle : le plugin Stream Deck y lit les réglages.
+    base.join(if cfg!(debug_assertions) { "Sona-native-dev" } else { "Sona" })
 }
 
 struct Shared {
@@ -73,6 +83,17 @@ struct Shared {
     lyrics: Mutex<lyrics::Lyrics>,
     /// Change à chaque titre : des paroles arrivées en retard sont ignorées.
     song: AtomicU64,
+    settings: settings::Settings,
+    playback: Mutex<live::Playback>,
+    /// La lecture vient d'être lancée ici : Sona Connect doit désigner ce PC.
+    claim: AtomicBool,
+    /// Début de la fenêtre de file envoyée à Sona Connect.
+    window_start: AtomicUsize,
+    /// Quelque chose a changé ici : à dire tout de suite aux autres appareils.
+    changed: Arc<tokio::sync::Notify>,
+    /// Position demandée pour le titre qui va commencer, puis pour celui qui vient de commencer.
+    wanted_seek: Mutex<Option<f64>>,
+    armed_seek: Mutex<Option<f64>>,
     /// Les titres de la liste affichée.
     view: Mutex<Vec<Track>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
@@ -310,8 +331,63 @@ impl Ui {
             return;
         }
         lock(&self.shared.queue).set(tracks, index);
+        self.shared.claim.store(true, Ordering::SeqCst);
         let start = lock(&self.shared.queue).index();
         self.play_at(start);
+    }
+
+    /// Une commande de Sona Connect ou du Stream Deck.
+    fn obey(&self, command: commands::Command, player: &player::Player) {
+        use commands::Command as C;
+        let Some(ui) = self.window.upgrade() else { return };
+        let has_track = lock(&self.shared.queue).current().is_some();
+        match command {
+            C::Play if has_track => player.resume(),
+            C::Pause => player.pause(),
+            C::Toggle if has_track => player.toggle(),
+            C::Next => ui.invoke_play_next(),
+            C::Previous => ui.invoke_play_previous(),
+            C::Seek(position) => player.seek(position),
+            C::Volume(volume) => {
+                ui.set_volume(volume);
+                ui.invoke_set_volume(volume);
+            }
+            C::Shuffle => ui.invoke_toggle_shuffle(),
+            C::Repeat => ui.invoke_toggle_repeat(),
+            C::Like => ui.invoke_toggle_like(),
+            C::Load { tracks, index, position } => {
+                lock(&self.shared.queue).set(tracks, index);
+                self.shared.claim.store(true, Ordering::SeqCst);
+                *lock(&self.shared.wanted_seek) = (position > 1.0).then_some(position);
+                let start = lock(&self.shared.queue).index();
+                self.play_at(start);
+            }
+            C::WindowIndex(i) => self.play_at(self.shared.window_start.load(Ordering::SeqCst) + i),
+            C::Jump(i) => self.play_at(i),
+            C::Remove(i) => {
+                lock(&self.shared.queue).remove(i);
+                self.show_queue();
+            }
+            C::PlayNow(track) => {
+                let at = {
+                    let mut queue = lock(&self.shared.queue);
+                    let at = if queue.current().is_some() { queue.index() + 1 } else { 0 };
+                    queue.insert_next(track);
+                    at
+                };
+                self.play_at(at);
+            }
+            C::PlayNext(track) => {
+                lock(&self.shared.queue).insert_next(track);
+                self.show_queue();
+            }
+            C::Append(track) => {
+                lock(&self.shared.queue).append(track);
+                self.show_queue();
+            }
+            C::Play | C::Toggle => {}
+        }
+        self.shared.changed.notify_one();
     }
 
     /// La file, le titre en cours et son cœur, tels qu'affichés.
@@ -472,6 +548,13 @@ fn main() {
         listening: Default::default(),
         lyrics: Default::default(),
         song: AtomicU64::new(0),
+        settings: settings::Settings::load(dir.clone()),
+        playback: Default::default(),
+        claim: AtomicBool::new(false),
+        window_start: AtomicUsize::new(0),
+        changed: Default::default(),
+        wanted_seek: Default::default(),
+        armed_seek: Default::default(),
         view: Default::default(),
         ticket: AtomicU64::new(0),
     });
@@ -518,9 +601,11 @@ fn main() {
 
     let beats = beat::Beats::default();
     {
-        let (player, beats, handle) = (player.clone(), beats.clone(), handle.clone());
+        let (player, beats, handle, shared) = (player.clone(), beats.clone(), handle.clone(), shared.clone());
         window.on_start_playback(move |url, title, artist, album, cover| {
             beats.load(url.to_string(), &handle);
+            let wanted = lock(&shared.wanted_seek).take();
+            *lock(&shared.armed_seek) = wanted;
             let cover = cover.to_string();
             if let Err(e) = player.play(&url, &title, &artist, &album, Some(cover.as_str()).filter(|c| !c.is_empty())) {
                 eprintln!("lecture : {e}");
@@ -700,18 +785,65 @@ fn main() {
         });
     }
 
+    {
+        let (ui, player) = (ui.clone(), player.clone());
+        window.on_remote_command(move |text| {
+            if let Some(command) = serde_json::from_str(&text).ok().and_then(|v| commands::parse(&v)) {
+                ui.obey(command, &player);
+            }
+        });
+    }
+    // Pendant un essai (fichier ou titres factices), rien ne sort du PC : ni Discord, ni Stream Deck, ni Connect.
+    let trial = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
+    let discord = {
+        let _guard = runtime.enter();
+        discord::Discord::new()
+    };
+    if !trial {
+        discord.configure(shared.settings.bool("discordEnabled"), &shared.settings.str("discordClientId"));
+        connect::start(weak.clone(), shared.clone(), shared.changed.clone(), &handle);
+    }
+    let deck = if trial || !shared.settings.bool("remoteEnabled") { None } else { start_remote(&weak, &shared) };
+
     // Position et état de lecture, paroles, historique : quatre fois par seconde suffisent.
     let timer = slint::Timer::default();
     let tray = Rc::new(RefCell::new(tray::Tray::new()));
     {
         let (weak, player, shared, handle, tray) = (weak.clone(), player.clone(), shared.clone(), handle.clone(), tray.clone());
         let mut was_playing = false;
+        let (mut shown, mut ticks) = (String::new(), 0u32);
+        let mut last_position = 0.0;
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
             let Some(ui) = weak.upgrade() else { return };
             let state = player.state();
             ui.set_playing(state.playing);
             ui.set_progress(if state.duration > 0.0 { (state.position / state.duration) as f32 } else { 0.0 });
             ui.set_time_text(if state.duration > 0.0 { format!("{} / {}", mmss(state.position), mmss(state.duration)).into() } else { SharedString::new() });
+            *lock(&shared.playback) = live::Playback { position: state.position, duration: state.duration, playing: state.playing, volume: ui.get_volume() };
+            if state.duration > 0.0 {
+                if let Some(position) = lock(&shared.armed_seek).take() {
+                    player.seek(position);
+                }
+            }
+            // Autres appareils, Stream Deck, Discord.
+            let snapshot = live::snapshot(&shared);
+            let signature = serde_json::json!([snapshot["track"]["source_id"], state.playing, ui.get_volume(), snapshot["shuffle"], snapshot["repeat"], snapshot["liked"]]).to_string();
+            let jumped = (state.position - last_position).abs() > 2.0;
+            last_position = state.position;
+            ticks = ticks.wrapping_add(1);
+            let news = signature != shown || jumped;
+            if news {
+                shown = signature;
+                shared.changed.notify_one();
+            }
+            if let Some(deck) = &deck {
+                if news || (state.playing && ticks % 4 == 0) {
+                    deck.broadcast(&snapshot);
+                }
+            }
+            if !trial {
+                discord.update(&snapshot);
+            }
             let line = lock(&shared.lyrics).current(state.position);
             if ui.get_lyric_current() != line {
                 ui.set_lyric_current(line);
@@ -911,6 +1043,44 @@ async fn handle_message(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &
     }
     let _ = weak.upgrade_in_event_loop(|ui| reveal(&ui));
     Ok(())
+}
+
+// ── Plugin Stream Deck ──────────────────────────────────────────────────
+
+struct Deck {
+    window: Weak<MainWindow>,
+    shared: Arc<Shared>,
+}
+
+impl remote::Host for Deck {
+    fn state(&self) -> serde_json::Value {
+        live::snapshot(&self.shared)
+    }
+
+    fn command(&self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        if commands::parse(&body).is_none() {
+            return Err("Action inconnue.".into());
+        }
+        let text = body.to_string();
+        self.window.upgrade_in_event_loop(move |ui| ui.invoke_remote_command(text.into())).map_err(|_| "Sona ne répond pas.".to_string())?;
+        Ok(true.into())
+    }
+}
+
+/// Le lien du plugin (ce PC seulement) ; le port obtenu est noté là où le plugin le lit.
+fn start_remote(window: &Weak<MainWindow>, shared: &Arc<Shared>) -> Option<remote::Remote> {
+    let port = shared.settings.get("remotePort").as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(7650);
+    let host = Arc::new(Deck { window: window.clone(), shared: shared.clone() });
+    match remote::Remote::start(port, shared.settings.str("remoteKey"), host) {
+        Ok(server) => {
+            shared.settings.set("remoteActivePort", server.port);
+            Some(server)
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            None
+        }
+    }
 }
 
 fn reveal(ui: &MainWindow) {

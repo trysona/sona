@@ -84,6 +84,10 @@ impl Player {
         let _ = if playing { self.player.Pause() } else { self.player.Play() };
     }
 
+    pub fn pause(&self) {
+        let _ = self.player.Pause();
+    }
+
     pub fn resume(&self) {
         let _ = self.player.Play();
     }

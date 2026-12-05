@@ -10,6 +10,8 @@ name = "Sona"
 path = "src/main.rs"
 
 [dependencies]
+tiny_http = "0.12"
+arboard = "3"
 sonami = { path = "../sonami" }
 # Relit le titre joué pour y repérer les kicks (le lecteur de Windows ne donne pas ses échantillons).
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "wav", "pcm", "ogg", "vorbis", "mkv"] }

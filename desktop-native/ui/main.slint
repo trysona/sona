@@ -201,6 +201,8 @@ export component MainWindow inherits Window {
     callback jump(int);
     callback seek-lyric(int);
     callback track-ended();
+    // Commande venue de Sona Connect ou du Stream Deck (texte JSON).
+    callback remote-command(string);
     // Page affichée : "home", "search" ou "list" (album, playlist, titres aimés).
     in property <string> page: "home";
     in property <bool> library-active: false;

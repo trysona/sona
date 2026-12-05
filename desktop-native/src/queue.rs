@@ -80,6 +80,38 @@ impl Queue {
         }
     }
 
+    /// Juste après le titre en cours.
+    pub fn insert_next(&mut self, track: Track) {
+        let at = if self.tracks.is_empty() { 0 } else { self.index + 1 };
+        if let Some(ordered) = self.ordered.as_mut() {
+            ordered.push(track.clone());
+        }
+        self.tracks.insert(at, track);
+    }
+
+    pub fn append(&mut self, track: Track) {
+        if let Some(ordered) = self.ordered.as_mut() {
+            ordered.push(track.clone());
+        }
+        self.tracks.push(track);
+    }
+
+    /// Retire un titre, jamais celui en cours.
+    pub fn remove(&mut self, index: usize) {
+        if index >= self.tracks.len() || index == self.index {
+            return;
+        }
+        let gone = self.tracks.remove(index);
+        if let Some(ordered) = self.ordered.as_mut() {
+            if let Some(at) = ordered.iter().position(|t| same(t, &gone)) {
+                ordered.remove(at);
+            }
+        }
+        if index < self.index {
+            self.index -= 1;
+        }
+    }
+
     pub fn jump(&mut self, index: usize) -> bool {
         let ok = index < self.tracks.len();
         if ok {
@@ -128,6 +160,19 @@ mod tests {
         assert_eq!(q.next(false), Step::Play(2));
         assert!(q.jump(2) && !q.jump(3));
         assert_eq!(q.next(false), Step::Stop);
+    }
+
+    #[test]
+    fn ajouter_et_retirer() {
+        let mut q = Queue::default();
+        q.append(tracks(1)[0].clone());
+        q.set(tracks(3), 1);
+        q.insert_next(Track { source_id: "x".into(), ..Default::default() });
+        q.append(Track { source_id: "y".into(), ..Default::default() });
+        assert_eq!(q.tracks().iter().map(|t| t.source_id.as_str()).collect::<Vec<_>>(), ["0", "1", "x", "2", "y"]);
+        q.remove(0);
+        q.remove(0); // celui en cours reste
+        assert_eq!((q.index(), q.current().unwrap().source_id.as_str(), q.tracks().len()), (0, "1", 4));
     }
 
     #[test]
