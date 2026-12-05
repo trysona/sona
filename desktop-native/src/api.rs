@@ -46,7 +46,7 @@ pub fn http() -> &'static reqwest::Client {
     })
 }
 
-#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Track {
     // L'historique contient des écoutes sans source (import Last.fm) : `null` ne doit pas faire perdre la liste.
     #[serde(default, deserialize_with = "or_empty")]

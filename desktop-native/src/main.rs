@@ -22,6 +22,7 @@ mod lists;
 mod live;
 mod lyrics;
 mod menu;
+mod party;
 mod pet;
 mod player;
 mod prefs;
@@ -108,6 +109,9 @@ struct Shared {
     view: Mutex<Vec<Track>>,
     /// La dernière liste demandée : radio en cours d'écoute, playlist à renommer.
     listed: Mutex<Option<lists::Request>>,
+    /// La session d'écoute en cours ; son numéro change quand on la quitte.
+    party: Mutex<Option<party::Live>>,
+    party_run: AtomicU64,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
     ticket: AtomicU64,
 }
@@ -361,6 +365,206 @@ fn edit_playlist(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio
             None => ui.invoke_navigate("library".into()),
         });
     });
+}
+
+// ── Écoute ensemble ─────────────────────────────────────────────────────
+
+fn party_status(window: &Weak<MainWindow>, text: String) {
+    let _ = window.upgrade_in_event_loop(move |ui| ui.set_party_status(text.into()));
+}
+
+/// La session telle qu'affichée (fil de l'interface).
+fn show_party(ui: &MainWindow, shared: &Arc<Shared>) {
+    let live = lock(&shared.party);
+    let snap = live.as_ref().map(|l| &l.snap);
+    ui.set_party_code(snap.map(|s| s.code.clone()).unwrap_or_default().into());
+    ui.set_party_host(snap.is_some_and(|s| s.is_host));
+    let people = snap.map(|s| s.members.iter().map(|m| if m.is_host { format!("{} (hôte)", m.name) } else { m.name.clone() }).collect::<Vec<_>>().join(", "));
+    ui.set_party_members(people.unwrap_or_default().into());
+    let playing = snap.and_then(|s| s.track.as_ref()).map(|t| format!("{} — {}", t.title, t.artist));
+    ui.set_party_track(playing.unwrap_or_else(|| "Rien ne joue pour l'instant".into()).into());
+    let queue: Vec<Row> = snap.map(|s| s.queue.iter().map(|p| Row { subtitle: format!("{} · proposé par {}", p.track.artist, p.by).into(), ..row(&p.track) }).collect()).unwrap_or_default();
+    ui.set_party_queue(ModelRc::new(VecModel::from(queue)));
+}
+
+/// Les sessions en cours chez les amis.
+fn party_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        match api::get::<serde_json::Value>("/party/active", &token).await {
+            Ok(found) => {
+                let sessions: Vec<(String, String, String)> = found
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| {
+                        let code = p["code"].as_str()?.to_string();
+                        let host = format!("Chez {}", p["host_name"].as_str().unwrap_or("?"));
+                        let detail = p["track"]["title"].as_str().map_or_else(|| "Rien ne joue".into(), str::to_string);
+                        Some((code, host, detail))
+                    })
+                    .collect();
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    let cards: Vec<Session> = sessions.into_iter().map(|(code, host, detail)| Session { code: code.into(), host: host.into(), detail: detail.into() }).collect();
+                    ui.set_party_sessions(ModelRc::new(VecModel::from(cards)));
+                });
+            }
+            Err(e) => party_status(&window, e.to_string()),
+        }
+    });
+}
+
+/// Entre dans une session (`path` : création ou arrivée) puis la relit tant qu'on y reste.
+fn party_enter(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, path: String) {
+    let run = shared.party_run.fetch_add(1, Ordering::SeqCst) + 1;
+    party_status(window, "Connexion à la session…".into());
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        let joined = api::create(&path, &token, serde_json::json!({})).await.and_then(|v| serde_json::from_value::<party::Snapshot>(v).map_err(|e| ApiError::Other(format!("Réponse illisible : {e}"))));
+        let snap = match joined {
+            Ok(snap) => snap,
+            Err(e) => return party_status(&window, e.to_string()),
+        };
+        if shared.party_run.load(Ordering::SeqCst) != run {
+            return;
+        }
+        let code = api::encode(&snap.code);
+        *lock(&shared.party) = Some(party::Live::new(snap));
+        party_status(&window, String::new());
+        // Le serveur ne répond que quand quelque chose change, au plus tard après 20 s.
+        while shared.party_run.load(Ordering::SeqCst) == run {
+            let shown = shared.clone();
+            let _ = window.upgrade_in_event_loop(move |ui| show_party(&ui, &shown));
+            let Some(version) = lock(&shared.party).as_ref().map(|l| l.snap.version) else { break };
+            let Some(token) = shared.token().await else { break };
+            let fresh = api::get::<party::Snapshot>(&format!("/party/{code}?since={version}&wait=20"), &token).await;
+            if shared.party_run.load(Ordering::SeqCst) != run {
+                return;
+            }
+            match fresh {
+                Ok(snap) => {
+                    if let Some(live) = lock(&shared.party).as_mut() {
+                        live.update(snap);
+                    }
+                }
+                Err(ApiError::Other(m)) if m == "Erreur 404" || m == "Erreur 403" => {
+                    *lock(&shared.party) = None;
+                    party_status(&window, "La session d'écoute est terminée.".into());
+                    let shown = shared.clone();
+                    let _ = window.upgrade_in_event_loop(move |ui| show_party(&ui, &shown));
+                }
+                Err(_) => tokio::time::sleep(Duration::from_millis(2500)).await,
+            }
+        }
+    });
+}
+
+fn party_leave(ui: &MainWindow, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    shared.party_run.fetch_add(1, Ordering::SeqCst);
+    let left = lock(&shared.party).take();
+    if let Some(live) = left {
+        send(shared, handle, reqwest::Method::POST, format!("/party/{}/leave", api::encode(&live.snap.code)), None);
+    }
+    show_party(ui, shared);
+    party_list(&ui.as_weak(), shared, handle);
+}
+
+/// Un envoi dont la réponse est le nouvel état de la session.
+fn party_post(shared: &Arc<Shared>, handle: &tokio::runtime::Handle, path: String, body: serde_json::Value) {
+    let shared = shared.clone();
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        match api::create(&path, &token, body).await {
+            Ok(v) => {
+                if let (Ok(snap), Some(live)) = (serde_json::from_value::<party::Snapshot>(v), lock(&shared.party).as_mut()) {
+                    if snap.code == live.snap.code {
+                        live.update(snap);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("{path} : {e}");
+                if let Some(live) = lock(&shared.party).as_mut() {
+                    live.sent = None;
+                }
+            }
+        }
+    });
+}
+
+impl Ui {
+    /// Une fois par seconde : l'hôte publie et exécute, l'invité suit.
+    fn party_tick(&self, player: &player::Player) {
+        let state = player.state();
+        let mut guard = lock(&self.shared.party);
+        let Some(live) = guard.as_mut() else { return };
+        let current = lock(&self.shared.queue).current().cloned();
+        let key = current.as_ref().map(api::Track::key).unwrap_or_default();
+        let code = api::encode(&live.snap.code);
+        if !live.snap.is_host {
+            let action = party::follow(&live.snap, live.fetched.elapsed().as_secs_f64(), &key, state.position, state.duration, state.playing);
+            drop(guard);
+            match action {
+                party::Follow::Load(track, position) => {
+                    *lock(&self.shared.wanted_seek) = (position > 1.0).then_some(position);
+                    self.play_list(vec![*track], 0);
+                }
+                party::Follow::Pause => player.pause(),
+                party::Follow::Resume => player.resume(),
+                party::Follow::Seek(position) => player.seek(position),
+                party::Follow::Nothing => {}
+            }
+            return;
+        }
+        let mut orders = Vec::new();
+        for order in &live.snap.commands {
+            if order.id > live.last_order {
+                live.last_order = order.id;
+                orders.push(order.action.clone());
+            }
+        }
+        let skip = live.snap.skip.needed > 0 && live.snap.skip.votes >= live.snap.skip.needed && live.skipped != key && live.snap.track.as_ref().is_some_and(|t| t.key() == key);
+        if skip {
+            live.skipped = key.clone();
+            orders.push("next".into());
+        }
+        // La proposition la mieux placée : tout de suite si rien n'est prévu, sinon dans les 25 dernières secondes.
+        let (nothing_next, ending) = {
+            let queue = lock(&self.shared.queue);
+            (queue.index() + 1 >= queue.tracks().len(), state.duration > 0.0 && state.duration - state.position < 25.0)
+        };
+        let taken = live.snap.queue.first().filter(|_| current.is_some() && live.taken != key && (nothing_next || ending)).cloned();
+        if let Some(proposal) = &taken {
+            live.taken = key.clone();
+            live.snap.queue.remove(0);
+            party_post(&self.shared, &self.handle, format!("/party/{code}/queue/consume"), serde_json::json!({ "ids": [proposal.id] }));
+        }
+        let paused = !state.playing;
+        // Pendant le chargement d'un titre, on ne publie rien : la position ne veut encore rien dire.
+        let ready = current.is_none() || state.duration > 0.0;
+        let now = std::time::Instant::now();
+        if ready && party::must_publish(live.sent.as_ref(), &key, paused, state.position, now) {
+            live.sent = Some(party::Sent { key: key.clone(), paused, position: state.position, at: now });
+            party_post(&self.shared, &self.handle, format!("/party/{code}/state"), serde_json::json!({ "track": current, "position": state.position.max(0.0), "paused": paused }));
+        }
+        drop(guard);
+        if let Some(proposal) = taken {
+            lock(&self.shared.queue).insert_next(proposal.track);
+            self.show_queue();
+        }
+        let Some(ui) = self.window.upgrade() else { return };
+        for order in orders {
+            match order.as_str() {
+                "pause" => player.pause(),
+                "play" => player.resume(),
+                "next" => ui.invoke_play_next(),
+                "previous" => ui.invoke_play_previous(),
+                _ => {}
+            }
+        }
+    }
 }
 
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
@@ -720,6 +924,8 @@ fn main() {
         armed_seek: Default::default(),
         view: Default::default(),
         listed: Default::default(),
+        party: Default::default(),
+        party_run: Default::default(),
         ticket: AtomicU64::new(0),
     });
     if std::env::args().any(|a| a == "--register-protocol") {
@@ -919,12 +1125,21 @@ fn main() {
             "radio" => open_list(&weak, &shared, &handle, lists::Request::Radios),
             "stats" => open_list(&weak, &shared, &handle, lists::Request::Stats(0)),
             "friends" => open_list(&weak, &shared, &handle, lists::Request::Friends),
-            section @ ("party" | "lock") => {
+            "party" => {
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
                 if let Some(ui) = weak.upgrade() {
-                    let title = if section == "party" { "Écoute ensemble" } else { "Verrou" };
+                    ui.set_section("party".into());
+                    ui.set_page("party".into());
+                    ui.set_party_status("".into());
+                    show_party(&ui, &shared);
+                }
+                party_list(&weak, &shared, &handle);
+            }
+            section @ "lock" => {
+                shared.ticket.fetch_add(1, Ordering::SeqCst);
+                if let Some(ui) = weak.upgrade() {
                     ui.set_section(section.into());
-                    ui.set_section_title(title.into());
+                    ui.set_section_title("Modération".into());
                     ui.set_page("soon".into());
                 }
             }
@@ -1002,7 +1217,11 @@ fn main() {
             let track = if queued { lock(&shared.queue).tracks().get(index).cloned() } else { lock(&shared.view).get(index).cloned() };
             let (Some(track), Some(ui)) = (track, weak.upgrade()) else { return };
             let liked = lock(&shared.liked).contains(&track.key());
-            let entries = menu::entries(&track, liked, queued, &lock(&shared.home).playlists);
+            let mut entries = menu::entries(&track, liked, queued, &lock(&shared.home).playlists);
+            if lock(&shared.party).as_ref().is_some_and(|l| !l.snap.is_host) {
+                entries.insert(0, ("Proposer à la session".into(), menu::Action::Propose));
+                entries.truncate(14);
+            }
             let labels: Vec<SharedString> = entries.iter().map(|e| e.0.as_str().into()).collect();
             ui.set_menu_title(format!("{} — {}", track.title, track.artist).into());
             ui.set_menu_items(ModelRc::new(VecModel::from(labels)));
@@ -1055,6 +1274,12 @@ fn main() {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: track.source.clone(), id });
                     }
                 }
+                menu::Action::Propose => {
+                    let code = lock(&shared.party).as_ref().map(|l| api::encode(&l.snap.code));
+                    if let Some(code) = code {
+                        party_post(&shared, &handle, format!("/party/{code}/queue"), serde_json::json!({ "track": track }));
+                    }
+                }
                 menu::Action::NewPlaylist => {
                     let body = serde_json::json!({ "name": track.title, "tracks": [track] });
                     let (shared, weak, runtime) = (shared.clone(), weak.clone(), handle.clone());
@@ -1093,6 +1318,37 @@ fn main() {
     {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_delete_playlist(move || edit_playlist(&weak, &shared, &handle, None));
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_create(move || party_enter(&weak, &shared, &handle, "/party".into()));
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_join(move |code| {
+            let code: String = code.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
+            if !code.is_empty() {
+                party_enter(&weak, &shared, &handle, format!("/party/{code}/join"));
+            }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_party_leave(move || {
+            if let Some(ui) = weak.upgrade() {
+                party_leave(&ui, &shared, &handle);
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        window.on_party_copy(move || {
+            if let Some(code) = lock(&shared.party).as_ref().map(|l| l.snap.code.clone()) {
+                if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(code)) {
+                    eprintln!("presse-papiers : {e}");
+                }
+            }
+        });
     }
     {
         let (weak, dir) = (weak.clone(), dir.clone());
@@ -1270,6 +1526,11 @@ fn main() {
                 tray.set_tooltip(&if title.is_empty() { "Sona".to_string() } else { format!("Sona — {title} · {}", ui.get_now_artist()) });
             }
         });
+    }
+    let party_timer = slint::Timer::default();
+    {
+        let (ui, player) = (ui.clone(), player.clone());
+        party_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || ui.party_tick(&player));
     }
     // Barre des tâches (boutons, progression) et verrouillage du PC : dès que la fenêtre existe pour Windows.
     let taskbar_timer = slint::Timer::default();
@@ -1521,6 +1782,18 @@ fn main() {
             if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
                 let cards = |kind: &str| (1..=14).map(|i| card(format!("art:essai/{i}"), &format!("{kind} {i}"), "Essai".into())).collect::<Vec<_>>();
                 window.set_list_shelves(shelf_model(vec![("Artistes".into(), cards("Artiste")), ("Albums".into(), cards("Album"))]));
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "party") {
+                let titles = lock(&shared.queue).tracks().to_vec();
+                *lock(&shared.party) = Some(party::Live::new(party::Snapshot {
+                    code: "K7QF2M".into(),
+                    members: vec![party::Member { name: "démo".into(), is_host: true }, party::Member { name: "Invité".into(), is_host: false }],
+                    track: titles.first().cloned(),
+                    queue: titles.iter().take(2).map(|t| party::Proposal { id: 1, track: t.clone(), by: "Invité".into() }).collect(),
+                    ..Default::default()
+                }));
+                window.set_section("party".into());
+                show_party(&window, &shared);
             }
             if std::env::var_os("SONA_MINI").is_some() {
                 window.invoke_toggle_mini();

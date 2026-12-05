@@ -108,11 +108,11 @@ export component SideRail inherits Rectangle {
                 holds-sonami: root.tab == "friends" && root.sonami-arrived; activated => { root.go("friends"); }
             }
             b-party := RailButton {
-                label: "Écoute ensemble"; icon: Icons.headphones; open: root.open; active: root.page == "soon" && root.section == "party";
+                label: "Écoute ensemble"; icon: Icons.headphones; open: root.open; active: root.page == "party";
                 holds-sonami: root.tab == "party" && root.sonami-arrived; activated => { root.go("party"); }
             }
             b-lock := RailButton {
-                label: "Verrou"; icon: Icons.lock; open: root.open; active: root.page == "soon" && root.section == "lock";
+                label: "Modération"; icon: Icons.lock; open: root.open; active: root.page == "soon" && root.section == "lock";
                 holds-sonami: root.tab == "lock" && root.sonami-arrived; activated => { root.go("lock"); }
             }
             RailLine { }

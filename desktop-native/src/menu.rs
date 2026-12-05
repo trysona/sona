@@ -14,6 +14,7 @@ pub enum Action {
     Remove,
     AddTo(String),
     NewPlaylist,
+    Propose,
 }
 
 /// Au-delà, le menu ne tiendrait plus dans la fenêtre.

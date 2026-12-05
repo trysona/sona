@@ -266,6 +266,84 @@ export component SoonPage inherits VerticalLayout {
     HorizontalLayout { alignment: start; SolidButton { text: "Ouvrir sur trysona.fr"; activated => { root.open-site(); } } }
 }
 
+export struct Session {
+    code: string,
+    host: string,
+    detail: string,
+}
+
+// Écoute ensemble : créer, rejoindre, puis suivre la session. Chat et modération restent sur le site.
+export component PartyPage inherits Flickable {
+    in property <string> code;
+    in property <bool> host;
+    in property <string> members;
+    in property <string> track;
+    in property <string> status;
+    in property <[Row]> queue;
+    in property <[Session]> sessions;
+    callback create();
+    callback join(string);
+    callback leave();
+    callback copy();
+    callback open-site();
+    content-height: lines.preferred-height;
+    lines := VerticalLayout {
+        padding-left: 24px;
+        padding-right: 48px;
+        padding-top: 30px;
+        padding-bottom: 40px;
+        spacing: 18px;
+        alignment: start;
+        Text { text: root.code == "" ? "Écoute ensemble" : "Session " + root.code; color: Theme.chrome; font-size: 54px; font-weight: 800; letter-spacing: -2.4px; }
+        if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        if root.code == "" : HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            SolidButton { text: "Créer une session"; activated => { root.create(); } }
+            LineEdit { width: 240px; accessible-label: "Code d'une session"; placeholder-text: "Code reçu, puis Entrée"; accepted(text) => { root.join(text); } }
+        }
+        if root.code == "" && root.sessions.length > 0 : SectionTitle { text: "En ce moment"; }
+        if root.code == "" : VerticalLayout {
+            for session in root.sessions : line := Pressable {
+                label: "Rejoindre : " + session.host;
+                height: 54px;
+                ring-radius: 4px;
+                Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: session.host; color: line.hovered ? white : Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
+                    Text { text: session.detail; color: Theme.muted; font-size: 12.5px; overflow: elide; }
+                }
+                activated => { root.join(session.code); }
+            }
+        }
+        if root.code != "" : Text { text: root.host ? "Tu es l'hôte : les autres entendent ce que tu écoutes." : "Tu suis l'hôte. Propose des titres avec leur menu « … »."; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+        if root.code != "" : Text { text: root.track; color: Theme.text; font-size: 20px; font-weight: 700; overflow: elide; }
+        if root.code != "" : Text { text: root.members; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        if root.code != "" : HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            SolidButton { text: "Copier le code"; activated => { root.copy(); } }
+            OutlineButton { text: "Quitter la session"; activated => { root.leave(); } }
+            OutlineButton { text: "Chat sur le site"; activated => { root.open-site(); } }
+        }
+        if root.code != "" && root.queue.length > 0 : SectionTitle { text: "Propositions"; }
+        if root.code != "" : VerticalLayout {
+            for entry in root.queue : Rectangle {
+                height: 50px;
+                Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: entry.title; color: Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
+                    Text { text: entry.subtitle; color: Theme.muted; font-size: 12.5px; overflow: elide; }
+                }
+            }
+        }
+    }
+}
+
 // File d'attente ou paroles : seulement sur demande.
 export component SidePanel inherits Rectangle {
     in property <string> panel;
