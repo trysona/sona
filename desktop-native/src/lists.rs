@@ -37,6 +37,8 @@ pub enum Request {
     Stats(usize),
     Friends,
     Friend(u64),
+    /// Les titres gardés sur le PC : lus du disque, sans serveur.
+    Offline,
 }
 
 pub const PERIODS: [(&str, &str); 4] = [("week", "Semaine"), ("month", "Mois"), ("year", "Année"), ("all", "Depuis toujours")];
@@ -248,6 +250,7 @@ fn read(request: &Request, parts: &[Value]) -> Listing {
             let cards = friends(body);
             Listing { title: "Amis".into(), subtitle: plural(cards.len(), "ami"), shelves: shelves(vec![("Tes amis", cards)]), ..Default::default() }
         }
+        Request::Offline => Listing::default(),
         Request::Friend(_) => Listing {
             title: friend_name(body),
             subtitle: body["compatibility"].as_u64().map_or_else(|| "Affinité pas encore calculée".into(), |c| format!("Affinité musicale : {c} %")),
@@ -278,6 +281,7 @@ impl Request {
             // shortcut: le fuseau n'est pas envoyé (défaut du serveur), à ajouter si les heures paraissent décalées.
             Request::Stats(period) => vec![format!("/stats?period={}", PERIODS[(*period).min(PERIODS.len() - 1)].0)],
             Request::Friends => vec!["/friends".into()],
+            Request::Offline => Vec::new(),
             Request::Friend(id) => vec![format!("/friends/{id}")],
         }
     }

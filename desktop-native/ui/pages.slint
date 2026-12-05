@@ -221,6 +221,7 @@ export component SettingsPage inherits Flickable {
     in-out property <bool> launch-at-login;
     in-out property <bool> discord-on;
     in-out property <bool> deck-on;
+    in-out property <bool> keys-on;
     in property <string> discord-status;
     in property <string> device-name;
     in property <string> version;
@@ -238,6 +239,7 @@ export component SettingsPage inherits Flickable {
         SettingLine { title: "Continuer en arrière-plan"; hint: "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge."; on <=> root.close-to-tray; changed(v) => { root.setting("closeToTray", v); } }
         SettingLine { title: "Lancer avec Windows"; hint: "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone."; on <=> root.launch-at-login; changed(v) => { root.setting("launchAtLogin", v); } }
         SettingLine { title: "Statut Discord"; hint: root.discord-status; on <=> root.discord-on; changed(v) => { root.setting("discordEnabled", v); } }
+        SettingLine { title: "Raccourcis partout dans Windows"; hint: "Ctrl+Alt+Espace : lecture. Ctrl+Alt+← et → : titre précédent, suivant."; on <=> root.keys-on; changed(v) => { root.setting("globalKeys", v); } }
         SettingLine { title: "Plugin Stream Deck"; hint: "Le plugin Sona pilote la lecture sur ce PC."; on <=> root.deck-on; changed(v) => { root.setting("remoteEnabled", v); } }
         Rectangle { height: 18px; }
         Text { text: "Nom dans Sona Connect"; color: Theme.muted; font-size: 13px; }

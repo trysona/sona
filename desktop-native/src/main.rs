@@ -22,6 +22,7 @@ mod lists;
 mod live;
 mod lyrics;
 mod menu;
+mod offline;
 mod party;
 mod pet;
 mod player;
@@ -112,6 +113,8 @@ struct Shared {
     /// La session d'écoute en cours ; son numéro change quand on la quitte.
     party: Mutex<Option<party::Live>>,
     party_run: AtomicU64,
+    /// Titres en cours de téléchargement.
+    downloading: Mutex<std::collections::HashSet<String>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
     ticket: AtomicU64,
 }
@@ -567,6 +570,15 @@ impl Ui {
     }
 }
 
+fn show_offline(ui: &MainWindow, shared: &Arc<Shared>) {
+    let tracks = offline::tracks(&shared.dir);
+    ui.set_list_title("Hors ligne".into());
+    ui.set_list_subtitle(format!("{} sur ce PC", tracks.len()).into());
+    ui.set_list_status(if tracks.is_empty() { "Rien pour l'instant : menu « … » d'un titre, « Écouter hors ligne »." } else { "" }.into());
+    ui.set_rows(ModelRc::new(VecModel::from(tracks.iter().map(row).collect::<Vec<_>>())));
+    *lock(&shared.view) = tracks;
+}
+
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
 fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, request: lists::Request) {
     let ticket = shared.ticket.fetch_add(1, Ordering::SeqCst) + 1;
@@ -582,6 +594,12 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
             ui.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
             ui.set_list_tab(period as i32);
         }
+    }
+    if matches!(request, lists::Request::Offline) {
+        if let Some(ui) = window.upgrade() {
+            show_offline(&ui, shared);
+        }
+        return;
     }
     let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
     handle.spawn(async move {
@@ -818,8 +836,13 @@ impl Ui {
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
         self.handle.spawn(async move {
-            let Some(token) = shared.token().await else { return };
-            let url = api::stream_url(&track, &token);
+            let url = match offline::file(&shared.dir, &track) {
+                Some(path) => format!("file:///{}", path.display().to_string().replace('\\', "/")),
+                None => {
+                    let Some(token) = shared.token().await else { return };
+                    api::stream_url(&track, &token)
+                }
+            };
             let cover_url = track.cover_url.clone();
             let cover = match &cover_url {
                 Some(u) => images::load(shared.dir.clone(), api::cover_size(u, images::SIZE)).await,
@@ -926,6 +949,7 @@ fn main() {
         listed: Default::default(),
         party: Default::default(),
         party_run: Default::default(),
+        downloading: Default::default(),
         ticket: AtomicU64::new(0),
     });
     if std::env::args().any(|a| a == "--register-protocol") {
@@ -1125,6 +1149,7 @@ fn main() {
             "radio" => open_list(&weak, &shared, &handle, lists::Request::Radios),
             "stats" => open_list(&weak, &shared, &handle, lists::Request::Stats(0)),
             "friends" => open_list(&weak, &shared, &handle, lists::Request::Friends),
+            "offline" => open_list(&weak, &shared, &handle, lists::Request::Offline),
             "party" => {
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
                 if let Some(ui) = weak.upgrade() {
@@ -1202,7 +1227,7 @@ fn main() {
             if let Some(ui) = weak.upgrade() {
                 app_menu.set(true);
                 ui.set_menu_title("Sona".into());
-                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Mini-lecteur"), "Réglages".into(), "Ouvrir le site".into(), "Se déconnecter".into()])));
+                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Mini-lecteur"), "Titres hors ligne".into(), "Réglages".into(), "Ouvrir le site".into(), "Se déconnecter".into()])));
                 ui.set_menu_visible(true);
             }
         });
@@ -1217,10 +1242,16 @@ fn main() {
             let track = if queued { lock(&shared.queue).tracks().get(index).cloned() } else { lock(&shared.view).get(index).cloned() };
             let (Some(track), Some(ui)) = (track, weak.upgrade()) else { return };
             let liked = lock(&shared.liked).contains(&track.key());
-            let mut entries = menu::entries(&track, liked, queued, &lock(&shared.home).playlists);
+            let saved = if lock(&shared.downloading).contains(&track.key()) {
+                menu::Action::Downloading
+            } else if offline::file(&shared.dir, &track).is_some() {
+                menu::Action::Forget
+            } else {
+                menu::Action::Download
+            };
+            let mut entries = menu::entries(&track, liked, queued, saved, &lock(&shared.home).playlists);
             if lock(&shared.party).as_ref().is_some_and(|l| !l.snap.is_host) {
                 entries.insert(0, ("Proposer à la session".into(), menu::Action::Propose));
-                entries.truncate(14);
             }
             let labels: Vec<SharedString> = entries.iter().map(|e| e.0.as_str().into()).collect();
             ui.set_menu_title(format!("{} — {}", track.title, track.artist).into());
@@ -1239,10 +1270,14 @@ fn main() {
                         0 => window.invoke_toggle_mini(),
                         1 => {
                             window.set_tab("".into());
+                            window.invoke_navigate("offline".into());
+                        }
+                        2 => {
+                            window.set_tab("".into());
                             window.invoke_navigate("settings".into());
                         }
-                        2 => window.invoke_open_site(),
-                        3 => window.invoke_logout(),
+                        3 => window.invoke_open_site(),
+                        4 => window.invoke_logout(),
                         _ => {}
                     }
                     return;
@@ -1273,6 +1308,39 @@ fn main() {
                     if let Some(id) = track.album_source_id.clone() {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: track.source.clone(), id });
                     }
+                }
+                menu::Action::Downloading => {}
+                menu::Action::Forget => {
+                    if let Err(e) = offline::forget(&shared.dir, &track) {
+                        eprintln!("hors ligne : {e}");
+                    }
+                    if matches!(*lock(&shared.listed), Some(lists::Request::Offline)) {
+                        open_list(&weak, &shared, &handle, lists::Request::Offline);
+                    }
+                }
+                menu::Action::Download => {
+                    if !lock(&shared.downloading).insert(track.key()) {
+                        return;
+                    }
+                    let (shared, weak) = (shared.clone(), weak.clone());
+                    handle.spawn(async move {
+                        let result = match shared.token().await {
+                            Some(token) => offline::download(&shared.dir, &track, &token).await,
+                            None => Err("pas connecté".into()),
+                        };
+                        lock(&shared.downloading).remove(&track.key());
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            let offline_page = matches!(*lock(&shared.listed), Some(lists::Request::Offline)) && ui.get_page() == "list";
+                            if offline_page {
+                                show_offline(&ui, &shared);
+                            }
+                            if let Err(e) = result {
+                                ui.set_menu_title(format!("« {} » n'a pas pu être gardé : {e}", track.title).into());
+                                ui.set_menu_items(ModelRc::new(VecModel::from(vec![SharedString::from("Fermer")])));
+                                ui.set_menu_visible(true);
+                            }
+                        });
+                    });
                 }
                 menu::Action::Propose => {
                     let code = lock(&shared.party).as_ref().map(|l| api::encode(&l.snap.code));
@@ -1385,6 +1453,8 @@ fn main() {
     window.set_launch_at_login(shared.settings.bool("launchAtLogin"));
     window.set_discord_on(shared.settings.bool("discordEnabled"));
     window.set_deck_on(shared.settings.bool("remoteEnabled"));
+    let hotkeys = Rc::new(RefCell::new(if trial || !shared.settings.bool("globalKeys") { None } else { start_hotkeys(&weak).map_err(|e| eprintln!("{e}")).ok() }));
+    window.set_keys_on(shared.settings.bool("globalKeys"));
     window.set_device_name(live::device_name(&shared).into());
     window.set_version(format!("Sona pour Windows {}", env!("CARGO_PKG_VERSION")).into());
     {
@@ -1397,6 +1467,20 @@ fn main() {
                         eprintln!("lancement avec Windows : {e}");
                         ui.set_launch_at_login(!on);
                         return;
+                    }
+                }
+                "globalKeys" if !trial => {
+                    // On rend d'abord les anciens, sinon Windows les croit pris.
+                    hotkeys.borrow_mut().take();
+                    if on {
+                        match start_hotkeys(&weak) {
+                            Ok(keys) => *hotkeys.borrow_mut() = Some(keys),
+                            Err(e) => {
+                                eprintln!("{e}");
+                                ui.set_keys_on(false);
+                                return;
+                            }
+                        }
                     }
                 }
                 "discordEnabled" if !trial => discord.configure(on, &shared.settings.str("discordClientId")),
@@ -1939,6 +2023,17 @@ fn start_remote(window: &Weak<MainWindow>, shared: &Arc<Shared>) -> Option<remot
             None
         }
     }
+}
+
+fn start_hotkeys(window: &Weak<MainWindow>) -> Result<system::HotKeys, String> {
+    let window = window.clone();
+    system::HotKeys::start(move |action| {
+        let _ = window.upgrade_in_event_loop(move |ui| match action {
+            "toggle" => ui.invoke_toggle(),
+            "next" => ui.invoke_play_next(),
+            _ => ui.invoke_play_previous(),
+        });
+    })
 }
 
 /// La fenêtre s'en va : Sona reste près de l'horloge, ou quitte si on l'a demandé ainsi.

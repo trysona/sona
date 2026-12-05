@@ -15,13 +15,21 @@ pub enum Action {
     AddTo(String),
     NewPlaylist,
     Propose,
+    Download,
+    Forget,
+    Downloading,
 }
 
 /// Au-delà, le menu ne tiendrait plus dans la fenêtre.
-const PLAYLISTS: usize = 9;
+const PLAYLISTS: usize = 6;
 
 /// Les lignes proposées pour ce titre, dans l'ordre. `queued` : le menu vient de la file d'attente.
-pub fn entries(track: &Track, liked: bool, queued: bool, playlists: &[Playlist]) -> Vec<(String, Action)> {
+pub fn entries(track: &Track, liked: bool, queued: bool, saved: Action, playlists: &[Playlist]) -> Vec<(String, Action)> {
+    let offline = match saved {
+        Action::Forget => "Retirer du hors ligne",
+        Action::Downloading => "Téléchargement en cours…",
+        _ => "Écouter hors ligne",
+    };
     let mut items = vec![
         ("Lire ensuite".to_string(), Action::PlayNext),
         ("Ajouter à la file".to_string(), Action::Append),
@@ -36,6 +44,7 @@ pub fn entries(track: &Track, liked: bool, queued: bool, playlists: &[Playlist])
     if queued {
         items.push(("Retirer de la file".into(), Action::Remove));
     }
+    items.push((offline.into(), saved));
     items.push(("Nouvelle playlist avec ce titre".into(), Action::NewPlaylist));
     items.extend(
         playlists
@@ -59,13 +68,13 @@ mod tests {
     #[test]
     fn lignes_selon_le_titre() {
         let mut t = Track::default();
-        let short: Vec<Action> = entries(&t, false, false, &[]).into_iter().map(|e| e.1).collect();
-        assert_eq!(short, [Action::PlayNext, Action::Append, Action::Like, Action::NewPlaylist]);
+        let short: Vec<Action> = entries(&t, false, false, Action::Download, &[]).into_iter().map(|e| e.1).collect();
+        assert_eq!(short, [Action::PlayNext, Action::Append, Action::Like, Action::Download, Action::NewPlaylist]);
         t.artist_source_id = Some("1".into());
         t.album_source_id = Some("2".into());
         let many: Vec<Playlist> = (0..30).map(|i| Playlist { id: i.to_string(), name: "P".into(), ..Default::default() }).collect();
-        let full = entries(&t, true, true, &many);
+        let full = entries(&t, true, true, Action::Forget, &many);
         assert_eq!(full[2].0, "Retirer des titres aimés");
-        assert_eq!(full.len(), 7 + PLAYLISTS);
+        assert_eq!(full.len(), 8 + PLAYLISTS);
     }
 }

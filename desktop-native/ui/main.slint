@@ -72,6 +72,7 @@ export component MainWindow inherits Window {
     in-out property <bool> launch-at-login: false;
     in-out property <bool> discord-on: true;
     in-out property <bool> deck-on: true;
+    in-out property <bool> keys-on: false;
     in property <string> discord-status;
     in property <string> device-name;
     in property <string> version;
@@ -281,6 +282,7 @@ export component MainWindow inherits Window {
             launch-at-login <=> root.launch-at-login;
             discord-on <=> root.discord-on;
             deck-on <=> root.deck-on;
+            keys-on <=> root.keys-on;
             discord-status: root.discord-status;
             device-name: root.device-name;
             version: root.version;
