@@ -302,10 +302,10 @@ class Repository:
         # plusieurs requêtes d'un coup à la première connexion).
         self._accounts_lock = asyncio.Lock()
 
-    async def _next_account_number(self) -> int:
+    async def _next_account_number(self, conn=None) -> int:
         """Jamais réutilisé, même après une suppression : sinon le compte suivant héritait des
         données laissées sous ce numéro. `sqlite_sequence` garde le plus grand jamais attribué."""
-        cursor = await self._db.conn.execute(
+        cursor = await (conn or self._db.conn).execute(
             """SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name='app_accounts'), 0),
                           COALESCE((SELECT MAX(id) FROM app_accounts), 0)) + 1 AS n"""
         )
@@ -717,40 +717,40 @@ class Repository:
                 await self._db.conn.commit()
                 return await self.account_for_uid(uid)
             return existing
-        next_id = await self._next_account_number()
-        now = _now()
-        cursor = await self._db.conn.execute(
-            """INSERT INTO app_accounts (lastfm_username, display_name, avatar_url, status, is_admin, user_id, created_at, decided_at)
-               VALUES (?, ?, ?, 'approved', ?, ?, ?, ?)""",
-            (f"sb:{uid}", display_name or username, avatar_url, int(is_admin), ACCOUNT_USER_ID_BASE + next_id, now, now),
-        )
-        await self._db.conn.execute(
-            "INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)", (uid, cursor.lastrowid, now)
-        )
-        await self._db.conn.commit()
+        async with self._db.transaction() as conn:
+            next_id = await self._next_account_number(conn)
+            now = _now()
+            cursor = await conn.execute(
+                """INSERT INTO app_accounts (lastfm_username, display_name, avatar_url, status, is_admin, user_id, created_at, decided_at)
+                   VALUES (?, ?, ?, 'approved', ?, ?, ?, ?)""",
+                (f"sb:{uid}", display_name or username, avatar_url, int(is_admin), ACCOUNT_USER_ID_BASE + next_id, now, now),
+            )
+            await conn.execute(
+                "INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)", (uid, cursor.lastrowid, now)
+            )
         return await self.account_for_uid(uid)
 
     async def relink_uid(self, uid: str, account_id: int) -> None:
         """Rattache un compte Supabase à un ancien compte (et donc à toutes ses données). Ce qui a été fait avec
         le compte provisoire créé à la première requête passe sur l'ancien, puis le provisoire est supprimé."""
-        cursor = await self._db.conn.execute("SELECT account_id FROM supabase_links WHERE uid=?", (uid,))
-        row = await cursor.fetchone()
-        await self._db.conn.execute("DELETE FROM supabase_links WHERE uid=?", (uid,))
-        await self._db.conn.execute(
-            "INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)", (uid, account_id, _now())
-        )
-        if row is not None and row["account_id"] != account_id:
-            ids = await (await self._db.conn.execute(
-                "SELECT (SELECT user_id FROM app_accounts WHERE id=? AND lastfm_username LIKE 'sb:%') AS old,"
-                " (SELECT user_id FROM app_accounts WHERE id=?) AS kept", (row["account_id"], account_id))).fetchone()
-            if ids["old"] is not None and ids["kept"] is not None:
-                for table in self._USER_TABLES:
-                    # En cas de doublon (même favori des deux côtés), celui de l'ancien compte reste.
-                    await self._db.conn.execute(f"UPDATE OR IGNORE {table} SET user_id=? WHERE user_id=?", (ids["kept"], ids["old"]))
-                    await self._db.conn.execute(f"DELETE FROM {table} WHERE user_id=?", (ids["old"],))
-            await self._db.conn.execute("DELETE FROM app_accounts WHERE id=? AND lastfm_username LIKE 'sb:%'", (row["account_id"],))
-            await self._db.conn.execute("DELETE FROM app_sessions WHERE account_id=?", (row["account_id"],))
-        await self._db.conn.commit()
+        async with self._db.transaction() as conn:
+            cursor = await conn.execute("SELECT account_id FROM supabase_links WHERE uid=?", (uid,))
+            row = await cursor.fetchone()
+            await conn.execute("DELETE FROM supabase_links WHERE uid=?", (uid,))
+            await conn.execute(
+                "INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)", (uid, account_id, _now())
+            )
+            if row is not None and row["account_id"] != account_id:
+                ids = await (await conn.execute(
+                    "SELECT (SELECT user_id FROM app_accounts WHERE id=? AND lastfm_username LIKE 'sb:%') AS old,"
+                    " (SELECT user_id FROM app_accounts WHERE id=?) AS kept", (row["account_id"], account_id))).fetchone()
+                if ids["old"] is not None and ids["kept"] is not None:
+                    for table in self._USER_TABLES:
+                        # En cas de doublon (même favori des deux côtés), celui de l'ancien compte reste.
+                        await conn.execute(f"UPDATE OR IGNORE {table} SET user_id=? WHERE user_id=?", (ids["kept"], ids["old"]))
+                        await conn.execute(f"DELETE FROM {table} WHERE user_id=?", (ids["old"],))
+                await conn.execute("DELETE FROM app_accounts WHERE id=? AND lastfm_username LIKE 'sb:%'", (row["account_id"],))
+                await conn.execute("DELETE FROM app_sessions WHERE account_id=?", (row["account_id"],))
 
     # -- Fichiers envoyés (« Mes fichiers ») -----------------------------
 
@@ -785,11 +785,10 @@ class Repository:
         row = await self.upload_get(user_id, upload_id)
         if row is None:
             return None
-        conn = self._db.conn
-        await conn.execute("DELETE FROM library WHERE source='upload' AND source_id=?", (upload_id,))
-        await conn.execute("DELETE FROM playlist_tracks WHERE source='upload' AND source_id=?", (upload_id,))
-        await conn.execute("DELETE FROM uploads WHERE id=?", (upload_id,))
-        await conn.commit()
+        async with self._db.transaction() as conn:
+            await conn.execute("DELETE FROM library WHERE source='upload' AND source_id=?", (upload_id,))
+            await conn.execute("DELETE FROM playlist_tracks WHERE source='upload' AND source_id=?", (upload_id,))
+            await conn.execute("DELETE FROM uploads WHERE id=?", (upload_id,))
         return row
 
     # -- Export et suppression d'un compte (RGPD) -----------------------
@@ -813,17 +812,16 @@ class Repository:
 
     async def delete_user_data(self, user_id: int) -> None:
         """Supprime TOUT ce que le serveur musique garde sur la personne (le compte lui-même compris)."""
-        conn = self._db.conn
-        await conn.execute("DELETE FROM playlist_import_items WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
-        await conn.execute("DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
-        for table in self._USER_TABLES:
-            await conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
-        cursor = await conn.execute("SELECT id FROM app_accounts WHERE user_id=?", (user_id,))
-        for row in await cursor.fetchall():
-            await conn.execute("DELETE FROM app_sessions WHERE account_id=?", (row["id"],))
-            await conn.execute("DELETE FROM supabase_links WHERE account_id=?", (row["id"],))
-        await conn.execute("DELETE FROM app_accounts WHERE user_id=?", (user_id,))
-        await conn.commit()
+        async with self._db.transaction() as conn:
+            await conn.execute("DELETE FROM playlist_import_items WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
+            await conn.execute("DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
+            for table in self._USER_TABLES:
+                await conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+            cursor = await conn.execute("SELECT id FROM app_accounts WHERE user_id=?", (user_id,))
+            for row in await cursor.fetchall():
+                await conn.execute("DELETE FROM app_sessions WHERE account_id=?", (row["id"],))
+                await conn.execute("DELETE FROM supabase_links WHERE account_id=?", (row["id"],))
+            await conn.execute("DELETE FROM app_accounts WHERE user_id=?", (user_id,))
 
     async def playlist_set_visibility(self, playlist_id: int, owner_user_id: int, visibility: str) -> bool:
         cursor = await self._db.conn.execute(
@@ -1477,14 +1475,14 @@ class Repository:
         await self._db.conn.commit()
 
     async def playlist_delete(self, user_id: int, playlist_id: int) -> None:
-        await self._db.conn.execute(
-            "DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE id=? AND user_id=?)",
-            (playlist_id, user_id),
-        )
-        gone = await self._db.conn.execute("DELETE FROM playlists WHERE id=? AND user_id=?", (playlist_id, user_id))
-        if gone.rowcount:
-            await self.share_revoke_playlist(playlist_id)
-        await self._db.conn.commit()
+        async with self._db.transaction() as conn:
+            await conn.execute(
+                "DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE id=? AND user_id=?)",
+                (playlist_id, user_id),
+            )
+            gone = await conn.execute("DELETE FROM playlists WHERE id=? AND user_id=?", (playlist_id, user_id))
+            if gone.rowcount:
+                await conn.execute("UPDATE share_links SET revoked=1 WHERE kind='playlist' AND ref=?", (str(playlist_id),))
 
     async def playlist_tracks(self, playlist_id: int) -> list[PlaylistEntry]:
         cursor = await self._db.conn.execute(
@@ -1503,25 +1501,25 @@ class Repository:
         renvoie les identifiants des entrées créées (même ordre)."""
         if not tracks:
             return []
-        cursor = await self._db.conn.execute(
-            "SELECT COALESCE(MAX(position), -1) AS p FROM playlist_tracks WHERE playlist_id=?",
-            (playlist_id,),
-        )
-        position = (await cursor.fetchone())["p"] + 1
-        now = _now()
-        entry_ids: list[int] = []
-        for i, t in enumerate(tracks):
-            cursor = await self._db.conn.execute(
-                f"""INSERT INTO playlist_tracks (playlist_id, position, {_PLAYLIST_TRACK_COLUMNS}, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    playlist_id, position + i, t.source, t.source_id, t.title, t.artist, t.album,
-                    t.year, t.duration_seconds, t.cover_url, t.artist_source_id, t.album_source_id, now,
-                ),
+        async with self._db.transaction() as conn:
+            cursor = await conn.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM playlist_tracks WHERE playlist_id=?",
+                (playlist_id,),
             )
-            entry_ids.append(cursor.lastrowid)
-        await self._db.conn.execute("UPDATE playlists SET updated_at=? WHERE id=?", (now, playlist_id))
-        await self._db.conn.commit()
+            position = (await cursor.fetchone())["p"] + 1
+            now = _now()
+            entry_ids: list[int] = []
+            for i, t in enumerate(tracks):
+                cursor = await conn.execute(
+                    f"""INSERT INTO playlist_tracks (playlist_id, position, {_PLAYLIST_TRACK_COLUMNS}, added_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        playlist_id, position + i, t.source, t.source_id, t.title, t.artist, t.album,
+                        t.year, t.duration_seconds, t.cover_url, t.artist_source_id, t.album_source_id, now,
+                    ),
+                )
+                entry_ids.append(cursor.lastrowid)
+            await conn.execute("UPDATE playlists SET updated_at=? WHERE id=?", (now, playlist_id))
         return entry_ids
 
     async def playlist_replace_entry(self, playlist_id: int, entry_id: int, track: TrackInfo) -> bool:
@@ -1918,12 +1916,12 @@ class Repository:
 
     async def persona_set(self, source: str, source_id: str, names: list[str]) -> None:
         """Remplace les identités d'un artiste (l'ordre donné est celui de la page)."""
-        await self._db.conn.execute("DELETE FROM artist_personas WHERE source=? AND source_id=?", (source, source_id))
-        await self._db.conn.executemany(
-            "INSERT INTO artist_personas (source, source_id, name, position) VALUES (?, ?, ?, ?)",
-            [(source, source_id, name, i) for i, name in enumerate(names)],
-        )
-        await self._db.conn.commit()
+        async with self._db.transaction() as conn:
+            await conn.execute("DELETE FROM artist_personas WHERE source=? AND source_id=?", (source, source_id))
+            await conn.executemany(
+                "INSERT INTO artist_personas (source, source_id, name, position) VALUES (?, ?, ?, ?)",
+                [(source, source_id, name, i) for i, name in enumerate(names)],
+            )
 
     async def exclusive_update(self, exclusive_id: str, fields: dict) -> None:
         allowed = ("title", "artist", "artist_source", "artist_source_id", "year", "kind", "cover_chunks", "cover_mime",
@@ -1938,9 +1936,9 @@ class Repository:
         await self._db.conn.commit()
 
     async def exclusive_delete(self, exclusive_id: str) -> None:
-        await self._db.conn.execute("DELETE FROM exclusive_versions WHERE exclusive_id=?", (exclusive_id,))
-        await self._db.conn.execute("DELETE FROM exclusives WHERE id=?", (exclusive_id,))
-        await self._db.conn.commit()
+        async with self._db.transaction() as conn:
+            await conn.execute("DELETE FROM exclusive_versions WHERE exclusive_id=?", (exclusive_id,))
+            await conn.execute("DELETE FROM exclusives WHERE id=?", (exclusive_id,))
 
     async def exclusive_versions(self, exclusive_id: str | None = None) -> dict[str, list[dict]]:
         """Versions supplémentaires, rangées par exclu (toutes, ou celles d'un seul)."""
