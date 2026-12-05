@@ -1,11 +1,12 @@
 // Sona pour Windows, 100 % Rust : la fenêtre. Les composants sont dans les fichiers voisins.
 
-import { Theme, Icons, Icon, Pressable } from "theme.slint";
+import { Theme, Icons, Icon, Pressable, Motion, FadeIn } from "theme.slint";
+import { NowPlaying } from "now.slint";
 import { HomeView, Mix, Recent, SolidButton } from "home.slint";
 import { MiniPlayer, SideRail, RailButton, PlayerBar, WindowButtons, Grip, Pin } from "chrome.slint";
 import { ListPage, SettingsPage, SoonPage, PartyPage, SidePanel, Card, Shelf, Row, Session } from "pages.slint";
 
-export { Mix, Recent, Pin, Card, Shelf, Row, Session }
+export { Mix, Recent, Pin, Card, Shelf, Row, Session, Motion }
 
 export component MainWindow inherits Window {
     title: "Sona";
@@ -25,6 +26,14 @@ export component MainWindow inherits Window {
     in property <bool> mobile: false;
     in property <bool> logged-in: false;
     in property <string> status;
+    // Message passager (erreur ou confirmation), visible partout.
+    in-out property <string> notice;
+    // Le titre en cours : sa clé (marqué dans les listes), sa grande pochette, et la vue « En lecture ».
+    in property <string> now-key;
+    in property <image> now-art;
+    in-out property <bool> big: false;
+    // Largeur disponible pour les pages.
+    property <length> room: root.width - root.rail-width;
 
     // ── Accueil ──
     in property <string> greeting-line;
@@ -163,7 +172,8 @@ export component MainWindow inherits Window {
 
     forward-focus: shortcuts;
     // De retour d'une page à champ de saisie, le clavier revient aux raccourcis.
-    changed page => { if root.page != "search" && root.page != "party" { shortcuts.focus(); } }
+    changed page => { root.big = false; if root.page != "search" && root.page != "party" { shortcuts.focus(); } }
+    changed big => { if root.big { shortcuts.focus(); } }
 
     shortcuts := FocusScope {
     x: 0;
@@ -175,11 +185,12 @@ export component MainWindow inherits Window {
         if event.text == " " { root.toggle(); return accept; }
         if event.modifiers.control && event.text == Key.RightArrow { root.next(); return accept; }
         if event.modifiers.control && event.text == Key.LeftArrow { root.previous(); return accept; }
-        if event.modifiers.control && (event.text == "f" || event.text == "F") { root.tab = "search"; root.navigate("search"); return accept; }
+        if event.modifiers.control && (event.text == "f" || event.text == "F") { root.big = false; root.tab = "search"; root.navigate("search"); return accept; }
+        if event.modifiers.control && (event.text == "l" || event.text == "L") { root.big = !root.big && root.now-title != ""; return accept; }
         if event.modifiers.control && (event.text == "m" || event.text == "M") { root.toggle-mini(); return accept; }
         if event.text == Key.Escape && root.mini { root.toggle-mini(); return accept; }
         if event.text == Key.Escape {
-            if root.menu-visible { root.menu-pick(-1); } else { root.panel = ""; }
+            if root.menu-visible { root.menu-pick(-1); } else if root.big { root.big = false; } else { root.panel = ""; }
             return accept;
         }
         reject
@@ -235,87 +246,109 @@ export component MainWindow inherits Window {
             Text { text: root.status; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
         }
 
-        if root.logged-in && root.page == "home" : HomeView {
+        if root.logged-in && root.page == "home" : FadeIn {
             width: parent.width;
             height: parent.height;
-            greeting-line: root.greeting-line;
-            greeting-title: root.greeting-title;
-            mixes: root.mixes;
-            recents: root.recents;
-            mobile: root.mobile;
-            window-width: root.width;
-            covered: root.drawer;
-            play-hero => { root.play-hero(); }
-            listen-together => { root.tab = "party"; root.navigate("party"); }
-            all-mixes <=> root.all-mixes;
-            all-recents <=> root.all-recents;
-            open-mix(id) => { root.open-card(id); }
-            open-recent(i) => { root.open-recent(i); }
-            free-area(l, t, r, b) => { root.free-left = l; root.free-top = t; root.free-right = r; root.free-bottom = b; }
+            HomeView {
+                width: parent.width;
+                height: parent.height;
+                greeting-line: root.greeting-line;
+                greeting-title: root.greeting-title;
+                mixes: root.mixes;
+                recents: root.recents;
+                mobile: root.mobile;
+                window-width: root.width;
+                covered: root.drawer;
+                play-hero => { root.play-hero(); }
+                listen-together => { root.tab = "party"; root.navigate("party"); }
+                all-mixes <=> root.all-mixes;
+                all-recents <=> root.all-recents;
+                open-mix(id) => { root.open-card(id); }
+                open-recent(i) => { root.open-recent(i); }
+                free-area(l, t, r, b) => { root.free-left = l; root.free-top = t; root.free-right = r; root.free-bottom = b; }
+            }
         }
 
-        if root.logged-in && (root.page == "search" || root.page == "list") : ListPage {
+        if root.logged-in && (root.page == "search" || root.page == "list") : FadeIn {
             width: parent.width;
             height: parent.height;
-            searching: root.page == "search";
-            title: root.list-title;
-            subtitle: root.list-subtitle;
-            cover: root.list-cover;
-            status: root.list-status;
-            shelves: root.list-shelves;
-            rows: root.rows;
-            tabs: root.list-tabs;
-            tab: root.list-tab;
-            pick-tab(i) => { root.pick-tab(i); }
-            editable: root.list-editable;
-            rename(name) => { root.rename-playlist(name); }
-            remove => { root.delete-playlist(); }
-            search(q) => { root.search(q); }
-            play-all => { root.play-all(); }
-            open-row(i) => { root.open-row(i); }
-            open-card(id) => { root.open-card(id); }
-            row-menu(i) => { root.row-menu(false, i); }
+            ListPage {
+                width: parent.width;
+                height: parent.height;
+                searching: root.page == "search";
+                title: root.list-title;
+                subtitle: root.list-subtitle;
+                cover: root.list-cover;
+                status: root.list-status;
+                shelves: root.list-shelves;
+                rows: root.rows;
+                now-key: root.now-key;
+                playing: root.playing;
+                tabs: root.list-tabs;
+                tab: root.list-tab;
+                pick-tab(i) => { root.pick-tab(i); }
+                editable: root.list-editable;
+                rename(name) => { root.rename-playlist(name); }
+                remove => { root.delete-playlist(); }
+                search(q) => { root.search(q); }
+                play-all => { root.play-all(); }
+                open-row(i) => { root.open-row(i); }
+                open-card(id) => { root.open-card(id); }
+                row-menu(i) => { root.row-menu(false, i); }
+            }
         }
 
-        if root.logged-in && root.page == "settings" : SettingsPage {
+        if root.logged-in && root.page == "settings" : FadeIn {
             width: parent.width;
             height: parent.height;
-            close-to-tray <=> root.close-to-tray;
-            launch-at-login <=> root.launch-at-login;
-            discord-on <=> root.discord-on;
-            deck-on <=> root.deck-on;
-            keys-on <=> root.keys-on;
-            discord-status: root.discord-status;
-            device-name: root.device-name;
-            version: root.version;
-            setting(k, v) => { root.setting(k, v); }
-            rename-device(n) => { root.rename-device(n); }
-            logout => { root.logout(); }
-            update-label: root.update-label;
-            update => { root.update(); }
+            SettingsPage {
+                width: parent.width;
+                height: parent.height;
+                close-to-tray <=> root.close-to-tray;
+                launch-at-login <=> root.launch-at-login;
+                discord-on <=> root.discord-on;
+                deck-on <=> root.deck-on;
+                keys-on <=> root.keys-on;
+                discord-status: root.discord-status;
+                device-name: root.device-name;
+                version: root.version;
+                setting(k, v) => { root.setting(k, v); }
+                rename-device(n) => { root.rename-device(n); }
+                logout => { root.logout(); }
+                update-label: root.update-label;
+                update => { root.update(); }
+            }
         }
 
-        if root.logged-in && root.page == "party" : PartyPage {
+        if root.logged-in && root.page == "party" : FadeIn {
             width: parent.width;
             height: parent.height;
-            code: root.party-code;
-            host: root.party-host;
-            members: root.party-members;
-            track: root.party-track;
-            status: root.party-status;
-            queue: root.party-queue;
-            sessions: root.party-sessions;
-            create => { root.party-create(); }
-            join(code) => { root.party-join(code); }
-            leave => { root.party-leave(); }
-            copy => { root.party-copy(); }
-            open-site => { root.open-site(); }
+            PartyPage {
+                width: parent.width;
+                height: parent.height;
+                code: root.party-code;
+                host: root.party-host;
+                members: root.party-members;
+                track: root.party-track;
+                status: root.party-status;
+                queue: root.party-queue;
+                sessions: root.party-sessions;
+                create => { root.party-create(); }
+                join(code) => { root.party-join(code); }
+                leave => { root.party-leave(); }
+                copy => { root.party-copy(); }
+                open-site => { root.open-site(); }
+            }
         }
-        if root.logged-in && root.page == "soon" : SoonPage {
+        if root.logged-in && root.page == "soon" : FadeIn {
             width: parent.width;
             height: parent.height;
-            title: root.section-title;
-            open-site => { root.open-site(); }
+            SoonPage {
+                width: parent.width;
+                height: parent.height;
+                title: root.section-title;
+                open-site => { root.open-site(); }
+            }
         }
     }
 
@@ -327,6 +360,7 @@ export component MainWindow inherits Window {
         panel: root.panel;
         queue: root.queue-rows;
         queue-index: root.queue-index;
+        playing: root.playing;
         lines: root.lyric-lines;
         line: root.lyric-current;
         status: root.lyrics-status;
@@ -361,6 +395,22 @@ export component MainWindow inherits Window {
         toggle-like => { root.toggle-like(); }
         seek(v) => { root.seek(v); }
         set-volume(v) => { root.volume = v; root.set-volume(v); }
+        open-big => { root.big = !root.big; }
+    }
+
+    if root.logged-in && root.big && !root.mobile : NowPlaying {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height - root.bottom;
+        art: root.now-art;
+        title: root.now-title;
+        artist: root.now-artist;
+        lines: root.lyric-lines;
+        line: root.lyric-current;
+        status: root.lyrics-status;
+        seek-line(i) => { root.seek-lyric(i); }
+        close => { root.big = false; }
     }
 
     // Téléphone : les mêmes icônes, en barre d'onglets.
@@ -436,6 +486,24 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Le message passager, au-dessus du lecteur ; il s'en va seul.
+    if root.notice != "" : Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - root.bottom - self.height - 18px;
+        width: min(560px, root.width - 32px);
+        height: words.preferred-height + 24px;
+        border-radius: 8px;
+        background: Theme.text;
+        accessible-role: text;
+        accessible-label: root.notice;
+        words := Text { x: 16px; y: 12px; width: parent.width - 32px; text: root.notice; color: Theme.ground; font-size: 13.5px; font-weight: 600; wrap: word-wrap; horizontal-alignment: center; }
+        TouchArea { clicked => { root.notice = ""; } }
+        // Un nouveau message repart pour six secondes.
+        timer := Timer { interval: 6s; running: true; triggered => { root.notice = ""; } }
+        property <string> shown: root.notice;
+        changed shown => { timer.restart(); }
     }
 
     // Par-dessus tout le reste.

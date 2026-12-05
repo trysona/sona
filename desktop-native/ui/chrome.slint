@@ -1,6 +1,6 @@
 // Le cadre de l'app : barre latérale, barre du lecteur, boutons de fenêtre.
 
-import { Theme, Icons, Icon, Pressable } from "theme.slint";
+import { Theme, Icons, Icon, Pressable, Motion } from "theme.slint";
 
 export struct Pin {
     id: string,
@@ -234,6 +234,11 @@ export component PlayerBar inherits Rectangle {
     callback toggle-like();
     callback seek(float);
     callback set-volume(float);
+    callback open-big();
+    // Au changement de titre, pochette et nom reviennent en fondu.
+    property <bool> settled: true;
+    changed title => { root.settled = false; }
+    Timer { interval: 90ms; running: !root.settled; triggered => { root.settled = true; } }
 
     height: 72px;
     background: Theme.ground;
@@ -244,21 +249,27 @@ export component PlayerBar inherits Rectangle {
         padding-right: root.compact ? 12px : 18px;
         spacing: root.compact ? 8px : 20px;
 
-        HorizontalLayout {
+        Pressable {
             width: root.compact ? 190px : 300px;
-            spacing: 12px;
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 46px; height: 46px; border-radius: 5px; background: Theme.active;
-                    Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; }
+            label: "Voir la lecture en grand";
+            activated => { if root.title != "" { root.open-big(); } }
+            HorizontalLayout {
+                spacing: 12px;
+                opacity: root.settled || Motion.calm ? 1 : 0.15;
+                animate opacity { duration: 220ms; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 46px; height: 46px; border-radius: 5px; background: Theme.active;
+                        Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; }
+                    }
                 }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-                Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                Text { text: root.artist; color: Theme.muted; font-size: 12px; font-weight: 500; overflow: elide; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: root.artist; color: Theme.muted; font-size: 12px; font-weight: 500; overflow: elide; }
+                }
             }
         }
 

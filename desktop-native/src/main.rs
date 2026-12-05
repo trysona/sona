@@ -118,6 +118,11 @@ struct Shared {
     downloading: Mutex<std::collections::HashSet<String>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
     ticket: AtomicU64,
+    /// Quand l'accueil sera à rafraîchir, et si le dernier essai avait réussi.
+    next_refresh: Mutex<std::time::Instant>,
+    online: AtomicBool,
+    /// Change à chaque déconnexion : un accueil demandé avant ne revient pas à l'écran.
+    account: AtomicU64,
 }
 
 impl Shared {
@@ -127,7 +132,7 @@ impl Shared {
         if let Some(current) = session.as_ref().filter(|s| s.stale()) {
             match auth::refresh(&current.refresh_token).await {
                 Ok(Some(new)) => {
-                    auth::save_refresh_token(&self.dir, &new.refresh_token);
+                    keep_session(&self.dir, &new);
                     *session = Some(new);
                 }
                 Ok(None) => {
@@ -137,7 +142,15 @@ impl Shared {
                 Err(_) => {}
             }
         }
-        session.as_ref().map(|s| s.access_token.clone())
+        session.as_ref().map(|s| s.access_token.clone()).filter(|t| !t.is_empty())
+    }
+}
+
+/// Ce qu'une session neuve laisse sur le disque.
+fn keep_session(dir: &std::path::Path, session: &auth::Session) {
+    auth::save_refresh_token(dir, &session.refresh_token);
+    if let Some(id) = api::subject(&session.access_token) {
+        offline::set_account(dir, &id);
     }
 }
 
@@ -154,6 +167,24 @@ fn send(shared: &Arc<Shared>, handle: &tokio::runtime::Handle, method: reqwest::
                 eprintln!("{path} : {e}");
             }
         }
+    });
+}
+
+/// Un message passager, visible sur toutes les pages.
+fn notify(window: &Weak<MainWindow>, text: impl Into<String>) {
+    let text = text.into();
+    let _ = window.upgrade_in_event_loop(move |ui| ui.set_notice(text.into()));
+}
+
+/// Un envoi demandé par la personne : elle apprend s'il a réussi (`done`) ou pourquoi il a échoué.
+fn act(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, path: String, body: serde_json::Value, done: &'static str) {
+    let (window, shared) = (window.clone(), shared.clone());
+    handle.spawn(async move {
+        let result = match shared.token().await {
+            Some(token) => api::send(reqwest::Method::POST, &path, &token, Some(body)).await,
+            None => Err(ApiError::Unauthorized),
+        };
+        notify(&window, result.map_or_else(|e| e.to_string(), |()| done.to_string()));
     });
 }
 
@@ -425,7 +456,7 @@ fn party_enter(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::
     party_status(window, "Connexion à la session…".into());
     let (window, shared) = (window.clone(), shared.clone());
     handle.spawn(async move {
-        let Some(token) = shared.token().await else { return };
+        let Some(token) = shared.token().await else { return party_status(&window, "Pas connecté : réessaie dans un instant.".into()) };
         let joined = api::create(&path, &token, serde_json::json!({})).await.and_then(|v| serde_json::from_value::<party::Snapshot>(v).map_err(|e| ApiError::Other(format!("Réponse illisible : {e}"))));
         let snap = match joined {
             Ok(snap) => snap,
@@ -453,7 +484,7 @@ fn party_enter(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::
                         live.update(snap);
                     }
                 }
-                Err(ApiError::Other(m)) if m == "Erreur 404" || m == "Erreur 403" => {
+                Err(ApiError::Refused(403 | 404, _)) => {
                     *lock(&shared.party) = None;
                     party_status(&window, "La session d'écoute est terminée.".into());
                     let shown = shared.clone();
@@ -628,7 +659,12 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
                     })
                     .collect();
                 let (title, subtitle, tracks) = (listing.title, listing.subtitle, listing.tracks);
+                let asked = shared.clone();
                 let _ = window.upgrade_in_event_loop(move |ui| {
+                    // La pochette a pu prendre du temps : une autre page a peut-être été ouverte depuis.
+                    if asked.ticket.load(Ordering::SeqCst) != ticket {
+                        return;
+                    }
                     let rows: Vec<Row> = tracks.iter().map(row).collect();
                     ui.set_list_status(if rows.is_empty() && shelves.is_empty() { "Rien à afficher." } else { "" }.into());
                     ui.set_list_title(title.into());
@@ -643,7 +679,11 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
             }
             Err(e) => {
                 let message = e.to_string();
-                let _ = window.upgrade_in_event_loop(move |ui| ui.set_list_status(message.into()));
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    if shared.ticket.load(Ordering::SeqCst) == ticket {
+                        ui.set_list_status(message.into());
+                    }
+                });
             }
         }
     });
@@ -745,6 +785,7 @@ impl Ui {
         let rows: Vec<Row> = queue.tracks().iter().map(row).collect();
         ui.set_queue_rows(ModelRc::new(VecModel::from(rows)));
         ui.set_queue_index(queue.index() as i32);
+        ui.set_now_key(queue.current().map(api::Track::key).unwrap_or_default().into());
         ui.set_shuffle(queue.shuffle);
         ui.set_repeat(queue.repeat);
         ui.set_liked(queue.current().is_some_and(|t| lock(&self.shared.liked).contains(&t.key())));
@@ -834,13 +875,15 @@ impl Ui {
         self.show_queue();
         self.refill_radio();
         self.load_lyrics(track.clone());
+        // Numéro de ce lancement : si un autre titre est demandé entre-temps, celui-ci se tait.
+        let play = self.shared.song.load(Ordering::SeqCst);
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
         self.handle.spawn(async move {
             let url = match offline::file(&shared.dir, &track) {
                 Some(path) => format!("file:///{}", path.display().to_string().replace('\\', "/")),
                 None => {
-                    let Some(token) = shared.token().await else { return };
+                    let Some(token) = shared.token().await else { return notify(&window, "Lecture impossible : pas connecté au serveur.") };
                     api::stream_url(&track, &token)
                 }
             };
@@ -849,13 +892,25 @@ impl Ui {
                 Some(u) => images::load(shared.dir.clone(), api::cover_size(u, images::SIZE)).await,
                 None => None,
             };
+            let big_url = cover_url.clone();
+            let asked = shared.clone();
             let _ = window.upgrade_in_event_loop(move |ui| {
+                if asked.song.load(Ordering::SeqCst) != play {
+                    return;
+                }
                 ui.set_now_title(track.title.clone().into());
                 ui.set_now_artist(track.artist.clone().into());
-                if let Some(pixels) = cover {
-                    ui.set_now_cover(pixels_to_image(pixels));
-                }
+                ui.set_now_cover(cover.map(pixels_to_image).unwrap_or_default());
+                ui.set_now_art(Default::default());
                 ui.invoke_start_playback(SharedString::from(url), track.title.into(), track.artist.into(), track.album.unwrap_or_default().into(), cover_url.unwrap_or_default().into());
+            });
+            // La grande pochette tramée de la vue « En lecture ».
+            let Some(big_url) = big_url else { return };
+            let Some((art, _)) = halftone::load(shared.dir.clone(), api::cover_size(&big_url, 500)).await else { return };
+            let _ = window.upgrade_in_event_loop(move |ui| {
+                if shared.song.load(Ordering::SeqCst) == play {
+                    ui.set_now_art(pixels_to_image(art));
+                }
             });
         });
     }
@@ -885,25 +940,46 @@ impl Ui {
                 liked.insert(track.key())
             }
         };
-        if add {
+        let (method, path, body) = if add {
             let body = serde_json::json!({ "source": track.source, "source_id": track.source_id });
-            send(&self.shared, &self.handle, reqwest::Method::POST, "/library/track".into(), Some(body));
+            (reqwest::Method::POST, "/library/track".to_string(), Some(body))
         } else {
-            let path = format!("/library/track/{}/{}", api::encode(&track.source), api::encode(&track.source_id));
-            send(&self.shared, &self.handle, reqwest::Method::DELETE, path, None);
-        }
+            (reqwest::Method::DELETE, format!("/library/track/{}/{}", api::encode(&track.source), api::encode(&track.source_id)), None)
+        };
+        let (shared, window, handle, key) = (self.shared.clone(), self.window.clone(), self.handle.clone(), track.key());
+        self.handle.spawn(async move {
+            let result = match shared.token().await {
+                Some(token) => api::send(method, &path, &token, body).await,
+                None => Err(ApiError::Unauthorized),
+            };
+            let Err(e) = result else { return };
+            // Refusé : le cœur revient à sa place.
+            {
+                let mut liked = lock(&shared.liked);
+                if add {
+                    liked.remove(&key);
+                } else {
+                    liked.insert(key);
+                }
+            }
+            notify(&window, e.to_string());
+            let _ = window.upgrade_in_event_loop(move |ui| Ui { window: ui.as_weak(), shared, handle }.show_queue());
+        });
         self.show_queue();
     }
 
     fn save_prefs(&self) {
         let Some(ui) = self.window.upgrade() else { return };
         let queue = lock(&self.shared.queue);
-        prefs::save(&self.shared.dir, prefs::Prefs { volume: ui.get_volume(), shuffle: queue.shuffle, repeat: queue.repeat });
+        let mut saved = prefs::load(&self.shared.dir);
+        (saved.volume, saved.shuffle, saved.repeat) = (ui.get_volume(), queue.shuffle, queue.repeat);
+        prefs::save(&self.shared.dir, saved);
     }
 }
 
 fn row(t: &Track) -> Row {
     Row {
+        key: t.key().into(),
         title: t.title.as_str().into(),
         subtitle: t.artist.as_str().into(),
         duration: t.duration_seconds.map(|s| mmss(s as f64)).unwrap_or_default().into(),
@@ -930,9 +1006,13 @@ fn main() {
     mark("moteur réseau et instance unique");
     player::set_app_id(APP_ID);
     let dir = data_dir();
+    // Un essai ne renouvelle jamais la session : le jeton de renouvellement ne sert qu'une fois.
+    let trial = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
+    let stored = auth::load_refresh_token(&dir);
+    let signed_in = stored.is_some();
     let shared = Arc::new(Shared {
         dir: dir.clone(),
-        session: Default::default(),
+        session: tokio::sync::Mutex::new(stored.filter(|_| !trial).map(auth::Session::pending)),
         home: Default::default(),
         queue: Default::default(),
         liked: Default::default(),
@@ -952,6 +1032,9 @@ fn main() {
         party_run: Default::default(),
         downloading: Default::default(),
         ticket: AtomicU64::new(0),
+        next_refresh: Mutex::new(std::time::Instant::now()),
+        online: AtomicBool::new(true),
+        account: Default::default(),
     });
     if std::env::args().any(|a| a == "--register-protocol") {
         if let Err(e) = register_protocol() {
@@ -971,9 +1054,7 @@ fn main() {
             move || {
                 let _ = ended.upgrade_in_event_loop(|ui| ui.invoke_track_ended());
             },
-            move |message| {
-                let _ = failed.upgrade_in_event_loop(move |ui| ui.set_status(format!("Lecture impossible : {message}").into()));
-            },
+            move |message| notify(&failed, format!("Lecture impossible : {message}")),
             move |action| {
                 let _ = buttons.upgrade_in_event_loop(move |ui| if action == "next" { ui.invoke_play_next() } else { ui.invoke_play_previous() });
             },
@@ -992,18 +1073,30 @@ fn main() {
         queue.repeat = saved.repeat;
         window.set_shuffle(saved.shuffle);
         window.set_repeat(saved.repeat);
+        // La fenêtre retrouve sa taille.
+        if saved.fits(saved.width, saved.height) {
+            window.window().set_size(slint::LogicalSize::new(saved.width, saved.height));
+        }
+        if saved.maximized {
+            window.window().set_maximized(true);
+        }
+    }
+    window.global::<Motion>().set_calm(pet::reduced_motion());
+    {
+        let dir = dir.clone();
+        handle.spawn_blocking(move || images::prune(&dir, images::CACHE_MAX));
     }
 
     let beats = beat::Beats::default();
     {
-        let (player, beats, handle, shared) = (player.clone(), beats.clone(), handle.clone(), shared.clone());
+        let (player, beats, weak, shared) = (player.clone(), beats.clone(), weak.clone(), shared.clone());
         window.on_start_playback(move |url, title, artist, album, cover| {
-            beats.load(url.to_string(), &handle);
+            beats.load(url.to_string());
             let wanted = lock(&shared.wanted_seek).take();
             *lock(&shared.armed_seek) = wanted;
             let cover = cover.to_string();
             if let Err(e) = player.play(&url, &title, &artist, &album, Some(cover.as_str()).filter(|c| !c.is_empty())) {
-                eprintln!("lecture : {e}");
+                notify(&weak, format!("Lecture impossible : {e}"));
             }
         });
     }
@@ -1313,7 +1406,7 @@ fn main() {
                 menu::Action::Downloading => {}
                 menu::Action::Forget => {
                     if let Err(e) = offline::forget(&shared.dir, &track) {
-                        eprintln!("hors ligne : {e}");
+                        notify(&weak, format!("Impossible de retirer ce titre : {e}"));
                     }
                     if matches!(*lock(&shared.listed), Some(lists::Request::Offline)) {
                         open_list(&weak, &shared, &handle, lists::Request::Offline);
@@ -1346,14 +1439,14 @@ fn main() {
                 menu::Action::Propose => {
                     let code = lock(&shared.party).as_ref().map(|l| api::encode(&l.snap.code));
                     if let Some(code) = code {
-                        party_post(&shared, &handle, format!("/party/{code}/queue"), serde_json::json!({ "track": track }));
+                        act(&weak, &shared, &handle, format!("/party/{code}/queue"), serde_json::json!({ "track": track }), "Proposé à la session.");
                     }
                 }
                 menu::Action::NewPlaylist => {
                     let body = serde_json::json!({ "name": track.title, "tracks": [track] });
                     let (shared, weak, runtime) = (shared.clone(), weak.clone(), handle.clone());
                     handle.spawn(async move {
-                        let Some(token) = shared.token().await else { return };
+                        let Some(token) = shared.token().await else { return notify(&weak, "Pas connecté au serveur.") };
                         match api::create("/me/playlists", &token, body).await {
                             Ok(made) => {
                                 let Ok(playlist) = serde_json::from_value::<api::Playlist>(made) else { return };
@@ -1363,13 +1456,13 @@ fn main() {
                                 // On l'ouvre : le nom (celui du titre) s'y change tout de suite.
                                 let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_open_card(format!("pl:{id}").into()));
                             }
-                            Err(e) => eprintln!("nouvelle playlist : {e}"),
+                            Err(e) => notify(&weak, format!("Playlist non créée : {e}")),
                         }
                     });
                 }
                 menu::Action::AddTo(playlist) => {
                     let path = format!("/me/playlists/{}/tracks", api::encode(&playlist));
-                    send(&shared, &handle, reqwest::Method::POST, path, Some(menu::add_body(&track)));
+                    act(&weak, &shared, &handle, path, menu::add_body(&track), "Ajouté à la playlist.");
                 }
             }
             shared.changed.notify_one();
@@ -1410,12 +1503,11 @@ fn main() {
         });
     }
     {
-        let shared = shared.clone();
+        let (shared, weak) = (shared.clone(), weak.clone());
         window.on_party_copy(move || {
             if let Some(code) = lock(&shared.party).as_ref().map(|l| l.snap.code.clone()) {
-                if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(code)) {
-                    eprintln!("presse-papiers : {e}");
-                }
+                let copied = arboard::Clipboard::new().and_then(|mut c| c.set_text(code));
+                notify(&weak, copied.map_or_else(|e| format!("Presse-papiers indisponible : {e}"), |()| "Code copié.".to_string()));
             }
         });
     }
@@ -1439,7 +1531,6 @@ fn main() {
         });
     }
     // Pendant un essai (fichier ou titres factices), rien ne sort du PC : ni Discord, ni Stream Deck, ni Connect.
-    let trial = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
     let discord = {
         let _guard = runtime.enter();
         Rc::new(discord::Discord::new())
@@ -1534,16 +1625,35 @@ fn main() {
     {
         let (weak, shared, player, handle) = (weak.clone(), shared.clone(), player.clone(), handle.clone());
         window.on_logout(move || {
-            player.pause();
+            player.stop();
+            // Tout ce qui est en route pour l'ancien compte est périmé.
+            shared.account.fetch_add(1, Ordering::SeqCst);
+            shared.song.fetch_add(1, Ordering::SeqCst);
+            shared.ticket.fetch_add(1, Ordering::SeqCst);
+            shared.party_run.fetch_add(1, Ordering::SeqCst);
+            let party = lock(&shared.party).take();
             auth::forget(&shared.dir);
             let _ = std::fs::remove_file(cache_file(&shared.dir));
             let _ = std::fs::remove_file(name_file(&shared.dir));
             *lock(&shared.queue) = Default::default();
             lock(&shared.liked).clear();
+            lock(&shared.view).clear();
+            *lock(&shared.listed) = None;
+            *lock(&shared.lyrics) = Default::default();
             *lock(&shared.listening) = None;
             *lock(&shared.home) = Default::default();
             let forgotten = shared.clone();
-            handle.spawn(async move { *forgotten.session.lock().await = None });
+            handle.spawn(async move {
+                let old = forgotten.session.lock().await.take();
+                // Un renouvellement en cours a pu réécrire le jeton : on l'efface de nouveau.
+                auth::forget(&forgotten.dir);
+                if let (Some(old), Some(live)) = (old.filter(|s| !s.access_token.is_empty()), party) {
+                    let path = format!("/party/{}/leave", api::encode(&live.snap.code));
+                    if let Err(e) = api::send(reqwest::Method::POST, &path, &old.access_token, None).await {
+                        eprintln!("{path} : {e}");
+                    }
+                }
+            });
             if let Some(ui) = weak.upgrade() {
                 ui.set_logged_in(false);
                 ui.set_page("home".into());
@@ -1551,6 +1661,13 @@ fn main() {
                 ui.set_now_title("".into());
                 ui.set_now_artist("".into());
                 ui.set_now_cover(Default::default());
+                ui.set_now_art(Default::default());
+                ui.set_big(false);
+                clear_list(&ui, "");
+                ui.set_party_status("".into());
+                ui.set_party_sessions(ModelRc::new(VecModel::from(Vec::<Session>::new())));
+                show_party(&ui, &shared);
+                Ui { window: ui.as_weak(), shared: shared.clone(), handle: handle.clone() }.show_queue();
                 ui.set_status("Tu es déconnecté.".into());
             }
         });
@@ -1573,6 +1690,15 @@ fn main() {
             let known = state.duration > 0.0;
             ui.set_elapsed_text(if known { mmss(state.position).into() } else { SharedString::new() });
             ui.set_duration_text(if known { mmss(state.duration).into() } else { SharedString::new() });
+            // L'accueil se remet à jour quand on le regarde (et se rattrape après une coupure).
+            if !trial && ui.get_logged_in() && ui.get_page() == "home" && ui.window().is_visible() {
+                let mut next = lock(&shared.next_refresh);
+                if std::time::Instant::now() >= *next {
+                    *next = std::time::Instant::now() + RETRY;
+                    let (weak, shared, runtime) = (weak.clone(), shared.clone(), handle.clone());
+                    handle.spawn(async move { refresh_home(&weak, &shared, &runtime).await });
+                }
+            }
             // La salutation suit l'heure.
             if ticks % 240 == 0 {
                 greet(&ui, &cached_name(&shared.dir));
@@ -1724,8 +1850,11 @@ fn main() {
     // Fermer la fenêtre la range près de l'horloge (si l'icône existe) : la musique continue.
     {
         let kept = tray.borrow().is_some();
-        let shared = shared.clone();
+        let (shared, weak) = (shared.clone(), weak.clone());
         window.window().on_close_requested(move || {
+            if let Some(ui) = weak.upgrade() {
+                remember_window(&ui, &shared.dir);
+            }
             leaving(kept, &shared);
             slint::CloseRequestResponse::HideWindow
         });
@@ -1735,6 +1864,7 @@ fn main() {
         let (weak, shared, kept) = (weak.clone(), shared.clone(), tray.borrow().is_some());
         window.on_window_close(move || {
             if let Some(ui) = weak.upgrade() {
+                remember_window(&ui, &shared.dir);
                 let _ = ui.window().hide();
                 leaving(kept, &shared);
             }
@@ -1760,11 +1890,12 @@ fn main() {
     {
         // La taille d'avant le mini-lecteur, et si la fenêtre était agrandie.
         let before = Rc::new(std::cell::Cell::new((slint::PhysicalSize::new(0, 0), false)));
-        let weak = weak.clone();
+        let (weak, dir) = (weak.clone(), dir.clone());
         window.on_toggle_mini(move || {
             let Some(ui) = weak.upgrade() else { return };
             let mini = !ui.get_mini();
             let maximized = if mini {
+                remember_window(&ui, &dir);
                 let maximized = ui.window().is_maximized();
                 ui.window().set_maximized(false);
                 before.set((ui.window().size(), maximized));
@@ -1801,7 +1932,7 @@ fn main() {
     let pet_timer = slint::Timer::default();
     {
         let (weak, player) = (weak.clone(), player.clone());
-        let mut pet = pet::Pet::new(beats.clone());
+        let mut pet = pet::Pet::new(beats.clone(), handle.clone());
         pet_timer.start(slint::TimerMode::Repeated, pet::frame_time(), move || {
             if let Some(ui) = weak.upgrade() {
                 let state = player.state();
@@ -1812,9 +1943,7 @@ fn main() {
 
     // Accueil gardé sur le disque : affiché avant tout réseau.
     let cached = read_cached_home(&dir);
-    let stored = auth::load_refresh_token(&dir);
-    let essai = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
-    if let (Some(home), Some(_)) = (&cached, &stored) {
+    if let (Some(home), true) = (&cached, signed_in) {
         *shared.home.lock().unwrap_or_else(|e| e.into_inner()) = home.clone();
         show_home(&weak, &shared, home, &handle);
     }
@@ -1942,27 +2071,11 @@ fn main() {
         }
     }
 
-    // Un essai ne renouvelle jamais la session : le jeton de renouvellement ne sert qu'une fois.
-    let has_refresh = if essai { None } else { stored };
-    // Réseau : renouveler la session, puis rafraîchir l'accueil.
-    {
+    // Réseau : renouveler la session, puis rafraîchir l'accueil. Hors ligne, on réessaiera depuis l'accueil.
+    if signed_in && !trial {
+        *lock(&shared.next_refresh) = std::time::Instant::now() + RETRY;
         let (weak, shared, handle2) = (weak.clone(), shared.clone(), handle.clone());
-        handle.spawn(async move {
-            if let Some(refresh) = has_refresh {
-                match auth::refresh(&refresh).await {
-                    Ok(Some(session)) => {
-                        auth::save_refresh_token(&shared.dir, &session.refresh_token);
-                        *shared.session.lock().await = Some(session);
-                        refresh_home(&weak, &shared, &handle2).await;
-                    }
-                    Ok(None) => {
-                        auth::forget(&shared.dir);
-                        let _ = weak.upgrade_in_event_loop(|ui| ui.set_logged_in(false));
-                    }
-                    Err(_) => {} // hors ligne : on garde l'accueil gardé
-                }
-            }
-        });
+        handle.spawn(async move { refresh_home(&weak, &shared, &handle2).await });
     }
     // Messages des autres lancements : retour de connexion, ou « se montrer ».
     {
@@ -1983,6 +2096,9 @@ fn main() {
         window.show().expect("fenêtre");
     }
     slint::run_event_loop_until_quit().expect("boucle de l'interface");
+    if window.window().is_visible() {
+        remember_window(&window, &shared.dir);
+    }
     if lock(&shared.listening).is_some() {
         // « En train d'écouter » s'efface avant de partir.
         let shared = shared.clone();
@@ -2002,7 +2118,7 @@ async fn handle_message(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &
     if message.starts_with("sona://auth/callback") {
         match auth::finish_login(&shared.dir, &message).await {
             Ok(session) => {
-                auth::save_refresh_token(&shared.dir, &session.refresh_token);
+                keep_session(&shared.dir, &session);
                 *shared.session.lock().await = Some(session);
                 refresh_home(weak, shared, handle).await;
             }
@@ -2085,33 +2201,81 @@ fn leaving(tray: bool, shared: &Shared) {
     }
 }
 
+fn remember_window(ui: &MainWindow, dir: &std::path::Path) {
+    let window = ui.window();
+    if ui.get_mini() || window.is_minimized() {
+        return;
+    }
+    let size = window.size().to_logical(window.scale_factor());
+    let mut saved = prefs::load(dir);
+    saved.remember(size.width, size.height, window.is_maximized());
+    prefs::save(dir, saved);
+}
+
 fn reveal(ui: &MainWindow) {
     ui.window().set_minimized(false);
     let _ = ui.window().show();
 }
 
+/// L'accueil est tenu pour frais ce temps-là ; après un échec, nouvel essai bien plus tôt.
+const FRESH: Duration = Duration::from_secs(15 * 60);
+const RETRY: Duration = Duration::from_secs(60);
+
 async fn refresh_home(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
-    let Some(token) = shared.token().await else { return };
-    match api::home(&token).await {
+    *lock(&shared.next_refresh) = std::time::Instant::now() + RETRY;
+    let account = shared.account.load(Ordering::SeqCst);
+    let left = || shared.account.load(Ordering::SeqCst) != account;
+    let Some(token) = shared.token().await else {
+        if shared.session.lock().await.is_none() {
+            let _ = weak.upgrade_in_event_loop(|ui| ui.set_logged_in(false));
+        } else if shared.online.swap(false, Ordering::SeqCst) {
+            notify(weak, "Hors ligne : Sona réessaiera tout seul.");
+        }
+        return;
+    };
+    let kept = lock(&shared.home).clone();
+    let answer = api::home(&token, &kept).await;
+    if left() {
+        return;
+    }
+    match answer {
         Ok(home) => {
-            if let Ok(library) = lists::fetch(&lists::Request::Library, &token).await {
-                *lock(&shared.liked) = library.tracks.iter().map(Track::key).collect();
+            *lock(&shared.next_refresh) = std::time::Instant::now() + FRESH;
+            // Après une coupure, on réaffiche même un accueil inchangé : des pochettes ont pu manquer.
+            let was_online = shared.online.swap(true, Ordering::SeqCst);
+            if let Ok(liked) = api::liked_keys(&token).await {
+                if left() {
+                    return;
+                }
+                *lock(&shared.liked) = liked;
+                let (shared, handle) = (shared.clone(), handle.clone());
+                let _ = weak.upgrade_in_event_loop(move |ui| Ui { window: ui.as_weak(), shared, handle }.show_queue());
             }
             if let Some(name) = api::first_name(&token).await {
                 let _ = std::fs::write(name_file(&shared.dir), &name);
                 let _ = weak.upgrade_in_event_loop(move |ui| greet(&ui, &name));
             }
+            if left() {
+                return;
+            }
+            // Rien de neuf : l'écran ne bouge pas.
+            let same = serde_json::to_vec(&home).ok() == serde_json::to_vec(&kept).ok();
             write_cached_home(&shared.dir, &home);
-            *shared.home.lock().unwrap_or_else(|e| e.into_inner()) = home.clone();
-            show_home(weak, shared, &home, handle);
+            *lock(&shared.home) = home.clone();
+            if !same || !was_online {
+                show_home(weak, shared, &home, handle);
+            }
+            let _ = weak.upgrade_in_event_loop(|ui| ui.set_logged_in(true));
         }
         Err(ApiError::Unauthorized) => {
+            *shared.session.lock().await = None;
             auth::forget(&shared.dir);
             let _ = weak.upgrade_in_event_loop(|ui| ui.set_logged_in(false));
         }
         Err(e) => {
-            let message = e.to_string();
-            let _ = weak.upgrade_in_event_loop(move |ui| ui.set_status(message.into()));
+            if shared.online.swap(false, Ordering::SeqCst) {
+                notify(weak, e.to_string());
+            }
         }
     }
 }

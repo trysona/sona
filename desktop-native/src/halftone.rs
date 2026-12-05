@@ -82,7 +82,11 @@ pub async fn load(dir: PathBuf, url: String) -> Option<(Pixels, Pixels)> {
     }
     let bytes = images::bytes(&dir, &url).await?;
     tokio::task::spawn_blocking(move || {
-        let both = (render(&bytes, false)?, render(&bytes, true)?);
+        let (Some(a), Some(b)) = (render(&bytes, false), render(&bytes, true)) else {
+            images::forget(&dir, &url);
+            return None;
+        };
+        let both = (a, b);
         save(&plain, &both.0);
         save(&hover, &both.1);
         Some(both)

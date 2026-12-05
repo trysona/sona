@@ -18,8 +18,37 @@ struct Saved {
 /// Un seul écrivain de l'index à la fois.
 static INDEX: Mutex<()> = Mutex::new(());
 
+/// Le dossier du compte connecté (retenu pour les lancements sans réseau).
+fn home(dir: &Path) -> PathBuf {
+    match std::fs::read_to_string(dir.join("compte.txt")) {
+        Ok(id) if valid(id.trim()) => dir.join("comptes").join(id.trim()),
+        _ => dir.to_path_buf(),
+    }
+}
+
+fn valid(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Le compte qui vient de se connecter : chacun ne voit que ses titres gardés.
+pub fn set_account(dir: &Path, id: &str) {
+    if !valid(id) {
+        return;
+    }
+    let file = dir.join("compte.txt");
+    let first = !file.exists();
+    if std::fs::create_dir_all(dir).and_then(|()| std::fs::write(file, id)).is_err() {
+        return;
+    }
+    // Les titres gardés avant ce rangement vont au premier compte connu.
+    let (old, new) = (dir.join("hors-ligne"), folder(dir));
+    if first && old.is_dir() && !new.exists() && std::fs::create_dir_all(home(dir)).is_ok() {
+        let _ = std::fs::rename(old, new);
+    }
+}
+
 fn folder(dir: &Path) -> PathBuf {
-    dir.join("hors-ligne")
+    home(dir).join("hors-ligne")
 }
 
 fn read(dir: &Path) -> Vec<Saved> {
@@ -101,6 +130,22 @@ pub async fn download(dir: &Path, track: &Track, token: &str) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_dossier_par_compte() {
+        let dir = std::env::temp_dir().join(format!("sona-comptes-{}", std::process::id()));
+        let track = Track { source: "d".into(), source_id: "1".into(), ..Default::default() };
+        keep(&dir, &track, b"son", "mp3").unwrap();
+        set_account(&dir, "moi");
+        assert_eq!(tracks(&dir).len(), 1);
+        set_account(&dir, "autre");
+        assert!(tracks(&dir).is_empty());
+        set_account(&dir, "../x");
+        assert!(tracks(&dir).is_empty());
+        set_account(&dir, "moi");
+        assert!(file(&dir, &track).is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn garder_puis_oublier() {

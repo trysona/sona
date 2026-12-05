@@ -36,6 +36,11 @@ impl From<SessionJson> for Session {
 }
 
 impl Session {
+    /// Connu seulement par son jeton de renouvellement (lancement) : à renouveler au premier besoin.
+    pub fn pending(refresh_token: String) -> Session {
+        Session { access_token: String::new(), refresh_token, expires: Instant::now() }
+    }
+
     /// À renouveler dans la minute qui vient.
     pub fn stale(&self) -> bool {
         self.expires <= Instant::now() + Duration::from_secs(60)
@@ -116,11 +121,29 @@ pub async fn refresh(refresh_token: &str) -> Result<Option<Session>, String> {
         .send()
         .await
         .map_err(|e| format!("Serveur injoignable : {e}"))?;
-    if response.status().is_client_error() {
+    if rejected(response.status().as_u16()) {
         return Ok(None);
     }
     let session: SessionJson = response.error_for_status().map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
     Ok(Some(session.into()))
+}
+
+/// Seuls ces refus disent que le jeton n'est plus bon ; « trop de demandes » ou une panne se réessaient.
+fn rejected(status: u16) -> bool {
+    matches!(status, 400 | 401 | 403)
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+
+    #[test]
+    fn deconnexion_seulement_sur_refus() {
+        assert!([400, 401, 403].into_iter().all(rejected));
+        assert!([408, 429, 500, 503].into_iter().all(|s| !rejected(s)));
+        let waiting = Session::pending("r".into());
+        assert!(waiting.stale() && waiting.access_token.is_empty());
+    }
 }
 
 /// Paramètres d'une adresse `sona://…?a=b&c=d` (décodés).

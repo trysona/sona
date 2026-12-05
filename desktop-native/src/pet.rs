@@ -15,13 +15,14 @@ pub fn frame_time() -> Duration {
 }
 
 /// Windows demande-t-il de réduire les animations (Accessibilité › Effets d'animation) ?
-fn reduced_motion() -> bool {
+pub fn reduced_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new().and_then(|s| s.AnimationsEnabled()).is_ok_and(|enabled| !enabled)
 }
 
 pub struct Pet {
     sim: Option<Sim>,
     beats: Beats,
+    handle: tokio::runtime::Handle,
     last: Instant,
     reduced: bool,
     checked: Instant,
@@ -30,8 +31,8 @@ pub struct Pet {
 }
 
 impl Pet {
-    pub fn new(beats: Beats) -> Pet {
-        Pet { sim: None, beats, last: Instant::now(), reduced: reduced_motion(), checked: Instant::now(), area: None }
+    pub fn new(beats: Beats, handle: tokio::runtime::Handle) -> Pet {
+        Pet { sim: None, beats, handle, last: Instant::now(), reduced: reduced_motion(), checked: Instant::now(), area: None }
     }
 
     /// `position` : où en est la lecture, en secondes.
@@ -41,12 +42,15 @@ impl Pet {
         let kicks = self.beats.take(position);
         let tab = ui.get_tab();
         let docked = !tab.is_empty();
-        let shown = ui.get_logged_in() && !ui.get_mobile() && (docked || ui.get_page() == "home") && ui.window().is_visible() && !ui.window().is_minimized();
+        let shown = ui.get_logged_in() && !ui.get_mobile() && (docked || ui.get_page() == "home") && !ui.get_big() && ui.window().is_visible() && !ui.window().is_minimized();
         if ui.get_sonami_visible() != shown {
             ui.set_sonami_visible(shown);
         }
         if !shown {
             return; // en pause
+        }
+        if playing {
+            self.beats.wake(&self.handle);
         }
         if self.checked.elapsed() > Duration::from_secs(2) {
             self.reduced = reduced_motion();

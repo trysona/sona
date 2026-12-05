@@ -1,0 +1,53 @@
+// « En lecture » : la pochette en trame, le titre en géant, les paroles. Toute la place à la musique.
+
+import { Theme, Icons, FadeIn } from "theme.slint";
+import { ControlButton } from "chrome.slint";
+import { LyricsSheet } from "pages.slint";
+
+export component NowPlaying inherits FadeIn {
+    in property <image> art;
+    in property <string> title;
+    in property <string> artist;
+    in property <[string]> lines;
+    in property <int> line;
+    in property <string> status;
+    callback seek-line(int);
+    callback close();
+    property <length> side: min(root.height - 128px, root.width * 0.44);
+
+    Rectangle { background: @linear-gradient(180deg, #1c1c1c 0%, #0a0a0a 70%); }
+    // Les clics ne traversent pas.
+    TouchArea { }
+    Rectangle {
+        x: 56px;
+        y: (root.height - root.side) / 2 + 12px;
+        width: root.side;
+        height: root.side;
+        border-radius: 8px;
+        background: Theme.active;
+        Image {
+            width: parent.width; height: parent.height; source: root.art; image-fit: ImageFit.cover;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: 400ms; }
+        }
+    }
+    VerticalLayout {
+        x: root.side + 112px;
+        y: (root.height - root.side) / 2 + 12px;
+        width: root.width - self.x - 48px;
+        height: root.side;
+        spacing: 12px;
+        Text { text: root.artist; color: Theme.muted; font-size: 18px; font-weight: 600; overflow: elide; }
+        Text { text: root.title; color: Theme.chrome; font-size: max(34px, min(76px, root.width * 0.046)); font-weight: 800; letter-spacing: self.font-size * -0.05; wrap: word-wrap; overflow: elide; max-height: self.font-size * 2.5; }
+        if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+        if root.status == "" : LyricsSheet {
+            lines: root.lines;
+            line: root.line;
+            step: 62px;
+            size: 22px;
+            vertical-stretch: 1;
+            seek-line(i) => { root.seek-line(i); }
+        }
+    }
+    ControlButton { x: 20px; y: 14px; label: "Fermer la lecture en grand"; icon: Icons.close; tint: Theme.muted; activated => { root.close(); } }
+}
