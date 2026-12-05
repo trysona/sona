@@ -5101,6 +5101,7 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "open",
+ "raw-window-handle",
  "reqwest",
  "serde",
  "serde_json",

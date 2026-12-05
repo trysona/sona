@@ -4,6 +4,12 @@
 mod api;
 mod auth;
 mod beat;
+// Les appels Windows et les icônes de la version Tauri, réutilisés tels quels.
+#[path = "../../desktop-rs/src/glyphs.rs"]
+mod glyphs;
+#[allow(dead_code)]
+#[path = "../../desktop-rs/src/win.rs"]
+mod win;
 mod commands;
 mod connect;
 mod discord;
@@ -1045,6 +1051,65 @@ fn main() {
             }
         });
     }
+    // Barre des tâches (boutons, progression) et verrouillage du PC : dès que la fenêtre existe pour Windows.
+    let taskbar_timer = slint::Timer::default();
+    {
+        let (weak, player, shared) = (weak.clone(), player.clone(), shared.clone());
+        let mut hooked = false;
+        let mut buttons = String::new();
+        let paused_by_lock = Arc::new(AtomicBool::new(false));
+        taskbar_timer.start(slint::TimerMode::Repeated, Duration::from_millis(1000), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.window().is_visible() {
+                // Windows recrée le bouton d'une fenêtre qui revient : boutons à reposer.
+                win::thumb_buttons_lost();
+                buttons.clear();
+                return;
+            }
+            let Some(hwnd) = system::hwnd(ui.window()) else { return };
+            if !hooked {
+                hooked = true;
+                let (window, shared, paused) = (weak.clone(), shared.clone(), paused_by_lock.clone());
+                win::watch_window(hwnd, move |event| {
+                    let action = match event {
+                        win::Event::Thumb(i) => ["previous", "toggle", "next", "like"].get(i).copied(),
+                        win::Event::Away => {
+                            let now = *lock(&shared.playback);
+                            (shared.settings.bool("pauseOnLock") && now.playing).then(|| {
+                                paused.store(true, Ordering::SeqCst);
+                                "pause"
+                            })
+                        }
+                        // La musique ne repart que si c'est nous qui l'avions coupée.
+                        win::Event::Back | win::Event::Resumed => {
+                            (paused.swap(false, Ordering::SeqCst) && shared.settings.bool("resumeOnUnlock")).then_some("play")
+                        }
+                    };
+                    if let Some(action) = action {
+                        let text = format!("{{\"action\":\"{action}\"}}");
+                        let _ = window.upgrade_in_event_loop(move |ui| ui.invoke_remote_command(text.into()));
+                    }
+                });
+            }
+            let now = *lock(&shared.playback);
+            let has_track = lock(&shared.queue).current().is_some();
+            system::taskbar_progress(hwnd, now.position, if has_track { now.duration } else { 0.0 }, now.playing);
+            let liked = ui.get_liked();
+            let key = format!("{has_track}{}{liked}", now.playing);
+            if key != buttons {
+                buttons = key;
+                let button = |tooltip, glyph| win::ThumbButton { tooltip, glyph, enabled: has_track };
+                let list = [
+                    button("Précédent", "previous"),
+                    if now.playing { button("Pause", "pause") } else { button("Lecture", "play") },
+                    button("Suivant", "next"),
+                    if liked { button("Retirer des titres aimés", "heart") } else { button("J'aime", "heartOutline") },
+                ];
+                win::thumb_buttons(hwnd, &list, false);
+            }
+        });
+    }
+
     // Menu de la zone de notification.
     let tray_timer = slint::Timer::default();
     {
