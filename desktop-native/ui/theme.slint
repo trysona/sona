@@ -91,6 +91,34 @@ export component Pressable inherits Rectangle {
     }
 }
 
+// « Effets d'animation » coupés dans Windows : rien ne bouge.
+export global Motion {
+    in-out property <bool> calm: false;
+}
+
+// Une page qui arrive : elle apparaît en fondu.
+export component FadeIn inherits Rectangle {
+    property <bool> shown: false;
+    opacity: shown || Motion.calm ? 1 : 0;
+    animate opacity { duration: 220ms; easing: ease-out; }
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; } }
+    @children
+}
+
+// Les petites barres du titre en cours : elles dansent tant qu'il joue.
+export component Bars inherits Rectangle {
+    in property <bool> playing;
+    width: 14px;
+    height: 14px;
+    for phase[i] in [0, 130, 250] : Rectangle {
+        x: i * 5px;
+        y: parent.height - self.height;
+        width: 3px;
+        height: root.playing && !Motion.calm ? 3px + 11px * abs(sin(animation-tick() / 1ms * 0.32deg + phase * 1deg)) : 4px + i * 3px;
+        background: white;
+    }
+}
+
 export component SectionTitle inherits Text {
     color: Theme.text;
     font-size: 26px;

@@ -138,6 +138,8 @@ pub struct Home {
 pub enum ApiError {
     /// Le jeton n'est plus accepté : il faut le renouveler (ou se reconnecter).
     Unauthorized,
+    /// Le serveur a répondu non : code, et son explication quand il en donne une.
+    Refused(u16, String),
     Other(String),
 }
 
@@ -145,7 +147,7 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Unauthorized => write!(f, "Session expirée"),
-            ApiError::Other(m) => write!(f, "{m}"),
+            ApiError::Refused(_, m) | ApiError::Other(m) => write!(f, "{m}"),
         }
     }
 }
@@ -157,11 +159,7 @@ pub async fn get<T: serde::de::DeserializeOwned>(path: &str, token: &str) -> Res
         .send()
         .await
         .map_err(|e| ApiError::Other(format!("Serveur injoignable : {e}")))?;
-    match response.status().as_u16() {
-        401 => return Err(ApiError::Unauthorized),
-        code if !response.status().is_success() => return Err(ApiError::Other(format!("Erreur {code}"))),
-        _ => {}
-    }
+    let response = accepted(response).await?;
     response.json().await.map_err(|e| ApiError::Other(format!("Réponse illisible : {e}")))
 }
 
@@ -182,10 +180,59 @@ async fn request(method: reqwest::Method, path: &str, token: &str, body: Option<
         request = request.json(&body);
     }
     let response = request.send().await.map_err(|e| ApiError::Other(format!("Serveur injoignable : {e}")))?;
-    match response.status().as_u16() {
+    accepted(response).await
+}
+
+async fn accepted(response: reqwest::Response) -> Result<reqwest::Response, ApiError> {
+    let code = response.status().as_u16();
+    match code {
         401 => Err(ApiError::Unauthorized),
-        code if !response.status().is_success() => Err(ApiError::Other(format!("Erreur {code}"))),
-        _ => Ok(response),
+        _ if response.status().is_success() => Ok(response),
+        _ => Err(ApiError::Refused(code, explanation(code, &response.bytes().await.unwrap_or_default()))),
+    }
+}
+
+/// Le champ `detail` du serveur, sinon le code.
+fn explanation(code: u16, body: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v["detail"].as_str().map(|d| d.chars().take(200).collect()))
+        .unwrap_or_else(|| format!("Erreur {code}"))
+}
+
+/// Tous les titres aimés (clés `source:id`), page par page.
+pub async fn liked_keys(token: &str) -> Result<std::collections::HashSet<String>, ApiError> {
+    const PAGE: usize = 500;
+    let mut keys = std::collections::HashSet::new();
+    // shortcut: 20 pages (10 000 titres), à relever si un compte les dépasse.
+    for page in 0..20 {
+        let body: serde_json::Value = get(&format!("/library/track?limit={PAGE}&offset={}", page * PAGE), token).await?;
+        if add_keys(&mut keys, &body) < PAGE {
+            break;
+        }
+    }
+    Ok(keys)
+}
+
+/// Ajoute les clés d'une page de la bibliothèque ; rend le nombre de lignes de la page.
+fn add_keys(keys: &mut std::collections::HashSet<String>, body: &serde_json::Value) -> usize {
+    let items = body["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    keys.extend(items.iter().filter_map(|i| Some(format!("{}:{}", i["source"].as_str()?, i["source_id"].as_str()?))));
+    items.len()
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    #[test]
+    fn explication_et_titres_aimes() {
+        assert_eq!(explanation(429, br#"{"detail":"Trop de demandes."}"#), "Trop de demandes.");
+        assert_eq!(explanation(502, b"<html>"), "Erreur 502");
+        let mut keys = std::collections::HashSet::new();
+        let page = serde_json::json!({ "items": [{ "source": "d", "source_id": "1" }, { "source": "d" }] });
+        assert_eq!(add_keys(&mut keys, &page), 2);
+        assert!(keys.contains("d:1") && keys.len() == 1);
     }
 }
 
@@ -226,7 +273,8 @@ fn pick_name(profile: &serde_json::Value) -> Option<String> {
 }
 
 /// L'accueil : les cinq appels en parallèle, chacun toléré en échec (comme la page web).
-pub async fn home(token: &str) -> Result<Home, ApiError> {
+/// `kept` : l'accueil déjà là, gardé pour les parties que le serveur ne rend pas cette fois.
+pub async fn home(token: &str, kept: &Home) -> Result<Home, ApiError> {
     let (mixes, recent, releases, playlists) = tokio::join!(
         get::<Vec<Mix>>("/home/mixes", token),
         get::<Vec<Track>>("/plays/recent?limit=80", token),
@@ -240,15 +288,19 @@ pub async fn home(token: &str) -> Result<Home, ApiError> {
     if refused {
         return Err(ApiError::Unauthorized);
     }
-    let mut mixes = mixes.unwrap_or_default();
-    let recent = recent.unwrap_or_default();
+    if let (Err(e), true) = (&mixes, recent.is_err() && releases.is_err() && playlists.is_err()) {
+        return Err(ApiError::Other(e.to_string()));
+    }
+    // Les mixes d'artistes sont ajoutés ensuite : ceux d'avant ne sont repris que si le serveur n'en rend aucun.
+    let mut mixes = mixes.unwrap_or_else(|_| kept.mixes.clone());
+    let recent = recent.unwrap_or_else(|_| kept.recent.clone());
     let room = crate::home::MIXES_MAX.saturating_sub(mixes.len());
     mixes.extend(artist_mixes(token, crate::home::mix_seeds(&recent, room)).await);
     Ok(Home {
         mixes,
         recent,
-        releases: releases.unwrap_or_default(),
-        playlists: playlists.unwrap_or_default(),
+        releases: releases.unwrap_or_else(|_| kept.releases.clone()),
+        playlists: playlists.unwrap_or_else(|_| kept.playlists.clone()),
     })
 }
 

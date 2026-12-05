@@ -65,6 +65,8 @@ struct Analysis {
     /// Change à chaque titre : l'analyse d'un titre quitté est jetée.
     ticket: u64,
     kicks: Option<Vec<f64>>,
+    /// Le titre à analyser, tant que personne n'a demandé ses kicks.
+    pending: Option<String>,
     /// Position au dernier relevé.
     position: f64,
 }
@@ -87,12 +89,18 @@ impl Beats {
         self.analysis.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Un nouveau titre commence : son analyse part en arrière-plan.
-    pub fn load(&self, url: String, handle: &tokio::runtime::Handle) {
-        let ticket = {
+    /// Un nouveau titre commence. Rien n'est téléchargé tant que `wake` n'est pas appelé.
+    pub fn load(&self, url: String) {
+        let mut analysis = self.lock();
+        *analysis = Analysis { ticket: analysis.ticket + 1, pending: Some(url), ..Analysis::default() };
+    }
+
+    /// Sonami est à l'écran et la musique joue : l'analyse du titre part, une seule fois.
+    pub fn wake(&self, handle: &tokio::runtime::Handle) {
+        let (url, ticket) = {
             let mut analysis = self.lock();
-            *analysis = Analysis { ticket: analysis.ticket + 1, ..Analysis::default() };
-            analysis.ticket
+            let Some(url) = analysis.pending.take() else { return };
+            (url, analysis.ticket)
         };
         let beats = self.clone();
         handle.spawn(async move {

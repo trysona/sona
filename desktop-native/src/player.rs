@@ -84,6 +84,12 @@ impl Player {
         let _ = if playing { self.player.Pause() } else { self.player.Play() };
     }
 
+    /// Plus rien de chargé : « lecture » ne relance pas l'ancien titre.
+    pub fn stop(&self) {
+        let _ = self.player.Pause();
+        let _ = self.player.SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>);
+    }
+
     pub fn pause(&self) {
         let _ = self.player.Pause();
     }

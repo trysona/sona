@@ -1,7 +1,7 @@
 // Les autres pages et le volet de droite, dans la même D.A. : pas de blocs, des traits.
 
 import { LineEdit, ListView, Switch } from "std-widgets.slint";
-import { Theme, Icons, Icon, Pressable, SectionTitle } from "theme.slint";
+import { Theme, Icons, Icon, Pressable, SectionTitle, Motion, Bars } from "theme.slint";
 import { SolidButton, OutlineButton, TextLink } from "home.slint";
 import { ControlButton } from "chrome.slint";
 
@@ -19,6 +19,7 @@ export struct Shelf {
 
 // Une ligne d'une liste de titres (recherche, album, playlist, titres aimés, file).
 export struct Row {
+    key: string,
     title: string,
     subtitle: string,
     duration: string,
@@ -29,9 +30,15 @@ component CardView inherits Pressable {
     label: root.card.title;
     width: 156px;
     height: 206px;
+    // Au survol la pochette se soulève ; à son arrivée elle apparaît en fondu.
     Rectangle {
-        x: 0; y: 0; width: 156px; height: 156px; border-radius: 6px; background: Theme.active;
-        Image { width: parent.width; height: parent.height; source: root.card.cover; image-fit: ImageFit.cover; }
+        x: 0; y: root.hovered && !Motion.calm ? -5px : 0px; width: 156px; height: 156px; border-radius: 6px; background: Theme.active;
+        animate y { duration: 160ms; easing: ease-out; }
+        Image {
+            width: parent.width; height: parent.height; source: root.card.cover; image-fit: ImageFit.cover;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: 280ms; }
+        }
     }
     Text { x: 0; y: 164px; width: parent.width; text: root.card.title; color: root.hovered ? white : Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
     Text { x: 0; y: 185px; width: parent.width; text: root.card.subtitle; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
@@ -73,14 +80,23 @@ export component TrackRow inherits Pressable {
     in property <Row> item;
     in property <int> number;
     in property <bool> current: false;
+    in property <bool> playing: false;
     callback more();
     label: "Lire " + root.item.title + ", " + root.item.subtitle;
     height: 54px;
     ring-radius: 4px;
+    Rectangle {
+        background: root.hovered ? #ffffff0d : transparent;
+        animate background { duration: 140ms; }
+    }
     Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
     HorizontalLayout {
         spacing: 14px;
-        Text { text: root.number; width: 28px; color: root.current ? Theme.text : Theme.muted; font-size: 12.5px; font-weight: root.current ? 800 : 500; vertical-alignment: center; }
+        Rectangle {
+            width: 28px;
+            if !root.current : Text { width: parent.width; height: parent.height; text: root.number; color: Theme.muted; font-size: 12.5px; font-weight: 500; vertical-alignment: center; }
+            if root.current : Bars { x: 0; y: (parent.height - self.height) / 2; playing: root.playing; }
+        }
         VerticalLayout {
             alignment: center;
             spacing: 2px;
@@ -95,6 +111,18 @@ export component TrackRow inherits Pressable {
     }
 }
 
+// Pendant l'attente : la silhouette de la liste, qui respire.
+component Skeleton inherits VerticalLayout {
+    opacity: Motion.calm ? 0.7 : 0.35 + 0.55 * abs(sin(animation-tick() / 1ms * 0.12deg));
+    alignment: start;
+    for share in [0.42, 0.3, 0.5, 0.36, 0.46, 0.28] : Rectangle {
+        height: 54px;
+        Rectangle { x: 0; y: 11px; width: 32px; height: 32px; border-radius: 4px; background: Theme.active; }
+        Rectangle { x: 48px; y: 15px; width: parent.width * share; height: 10px; border-radius: 5px; background: Theme.active; }
+        Rectangle { x: 48px; y: 33px; width: parent.width * share * 0.55; height: 8px; border-radius: 4px; background: Theme.active; }
+    }
+}
+
 export component ListPage inherits VerticalLayout {
     in property <bool> searching;
     in property <string> title;
@@ -103,6 +131,9 @@ export component ListPage inherits VerticalLayout {
     in property <string> status;
     in property <[Shelf]> shelves;
     in property <[Row]> rows;
+    // Le titre en cours, marqué dans la liste.
+    in property <string> now-key;
+    in property <bool> playing;
     // Choix en tête de page (périodes des statistiques).
     in property <[string]> tabs;
     in property <int> tab;
@@ -162,11 +193,14 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 13px; }
-    if root.shelves.length == 0 : ListView {
+    if root.status == "Chargement…" : Skeleton { }
+    if root.status != "" && root.status != "Chargement…" : Text { text: root.status; color: Theme.muted; font-size: 13px; }
+    if root.shelves.length == 0 && root.status != "Chargement…" : ListView {
         for entry[index] in root.rows : TrackRow {
             item: entry;
             number: index + 1;
+            current: entry.key == root.now-key;
+            playing: root.playing;
             activated => { root.open-row(index); }
             more => { root.row-menu(index); }
         }
@@ -189,6 +223,8 @@ export component ListPage inherits VerticalLayout {
                 for entry[index] in root.rows : TrackRow {
                     item: entry;
                     number: index + 1;
+                    current: entry.key == root.now-key;
+                    playing: root.playing;
                     activated => { root.open-row(index); }
                     more => { root.row-menu(index); }
                 }
@@ -349,11 +385,42 @@ export component PartyPage inherits Flickable {
     }
 }
 
+// Les paroles qui défilent ; la ligne chantée reste au tiers de la hauteur.
+export component LyricsSheet inherits Flickable {
+    in property <[string]> lines;
+    in property <int> line;
+    in property <length> step: 56px;
+    in property <length> size: 16px;
+    callback seek-line(int);
+    content-height: root.lines.length * root.step + self.height / 2;
+    content-y: min(0px, self.height / 3 - max(0, root.line) * root.step);
+    animate content-y { duration: 350ms; easing: ease-out; }
+    for words[index] in root.lines : Rectangle {
+        x: 0;
+        y: index * root.step;
+        width: root.width;
+        height: root.step;
+        Text {
+            width: parent.width - 8px;
+            height: parent.height;
+            text: words;
+            color: index == root.line || root.line < 0 ? Theme.text : Theme.muted;
+            font-size: index == root.line ? root.size * 1.2 : root.size;
+            font-weight: index == root.line ? 800 : 500;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        TouchArea { clicked => { root.seek-line(index); } }
+    }
+}
+
 // File d'attente ou paroles : seulement sur demande.
 export component SidePanel inherits Rectangle {
     in property <string> panel;
     in property <[Row]> queue;
     in property <int> queue-index;
+    in property <bool> playing;
     in property <[string]> lines;
     in property <int> line;
     in property <string> status;
@@ -379,34 +446,16 @@ export component SidePanel inherits Rectangle {
                 item: entry;
                 number: index + 1;
                 current: index == root.queue-index;
+                playing: root.playing;
                 activated => { root.jump(index); }
                 more => { root.row-menu(index); }
             }
         }
         if root.panel == "lyrics" && root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
-        if root.panel == "lyrics" : sheet := Flickable {
-            content-height: root.lines.length * 56px + self.height / 2;
-            // La ligne chantée reste au tiers de la hauteur.
-            content-y: min(0px, self.height / 3 - max(0, root.line) * 56px);
-            animate content-y { duration: 350ms; easing: ease-out; }
-            for words[index] in root.lines : Rectangle {
-                x: 0;
-                y: index * 56px;
-                width: sheet.width;
-                height: 56px;
-                Text {
-                    width: parent.width - 8px;
-                    height: parent.height;
-                    text: words;
-                    color: index == root.line || root.line < 0 ? Theme.text : Theme.muted;
-                    font-size: index == root.line ? 19px : 16px;
-                    font-weight: index == root.line ? 800 : 500;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-                TouchArea { clicked => { root.seek-line(index); } }
-            }
+        if root.panel == "lyrics" : LyricsSheet {
+            lines: root.lines;
+            line: root.line;
+            seek-line(i) => { root.seek-line(i); }
         }
     }
 }

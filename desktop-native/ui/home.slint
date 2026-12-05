@@ -1,6 +1,6 @@
 // Les composants de l'accueil : mixes en duotone demi-teinte, écoutés récemment, hero.
 
-import { Theme, Icons, Icon, Pressable, SectionTitle } from "theme.slint";
+import { Theme, Icons, Icon, Pressable, SectionTitle, Motion } from "theme.slint";
 
 export struct Mix {
     id: string,
@@ -25,13 +25,22 @@ export component MixCard inherits Pressable {
     height: self.width + 50px;
 
     Rectangle {
-        y: 0;
+        y: root.hovered && !Motion.calm ? -6px : 0px;
         width: root.width;
         height: root.width;
         border-radius: 6px;
         background: Theme.active;
-        Image { width: parent.width; height: parent.height; source: root.mix.cover; image-fit: ImageFit.cover; }
-        Image { width: parent.width; height: parent.height; source: root.mix.cover-hover; image-fit: ImageFit.cover; visible: root.hovered; }
+        animate y { duration: 160ms; easing: ease-out; }
+        Image {
+            width: parent.width; height: parent.height; source: root.mix.cover; image-fit: ImageFit.cover;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: 320ms; }
+        }
+        Image {
+            width: parent.width; height: parent.height; source: root.mix.cover-hover; image-fit: ImageFit.cover;
+            opacity: root.hovered ? 1 : 0;
+            animate opacity { duration: 180ms; }
+        }
         Text {
             x: 12px;
             y: parent.height - self.height - 6px;
@@ -59,7 +68,11 @@ export component RecentRow inherits Pressable {
         height: 46px;
         background: Theme.active;
         border-radius: 4px;
-        Image { width: parent.width; height: parent.height; source: root.track.cover; image-fit: ImageFit.cover; }
+        Image {
+            width: parent.width; height: parent.height; source: root.track.cover; image-fit: ImageFit.cover;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: 280ms; }
+        }
     }
     VerticalLayout {
         x: 58px;

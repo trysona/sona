@@ -2,6 +2,7 @@
 //! coins arrondis cuits dans l'image (Slint n'arrondit pas ses enfants).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
 
@@ -61,8 +62,45 @@ pub async fn bytes(dir: &Path, url: &str) -> Option<Vec<u8>> {
     if let Some(parent) = file.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
-    let _ = tokio::fs::write(&file, &bytes).await;
+    // Écrite à côté puis renommée : une coupure ne laisse jamais une pochette à moitié.
+    static PART: AtomicU64 = AtomicU64::new(0);
+    let part = file.with_extension(format!("part{}", PART.fetch_add(1, Ordering::Relaxed)));
+    if tokio::fs::write(&part, &bytes).await.is_ok() && tokio::fs::rename(&part, &file).await.is_err() {
+        let _ = tokio::fs::remove_file(&part).await;
+    }
     Some(bytes)
+}
+
+/// Une pochette illisible est jetée : elle sera redemandée.
+pub fn forget(dir: &Path, url: &str) {
+    let _ = std::fs::remove_file(file_for(dir, url));
+}
+
+/// Plafond des pochettes gardées (originales et tramées).
+pub const CACHE_MAX: u64 = 300 * 1024 * 1024;
+
+/// Au-delà de `max` octets, les plus anciennes partent.
+pub fn prune(dir: &Path, max: u64) {
+    let mut files: Vec<_> = ["pochettes", "demi-teinte"]
+        .iter()
+        .filter_map(|name| std::fs::read_dir(dir.join(name)).ok())
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let meta = entry.metadata().ok()?;
+            Some((meta.modified().ok()?, meta.len(), entry.path()))
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    files.sort();
+    for (_, size, path) in files {
+        if total <= max {
+            break;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            total -= size;
+        }
+    }
 }
 
 pub async fn load(dir: PathBuf, url: String) -> Option<Pixels> {
@@ -72,12 +110,33 @@ pub async fn load(dir: PathBuf, url: String) -> Option<Pixels> {
 /// `corner` : rayon des coins, en part du côté (0,5 : un disque).
 pub async fn load_rounded(dir: PathBuf, url: String, corner: f32) -> Option<Pixels> {
     let bytes = bytes(&dir, &url).await?;
-    tokio::task::spawn_blocking(move || decode_rounded(&bytes, corner)).await.ok()?
+    tokio::task::spawn_blocking(move || {
+        let pixels = decode_rounded(&bytes, corner);
+        if pixels.is_none() {
+            forget(&dir, &url);
+        }
+        pixels
+    })
+    .await
+    .ok()?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn les_plus_anciennes_partent() {
+        let dir = std::env::temp_dir().join(format!("sona-pochettes-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("pochettes")).unwrap();
+        let (old, new) = (dir.join("pochettes/a.img"), dir.join("pochettes/b.img"));
+        std::fs::write(&old, [0u8; 100]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(&new, [0u8; 100]).unwrap();
+        prune(&dir, 150);
+        assert!(!old.exists() && new.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn coins_arrondis_centre_plein() {
