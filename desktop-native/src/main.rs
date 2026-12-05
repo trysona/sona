@@ -47,7 +47,8 @@ use api::{ApiError, Home, Track};
 slint::include_modules!();
 
 /// L'identité de l'appli pour Windows (panneau multimédia, instance unique). Les essais ont la leur.
-const APP_ID: &str = if cfg!(debug_assertions) { "app.sona.native.dev" } else { "app.sona.desktop" };
+// Aperçu installé à côté de l'app habituelle : identité et dossier à lui, jusqu'au remplacement.
+const APP_ID: &str = if cfg!(debug_assertions) { "app.sona.native.dev" } else { "app.sona.native" };
 
 /// Millisecondes écoulées depuis la création du processus (pour savoir où part le temps au lancement).
 fn process_age_ms() -> u64 {
@@ -75,8 +76,7 @@ fn mark(step: &str) {
 
 fn data_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    // La version publiée partage le dossier de l'app habituelle : le plugin Stream Deck y lit les réglages.
-    base.join(if cfg!(debug_assertions) { "Sona-native-dev" } else { "Sona" })
+    base.join(if cfg!(debug_assertions) { "Sona-native-dev" } else { "Sona-native" })
 }
 
 struct Shared {
