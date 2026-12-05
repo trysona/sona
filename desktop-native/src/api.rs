@@ -60,6 +60,16 @@ pub struct Track {
     pub duration_seconds: Option<i64>,
     #[serde(default)]
     pub cover_url: Option<String>,
+    #[serde(default)]
+    pub artist_source_id: Option<String>,
+    #[serde(default)]
+    pub album_source_id: Option<String>,
+}
+
+impl Track {
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.source, self.source_id)
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -146,6 +156,20 @@ pub async fn get<T: serde::de::DeserializeOwned>(path: &str, token: &str) -> Res
         _ => {}
     }
     response.json().await.map_err(|e| ApiError::Other(format!("Réponse illisible : {e}")))
+}
+
+/// Un envoi (écoute, « en train d'écouter », j'aime). La réponse n'est pas lue.
+pub async fn send(method: reqwest::Method, path: &str, token: &str, body: Option<serde_json::Value>) -> Result<(), ApiError> {
+    let mut request = http().request(method, format!("{}{path}", config().server)).bearer_auth(token);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.map_err(|e| ApiError::Other(format!("Serveur injoignable : {e}")))?;
+    match response.status().as_u16() {
+        401 => Err(ApiError::Unauthorized),
+        code if !response.status().is_success() => Err(ApiError::Other(format!("Erreur {code}"))),
+        _ => Ok(()),
+    }
 }
 
 /// L'accueil : les cinq appels en parallèle, chacun toléré en échec (comme la page web).

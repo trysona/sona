@@ -1,0 +1,150 @@
+//! La file de lecture, avec les règles de la page web : « répéter » rejoue le titre à sa fin naturelle,
+//! « précédent » revient au début au-delà de 3 s, « aléatoire » mélange ce qui reste à venir.
+
+use crate::api::Track;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Reprendre le titre en cours au début.
+    Replay,
+    /// Jouer le titre à ce rang.
+    Play(usize),
+    Stop,
+}
+
+#[derive(Default)]
+pub struct Queue {
+    tracks: Vec<Track>,
+    index: usize,
+    /// L'ordre d'avant le mélange.
+    ordered: Option<Vec<Track>>,
+    pub shuffle: bool,
+    pub repeat: bool,
+}
+
+fn same(a: &Track, b: &Track) -> bool {
+    a.source == b.source && a.source_id == b.source_id
+}
+
+/// Mélange de Fisher-Yates ; `draw(n)` rend un nombre de 0 à n - 1.
+fn mix(tracks: &mut [Track], mut draw: impl FnMut(usize) -> usize) {
+    for i in (1..tracks.len()).rev() {
+        tracks.swap(i, draw(i + 1).min(i));
+    }
+}
+
+fn random(n: usize) -> usize {
+    (getrandom::u64().unwrap_or(0) % n.max(1) as u64) as usize
+}
+
+impl Queue {
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    pub fn current(&self) -> Option<&Track> {
+        self.tracks.get(self.index)
+    }
+
+    /// Nouvelle liste à jouer à partir de `index`.
+    pub fn set(&mut self, tracks: Vec<Track>, index: usize) {
+        self.index = index.min(tracks.len().saturating_sub(1));
+        self.tracks = tracks;
+        self.ordered = None;
+        if self.shuffle {
+            self.shuffle_upcoming();
+        }
+    }
+
+    fn shuffle_upcoming(&mut self) {
+        self.ordered = Some(self.tracks.clone());
+        let from = (self.index + 1).min(self.tracks.len());
+        mix(&mut self.tracks[from..], random);
+    }
+
+    pub fn set_shuffle(&mut self, on: bool) {
+        if on == self.shuffle {
+            return;
+        }
+        self.shuffle = on;
+        if on {
+            self.shuffle_upcoming();
+        } else if let Some(ordered) = self.ordered.take() {
+            let current = self.current().cloned();
+            self.tracks = ordered;
+            self.index = current.and_then(|c| self.tracks.iter().position(|t| same(t, &c))).unwrap_or(0);
+        }
+    }
+
+    pub fn jump(&mut self, index: usize) -> bool {
+        let ok = index < self.tracks.len();
+        if ok {
+            self.index = index;
+        }
+        ok
+    }
+
+    /// `natural` : le titre s'est fini tout seul.
+    pub fn next(&self, natural: bool) -> Step {
+        if self.repeat && natural {
+            Step::Replay
+        } else if self.index + 1 < self.tracks.len() {
+            Step::Play(self.index + 1)
+        } else {
+            Step::Stop
+        }
+    }
+
+    pub fn previous(&self, position: f64) -> Step {
+        if position > 3.0 || self.index == 0 {
+            Step::Replay
+        } else {
+            Step::Play(self.index - 1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tracks(n: usize) -> Vec<Track> {
+        (0..n).map(|i| Track { source: "d".into(), source_id: i.to_string(), ..Default::default() }).collect()
+    }
+
+    #[test]
+    fn suivant_precedent_repeter() {
+        let mut q = Queue::default();
+        q.set(tracks(3), 1);
+        assert_eq!(q.next(true), Step::Play(2));
+        assert_eq!(q.previous(1.0), Step::Play(0));
+        assert_eq!(q.previous(10.0), Step::Replay);
+        q.repeat = true;
+        assert_eq!(q.next(true), Step::Replay);
+        assert_eq!(q.next(false), Step::Play(2));
+        assert!(q.jump(2) && !q.jump(3));
+        assert_eq!(q.next(false), Step::Stop);
+    }
+
+    #[test]
+    fn aleatoire_garde_le_titre_en_cours_et_se_defait() {
+        let mut q = Queue::default();
+        q.set(tracks(40), 2);
+        q.set_shuffle(true);
+        assert_eq!(q.current().unwrap().source_id, "2");
+        assert_eq!(q.tracks()[..3].iter().map(|t| t.source_id.as_str()).collect::<Vec<_>>(), ["0", "1", "2"]);
+        let mut ids: Vec<usize> = q.tracks().iter().map(|t| t.source_id.parse().unwrap()).collect();
+        assert_ne!(ids, (0..40).collect::<Vec<_>>());
+        ids.sort_unstable();
+        assert_eq!(ids, (0..40).collect::<Vec<_>>());
+        q.jump(10);
+        let playing = q.current().unwrap().source_id.clone();
+        q.set_shuffle(false);
+        assert_eq!(q.current().unwrap().source_id, playing);
+        assert_eq!(q.index().to_string(), playing);
+    }
+}

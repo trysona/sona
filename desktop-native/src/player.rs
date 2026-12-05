@@ -84,6 +84,10 @@ impl Player {
         let _ = if playing { self.player.Pause() } else { self.player.Play() };
     }
 
+    pub fn resume(&self) {
+        let _ = self.player.Play();
+    }
+
     pub fn seek(&self, position: f64) {
         if let Ok(session) = self.player.PlaybackSession() {
             let _ = session.SetPosition(TimeSpan { Duration: (position.max(0.0) * 10_000_000.0) as i64 });

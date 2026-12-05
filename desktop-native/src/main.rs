@@ -4,12 +4,19 @@
 mod api;
 mod auth;
 mod beat;
+mod history;
 mod images;
 mod ipc;
 mod lists;
-mod player;
+mod lyrics;
 mod pet;
+mod player;
+mod prefs;
+mod queue;
+mod tray;
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -54,18 +61,18 @@ fn data_dir() -> PathBuf {
     base.join(if cfg!(debug_assertions) { "Sona-native-dev" } else { "Sona-native" })
 }
 
-/// Ce que l'interface sait faire jouer : la file en cours.
-#[derive(Default)]
-struct Queue {
-    tracks: Vec<Track>,
-    index: usize,
-}
-
 struct Shared {
     dir: PathBuf,
     session: tokio::sync::Mutex<Option<auth::Session>>,
     home: Mutex<Home>,
-    queue: Mutex<Queue>,
+    queue: Mutex<queue::Queue>,
+    /// Les titres aimés (clés `source:id`).
+    liked: Mutex<HashSet<String>>,
+    /// L'écoute en cours (pour l'historique).
+    listening: Mutex<Option<history::Listening>>,
+    lyrics: Mutex<lyrics::Lyrics>,
+    /// Change à chaque titre : des paroles arrivées en retard sont ignorées.
+    song: AtomicU64,
     /// Les titres de la liste affichée.
     view: Mutex<Vec<Track>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
@@ -91,6 +98,22 @@ impl Shared {
         }
         session.as_ref().map(|s| s.access_token.clone())
     }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Un envoi au serveur dont rien ne dépend à l'écran.
+fn send(shared: &Arc<Shared>, handle: &tokio::runtime::Handle, method: reqwest::Method, path: String, body: Option<serde_json::Value>) {
+    let shared = shared.clone();
+    handle.spawn(async move {
+        if let Some(token) = shared.token().await {
+            if let Err(e) = api::send(method, &path, &token, body).await {
+                eprintln!("{path} : {e}");
+            }
+        }
+    });
 }
 
 // ── Accueil ─────────────────────────────────────────────────────────────
@@ -239,15 +262,7 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
                     None => None,
                 };
                 let _ = window.upgrade_in_event_loop(move |ui| {
-                    let rows: Vec<Row> = listing
-                        .tracks
-                        .iter()
-                        .map(|t| Row {
-                            title: t.title.as_str().into(),
-                            subtitle: t.artist.as_str().into(),
-                            duration: t.duration_seconds.map(|s| mmss(s as f64)).unwrap_or_default().into(),
-                        })
-                        .collect();
+                    let rows: Vec<Row> = listing.tracks.iter().map(row).collect();
                     ui.set_list_status(if rows.is_empty() { "Rien à afficher." } else { "" }.into());
                     ui.set_list_title(listing.title.into());
                     ui.set_list_subtitle(listing.subtitle.into());
@@ -294,18 +309,73 @@ impl Ui {
         if index >= tracks.len() {
             return;
         }
-        self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).tracks = tracks;
-        self.play_at(index);
+        lock(&self.shared.queue).set(tracks, index);
+        let start = lock(&self.shared.queue).index();
+        self.play_at(start);
     }
 
-    /// Joue `queue[index]`.
+    /// La file, le titre en cours et son cœur, tels qu'affichés.
+    fn show_queue(&self) {
+        let Some(ui) = self.window.upgrade() else { return };
+        let queue = lock(&self.shared.queue);
+        let rows: Vec<Row> = queue.tracks().iter().map(row).collect();
+        ui.set_queue_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_queue_index(queue.index() as i32);
+        ui.set_shuffle(queue.shuffle);
+        ui.set_repeat(queue.repeat);
+        ui.set_liked(queue.current().is_some_and(|t| lock(&self.shared.liked).contains(&t.key())));
+    }
+
+    /// Les paroles du titre, demandées dès qu'il commence : le volet s'ouvre sans attendre.
+    fn load_lyrics(&self, track: Track) {
+        let song = self.shared.song.fetch_add(1, Ordering::SeqCst) + 1;
+        *lock(&self.shared.lyrics) = Default::default();
+        if let Some(ui) = self.window.upgrade() {
+            ui.set_lyric_lines(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+            ui.set_lyric_current(-1);
+            ui.set_lyrics_status("Recherche des paroles…".into());
+        }
+        let (shared, window) = (self.shared.clone(), self.window.clone());
+        self.handle.spawn(async move {
+            let result = match shared.token().await {
+                Some(token) => lyrics::fetch(&track, &token).await,
+                None => Err(ApiError::Unauthorized),
+            };
+            if shared.song.load(Ordering::SeqCst) != song {
+                return;
+            }
+            let (found, status) = match result {
+                Ok(found) => {
+                    let status = found.status().to_string();
+                    (found, status)
+                }
+                Err(e) => (lyrics::Lyrics::default(), format!("Paroles indisponibles : {e}")),
+            };
+            let lines: Vec<String> = found.lines.iter().map(|l| l.text.clone()).collect();
+            *lock(&shared.lyrics) = found;
+            let _ = window.upgrade_in_event_loop(move |ui| {
+                let lines: Vec<SharedString> = lines.into_iter().map(Into::into).collect();
+                ui.set_lyric_lines(ModelRc::new(VecModel::from(lines)));
+                ui.set_lyrics_status(status.into());
+            });
+        });
+    }
+
+    /// Joue le titre de rang `index` dans la file.
     fn play_at(&self, index: usize) {
         let track = {
-            let mut queue = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(track) = queue.tracks.get(index).cloned() else { return };
-            queue.index = index;
+            let mut queue = lock(&self.shared.queue);
+            if !queue.jump(index) {
+                return;
+            }
+            let Some(track) = queue.current().cloned() else { return };
             track
         };
+        let listening = history::Listening::new(track.clone());
+        send(&self.shared, &self.handle, reqwest::Method::POST, "/plays/now".into(), Some(listening.now_playing()));
+        *lock(&self.shared.listening) = Some(listening);
+        self.show_queue();
+        self.load_lyrics(track.clone());
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
         self.handle.spawn(async move {
@@ -327,15 +397,49 @@ impl Ui {
         });
     }
 
-    fn step(&self, delta: isize) {
-        let (len, index) = {
-            let q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            (q.tracks.len(), q.index)
-        };
-        let next = index as isize + delta;
-        if next >= 0 && (next as usize) < len {
-            self.play_at(next as usize);
+    fn follow(&self, step: queue::Step, player: &player::Player) {
+        match step {
+            queue::Step::Replay => {
+                player.seek(0.0);
+                player.resume();
+            }
+            queue::Step::Play(index) => self.play_at(index),
+            queue::Step::Stop => {}
         }
+    }
+
+    fn toggle_like(&self) {
+        let Some(track) = lock(&self.shared.queue).current().cloned() else { return };
+        let add = {
+            let mut liked = lock(&self.shared.liked);
+            if liked.remove(&track.key()) {
+                false
+            } else {
+                liked.insert(track.key())
+            }
+        };
+        if add {
+            let body = serde_json::json!({ "source": track.source, "source_id": track.source_id });
+            send(&self.shared, &self.handle, reqwest::Method::POST, "/library/track".into(), Some(body));
+        } else {
+            let path = format!("/library/track/{}/{}", api::encode(&track.source), api::encode(&track.source_id));
+            send(&self.shared, &self.handle, reqwest::Method::DELETE, path, None);
+        }
+        self.show_queue();
+    }
+
+    fn save_prefs(&self) {
+        let Some(ui) = self.window.upgrade() else { return };
+        let queue = lock(&self.shared.queue);
+        prefs::save(&self.shared.dir, prefs::Prefs { volume: ui.get_volume(), shuffle: queue.shuffle, repeat: queue.repeat });
+    }
+}
+
+fn row(t: &Track) -> Row {
+    Row {
+        title: t.title.as_str().into(),
+        subtitle: t.artist.as_str().into(),
+        duration: t.duration_seconds.map(|s| mmss(s as f64)).unwrap_or_default().into(),
     }
 }
 
@@ -364,6 +468,10 @@ fn main() {
         session: Default::default(),
         home: Default::default(),
         queue: Default::default(),
+        liked: Default::default(),
+        listening: Default::default(),
+        lyrics: Default::default(),
+        song: AtomicU64::new(0),
         view: Default::default(),
         ticket: AtomicU64::new(0),
     });
@@ -383,7 +491,7 @@ fn main() {
     let player = Rc::new(
         player::Player::new(
             move || {
-                let _ = ended.upgrade_in_event_loop(|ui| ui.invoke_play_next());
+                let _ = ended.upgrade_in_event_loop(|ui| ui.invoke_track_ended());
             },
             move |message| {
                 let _ = failed.upgrade_in_event_loop(move |ui| ui.set_status(format!("Lecture impossible : {message}").into()));
@@ -396,6 +504,17 @@ fn main() {
     );
     mark("lecteur créé");
     let ui = Rc::new(Ui { window: weak.clone(), shared: shared.clone(), handle: handle.clone() });
+    {
+        // Les réglages du lecteur retrouvés.
+        let saved = prefs::load(&dir);
+        window.set_volume(saved.volume);
+        player.set_volume(saved.volume as f64);
+        let mut queue = lock(&shared.queue);
+        queue.shuffle = saved.shuffle;
+        queue.repeat = saved.repeat;
+        window.set_shuffle(saved.shuffle);
+        window.set_repeat(saved.repeat);
+    }
 
     let beats = beat::Beats::default();
     {
@@ -408,21 +527,83 @@ fn main() {
             }
         });
     }
+    // « Suivant » (boutons, touches multimédia) et fin naturelle du titre, où « répéter » s'applique.
     {
-        let ui = ui.clone();
-        window.on_play_next(move || ui.step(1));
+        let (ui, shared, player) = (ui.clone(), shared.clone(), player.clone());
+        window.on_track_ended(move || {
+            let step = lock(&shared.queue).next(true);
+            ui.follow(step, &player);
+        });
+    }
+    {
+        let (ui, shared, player) = (ui.clone(), shared.clone(), player.clone());
+        window.on_play_next(move || {
+            let step = lock(&shared.queue).next(false);
+            ui.follow(step, &player);
+        });
+    }
+    {
+        let (ui, shared, player) = (ui.clone(), shared.clone(), player.clone());
+        window.on_play_previous(move || {
+            let step = lock(&shared.queue).previous(player.state().position);
+            ui.follow(step, &player);
+        });
+    }
+    {
+        let weak = weak.clone();
+        window.on_next(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_play_next();
+            }
+        });
+    }
+    {
+        let weak = weak.clone();
+        window.on_previous(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_play_previous();
+            }
+        });
     }
     {
         let ui = ui.clone();
-        window.on_play_previous(move || ui.step(-1));
+        window.on_jump(move |index| ui.play_at(index.max(0) as usize));
+    }
+    {
+        let (ui, shared) = (ui.clone(), shared.clone());
+        window.on_toggle_shuffle(move || {
+            {
+                let mut queue = lock(&shared.queue);
+                let on = !queue.shuffle;
+                queue.set_shuffle(on);
+            }
+            ui.show_queue();
+            ui.save_prefs();
+        });
+    }
+    {
+        let (ui, shared) = (ui.clone(), shared.clone());
+        window.on_toggle_repeat(move || {
+            {
+                let mut queue = lock(&shared.queue);
+                queue.repeat = !queue.repeat;
+            }
+            ui.show_queue();
+            ui.save_prefs();
+        });
     }
     {
         let ui = ui.clone();
-        window.on_next(move || ui.step(1));
+        window.on_toggle_like(move || ui.toggle_like());
     }
     {
-        let ui = ui.clone();
-        window.on_previous(move || ui.step(-1));
+        let (shared, player) = (shared.clone(), player.clone());
+        window.on_seek_lyric(move |index| {
+            let time = lock(&shared.lyrics).lines.get(index.max(0) as usize).and_then(|l| l.time);
+            if let Some(time) = time {
+                player.seek(time);
+            }
+        });
     }
     {
         let player = player.clone();
@@ -438,8 +619,11 @@ fn main() {
         });
     }
     {
-        let player = player.clone();
-        window.on_set_volume(move |v| player.set_volume(v as f64));
+        let (player, ui) = (player.clone(), ui.clone());
+        window.on_set_volume(move |v| {
+            player.set_volume(v as f64);
+            ui.save_prefs();
+        });
     }
     {
         let (ui, shared, weak, handle) = (ui.clone(), shared.clone(), weak.clone(), handle.clone());
@@ -516,16 +700,74 @@ fn main() {
         });
     }
 
-    // Position et état de lecture : quatre fois par seconde suffisent.
+    // Position et état de lecture, paroles, historique : quatre fois par seconde suffisent.
     let timer = slint::Timer::default();
+    let tray = Rc::new(RefCell::new(tray::Tray::new()));
     {
-        let (weak, player) = (weak.clone(), player.clone());
+        let (weak, player, shared, handle, tray) = (weak.clone(), player.clone(), shared.clone(), handle.clone(), tray.clone());
+        let mut was_playing = false;
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
             let Some(ui) = weak.upgrade() else { return };
             let state = player.state();
             ui.set_playing(state.playing);
             ui.set_progress(if state.duration > 0.0 { (state.position / state.duration) as f32 } else { 0.0 });
             ui.set_time_text(if state.duration > 0.0 { format!("{} / {}", mmss(state.position), mmss(state.duration)).into() } else { SharedString::new() });
+            let line = lock(&shared.lyrics).current(state.position);
+            if ui.get_lyric_current() != line {
+                ui.set_lyric_current(line);
+            }
+            let changed = state.playing != was_playing;
+            was_playing = state.playing;
+            let (counted, now) = match lock(&shared.listening).as_mut() {
+                Some(l) => {
+                    let counted = l.tick(state.position, state.duration, state.playing);
+                    (counted, changed.then(|| l.now_playing()))
+                }
+                None => (None, None),
+            };
+            if let Some(body) = counted {
+                send(&shared, &handle, reqwest::Method::POST, "/plays".into(), Some(body));
+            }
+            // En pause, on n'est plus « en train d'écouter » ; à la reprise, on l'est de nouveau.
+            if let Some(body) = now {
+                if state.playing {
+                    send(&shared, &handle, reqwest::Method::POST, "/plays/now".into(), Some(body));
+                } else {
+                    send(&shared, &handle, reqwest::Method::DELETE, "/plays/now".into(), None);
+                }
+            }
+            if let Some(tray) = tray.borrow_mut().as_mut() {
+                let title = ui.get_now_title();
+                tray.set_tooltip(&if title.is_empty() { "Sona".to_string() } else { format!("Sona — {title} · {}", ui.get_now_artist()) });
+            }
+        });
+    }
+    // Menu de la zone de notification.
+    let tray_timer = slint::Timer::default();
+    {
+        let (weak, tray) = (weak.clone(), tray.clone());
+        tray_timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let actions = tray.borrow().as_ref().map(tray::Tray::actions).unwrap_or_default();
+            for action in actions {
+                match action {
+                    tray::Action::Open => reveal(&ui),
+                    tray::Action::Toggle => ui.invoke_toggle(),
+                    tray::Action::Next => ui.invoke_play_next(),
+                    tray::Action::Previous => ui.invoke_play_previous(),
+                    tray::Action::Quit => drop(slint::quit_event_loop()),
+                }
+            }
+        });
+    }
+    // Fermer la fenêtre la range près de l'horloge (si l'icône existe) : la musique continue.
+    {
+        let kept = tray.borrow().is_some();
+        window.window().on_close_requested(move || {
+            if !kept {
+                let _ = slint::quit_event_loop();
+            }
+            slint::CloseRequestResponse::HideWindow
         });
     }
 
@@ -567,6 +809,42 @@ fn main() {
     }
     mark("avant la boucle");
 
+    // Essai (version de développement) : `SONA_SHOT=<image.png>` remplit une file et des paroles factices, enregistre
+    // ce que la fenêtre dessine elle-même (jamais l'écran), puis quitte. `SONA_PANEL=queue|lyrics` ouvre le volet.
+    let shot_timer = slint::Timer::default();
+    if cfg!(debug_assertions) {
+        if let Some(file) = std::env::var_os("SONA_SHOT").map(PathBuf::from) {
+            let tracks: Vec<Track> = ["Premier titre", "Deuxième titre", "Troisième titre", "Quatrième titre"]
+                .iter()
+                .enumerate()
+                .map(|(i, title)| Track { source: "essai".into(), source_id: i.to_string(), title: (*title).into(), artist: "Artiste d'essai".into(), duration_seconds: Some(180 + i as i64 * 7), ..Default::default() })
+                .collect();
+            lock(&shared.queue).set(tracks, 1);
+            lock(&shared.liked).insert("essai:1".into());
+            ui.show_queue();
+            let lines: Vec<lyrics::Line> = (0..14).map(|i| lyrics::Line { time: Some(i as f64), text: format!("Ligne de paroles numéro {}", i + 1) }).collect();
+            window.set_lyric_lines(ModelRc::new(VecModel::from(lines.iter().map(|l| SharedString::from(l.text.as_str())).collect::<Vec<_>>())));
+            *lock(&shared.lyrics) = lyrics::Lyrics { synced: true, instrumental: false, lines };
+            if let Ok(panel) = std::env::var("SONA_PANEL") {
+                window.set_panel(panel.into());
+            }
+            let weak = weak.clone();
+            shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
+                if let Some(ui) = weak.upgrade() {
+                    match ui.window().take_snapshot() {
+                        Ok(pixels) => {
+                            if let Err(e) = image::save_buffer(&file, pixels.as_bytes(), pixels.width(), pixels.height(), image::ExtendedColorType::Rgba8) {
+                                eprintln!("image : {e}");
+                            }
+                        }
+                        Err(e) => eprintln!("image : {e}"),
+                    }
+                }
+                let _ = slint::quit_event_loop();
+            });
+        }
+    }
+
     // Réseau : renouveler la session, puis rafraîchir l'accueil.
     {
         let (weak, shared, handle2) = (weak.clone(), shared.clone(), handle.clone());
@@ -600,8 +878,22 @@ fn main() {
         });
     }
 
-    window.run().expect("boucle de l'interface");
-    drop(runtime);
+    // La boucle vit jusqu'à « Quitter Sona », fenêtre cachée comprise.
+    window.show().expect("fenêtre");
+    slint::run_event_loop_until_quit().expect("boucle de l'interface");
+    if lock(&shared.listening).is_some() {
+        // « En train d'écouter » s'efface avant de partir.
+        let shared = shared.clone();
+        runtime.block_on(async move {
+            let clear = async {
+                if let Some(token) = shared.token().await {
+                    let _ = api::send(reqwest::Method::DELETE, "/plays/now", &token, None).await;
+                }
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(2), clear).await;
+        });
+    }
+    runtime.shutdown_timeout(Duration::from_millis(500));
 }
 
 async fn handle_message(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, message: String) -> Result<(), ()> {
@@ -617,17 +909,22 @@ async fn handle_message(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &
             }
         }
     }
-    let _ = weak.upgrade_in_event_loop(|ui| {
-        let _ = ui.window().set_minimized(false);
-        ui.window().show().ok();
-    });
+    let _ = weak.upgrade_in_event_loop(|ui| reveal(&ui));
     Ok(())
+}
+
+fn reveal(ui: &MainWindow) {
+    ui.window().set_minimized(false);
+    let _ = ui.window().show();
 }
 
 async fn refresh_home(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
     let Some(token) = shared.token().await else { return };
     match api::home(&token).await {
         Ok(home) => {
+            if let Ok(library) = lists::fetch(&lists::Request::Liked, &token).await {
+                *lock(&shared.liked) = library.tracks.iter().map(Track::key).collect();
+            }
             write_cached_home(&shared.dir, &home);
             *shared.home.lock().unwrap_or_else(|e| e.into_inner()) = home.clone();
             show_home(weak, shared, &home, handle);

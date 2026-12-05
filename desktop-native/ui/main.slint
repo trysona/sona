@@ -1,6 +1,6 @@
 // Sona pour Windows, 100 % Rust : l'interface (Slint). Toutes les longueurs sont logiques (Slint gère le zoom Windows).
 
-import { LineEdit, ListView } from "std-widgets.slint";
+import { LineEdit, ListView, Slider } from "std-widgets.slint";
 
 export struct Card {
     id: string,
@@ -24,10 +24,11 @@ export struct Row {
 component TrackRow inherits Rectangle {
     in property <Row> item;
     in property <int> number;
+    in property <bool> current: false;
     callback clicked();
     height: 56px;
     border-radius: 10px;
-    background: touch.has-hover ? #ffffff12 : transparent;
+    background: current ? #ffffff1c : touch.has-hover ? #ffffff12 : transparent;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 16px;
@@ -116,6 +117,32 @@ component NavItem inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Bascule du lecteur : dessinée au trait quand elle est éteinte, remplie (ou entourée) quand elle est allumée.
+component ToggleButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> on: false;
+    // Le dessin lui-même se remplit quand la bascule est allumée (cœur).
+    in property <bool> heart: false;
+    callback clicked();
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: on && !heart ? #ffffff2e : touch.has-hover ? #ffffff18 : transparent;
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.heart ? (root.on ? #ffffff : transparent) : (root.on ? #ffffff : #f6f6f890);
+        stroke: root.heart && !root.on ? #f6f6f890 : transparent;
+        stroke-width: 1.6px;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <length> size: 40px;
@@ -157,7 +184,23 @@ export component MainWindow inherits Window {
     in property <bool> playing: false;
     in property <float> progress: 0;
     in property <string> time-text;
-    in property <float> volume: 1;
+    in-out property <float> volume: 1;
+    in property <bool> shuffle: false;
+    in property <bool> repeat: false;
+    in property <bool> liked: false;
+    // Volet de droite : "", "queue" (file d'attente) ou "lyrics" (paroles).
+    in-out property <string> panel: "";
+    in property <[Row]> queue-rows;
+    in property <int> queue-index: -1;
+    in property <[string]> lyric-lines;
+    in property <int> lyric-current: -1;
+    in property <string> lyrics-status;
+    callback toggle-shuffle();
+    callback toggle-repeat();
+    callback toggle-like();
+    callback jump(int);
+    callback seek-lyric(int);
+    callback track-ended();
     // Page affichée : "home", "search" ou "list" (album, playlist, titres aimés).
     in property <string> page: "home";
     in property <bool> library-active: false;
@@ -397,19 +440,67 @@ export component MainWindow inherits Window {
         }
     }
 
+    // Volet de droite : file d'attente ou paroles
+    if root.logged-in && root.panel != "" : Rectangle {
+        x: parent.width - self.width;
+        y: 0;
+        width: 360px;
+        height: parent.height - 92px;
+        background: #121218f4;
+        // Les clics ne traversent pas le volet.
+        TouchArea { }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text { text: root.panel == "queue" ? "File d'attente" : "Paroles"; color: #ffffff; font-size: 20px; font-weight: 700; }
+            if root.panel == "queue" : ListView {
+                for entry[index] in root.queue-rows : TrackRow {
+                    item: entry;
+                    number: index + 1;
+                    current: index == root.queue-index;
+                    clicked => { root.jump(index); }
+                }
+            }
+            if root.panel == "lyrics" && root.lyrics-status != "" : Text { text: root.lyrics-status; color: #f6f6f8a8; font-size: 14px; wrap: word-wrap; }
+            if root.panel == "lyrics" : lyrics-view := Flickable {
+                content-height: root.lyric-lines.length * 52px + self.height / 2;
+                // La ligne chantée reste au tiers de la hauteur.
+                content-y: min(0px, self.height / 3 - max(0, root.lyric-current) * 52px);
+                animate content-y { duration: 350ms; easing: ease-out; }
+                for line[index] in root.lyric-lines : Rectangle {
+                    x: 0;
+                    y: index * 52px;
+                    width: lyrics-view.width;
+                    height: 52px;
+                    Text {
+                        width: parent.width - 8px;
+                        height: parent.height;
+                        text: line;
+                        color: index == root.lyric-current ? #ffffff : root.lyric-current < 0 ? #f6f6f8d0 : #f6f6f860;
+                        font-size: index == root.lyric-current ? 17px : 15px;
+                        font-weight: index == root.lyric-current ? 700 : 500;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.seek-lyric(index); } }
+                }
+            }
+        }
+    }
+
     // Lecteur
     Rectangle {
         y: parent.height - self.height;
         height: 92px;
         x: 232px;
         width: parent.width - 232px;
-        background: #14141acc;
-        border-radius: 0px;
+        background: #14141aee;
         visible: root.logged-in;
 
         HorizontalLayout {
             padding: 14px;
-            spacing: 14px;
+            spacing: 12px;
             Image {
                 source: root.now-cover;
                 width: 64px;
@@ -417,20 +508,45 @@ export component MainWindow inherits Window {
                 image-fit: cover;
             }
             VerticalLayout {
-                width: 260px;
+                width: 180px;
                 alignment: center;
                 Text { text: root.now-title; color: #ffffff; font-size: 15px; font-weight: 600; overflow: elide; }
                 Text { text: root.now-artist; color: #f6f6f8a8; font-size: 13px; overflow: elide; }
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 6px;
+                ToggleButton {
+                    icon: "M12 21 C12 21 3 14.5 3 8.5 C3 5.5 5.2 3.5 7.8 3.5 C9.6 3.5 11.2 4.5 12 6 C12.8 4.5 14.4 3.5 16.2 3.5 C18.8 3.5 21 5.5 21 8.5 C21 14.5 12 21 12 21 Z";
+                    heart: true;
+                    on: root.liked;
+                    clicked => { root.toggle-like(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        ToggleButton {
+                            icon: "M3 6 L8 6 L16 16 L18 16 L18 13 L22 17 L18 21 L18 18 L15 18 L7 8 L3 8 Z M3 16 L7 16 L9.2 13.3 L10.5 14.9 L8 18 L3 18 Z M13.5 9.1 L15 6 L18 6 L18 3 L22 7 L18 11 L18 8 L16 8 L14.8 10.7 Z";
+                            on: root.shuffle;
+                            clicked => { root.toggle-shuffle(); }
+                        }
+                    }
                     IconButton { icon: "M20 5 L12 12 L20 19 Z M11 5 L3 12 L11 19 Z"; clicked => { root.previous(); } }
                     IconButton { icon: root.playing ? "M6 4 L10 4 L10 20 L6 20 Z M14 4 L18 4 L18 20 L14 20 Z" : "M7 4 L20 12 L7 20 Z"; big: true; clicked => { root.toggle(); } }
                     IconButton { icon: "M4 5 L12 12 L4 19 Z M13 5 L21 12 L13 19 Z"; clicked => { root.next(); } }
+                    VerticalLayout {
+                        alignment: center;
+                        ToggleButton {
+                            icon: "M7 6 L17 6 L17 3 L22 7 L17 11 L17 8 L9 8 L9 12 L7 12 Z M17 18 L7 18 L7 21 L2 17 L7 13 L7 16 L15 16 L15 12 L17 12 Z";
+                            on: root.repeat;
+                            clicked => { root.toggle-repeat(); }
+                        }
+                    }
                 }
                 HorizontalLayout {
                     spacing: 10px;
@@ -442,6 +558,7 @@ export component MainWindow inherits Window {
                             border-radius: 2px;
                             background: #ffffff26;
                             Rectangle {
+                                x: 0;
                                 width: parent.width * root.progress;
                                 background: #ffffff;
                                 border-radius: 2px;
@@ -452,6 +569,32 @@ export component MainWindow inherits Window {
                         }
                     }
                     Text { text: root.time-text; color: #f6f6f8a8; font-size: 12px; width: 84px; vertical-alignment: center; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 4px;
+                    ToggleButton {
+                        icon: "M4 4 L20 4 L20 6 L4 6 Z M4 9 L15 9 L15 11 L4 11 Z M4 14 L18 14 L18 16 L4 16 Z M4 19 L12 19 L12 21 L4 21 Z";
+                        on: root.panel == "lyrics";
+                        clicked => { root.panel = root.panel == "lyrics" ? "" : "lyrics"; }
+                    }
+                    ToggleButton {
+                        icon: "M3 5 L6 5 L6 8 L3 8 Z M9 5 L21 5 L21 8 L9 8 Z M3 11 L6 11 L6 14 L3 14 Z M9 11 L21 11 L21 14 L9 14 Z M3 17 L6 17 L6 20 L3 20 Z M9 17 L21 17 L21 20 L9 20 Z";
+                        on: root.panel == "queue";
+                        clicked => { root.panel = root.panel == "queue" ? "" : "queue"; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Slider {
+                            width: 100px;
+                            minimum: 0;
+                            maximum: 1;
+                            value: root.volume;
+                            changed(v) => { root.volume = v; root.set-volume(v); }
+                        }
+                    }
                 }
             }
         }
