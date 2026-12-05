@@ -1,6 +1,8 @@
 //! « Lancer avec Windows » : la clé `Run` de l'utilisateur, démarrage discret.
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_NCLBUTTONDOWN};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList, TBPF_NOPROGRESS, TBPF_NORMAL, TBPF_PAUSED};
 
@@ -19,6 +21,17 @@ pub fn launch_at_login(name: &str, on: bool) -> Result<(), String> {
         // Déjà absente : rien à retirer.
         let _ = key.remove_value(name);
         Ok(())
+    }
+}
+
+/// Fenêtre sans cadre : Windows déplace ou redimensionne (`code` : 2 le titre, 10 à 17 les bords).
+pub fn grab(hwnd: HWND, code: i32) {
+    if code != 2 && !(10..=17).contains(&code) {
+        return;
+    }
+    unsafe {
+        let _ = ReleaseCapture();
+        let _ = PostMessageW(Some(hwnd), WM_NCLBUTTONDOWN, WPARAM(code as usize), LPARAM(0));
     }
 }
 

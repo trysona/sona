@@ -41,7 +41,7 @@ impl Pet {
         let kicks = self.beats.take(position);
         let tab = ui.get_tab();
         let docked = !tab.is_empty();
-        let shown = ui.get_logged_in() && (docked || ui.get_page() == "home") && ui.window().is_visible() && !ui.window().is_minimized();
+        let shown = ui.get_logged_in() && !ui.get_mobile() && (docked || ui.get_page() == "home") && ui.window().is_visible() && !ui.window().is_minimized();
         if ui.get_sonami_visible() != shown {
             ui.set_sonami_visible(shown);
         }
