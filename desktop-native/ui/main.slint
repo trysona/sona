@@ -98,6 +98,9 @@ export component MainWindow inherits Window {
 
     callback login();
     callback navigate(string);
+    in property <[string]> list-tabs;
+    in property <int> list-tab;
+    callback pick-tab(int);
     callback search(string);
     callback open-row(int);
     callback play-all();
@@ -217,6 +220,9 @@ export component MainWindow inherits Window {
             status: root.list-status;
             shelves: root.list-shelves;
             rows: root.rows;
+            tabs: root.list-tabs;
+            tab: root.list-tab;
+            pick-tab(i) => { root.pick-tab(i); }
             search(q) => { root.search(q); }
             play-all => { root.play-all(); }
             open-row(i) => { root.open-row(i); }
@@ -304,7 +310,7 @@ export component MainWindow inherits Window {
             padding-top: 9px;
             RailButton { label: "Accueil"; icon: Icons.home; active: root.page == "home"; activated => { root.tab = ""; root.navigate("home"); } }
             RailButton { label: "Recherche"; icon: Icons.search; active: root.page == "search"; activated => { root.navigate("search"); } }
-            RailButton { label: "Radio"; icon: Icons.radio; active: root.section == "radio" && root.page == "soon"; activated => { root.navigate("radio"); } }
+            RailButton { label: "Radio"; icon: Icons.radio; active: root.section == "radio" && root.page == "list"; activated => { root.navigate("radio"); } }
             RailButton { label: "Bibliothèque"; icon: Icons.library; active: root.page == "list" && root.library-active; activated => { root.navigate("library"); } }
             RailButton { label: "Réglages"; icon: Icons.settings; active: root.page == "settings"; activated => { root.navigate("settings"); } }
         }

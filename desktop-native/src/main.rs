@@ -317,6 +317,7 @@ fn clear_list(ui: &MainWindow, status: &str) {
     ui.set_list_cover(Default::default());
     ui.set_list_status(status.into());
     ui.set_list_shelves(shelf_model(Vec::new()));
+    ui.set_list_tabs(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
 }
 
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
@@ -327,6 +328,11 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
         let search = matches!(request, lists::Request::Search(_));
         ui.set_page(if search { "search" } else { "list" }.into());
         ui.set_library_active(matches!(request, lists::Request::Library));
+        ui.set_section(request.section().into());
+        if let lists::Request::Stats(period) = request {
+            ui.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
+            ui.set_list_tab(period as i32);
+        }
     }
     let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
     handle.spawn(async move {
@@ -810,6 +816,13 @@ fn main() {
                         open_list(&weak, &shared, &handle, lists::Request::Artist { source: source.into(), id: id.into() });
                     }
                 }
+                Some(("rad", radio)) => open_list(&weak, &shared, &handle, lists::Request::Radio(radio.into())),
+                Some(("ami", friend)) => {
+                    if let Ok(friend) = friend.parse() {
+                        open_list(&weak, &shared, &handle, lists::Request::Friend(friend));
+                    }
+                }
+                Some(("q", query)) => open_list(&weak, &shared, &handle, lists::Request::Search(query.into())),
                 Some(("rel", release)) => {
                     if let Some((source, album)) = release.split_once('/') {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: source.into(), id: album.into() });
@@ -823,16 +836,13 @@ fn main() {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_navigate(move |page| match page.as_str() {
             "library" => open_list(&weak, &shared, &handle, lists::Request::Library),
-            section @ ("radio" | "stats" | "friends" | "party" | "lock") => {
+            "radio" => open_list(&weak, &shared, &handle, lists::Request::Radios),
+            "stats" => open_list(&weak, &shared, &handle, lists::Request::Stats(0)),
+            "friends" => open_list(&weak, &shared, &handle, lists::Request::Friends),
+            section @ ("party" | "lock") => {
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
                 if let Some(ui) = weak.upgrade() {
-                    let title = match section {
-                        "radio" => "Radio",
-                        "stats" => "Statistiques",
-                        "friends" => "Amis",
-                        "party" => "Écoute ensemble",
-                        _ => "Verrou",
-                    };
+                    let title = if section == "party" { "Écoute ensemble" } else { "Verrou" };
                     ui.set_section(section.into());
                     ui.set_section_title(title.into());
                     ui.set_page("soon".into());
@@ -848,6 +858,10 @@ fn main() {
                 }
             }
         });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_pick_tab(move |period| open_list(&weak, &shared, &handle, lists::Request::Stats(period.max(0) as usize)));
     }
     {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
@@ -1358,6 +1372,15 @@ fn main() {
             if std::env::var_os("SONA_ALL").is_some_and(|v| !v.is_empty()) {
                 window.set_all_mixes(true);
                 window.set_all_recents(true);
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "list") {
+                window.set_section("stats".into());
+                window.set_list_title("Statistiques".into());
+                window.set_list_subtitle("Cette semaine · 128 écoutes · 402 minutes · 31 artistes".into());
+                window.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
+                let cards = (1..=6).map(|i| card(format!("art:essai/{i}"), &format!("Artiste {i}"), "12 écoutes".into())).collect::<Vec<_>>();
+                window.set_list_shelves(shelf_model(vec![("Tes artistes".into(), cards)]));
+                window.set_rows(ModelRc::new(VecModel::from(lock(&shared.queue).tracks().iter().map(row).collect::<Vec<_>>())));
             }
             if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
                 let cards = |kind: &str| (1..=14).map(|i| card(format!("art:essai/{i}"), &format!("{kind} {i}"), "Essai".into())).collect::<Vec<_>>();

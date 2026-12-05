@@ -103,6 +103,10 @@ export component ListPage inherits VerticalLayout {
     in property <string> status;
     in property <[Shelf]> shelves;
     in property <[Row]> rows;
+    // Choix en tête de page (périodes des statistiques).
+    in property <[string]> tabs;
+    in property <int> tab;
+    callback pick-tab(int);
     callback search(string);
     callback play-all();
     callback open-row(int);
@@ -119,15 +123,24 @@ export component ListPage inherits VerticalLayout {
         init => { self.focus(); }
     }
     if !root.searching : HorizontalLayout {
-        height: 150px;
+        height: root.cover.width > 0 ? 150px : root.rows.length > 0 ? 128px : 80px;
         spacing: 22px;
-        Rectangle { width: 150px; border-radius: 6px; background: Theme.active; Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; } }
+        if root.cover.width > 0 : Rectangle { width: 150px; border-radius: 6px; background: Theme.active; Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; } }
         VerticalLayout {
             alignment: end;
             spacing: 8px;
             Text { text: root.title; color: Theme.chrome; font-size: 44px; font-weight: 800; letter-spacing: -1.8px; overflow: elide; }
             Text { text: root.subtitle; color: Theme.muted; font-size: 14px; font-weight: 500; overflow: elide; }
-            HorizontalLayout { alignment: start; SolidButton { text: "Lecture"; activated => { root.play-all(); } } }
+            if root.rows.length > 0 : HorizontalLayout { alignment: start; SolidButton { text: "Lecture"; activated => { root.play-all(); } } }
+        }
+    }
+    if root.tabs.length > 0 : HorizontalLayout {
+        alignment: start;
+        spacing: 18px;
+        for name[i] in root.tabs : TextLink {
+            text: name;
+            active: i == root.tab;
+            activated => { root.pick-tab(i); }
         }
     }
     if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 13px; }

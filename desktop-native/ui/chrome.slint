@@ -90,7 +90,7 @@ export component SideRail inherits Rectangle {
                 holds-sonami: root.tab == "search" && root.sonami-arrived; activated => { root.go("search"); }
             }
             b-radio := RailButton {
-                label: "Radio"; icon: Icons.radio; open: root.open; active: root.page == "soon" && root.section == "radio";
+                label: "Radio"; icon: Icons.radio; open: root.open; active: root.page == "list" && root.section == "radio";
                 holds-sonami: root.tab == "radio" && root.sonami-arrived; activated => { root.go("radio"); }
             }
             RailLine { }
@@ -99,12 +99,12 @@ export component SideRail inherits Rectangle {
                 holds-sonami: root.tab == "library" && root.sonami-arrived; activated => { root.go("library"); }
             }
             b-stats := RailButton {
-                label: "Statistiques"; icon: Icons.stats; open: root.open; active: root.page == "soon" && root.section == "stats";
+                label: "Statistiques"; icon: Icons.stats; open: root.open; active: root.page == "list" && root.section == "stats";
                 holds-sonami: root.tab == "stats" && root.sonami-arrived; activated => { root.go("stats"); }
             }
             RailLine { }
             b-friends := RailButton {
-                label: "Amis"; icon: Icons.friends; open: root.open; active: root.page == "soon" && root.section == "friends";
+                label: "Amis"; icon: Icons.friends; open: root.open; active: root.page == "list" && root.section == "friends";
                 holds-sonami: root.tab == "friends" && root.sonami-arrived; activated => { root.go("friends"); }
             }
             b-party := RailButton {

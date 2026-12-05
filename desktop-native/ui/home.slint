@@ -83,10 +83,11 @@ export component RecentRow inherits Pressable {
 
 export component TextLink inherits Pressable {
     in property <string> text;
+    in property <bool> active: false;
     label: root.text;
     width: words.preferred-width + 8px;
     height: 24px;
-    words := Text { text: root.text; color: root.hovered ? Theme.text : Theme.muted; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-alignment: center; }
+    words := Text { text: root.text; color: root.hovered || root.active ? Theme.text : Theme.muted; font-size: 13px; font-weight: root.active ? 800 : 500; vertical-alignment: center; horizontal-alignment: center; }
 }
 
 export component SolidButton inherits Pressable {
