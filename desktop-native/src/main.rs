@@ -35,6 +35,7 @@ mod remote;
 #[path = "../../desktop-rs/src/settings.rs"]
 mod settings;
 mod tray;
+mod update;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -1456,7 +1457,34 @@ fn main() {
     let hotkeys = Rc::new(RefCell::new(if trial || !shared.settings.bool("globalKeys") { None } else { start_hotkeys(&weak).map_err(|e| eprintln!("{e}")).ok() }));
     window.set_keys_on(shared.settings.bool("globalKeys"));
     window.set_device_name(live::device_name(&shared).into());
-    window.set_version(format!("Sona pour Windows {}", env!("CARGO_PKG_VERSION")).into());
+    window.set_version(format!("Sona pour Windows {}", update::VERSION).into());
+    // Recherche de mise à jour : au démarrage (copie installée seulement) et sur demande dans les réglages.
+    let available: Arc<Mutex<Option<update::Latest>>> = Arc::default();
+    let installed = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("uninstall.exe").is_file())).unwrap_or(false);
+    if installed && !trial {
+        check_update(&weak, &available, &handle);
+    }
+    {
+        let (weak, handle, available) = (weak.clone(), handle.clone(), available.clone());
+        window.on_update(move || {
+            let Some(latest) = lock(&available).clone() else { return check_update(&weak, &available, &handle) };
+            if let Some(ui) = weak.upgrade() {
+                ui.set_update_label("Téléchargement…".into());
+            }
+            let (weak, available) = (weak.clone(), available.clone());
+            handle.spawn(async move {
+                match update::install(&latest).await {
+                    Ok(()) => {
+                        let _ = slint::invoke_from_event_loop(|| drop(slint::quit_event_loop()));
+                    }
+                    Err(e) => {
+                        lock(&available).take();
+                        let _ = weak.upgrade_in_event_loop(move |ui| ui.set_update_label(e.into()));
+                    }
+                }
+            });
+        });
+    }
     {
         let (weak, shared, discord, deck) = (weak.clone(), shared.clone(), discord.clone(), deck.clone());
         window.on_setting(move |key, on| {
@@ -2034,6 +2062,20 @@ fn start_hotkeys(window: &Weak<MainWindow>) -> Result<system::HotKeys, String> {
             _ => ui.invoke_play_previous(),
         });
     })
+}
+
+fn check_update(window: &Weak<MainWindow>, available: &Arc<Mutex<Option<update::Latest>>>, handle: &tokio::runtime::Handle) {
+    let (window, available) = (window.clone(), available.clone());
+    handle.spawn(async move {
+        let found = update::check().await;
+        let label = match &found {
+            Ok(Some(latest)) => format!("Installer Sona {}", latest.version),
+            Ok(None) => "Sona est à jour".into(),
+            Err(e) => e.clone(),
+        };
+        *lock(&available) = found.ok().flatten();
+        let _ = window.upgrade_in_event_loop(move |ui| ui.set_update_label(label.into()));
+    });
 }
 
 /// La fenêtre s'en va : Sona reste près de l'horloge, ou quitte si on l'a demandé ainsi.

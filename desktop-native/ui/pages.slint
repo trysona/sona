@@ -227,6 +227,8 @@ export component SettingsPage inherits Flickable {
     in property <string> version;
     callback setting(string, bool);
     callback rename-device(string);
+    in property <string> update-label;
+    callback update();
     callback logout();
     content-height: lines.preferred-height;
     lines := VerticalLayout {
@@ -250,6 +252,7 @@ export component SettingsPage inherits Flickable {
             alignment: start;
             spacing: 16px;
             OutlineButton { text: "Se déconnecter"; activated => { root.logout(); } }
+            OutlineButton { text: root.update-label; activated => { root.update(); } }
             Text { text: root.version; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
         }
     }

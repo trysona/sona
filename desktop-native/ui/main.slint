@@ -76,6 +76,8 @@ export component MainWindow inherits Window {
     in property <string> discord-status;
     in property <string> device-name;
     in property <string> version;
+    in property <string> update-label: "Chercher une mise à jour";
+    callback update();
 
     // ── Menu ──
     in property <bool> menu-visible: false;
@@ -289,6 +291,8 @@ export component MainWindow inherits Window {
             setting(k, v) => { root.setting(k, v); }
             rename-device(n) => { root.rename-device(n); }
             logout => { root.logout(); }
+            update-label: root.update-label;
+            update => { root.update(); }
         }
 
         if root.logged-in && root.page == "party" : PartyPage {
