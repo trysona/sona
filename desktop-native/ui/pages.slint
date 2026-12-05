@@ -107,6 +107,12 @@ export component ListPage inherits VerticalLayout {
     in property <[string]> tabs;
     in property <int> tab;
     callback pick-tab(int);
+    // Playlist : nouveau nom et suppression (en deux clics).
+    in property <bool> editable;
+    callback rename(string);
+    callback remove();
+    property <bool> confirming: false;
+    changed title => { root.confirming = false; }
     callback search(string);
     callback play-all();
     callback open-row(int);
@@ -141,6 +147,19 @@ export component ListPage inherits VerticalLayout {
             text: name;
             active: i == root.tab;
             activated => { root.pick-tab(i); }
+        }
+    }
+    if root.editable : HorizontalLayout {
+        alignment: start;
+        spacing: 18px;
+        LineEdit { width: 320px; accessible-label: "Renommer la playlist"; placeholder-text: "Nouveau nom, puis Entrée"; accepted(name) => { root.rename(name); self.text = ""; } }
+        VerticalLayout {
+            alignment: center;
+            TextLink {
+                text: root.confirming ? "Confirmer la suppression" : "Supprimer la playlist";
+                active: root.confirming;
+                activated => { if root.confirming { root.confirming = false; root.remove(); } else { root.confirming = true; } }
+            }
         }
     }
     if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 13px; }

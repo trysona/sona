@@ -167,6 +167,16 @@ pub async fn get<T: serde::de::DeserializeOwned>(path: &str, token: &str) -> Res
 
 /// Un envoi (écoute, « en train d'écouter », j'aime). La réponse n'est pas lue.
 pub async fn send(method: reqwest::Method, path: &str, token: &str, body: Option<serde_json::Value>) -> Result<(), ApiError> {
+    request(method, path, token, body).await.map(drop)
+}
+
+/// Une création : le serveur rend ce qu'il a fait.
+pub async fn create(path: &str, token: &str, body: serde_json::Value) -> Result<serde_json::Value, ApiError> {
+    let response = request(reqwest::Method::POST, path, token, Some(body)).await?;
+    response.json().await.map_err(|e| ApiError::Other(format!("Réponse illisible : {e}")))
+}
+
+async fn request(method: reqwest::Method, path: &str, token: &str, body: Option<serde_json::Value>) -> Result<reqwest::Response, ApiError> {
     let mut request = http().request(method, format!("{}{path}", config().server)).bearer_auth(token);
     if let Some(body) = body {
         request = request.json(&body);
@@ -175,7 +185,7 @@ pub async fn send(method: reqwest::Method, path: &str, token: &str, body: Option
     match response.status().as_u16() {
         401 => Err(ApiError::Unauthorized),
         code if !response.status().is_success() => Err(ApiError::Other(format!("Erreur {code}"))),
-        _ => Ok(()),
+        _ => Ok(response),
     }
 }
 

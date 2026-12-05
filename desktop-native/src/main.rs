@@ -106,6 +106,8 @@ struct Shared {
     armed_seek: Mutex<Option<f64>>,
     /// Les titres de la liste affichée.
     view: Mutex<Vec<Track>>,
+    /// La dernière liste demandée : radio en cours d'écoute, playlist à renommer.
+    listed: Mutex<Option<lists::Request>>,
     /// Change à chaque page demandée : une réponse arrivée en retard est ignorée.
     ticket: AtomicU64,
 }
@@ -317,7 +319,48 @@ fn clear_list(ui: &MainWindow, status: &str) {
     ui.set_list_cover(Default::default());
     ui.set_list_status(status.into());
     ui.set_list_shelves(shelf_model(Vec::new()));
+    ui.set_list_editable(false);
     ui.set_list_tabs(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+}
+
+fn refresh_pins(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle) {
+    let (window, shared, handle) = (window.clone(), shared.clone(), handle.clone());
+    let _ = window.clone().upgrade_in_event_loop(move |_| {
+        let home = lock(&shared.home).clone();
+        write_cached_home(&shared.dir, &home);
+        show_home(&window, &shared, &home, &handle);
+    });
+}
+
+/// Renomme (`Some`) ou supprime (`None`) la playlist affichée.
+fn edit_playlist(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::runtime::Handle, name: Option<String>) {
+    let Some(lists::Request::Playlist(id)) = lock(&shared.listed).clone() else { return };
+    let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
+    handle.spawn(async move {
+        let Some(token) = shared.token().await else { return };
+        let path = format!("/me/playlists/{}", api::encode(&id));
+        let (method, body) = match &name {
+            Some(name) => (reqwest::Method::PATCH, Some(serde_json::json!({ "name": name }))),
+            None => (reqwest::Method::DELETE, None),
+        };
+        if let Err(e) = api::send(method, &path, &token, body).await {
+            let message = e.to_string();
+            let _ = window.upgrade_in_event_loop(move |ui| ui.set_list_status(message.into()));
+            return;
+        }
+        {
+            let mut home = lock(&shared.home);
+            match &name {
+                Some(name) => home.playlists.iter_mut().filter(|p| p.id == id).for_each(|p| p.name = name.clone()),
+                None => home.playlists.retain(|p| p.id != id),
+            }
+        }
+        refresh_pins(&window, &shared, &runtime);
+        let _ = window.upgrade_in_event_loop(move |ui| match name {
+            Some(name) => ui.set_list_title(name.into()),
+            None => ui.invoke_navigate("library".into()),
+        });
+    });
 }
 
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
@@ -329,6 +372,8 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
         ui.set_page(if search { "search" } else { "list" }.into());
         ui.set_library_active(matches!(request, lists::Request::Library));
         ui.set_section(request.section().into());
+        ui.set_list_editable(matches!(request, lists::Request::Playlist(_)));
+        *lock(&shared.listed) = Some(request.clone());
         if let lists::Request::Stats(period) = request {
             ui.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
             ui.set_list_tab(period as i32);
@@ -517,6 +562,39 @@ impl Ui {
         });
     }
 
+    /// Joue la liste affichée ; si c'est une radio, elle se rechargera toute seule.
+    fn play_view(&self, index: usize) {
+        let tracks = lock(&self.shared.view).clone();
+        let radio = match &*lock(&self.shared.listed) {
+            Some(lists::Request::Radio(id)) => Some(id.clone()),
+            _ => None,
+        };
+        if index >= tracks.len() {
+            return;
+        }
+        self.play_list(tracks, index);
+        lock(&self.shared.queue).radio = radio;
+        self.refill_radio();
+    }
+
+    fn refill_radio(&self) {
+        let Some(radio) = lock(&self.shared.queue).refill() else { return };
+        let (shared, window, handle) = (self.shared.clone(), self.window.clone(), self.handle.clone());
+        self.handle.spawn(async move {
+            let Some(token) = shared.token().await else { return };
+            let Ok(listing) = lists::fetch(&lists::Request::Radio(radio.clone()), &token).await else { return };
+            {
+                let mut queue = lock(&shared.queue);
+                if queue.radio.as_ref() != Some(&radio) {
+                    return;
+                }
+                queue.extend_new(listing.tracks);
+            }
+            shared.changed.notify_one();
+            let _ = window.upgrade_in_event_loop(move |ui| Ui { window: ui.as_weak(), shared, handle }.show_queue());
+        });
+    }
+
     /// Joue le titre de rang `index` dans la file.
     fn play_at(&self, index: usize) {
         let track = {
@@ -531,6 +609,7 @@ impl Ui {
         send(&self.shared, &self.handle, reqwest::Method::POST, "/plays/now".into(), Some(listening.now_playing()));
         *lock(&self.shared.listening) = Some(listening);
         self.show_queue();
+        self.refill_radio();
         self.load_lyrics(track.clone());
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
@@ -640,6 +719,7 @@ fn main() {
         wanted_seek: Default::default(),
         armed_seek: Default::default(),
         view: Default::default(),
+        listed: Default::default(),
         ticket: AtomicU64::new(0),
     });
     if std::env::args().any(|a| a == "--register-protocol") {
@@ -873,18 +953,12 @@ fn main() {
         });
     }
     {
-        let (ui, shared) = (ui.clone(), shared.clone());
-        window.on_open_row(move |index| {
-            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            ui.play_list(tracks, index.max(0) as usize);
-        });
+        let ui = ui.clone();
+        window.on_open_row(move |index| ui.play_view(index.max(0) as usize));
     }
     {
-        let (ui, shared) = (ui.clone(), shared.clone());
-        window.on_play_all(move || {
-            let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            ui.play_list(tracks, 0);
-        });
+        let ui = ui.clone();
+        window.on_play_all(move || ui.play_view(0));
     }
     {
         let (ui, shared) = (ui.clone(), shared.clone());
@@ -980,6 +1054,24 @@ fn main() {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: track.source.clone(), id });
                     }
                 }
+                menu::Action::NewPlaylist => {
+                    let body = serde_json::json!({ "name": track.title, "tracks": [track] });
+                    let (shared, weak, runtime) = (shared.clone(), weak.clone(), handle.clone());
+                    handle.spawn(async move {
+                        let Some(token) = shared.token().await else { return };
+                        match api::create("/me/playlists", &token, body).await {
+                            Ok(made) => {
+                                let Ok(playlist) = serde_json::from_value::<api::Playlist>(made) else { return };
+                                let id = playlist.id.clone();
+                                lock(&shared.home).playlists.insert(0, playlist);
+                                refresh_pins(&weak, &shared, &runtime);
+                                // On l'ouvre : le nom (celui du titre) s'y change tout de suite.
+                                let _ = weak.upgrade_in_event_loop(move |ui| ui.invoke_open_card(format!("pl:{id}").into()));
+                            }
+                            Err(e) => eprintln!("nouvelle playlist : {e}"),
+                        }
+                    });
+                }
                 menu::Action::AddTo(playlist) => {
                     let path = format!("/me/playlists/{}/tracks", api::encode(&playlist));
                     send(&shared, &handle, reqwest::Method::POST, path, Some(menu::add_body(&track)));
@@ -987,6 +1079,19 @@ fn main() {
             }
             shared.changed.notify_one();
         });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_rename_playlist(move |name| {
+            let name = name.trim().to_string();
+            if !name.is_empty() {
+                edit_playlist(&weak, &shared, &handle, Some(name));
+            }
+        });
+    }
+    {
+        let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
+        window.on_delete_playlist(move || edit_playlist(&weak, &shared, &handle, None));
     }
     {
         let (weak, dir) = (weak.clone(), dir.clone());
@@ -1374,6 +1479,7 @@ fn main() {
                 window.set_all_recents(true);
             }
             if std::env::var("SONA_PAGE").is_ok_and(|p| p == "list") {
+                window.set_list_editable(std::env::var_os("SONA_EDIT").is_some());
                 window.set_section("stats".into());
                 window.set_list_title("Statistiques".into());
                 window.set_list_subtitle("Cette semaine · 128 écoutes · 402 minutes · 31 artistes".into());

@@ -20,6 +20,8 @@ pub struct Queue {
     ordered: Option<Vec<Track>>,
     pub shuffle: bool,
     pub repeat: bool,
+    /// La station qui alimente la file ; toute nouvelle file l'oublie.
+    pub radio: Option<String>,
 }
 
 fn same(a: &Track, b: &Track) -> bool {
@@ -51,7 +53,22 @@ impl Queue {
     }
 
     /// Nouvelle liste à jouer à partir de `index`.
+    /// La radio à relancer quand il ne reste plus que deux titres à venir.
+    pub fn refill(&self) -> Option<String> {
+        self.radio.clone().filter(|_| self.index + 3 >= self.tracks.len())
+    }
+
+    /// Ajoute les titres d'un nouveau tirage qui ne sont pas déjà dans la file.
+    pub fn extend_new(&mut self, tracks: Vec<Track>) {
+        for track in tracks {
+            if !self.tracks.iter().any(|t| same(t, &track)) {
+                self.append(track);
+            }
+        }
+    }
+
     pub fn set(&mut self, tracks: Vec<Track>, index: usize) {
+        self.radio = None;
         self.index = index.min(tracks.len().saturating_sub(1));
         self.tracks = tracks;
         self.ordered = None;
@@ -142,6 +159,21 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn radio_sans_fin() {
+        let t = |id: &str| crate::api::Track { source: "d".into(), source_id: id.into(), ..Default::default() };
+        let mut q = super::Queue::default();
+        q.set(vec![t("1"), t("2"), t("3"), t("4")], 0);
+        q.radio = Some("7".into());
+        assert_eq!(q.refill(), None);
+        q.jump(1);
+        assert_eq!(q.refill().as_deref(), Some("7"));
+        q.extend_new(vec![t("4"), t("5")]);
+        assert_eq!(q.tracks().len(), 5);
+        q.set(vec![t("9")], 0);
+        assert_eq!(q.refill(), None);
+    }
+
     use super::*;
 
     fn tracks(n: usize) -> Vec<Track> {

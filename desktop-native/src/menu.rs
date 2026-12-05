@@ -13,10 +13,11 @@ pub enum Action {
     Album,
     Remove,
     AddTo(String),
+    NewPlaylist,
 }
 
 /// Au-delà, le menu ne tiendrait plus dans la fenêtre.
-const PLAYLISTS: usize = 10;
+const PLAYLISTS: usize = 9;
 
 /// Les lignes proposées pour ce titre, dans l'ordre. `queued` : le menu vient de la file d'attente.
 pub fn entries(track: &Track, liked: bool, queued: bool, playlists: &[Playlist]) -> Vec<(String, Action)> {
@@ -34,6 +35,7 @@ pub fn entries(track: &Track, liked: bool, queued: bool, playlists: &[Playlist])
     if queued {
         items.push(("Retirer de la file".into(), Action::Remove));
     }
+    items.push(("Nouvelle playlist avec ce titre".into(), Action::NewPlaylist));
     items.extend(
         playlists
             .iter()
@@ -57,12 +59,12 @@ mod tests {
     fn lignes_selon_le_titre() {
         let mut t = Track::default();
         let short: Vec<Action> = entries(&t, false, false, &[]).into_iter().map(|e| e.1).collect();
-        assert_eq!(short, [Action::PlayNext, Action::Append, Action::Like]);
+        assert_eq!(short, [Action::PlayNext, Action::Append, Action::Like, Action::NewPlaylist]);
         t.artist_source_id = Some("1".into());
         t.album_source_id = Some("2".into());
         let many: Vec<Playlist> = (0..30).map(|i| Playlist { id: i.to_string(), name: "P".into(), ..Default::default() }).collect();
         let full = entries(&t, true, true, &many);
         assert_eq!(full[2].0, "Retirer des titres aimés");
-        assert_eq!(full.len(), 6 + PLAYLISTS);
+        assert_eq!(full.len(), 7 + PLAYLISTS);
     }
 }

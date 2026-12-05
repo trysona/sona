@@ -101,6 +101,9 @@ export component MainWindow inherits Window {
     in property <[string]> list-tabs;
     in property <int> list-tab;
     callback pick-tab(int);
+    in property <bool> list-editable;
+    callback rename-playlist(string);
+    callback delete-playlist();
     callback search(string);
     callback open-row(int);
     callback play-all();
@@ -140,6 +143,28 @@ export component MainWindow inherits Window {
     property <length> rail-width: root.mobile || !root.logged-in ? 0px : rail.width;
     property <length> bottom: root.logged-in ? (root.mobile ? 136px : 72px) : 0px;
     property <length> drawer: root.panel == "" ? 0px : 360px;
+
+    forward-focus: shortcuts;
+    // De retour d'une page à champ de saisie, le clavier revient aux raccourcis.
+    changed page => { if root.page != "search" { shortcuts.focus(); } }
+
+    shortcuts := FocusScope {
+    x: 0;
+    y: 0;
+    width: root.width;
+    height: root.height;
+    focus-on-click: false;
+    key-pressed(event) => {
+        if event.text == " " { root.toggle(); return accept; }
+        if event.modifiers.control && event.text == Key.RightArrow { root.next(); return accept; }
+        if event.modifiers.control && event.text == Key.LeftArrow { root.previous(); return accept; }
+        if event.modifiers.control && (event.text == "f" || event.text == "F") { root.tab = "search"; root.navigate("search"); return accept; }
+        if event.text == Key.Escape {
+            if root.menu-visible { root.menu-pick(-1); } else { root.panel = ""; }
+            return accept;
+        }
+        reject
+    }
 
     // Le fond : un dégradé sur les 420 premiers pixels, puis uni.
     Rectangle { x: 0; y: 0; width: parent.width; height: 420px; background: @linear-gradient(180deg, #171717 0%, #0a0a0a 100%); }
@@ -223,6 +248,9 @@ export component MainWindow inherits Window {
             tabs: root.list-tabs;
             tab: root.list-tab;
             pick-tab(i) => { root.pick-tab(i); }
+            editable: root.list-editable;
+            rename(name) => { root.rename-playlist(name); }
+            remove => { root.delete-playlist(); }
             search(q) => { root.search(q); }
             play-all => { root.play-all(); }
             open-row(i) => { root.open-row(i); }
@@ -370,5 +398,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
     }
 }
