@@ -1,6 +1,6 @@
 // Sona pour Windows, 100 % Rust : l'interface (Slint). Toutes les longueurs sont logiques (Slint gère le zoom Windows).
 
-import { LineEdit, ListView, Slider } from "std-widgets.slint";
+import { LineEdit, ListView, Slider, Switch } from "std-widgets.slint";
 
 export struct Card {
     id: string,
@@ -143,6 +143,32 @@ component ToggleButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Une ligne des réglages : ce que c'est, et l'interrupteur.
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in-out property <bool> on;
+    callback changed(bool);
+    height: 66px;
+    border-radius: 12px;
+    background: #ffffff0a;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text { text: root.title; color: #f6f6f8; font-size: 14px; font-weight: 600; }
+            Text { text: root.hint; color: #f6f6f8a8; font-size: 12px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch { checked <=> root.on; toggled => { root.changed(self.checked); } }
+        }
+    }
+}
+
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <length> size: 40px;
@@ -201,6 +227,17 @@ export component MainWindow inherits Window {
     callback jump(int);
     callback seek-lyric(int);
     callback track-ended();
+    // ── Réglages ──
+    in-out property <bool> close-to-tray: true;
+    in-out property <bool> launch-at-login: false;
+    in-out property <bool> discord-on: true;
+    in-out property <bool> deck-on: true;
+    in property <string> discord-status;
+    in property <string> device-name;
+    in property <string> version;
+    callback setting(string, bool);
+    callback rename-device(string);
+    callback logout();
     // Commande venue de Sona Connect ou du Stream Deck (texte JSON).
     callback remote-command(string);
     // Page affichée : "home", "search" ou "list" (album, playlist, titres aimés).
@@ -299,6 +336,12 @@ export component MainWindow inherits Window {
                     holds-sonami: root.tab == "library" && root.sonami-arrived;
                     clicked => { root.tab = "library"; root.navigate("library"); }
                 }
+                NavItem {
+                    label: "Réglages";
+                    icon: "M3 6 L14 6 L14 4 L17 4 L17 6 L21 6 L21 8 L17 8 L17 10 L14 10 L14 8 L3 8 Z M3 16 L7 16 L7 14 L10 14 L10 16 L21 16 L21 18 L10 18 L10 20 L7 20 L7 18 L3 18 Z";
+                    active: root.page == "settings";
+                    clicked => { root.tab = ""; root.navigate("settings"); }
+                }
             }
         }
 
@@ -342,7 +385,63 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.logged-in && root.page != "home" : VerticalLayout {
+            if root.logged-in && root.page == "settings" : Flickable {
+                content-height: prefs.preferred-height;
+                prefs := VerticalLayout {
+                    padding-left: 32px;
+                    padding-right: 24px;
+                    padding-top: 28px;
+                    padding-bottom: 120px;
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "Réglages"; color: #ffffff; font-size: 34px; font-weight: 800; }
+                    SettingRow {
+                        title: "Continuer en arrière-plan";
+                        hint: "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge.";
+                        on <=> root.close-to-tray;
+                        changed(v) => { root.setting("closeToTray", v); }
+                    }
+                    SettingRow {
+                        title: "Lancer avec Windows";
+                        hint: "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone.";
+                        on <=> root.launch-at-login;
+                        changed(v) => { root.setting("launchAtLogin", v); }
+                    }
+                    SettingRow {
+                        title: "Statut Discord";
+                        hint: root.discord-status;
+                        on <=> root.discord-on;
+                        changed(v) => { root.setting("discordEnabled", v); }
+                    }
+                    SettingRow {
+                        title: "Plugin Stream Deck";
+                        hint: "Le plugin Sona pilote la lecture sur ce PC.";
+                        on <=> root.deck-on;
+                        changed(v) => { root.setting("remoteEnabled", v); }
+                    }
+                    Text { text: "Nom dans Sona Connect"; color: #f6f6f8a8; font-size: 13px; }
+                    LineEdit {
+                        text: root.device-name;
+                        placeholder-text: "PC du salon, puis Entrée";
+                        accepted(name) => { root.rename-device(name); }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 14px;
+                        Rectangle {
+                            width: 180px;
+                            height: 40px;
+                            border-radius: 20px;
+                            background: out-touch.has-hover ? #ffffff2e : #ffffff1a;
+                            Text { text: "Se déconnecter"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            out-touch := TouchArea { clicked => { root.logout(); } }
+                        }
+                        Text { text: root.version; color: #f6f6f86b; font-size: 12px; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            if root.logged-in && root.page != "home" && root.page != "settings" : VerticalLayout {
                 width: parent.width;
                 height: parent.height;
                 padding-left: 32px;
@@ -409,7 +508,7 @@ export component MainWindow inherits Window {
                         }
                         property <length> left: self.absolute-position.x + greeting-text.preferred-width + 24px;
                         property <length> top: self.absolute-position.y - 28px;
-                        property <length> right: self.absolute-position.x + self.width + 16px;
+                        property <length> right: self.absolute-position.x + self.width + 16px - (root.panel == "" ? 0px : 360px);
                         property <length> bottom: self.absolute-position.y + self.height;
                         init => { root.free-left = self.left; root.free-top = self.top; root.free-right = self.right; root.free-bottom = self.bottom; }
                         changed left => { root.free-left = self.left; }
@@ -448,7 +547,7 @@ export component MainWindow inherits Window {
         y: 0;
         width: 360px;
         height: parent.height - 92px;
-        background: #121218f4;
+        background: #121218;
         // Les clics ne traversent pas le volet.
         TouchArea { }
         VerticalLayout {
@@ -497,7 +596,7 @@ export component MainWindow inherits Window {
         height: 92px;
         x: 232px;
         width: parent.width - 232px;
-        background: #14141aee;
+        background: #14141a;
         visible: root.logged-in;
 
         HorizontalLayout {

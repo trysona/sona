@@ -17,6 +17,7 @@ mod pet;
 mod player;
 mod prefs;
 mod queue;
+mod system;
 // Partagés avec la version Tauri : le lien Stream Deck et le fichier de réglages (mêmes clés que l'app Electron).
 #[path = "../../desktop-rs/src/remote.rs"]
 mod remote;
@@ -797,19 +798,82 @@ fn main() {
     let trial = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
     let discord = {
         let _guard = runtime.enter();
-        discord::Discord::new()
+        Rc::new(discord::Discord::new())
     };
     if !trial {
         discord.configure(shared.settings.bool("discordEnabled"), &shared.settings.str("discordClientId"));
         connect::start(weak.clone(), shared.clone(), shared.changed.clone(), &handle);
     }
-    let deck = if trial || !shared.settings.bool("remoteEnabled") { None } else { start_remote(&weak, &shared) };
+    let deck = Rc::new(RefCell::new(if trial || !shared.settings.bool("remoteEnabled") { None } else { start_remote(&weak, &shared) }));
+    // Réglages affichés, et ce qu'ils changent.
+    window.set_close_to_tray(shared.settings.bool("closeToTray"));
+    window.set_launch_at_login(shared.settings.bool("launchAtLogin"));
+    window.set_discord_on(shared.settings.bool("discordEnabled"));
+    window.set_deck_on(shared.settings.bool("remoteEnabled"));
+    window.set_device_name(live::device_name(&shared).into());
+    window.set_version(format!("Sona pour Windows {}", env!("CARGO_PKG_VERSION")).into());
+    {
+        let (weak, shared, discord, deck) = (weak.clone(), shared.clone(), discord.clone(), deck.clone());
+        window.on_setting(move |key, on| {
+            let Some(ui) = weak.upgrade() else { return };
+            match key.as_str() {
+                "launchAtLogin" => {
+                    if let Err(e) = system::launch_at_login(APP_ID, on) {
+                        eprintln!("lancement avec Windows : {e}");
+                        ui.set_launch_at_login(!on);
+                        return;
+                    }
+                }
+                "discordEnabled" if !trial => discord.configure(on, &shared.settings.str("discordClientId")),
+                "remoteEnabled" if !trial => {
+                    let server = if on { start_remote(&weak, &shared) } else { None };
+                    *deck.borrow_mut() = server;
+                }
+                _ => {}
+            }
+            shared.settings.set(key.as_str(), on);
+        });
+    }
+    {
+        let (weak, shared) = (weak.clone(), shared.clone());
+        window.on_rename_device(move |name| {
+            shared.settings.set("deviceName", name.trim().chars().take(60).collect::<String>());
+            if let Some(ui) = weak.upgrade() {
+                ui.set_device_name(live::device_name(&shared).into());
+            }
+            shared.changed.notify_one();
+        });
+    }
+    {
+        let (weak, shared, player, handle) = (weak.clone(), shared.clone(), player.clone(), handle.clone());
+        window.on_logout(move || {
+            player.pause();
+            auth::forget(&shared.dir);
+            let _ = std::fs::remove_file(cache_file(&shared.dir));
+            *lock(&shared.queue) = Default::default();
+            lock(&shared.liked).clear();
+            *lock(&shared.listening) = None;
+            *lock(&shared.home) = Default::default();
+            let forgotten = shared.clone();
+            handle.spawn(async move { *forgotten.session.lock().await = None });
+            if let Some(ui) = weak.upgrade() {
+                ui.set_logged_in(false);
+                ui.set_page("home".into());
+                ui.set_panel("".into());
+                ui.set_now_title("".into());
+                ui.set_now_artist("".into());
+                ui.set_now_cover(Default::default());
+                ui.set_status("Tu es déconnecté.".into());
+            }
+        });
+    }
 
     // Position et état de lecture, paroles, historique : quatre fois par seconde suffisent.
     let timer = slint::Timer::default();
     let tray = Rc::new(RefCell::new(tray::Tray::new()));
     {
         let (weak, player, shared, handle, tray) = (weak.clone(), player.clone(), shared.clone(), handle.clone(), tray.clone());
+        let (discord, deck) = (discord.clone(), deck.clone());
         let mut was_playing = false;
         let (mut shown, mut ticks) = (String::new(), 0u32);
         let mut last_position = 0.0;
@@ -836,7 +900,14 @@ fn main() {
                 shown = signature;
                 shared.changed.notify_one();
             }
-            if let Some(deck) = &deck {
+            if ui.get_page() == "settings" {
+                let s = discord.status();
+                let text = if s["connected"] == true { "« Écoute Sona » sur ton profil : connecté." } else { s["error"].as_str().unwrap_or("« Écoute Sona » sur ton profil Discord.") };
+                if ui.get_discord_status() != text {
+                    ui.set_discord_status(text.into());
+                }
+            }
+            if let Some(deck) = deck.borrow().as_ref() {
                 if news || (state.playing && ticks % 4 == 0) {
                     deck.broadcast(&snapshot);
                 }
@@ -895,8 +966,9 @@ fn main() {
     // Fermer la fenêtre la range près de l'horloge (si l'icône existe) : la musique continue.
     {
         let kept = tray.borrow().is_some();
+        let shared = shared.clone();
         window.window().on_close_requested(move || {
-            if !kept {
+            if !kept || !shared.settings.bool("closeToTray") {
                 let _ = slint::quit_event_loop();
             }
             slint::CloseRequestResponse::HideWindow
@@ -918,8 +990,9 @@ fn main() {
 
     // Accueil gardé sur le disque : affiché avant tout réseau.
     let cached = read_cached_home(&dir);
-    let has_refresh = auth::load_refresh_token(&dir);
-    if let (Some(home), Some(_)) = (&cached, &has_refresh) {
+    let stored = auth::load_refresh_token(&dir);
+    let essai = std::env::var_os("SONA_SHOT").is_some() || std::env::var_os("SONA_TEST_URL").is_some();
+    if let (Some(home), Some(_)) = (&cached, &stored) {
         *shared.home.lock().unwrap_or_else(|e| e.into_inner()) = home.clone();
         show_home(&weak, &shared, home, &handle);
     }
@@ -960,6 +1033,9 @@ fn main() {
             if let Ok(panel) = std::env::var("SONA_PANEL") {
                 window.set_panel(panel.into());
             }
+            if let Ok(page) = std::env::var("SONA_PAGE") {
+                window.set_page(page.into());
+            }
             let weak = weak.clone();
             shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
                 if let Some(ui) = weak.upgrade() {
@@ -977,6 +1053,8 @@ fn main() {
         }
     }
 
+    // Un essai ne renouvelle jamais la session : le jeton de renouvellement ne sert qu'une fois.
+    let has_refresh = if essai { None } else { stored };
     // Réseau : renouveler la session, puis rafraîchir l'accueil.
     {
         let (weak, shared, handle2) = (weak.clone(), shared.clone(), handle.clone());
@@ -1011,7 +1089,10 @@ fn main() {
     }
 
     // La boucle vit jusqu'à « Quitter Sona », fenêtre cachée comprise.
-    window.show().expect("fenêtre");
+    // Lancé avec Windows : seulement l'icône près de l'horloge.
+    if !(std::env::args().any(|a| a == "--hidden") && tray.borrow().is_some()) {
+        window.show().expect("fenêtre");
+    }
     slint::run_event_loop_until_quit().expect("boucle de l'interface");
     if lock(&shared.listening).is_some() {
         // « En train d'écouter » s'efface avant de partir.
