@@ -13,6 +13,7 @@ mod ipc;
 mod lists;
 mod live;
 mod lyrics;
+mod menu;
 mod pet;
 mod player;
 mod prefs;
@@ -201,27 +202,47 @@ fn show_home(ui: &Weak<MainWindow>, shared: &Arc<Shared>, home: &Home, handle: &
     let shelves = shelves_of(home);
     let urls: Vec<Vec<Option<String>>> = shelves.iter().map(|(_, cards)| cards.iter().map(|c| c.cover.clone()).collect()).collect();
     let _ = ui.upgrade_in_event_loop(move |ui| {
-        let model: Vec<Shelf> = shelves
-            .into_iter()
-            .map(|(title, cards)| {
-                let cards: Vec<Card> = cards
-                    .into_iter()
-                    .map(|c| Card { id: c.id.into(), cover: Default::default(), title: c.title.into(), subtitle: c.subtitle.into() })
-                    .collect();
-                Shelf { title: title.into(), cards: ModelRc::new(VecModel::from(cards)) }
-            })
-            .collect();
-        ui.set_shelves(ModelRc::new(VecModel::from(model)));
+        ui.set_shelves(shelf_model(shelves));
         ui.set_logged_in(true);
     });
+    load_covers(ui, shared, urls, handle, |ui| ui.get_shelves(), None);
+}
+
+/// Les rangées Slint (à construire sur le fil de l'interface).
+fn shelf_model(shelves: Vec<(String, Vec<Plain>)>) -> ModelRc<Shelf> {
+    let model: Vec<Shelf> = shelves
+        .into_iter()
+        .map(|(title, cards)| {
+            let cards: Vec<Card> = cards
+                .into_iter()
+                .map(|c| Card { id: c.id.into(), cover: Default::default(), title: c.title.into(), subtitle: c.subtitle.into() })
+                .collect();
+            Shelf { title: title.into(), cards: ModelRc::new(VecModel::from(cards)) }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(model))
+}
+
+/// Charge les pochettes une à une. `page` : le numéro de la page demandée (abandon si on en a changé).
+fn load_covers(
+    ui: &Weak<MainWindow>,
+    shared: &Arc<Shared>,
+    urls: Vec<Vec<Option<String>>>,
+    handle: &tokio::runtime::Handle,
+    target: fn(&MainWindow) -> ModelRc<Shelf>,
+    page: Option<u64>,
+) {
     for (i, row) in urls.into_iter().enumerate() {
         for (j, url) in row.into_iter().enumerate() {
             let Some(url) = url else { continue };
-            let (ui, dir) = (ui.clone(), shared.dir.clone());
+            let (ui, shared) = (ui.clone(), shared.clone());
             handle.spawn(async move {
-                let Some(pixels) = images::load(dir, api::cover_size(&url, images::SIZE)).await else { return };
+                let Some(pixels) = images::load(shared.dir.clone(), api::cover_size(&url, images::SIZE)).await else { return };
                 let _ = ui.upgrade_in_event_loop(move |ui| {
-                    let Some(shelf) = ui.get_shelves().row_data(i) else { return };
+                    if page.is_some_and(|p| shared.ticket.load(Ordering::SeqCst) != p) {
+                        return;
+                    }
+                    let Some(shelf) = target(&ui).row_data(i) else { return };
                     let Some(vec) = shelf.cards.as_any().downcast_ref::<VecModel<Card>>() else { return };
                     if let Some(mut card) = vec.row_data(j) {
                         card.cover = pixels_to_image(pixels);
@@ -256,6 +277,7 @@ fn clear_list(ui: &MainWindow, status: &str) {
     ui.set_list_subtitle(SharedString::new());
     ui.set_list_cover(Default::default());
     ui.set_list_status(status.into());
+    ui.set_list_shelves(shelf_model(Vec::new()));
 }
 
 /// Change de page tout de suite, puis remplit la liste quand le serveur a répondu.
@@ -265,9 +287,9 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
         clear_list(&ui, "Chargement…");
         let search = matches!(request, lists::Request::Search(_));
         ui.set_page(if search { "search" } else { "list" }.into());
-        ui.set_library_active(matches!(request, lists::Request::Liked));
+        ui.set_library_active(matches!(request, lists::Request::Library));
     }
-    let (window, shared) = (window.clone(), shared.clone());
+    let (window, shared, runtime) = (window.clone(), shared.clone(), handle.clone());
     handle.spawn(async move {
         let result = match shared.token().await {
             Some(token) => lists::fetch(&request, &token).await,
@@ -283,16 +305,28 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
                     Some(url) => images::load(shared.dir.clone(), api::cover_size(url, images::SIZE)).await,
                     None => None,
                 };
+                let mut urls = Vec::new();
+                let shelves: Vec<(String, Vec<Plain>)> = listing
+                    .shelves
+                    .into_iter()
+                    .map(|(title, cards)| {
+                        urls.push(cards.iter().map(|c| c.cover.clone()).collect::<Vec<_>>());
+                        (title, cards.into_iter().map(|c| card(c.id, &c.title, c.subtitle, c.cover)).collect())
+                    })
+                    .collect();
+                let (title, subtitle, tracks) = (listing.title, listing.subtitle, listing.tracks);
                 let _ = window.upgrade_in_event_loop(move |ui| {
-                    let rows: Vec<Row> = listing.tracks.iter().map(row).collect();
-                    ui.set_list_status(if rows.is_empty() { "Rien à afficher." } else { "" }.into());
-                    ui.set_list_title(listing.title.into());
-                    ui.set_list_subtitle(listing.subtitle.into());
+                    let rows: Vec<Row> = tracks.iter().map(row).collect();
+                    ui.set_list_status(if rows.is_empty() && shelves.is_empty() { "Rien à afficher." } else { "" }.into());
+                    ui.set_list_title(title.into());
+                    ui.set_list_subtitle(subtitle.into());
                     if let Some(pixels) = cover {
                         ui.set_list_cover(pixels_to_image(pixels));
                     }
                     ui.set_rows(ModelRc::new(VecModel::from(rows)));
+                    ui.set_list_shelves(shelf_model(shelves));
                 });
+                load_covers(&window, &shared, urls, &runtime, |ui| ui.get_list_shelves(), Some(ticket));
             }
             Err(e) => {
                 let message = e.to_string();
@@ -487,6 +521,10 @@ impl Ui {
 
     fn toggle_like(&self) {
         let Some(track) = lock(&self.shared.queue).current().cloned() else { return };
+        self.like(&track);
+    }
+
+    fn like(&self, track: &Track) {
         let add = {
             let mut liked = lock(&self.shared.liked);
             if liked.remove(&track.key()) {
@@ -728,6 +766,11 @@ fn main() {
                     }
                 }
                 Some(("pl", playlist)) => open_list(&weak, &shared, &handle, lists::Request::Playlist(playlist.into())),
+                Some(("art", artist)) => {
+                    if let Some((source, id)) = artist.split_once('/') {
+                        open_list(&weak, &shared, &handle, lists::Request::Artist { source: source.into(), id: id.into() });
+                    }
+                }
                 Some(("rel", release)) => {
                     if let Some((source, album)) = release.split_once('/') {
                         open_list(&weak, &shared, &handle, lists::Request::Album { source: source.into(), id: album.into() });
@@ -740,7 +783,7 @@ fn main() {
     {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_navigate(move |page| match page.as_str() {
-            "library" => open_list(&weak, &shared, &handle, lists::Request::Liked),
+            "library" => open_list(&weak, &shared, &handle, lists::Request::Library),
             page => {
                 // Une réponse encore en route ne doit plus changer la page.
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
@@ -773,6 +816,63 @@ fn main() {
         window.on_play_all(move || {
             let tracks = shared.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
             ui.play_list(tracks, 0);
+        });
+    }
+    // Menu « ⋯ » d'un titre : ce qui a été proposé, pour exécuter la ligne choisie.
+    let offered: Rc<RefCell<Option<(Track, usize, Vec<menu::Action>)>>> = Rc::default();
+    {
+        let (shared, weak, offered) = (shared.clone(), weak.clone(), offered.clone());
+        window.on_row_menu(move |queued, index| {
+            let index = index.max(0) as usize;
+            let track = if queued { lock(&shared.queue).tracks().get(index).cloned() } else { lock(&shared.view).get(index).cloned() };
+            let (Some(track), Some(ui)) = (track, weak.upgrade()) else { return };
+            let liked = lock(&shared.liked).contains(&track.key());
+            let entries = menu::entries(&track, liked, queued, &lock(&shared.home).playlists);
+            let labels: Vec<SharedString> = entries.iter().map(|e| e.0.as_str().into()).collect();
+            ui.set_menu_title(format!("{} — {}", track.title, track.artist).into());
+            ui.set_menu_items(ModelRc::new(VecModel::from(labels)));
+            ui.set_menu_visible(true);
+            *offered.borrow_mut() = Some((track, index, entries.into_iter().map(|e| e.1).collect()));
+        });
+    }
+    {
+        let (ui, shared, weak, handle, offered) = (ui.clone(), shared.clone(), weak.clone(), handle.clone(), offered.clone());
+        window.on_menu_pick(move |choice| {
+            if let Some(window) = weak.upgrade() {
+                window.set_menu_visible(false);
+            }
+            let Some((track, index, actions)) = offered.borrow_mut().take() else { return };
+            let Some(action) = usize::try_from(choice).ok().and_then(|c| actions.get(c).cloned()) else { return };
+            match action {
+                menu::Action::PlayNext => {
+                    lock(&shared.queue).insert_next(track);
+                    ui.show_queue();
+                }
+                menu::Action::Append => {
+                    lock(&shared.queue).append(track);
+                    ui.show_queue();
+                }
+                menu::Action::Like => ui.like(&track),
+                menu::Action::Remove => {
+                    lock(&shared.queue).remove(index);
+                    ui.show_queue();
+                }
+                menu::Action::Artist => {
+                    if let Some(id) = track.artist_source_id.clone() {
+                        open_list(&weak, &shared, &handle, lists::Request::Artist { source: track.source.clone(), id });
+                    }
+                }
+                menu::Action::Album => {
+                    if let Some(id) = track.album_source_id.clone() {
+                        open_list(&weak, &shared, &handle, lists::Request::Album { source: track.source.clone(), id });
+                    }
+                }
+                menu::Action::AddTo(playlist) => {
+                    let path = format!("/me/playlists/{}/tracks", api::encode(&playlist));
+                    send(&shared, &handle, reqwest::Method::POST, path, Some(menu::add_body(&track)));
+                }
+            }
+            shared.changed.notify_one();
         });
     }
     {
@@ -1173,7 +1273,7 @@ async fn refresh_home(weak: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &to
     let Some(token) = shared.token().await else { return };
     match api::home(&token).await {
         Ok(home) => {
-            if let Ok(library) = lists::fetch(&lists::Request::Liked, &token).await {
+            if let Ok(library) = lists::fetch(&lists::Request::Library, &token).await {
                 *lock(&shared.liked) = library.tracks.iter().map(Track::key).collect();
             }
             write_cached_home(&shared.dir, &home);

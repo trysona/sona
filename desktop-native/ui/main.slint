@@ -26,9 +26,17 @@ component TrackRow inherits Rectangle {
     in property <int> number;
     in property <bool> current: false;
     callback clicked();
+    // Le menu « ⋯ » (bouton, ou clic droit sur la ligne).
+    callback more();
     height: 56px;
     border-radius: 10px;
-    background: current ? #ffffff1c : touch.has-hover ? #ffffff12 : transparent;
+    background: current ? #ffffff1c : touch.has-hover || dots.has-hover ? #ffffff12 : transparent;
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up { root.more(); }
+        }
+    }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 16px;
@@ -41,8 +49,12 @@ component TrackRow inherits Rectangle {
             Text { text: root.item.subtitle; color: #f6f6f8a8; font-size: 12px; overflow: elide; }
         }
         Text { text: root.item.duration; width: 48px; color: #f6f6f8a8; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        Rectangle {
+            width: 30px;
+            Text { text: "⋯"; color: dots.has-hover ? #ffffff : #f6f6f890; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+            dots := TouchArea { clicked => { root.more(); } }
+        }
     }
-    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 component CardView inherits Rectangle {
@@ -169,6 +181,25 @@ component SettingRow inherits Rectangle {
     }
 }
 
+// Une rangée de cartes qui défile de côté.
+component ShelfView inherits VerticalLayout {
+    in property <Shelf> shelf;
+    callback open(string);
+    spacing: 10px;
+    Text { text: root.shelf.title; color: #ffffff; font-size: 20px; font-weight: 700; }
+    Flickable {
+        height: 244px;
+        content-width: cards-row.preferred-width;
+        cards-row := HorizontalLayout {
+            spacing: 6px;
+            for card in root.shelf.cards : CardView {
+                card: card;
+                clicked => { root.open(card.id); }
+            }
+        }
+    }
+}
+
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <length> size: 40px;
@@ -227,6 +258,14 @@ export component MainWindow inherits Window {
     callback jump(int);
     callback seek-lyric(int);
     callback track-ended();
+    // ── Pages et menu d'un titre ──
+    in property <[Shelf]> list-shelves;
+    in property <bool> menu-visible: false;
+    in property <string> menu-title;
+    in property <[string]> menu-items;
+    // `true` : depuis la file d'attente.
+    callback row-menu(bool, int);
+    callback menu-pick(int);
     // ── Réglages ──
     in-out property <bool> close-to-tray: true;
     in-out property <bool> launch-at-login: false;
@@ -478,11 +517,33 @@ export component MainWindow inherits Window {
                     }
                 }
                 if root.list-status != "" : Text { text: root.list-status; color: #f6f6f8a8; font-size: 13px; }
-                ListView {
+                if root.list-shelves.length == 0 : ListView {
                     for entry[index] in root.rows : TrackRow {
                         item: entry;
                         number: index + 1;
                         clicked => { root.open-row(index); }
+                        more => { root.row-menu(false, index); }
+                    }
+                }
+                // Avec des rangées (artiste, recherche, bibliothèque) : toute la page défile.
+                if root.list-shelves.length > 0 : Flickable {
+                    content-height: mixed.preferred-height;
+                    mixed := VerticalLayout {
+                        alignment: start;
+                        spacing: 18px;
+                        for shelf in root.list-shelves : ShelfView {
+                            shelf: shelf;
+                            open(id) => { root.open-card(id); }
+                        }
+                        VerticalLayout {
+                            if root.rows.length > 0 : Text { text: "Titres"; color: #ffffff; font-size: 20px; font-weight: 700; }
+                            for entry[index] in root.rows : TrackRow {
+                                item: entry;
+                                number: index + 1;
+                                clicked => { root.open-row(index); }
+                                more => { root.row-menu(false, index); }
+                            }
+                        }
                     }
                 }
             }
@@ -560,6 +621,7 @@ export component MainWindow inherits Window {
                     number: index + 1;
                     current: index == root.queue-index;
                     clicked => { root.jump(index); }
+                    more => { root.row-menu(true, index); }
                 }
             }
             if root.panel == "lyrics" && root.lyrics-status != "" : Text { text: root.lyrics-status; color: #f6f6f8a8; font-size: 14px; wrap: word-wrap; }
@@ -696,6 +758,38 @@ export component MainWindow inherits Window {
                             changed(v) => { root.volume = v; root.set-volume(v); }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Menu d'un titre, par-dessus tout.
+    if root.menu-visible : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+        TouchArea { clicked => { root.menu-pick(-1); } }
+        Rectangle {
+            width: 360px;
+            height: menu-column.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 16px;
+            background: #1b1b22;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            TouchArea { }
+            menu-column := VerticalLayout {
+                padding: 8px;
+                Text { text: root.menu-title; color: #f6f6f8a8; font-size: 13px; height: 34px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                for label[index] in root.menu-items : Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    background: pick.has-hover ? #ffffff1c : transparent;
+                    Text { x: 12px; width: parent.width - 24px; text: label; color: #f6f6f8; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                    pick := TouchArea { clicked => { root.menu-pick(index); } }
                 }
             }
         }
