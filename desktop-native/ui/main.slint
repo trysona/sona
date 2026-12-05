@@ -86,6 +86,9 @@ export component MainWindow inherits Window {
     in property <bool> sonami-arrived: false;
     // L'onglet où elle se range : "" (accueil) ou le nom d'un onglet de la barre.
     in-out property <string> tab: "";
+    // « Voir plus » de l'accueil, déplié (gardé quand on change de page).
+    in-out property <bool> all-mixes: false;
+    in-out property <bool> all-recents: false;
     out property <length> dock-x: rail.dock-x;
     out property <length> dock-y: rail.dock-y;
     in-out property <length> free-left;
@@ -101,7 +104,6 @@ export component MainWindow inherits Window {
     callback play-hero();
     callback open-card(string);
     callback open-recent(int);
-    callback see-all();
     callback toggle();
     callback next();
     callback previous();
@@ -198,9 +200,10 @@ export component MainWindow inherits Window {
             covered: root.drawer;
             play-hero => { root.play-hero(); }
             listen-together => { root.tab = "party"; root.navigate("party"); }
+            all-mixes <=> root.all-mixes;
+            all-recents <=> root.all-recents;
             open-mix(id) => { root.open-card(id); }
             open-recent(i) => { root.open-recent(i); }
-            see-all => { root.see-all(); }
             free-area(l, t, r, b) => { root.free-left = l; root.free-top = t; root.free-right = r; root.free-bottom = b; }
         }
 

@@ -48,7 +48,10 @@ pub fn http() -> &'static reqwest::Client {
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Track {
+    // L'historique contient des écoutes sans source (import Last.fm) : `null` ne doit pas faire perdre la liste.
+    #[serde(default, deserialize_with = "or_empty")]
     pub source: String,
+    #[serde(default, deserialize_with = "or_empty")]
     pub source_id: String,
     #[serde(default)]
     pub title: String,
@@ -64,6 +67,10 @@ pub struct Track {
     pub artist_source_id: Option<String>,
     #[serde(default)]
     pub album_source_id: Option<String>,
+}
+
+fn or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
 impl Track {
@@ -223,12 +230,37 @@ pub async fn home(token: &str) -> Result<Home, ApiError> {
     if refused {
         return Err(ApiError::Unauthorized);
     }
+    let mut mixes = mixes.unwrap_or_default();
+    let recent = recent.unwrap_or_default();
+    let room = crate::home::MIXES_MAX.saturating_sub(mixes.len());
+    mixes.extend(artist_mixes(token, crate::home::mix_seeds(&recent, room)).await);
     Ok(Home {
-        mixes: mixes.unwrap_or_default(),
-        recent: recent.unwrap_or_default(),
+        mixes,
+        recent,
         releases: releases.unwrap_or_default(),
         playlists: playlists.unwrap_or_default(),
     })
+}
+
+/// Le serveur ne fabrique que trois mixes : les autres sont les radios de tes artistes du moment.
+async fn artist_mixes(token: &str, seeds: Vec<crate::home::Seed>) -> Vec<Mix> {
+    let mut calls = tokio::task::JoinSet::new();
+    for (i, seed) in seeds.into_iter().enumerate() {
+        let token = token.to_string();
+        calls.spawn(async move {
+            let path = format!("/artists/{}/{}/radio", encode(&seed.source), encode(&seed.artist_id));
+            let tracks = get::<Vec<Track>>(&path, &token).await.unwrap_or_default();
+            (i, crate::home::artist_mix(seed, tracks))
+        });
+    }
+    let mut found = Vec::new();
+    while let Some(done) = calls.join_next().await {
+        if let Ok((i, Some(mix))) = done {
+            found.push((i, mix));
+        }
+    }
+    found.sort_by_key(|(i, _)| *i);
+    found.into_iter().map(|(_, mix)| mix).collect()
 }
 
 /// Un texte placé dans une adresse.
@@ -275,6 +307,12 @@ mod tests {
         assert!(url.contains("/stream/deezer/a%20b%2F1?token=jeton%2B1&quality=best"), "{url}");
         assert_eq!(cover_size("https://d/x/1000x1000-000000-80-0-0.jpg", 300), "https://d/x/300x300-000000-80-0-0.jpg");
         assert_eq!(cover_size("https://d/x/a.png", 300), "https://d/x/a.png");
+    }
+
+    #[test]
+    fn ecoute_sans_source_ne_perd_pas_l_historique() {
+        let plays: Vec<Track> = serde_json::from_str(r#"[{"source":null,"source_id":null,"title":"a"},{"source":"deezer","source_id":"1"}]"#).unwrap();
+        assert_eq!((plays.len(), plays[0].source.as_str(), plays[1].source.as_str()), (2, "", "deezer"));
     }
 
     #[test]

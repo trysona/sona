@@ -2,7 +2,7 @@
 
 import { LineEdit, ListView, Switch } from "std-widgets.slint";
 import { Theme, Icons, Icon, Pressable, SectionTitle } from "theme.slint";
-import { SolidButton, OutlineButton } from "home.slint";
+import { SolidButton, OutlineButton, TextLink } from "home.slint";
 import { ControlButton } from "chrome.slint";
 
 export struct Card {
@@ -37,17 +37,31 @@ component CardView inherits Pressable {
     Text { x: 0; y: 185px; width: parent.width; text: root.card.subtitle; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
 }
 
+// Une rangée de cartes : une ligne, « Voir plus » déplie le reste en grille.
 component ShelfView inherits VerticalLayout {
     in property <Shelf> shelf;
+    // Largeur disponible (donnée par la page : la hauteur en dépend).
+    in property <length> avail;
     callback open(string);
+    property <bool> all: false;
+    property <int> columns: max(1, Math.floor((avail + 22px) / 178px));
+    property <int> count: all ? shelf.cards.length : min(shelf.cards.length, columns);
     spacing: 14px;
-    SectionTitle { text: root.shelf.title; }
-    Flickable {
-        height: 208px;
-        content-width: cards-row.preferred-width;
-        cards-row := HorizontalLayout {
-            spacing: 22px;
-            for card in root.shelf.cards : CardView {
+    HorizontalLayout {
+        SectionTitle { text: root.shelf.title; horizontal-stretch: 1; }
+        if root.shelf.cards.length > root.columns : VerticalLayout {
+            alignment: center;
+            TextLink { text: root.all ? "Voir moins" : "Voir plus"; activated => { root.all = !root.all; } }
+        }
+    }
+    Rectangle {
+        height: Math.ceil(root.count / root.columns) * 224px - 16px;
+        for card[i] in root.shelf.cards : Rectangle {
+            x: Math.mod(i, root.columns) * 178px;
+            y: Math.floor(i / root.columns) * 224px;
+            width: 156px;
+            height: 206px;
+            if i < root.count : CardView {
                 card: card;
                 activated => { root.open(card.id); }
             }
@@ -134,6 +148,7 @@ export component ListPage inherits VerticalLayout {
             padding-bottom: 30px;
             for shelf in root.shelves : ShelfView {
                 shelf: shelf;
+                avail: root.width - 72px;
                 open(id) => { root.open-card(id); }
             }
             VerticalLayout {

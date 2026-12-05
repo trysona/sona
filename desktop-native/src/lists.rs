@@ -150,7 +150,7 @@ impl Request {
         match self {
             Request::Search(q) => {
                 let q = encode(q);
-                vec![format!("/search?q={q}&limit=40"), format!("/search/artists?q={q}&limit=12"), format!("/search/albums?q={q}&limit=12")]
+                vec![format!("/search?q={q}&limit=40"), format!("/search/artists?q={q}&limit=30"), format!("/search/albums?q={q}&limit=30")]
             }
             Request::Album { source, id } => vec![format!("/albums/{}/{}", encode(source), encode(id))],
             Request::Artist { source, id } => {

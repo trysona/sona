@@ -137,28 +137,34 @@ export component HomeView inherits Flickable {
     callback open-mix(string);
     callback open-recent(int);
     callback recent-menu(int);
-    callback see-all();
     // La place libre de Sonami : tout le côté droit du hero.
     callback free-area(length, length, length, length);
 
     property <length> left: mobile ? 16px : 24px;
     property <length> inner: self.width - self.left - (mobile ? 16px : 48px);
-    property <int> columns: mobile ? 2 : window-width >= 1400px ? 6 : window-width >= 1000px ? 4 : 3;
+    // « Voir plus » : replié, 8 mixes et 6 écoutes.
+    in-out property <bool> all-mixes: false;
+    in-out property <bool> all-recents: false;
+    property <int> mix-count: all-mixes ? mixes.length : min(mixes.length, 8);
+    property <int> recent-count: all-recents ? recents.length : min(recents.length, 6);
+    property <int> columns: mobile ? 2 : window-width >= 1400px ? 8 : window-width >= 1000px ? 4 : 3;
     property <length> card: (inner - (columns - 1) * 22px) / columns;
-    property <int> mix-rows: Math.ceil(mixes.length / columns);
-    property <length> grid-top: 30px + 250px + 42px;
+    property <int> mix-rows: Math.ceil(mix-count / columns);
+    // Sur téléphone, pas de Sonami : le hero se resserre.
+    property <length> hero-height: mobile ? 180px : 250px;
+    property <length> grid-top: 30px + hero-height + 42px;
     property <length> grid-height: mix-rows * (card + 50px) + max(0, mix-rows - 1) * 22px;
     property <int> recent-columns: mobile ? 1 : window-width >= 1100px ? 3 : 2;
     property <length> recent-card: (inner - (recent-columns - 1) * 40px) / recent-columns;
     property <length> recent-top: grid-top + grid-height + 34px;
 
-    content-height: recent-top + 48px + Math.ceil(recents.length / recent-columns) * 58px + 40px;
+    content-height: recent-top + 48px + Math.ceil(recent-count / recent-columns) * 58px + 40px;
 
     hero := Rectangle {
         x: root.left;
         y: 30px;
         width: root.inner;
-        height: 250px;
+        height: root.hero-height;
         Text { x: 0; y: 8px; text: root.greeting-line; color: Theme.muted; font-size: 14px; font-weight: 500; }
         headline := Text {
             x: -3px;
@@ -191,26 +197,42 @@ export component HomeView inherits Flickable {
     }
 
     SectionTitle { x: root.left; y: root.grid-top - 42px; text: "Tes mixes"; }
-    for mix[i] in root.mixes : MixCard {
+    if root.mixes.length > 8 : TextLink {
+        x: root.left + root.inner - self.width;
+        y: root.grid-top - 34px;
+        text: root.all-mixes ? "Voir moins" : "Voir plus";
+        activated => { root.all-mixes = !root.all-mixes; }
+    }
+    for mix[i] in root.mixes : Rectangle {
         x: root.left + Math.mod(i, root.columns) * (root.card + 22px);
         y: root.grid-top + Math.floor(i / root.columns) * (root.card + 50px + 22px);
         width: root.card;
-        mix: mix;
-        activated => { root.open-mix(mix.id); }
+        height: root.card + 50px;
+        if i < root.mix-count : MixCard {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            mix: mix;
+            activated => { root.open-mix(mix.id); }
+        }
     }
 
     if root.recents.length > 0 : SectionTitle { x: root.left; y: root.recent-top; text: "Écoutés récemment"; }
-    if root.recents.length > 0 : TextLink {
+    if root.recents.length > 6 : TextLink {
         x: root.left + root.inner - self.width;
         y: root.recent-top + 8px;
-        text: "Tout voir";
-        activated => { root.see-all(); }
+        text: root.all-recents ? "Voir moins" : "Voir plus";
+        activated => { root.all-recents = !root.all-recents; }
     }
-    for track[i] in root.recents : RecentRow {
+    for track[i] in root.recents : Rectangle {
         x: root.left + Math.mod(i, root.recent-columns) * (root.recent-card + 40px);
         y: root.recent-top + 48px + Math.floor(i / root.recent-columns) * 58px;
         width: root.recent-card;
-        track: track;
-        activated => { root.open-recent(i); }
+        height: 46px;
+        if i < root.recent-count : RecentRow {
+            width: parent.width;
+            track: track;
+            activated => { root.open-recent(i); }
+        }
     }
 }

@@ -170,7 +170,7 @@ fn show_home(ui: &Weak<MainWindow>, shared: &Arc<Shared>, data: &Home, handle: &
         .iter()
         .map(|m| (format!("mix:{}", m.id), m.title.clone(), m.subtitle.clone().unwrap_or_default(), m.covers.first().cloned()))
         .collect();
-    let recents: Vec<Track> = home::recents(data).into_iter().take(home::RECENTS).collect();
+    let recents: Vec<Track> = home::recents(data).into_iter().take(home::RECENTS_MAX).collect();
     let pins = home::pins(data);
     let mix_urls: Vec<Option<String>> = mixes.iter().map(|m| m.3.clone()).collect();
     let recent_urls: Vec<Option<String>> = recents.iter().map(|t| t.cover_url.clone()).collect();
@@ -823,19 +823,6 @@ fn main() {
         let (shared, weak, handle) = (shared.clone(), weak.clone(), handle.clone());
         window.on_navigate(move |page| match page.as_str() {
             "library" => open_list(&weak, &shared, &handle, lists::Request::Library),
-            "recent" => {
-                shared.ticket.fetch_add(1, Ordering::SeqCst);
-                let tracks = home::recents(&lock(&shared.home));
-                if let Some(ui) = weak.upgrade() {
-                    clear_list(&ui, "");
-                    ui.set_page("list".into());
-                    ui.set_library_active(false);
-                    ui.set_list_title("Écoutés récemment".into());
-                    ui.set_list_subtitle(format!("{} titres", tracks.len()).into());
-                    ui.set_rows(ModelRc::new(VecModel::from(tracks.iter().map(row).collect::<Vec<_>>())));
-                }
-                *lock(&shared.view) = tracks;
-            }
             section @ ("radio" | "stats" | "friends" | "party" | "lock") => {
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
                 if let Some(ui) = weak.upgrade() {
@@ -899,14 +886,6 @@ fn main() {
         window.on_open_recent(move |index| {
             let tracks = home::recents(&lock(&shared.home));
             ui.play_list(tracks, index.max(0) as usize);
-        });
-    }
-    {
-        let weak = weak.clone();
-        window.on_see_all(move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.invoke_navigate("recent".into());
-            }
         });
     }
     window.on_open_site(|| {
@@ -1376,10 +1355,26 @@ fn main() {
                     }
                 });
             }
-            if let Ok(tab) = std::env::var("SONA_TAB") {
-                window.set_tab(tab.as_str().into());
-                window.invoke_navigate(tab.into());
+            if std::env::var_os("SONA_ALL").is_some_and(|v| !v.is_empty()) {
+                window.set_all_mixes(true);
+                window.set_all_recents(true);
             }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
+                let cards = |kind: &str| (1..=14).map(|i| card(format!("art:essai/{i}"), &format!("{kind} {i}"), "Essai".into())).collect::<Vec<_>>();
+                window.set_list_shelves(shelf_model(vec![("Artistes".into(), cards("Artiste")), ("Albums".into(), cards("Album"))]));
+            }
+            // L'onglet est demandé une fois Sonami posée sur l'accueil, comme au doigt.
+            let tab_timer = slint::Timer::default();
+            if let Some(tab) = std::env::var("SONA_TAB").ok().filter(|t| !t.is_empty()) {
+                let weak = weak.clone();
+                tab_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(2), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_tab(tab.as_str().into());
+                        ui.invoke_navigate(tab.as_str().into());
+                    }
+                });
+            }
+            std::mem::forget(tab_timer);
             let weak = weak.clone();
             shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
                 if let Some(ui) = weak.upgrade() {
