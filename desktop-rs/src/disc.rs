@@ -75,13 +75,20 @@ fn credit(v: &Value) -> String {
 }
 
 /// Le meilleur disque d'une réponse `/ws/2/discid` : le pressage exact d'abord, puis un avec pochette.
-pub fn pick(body: &Value, id: &str, count: usize) -> Option<Album> {
+/// Un pressage voisin (autre table de pistes) n'est accepté que si chaque piste dure la même chose, à 3 s près :
+/// le même nombre de pistes ne suffit pas à dire que c'est le même album.
+pub fn pick(body: &Value, id: &str, seconds: &[u64]) -> Option<Album> {
+    let count = seconds.len();
     let mut best: Option<((bool, bool), &Value, &Vec<Value>)> = None;
     for release in body["releases"].as_array().into_iter().flatten() {
         for medium in release["media"].as_array().into_iter().flatten() {
             let Some(tracks) = medium["tracks"].as_array() else { continue };
             let exact = medium["discs"].as_array().into_iter().flatten().any(|d| d["id"] == id);
             if tracks.len() != count && !(exact && tracks.len() > count) {
+                continue;
+            }
+            let lengths_match = tracks.iter().zip(seconds).all(|(t, s)| t["length"].as_u64().is_some_and(|ms| (ms / 1000).abs_diff(*s) <= 3));
+            if !exact && !lengths_match {
                 continue;
             }
             let score = (exact, release["cover-art-archive"]["front"] == true);
@@ -120,7 +127,7 @@ fn same_edition(body: &Value, album: &Album) -> Option<String> {
 }
 
 fn kept_file(dir: &Path, id: &str) -> PathBuf {
-    dir.join("cd").join(format!("{id}.json"))
+    dir.join("cd-v2").join(format!("{id}.json"))
 }
 
 /// Ce qui est déjà gardé sur le disque, sans rien demander.
@@ -151,7 +158,8 @@ pub async fn lookup(dir: &Path, disc: &Disc) -> Result<Option<Album>, String> {
             _ => break response.error_for_status().map_err(|e| format!("MusicBrainz : {e}"))?.json().await.map_err(|_| "Réponse de MusicBrainz illisible.".to_string())?,
         }
     };
-    let mut album = pick(&body, &id, disc.audio().count());
+    let seconds: Vec<u64> = disc.audio().map(|s| u64::from(s.sectors / cd::PER_SECOND)).collect();
+    let mut album = pick(&body, &id, &seconds);
     if let Some(album) = &mut album {
         // Ce pressage n'a pas d'image : celle de la même édition chez Deezer vaut mieux que celle d'une autre.
         if !album.covers.first().is_some_and(|c| c.contains("/release/")) {
@@ -162,7 +170,7 @@ pub async fn lookup(dir: &Path, disc: &Disc) -> Result<Option<Album>, String> {
                 }
             }
         }
-        let _ = std::fs::create_dir_all(dir.join("cd"));
+        let _ = std::fs::create_dir_all(dir.join("cd-v2"));
         if let Ok(text) = serde_json::to_vec(album) {
             let _ = std::fs::write(file, text);
         }
@@ -209,16 +217,18 @@ mod tests {
         let release = |id: &str, front: bool, disc_id: &str| {
             json!({ "id": id, "title": id, "artist-credit": [{ "name": "A", "joinphrase": " & " }, { "name": "B" }],
                 "cover-art-archive": { "front": front }, "release-group": { "id": "g" },
-                "media": [{ "discs": [{ "id": disc_id }], "tracks": [{ "title": "Un" }, { "title": "Deux", "artist-credit": [{ "name": "C" }] }] }] })
+                "media": [{ "discs": [{ "id": disc_id }], "tracks": [{ "title": "Un", "length": 10_000 }, { "title": "Deux", "length": 20_000, "artist-credit": [{ "name": "C" }] }] }] })
         };
         let body = json!({ "releases": [release("voisin", true, "autre"), release("exact", false, "moi")] });
-        let album = pick(&body, "moi", 2).unwrap();
+        let album = pick(&body, "moi", &[10, 20]).unwrap();
         assert_eq!((album.title.as_str(), album.exact, album.artist.as_str()), ("exact", true, "A & B"));
         assert_eq!(album.covers, ["https://coverartarchive.org/release-group/g/front-500"]);
         assert_eq!((album.tracks[0].artist.as_str(), album.tracks[1].artist.as_str()), ("A & B", "C"));
-        assert_eq!(pick(&body, "inconnu", 2).unwrap().covers[0], "https://coverartarchive.org/release/voisin/front-500");
-        assert!(pick(&body, "inconnu", 9).is_none());
-        assert!(pick(&json!({}), "moi", 2).is_none());
+        assert_eq!(pick(&body, "inconnu", &[10, 20]).unwrap().covers[0], "https://coverartarchive.org/release/voisin/front-500");
+        assert!(pick(&body, "inconnu", &[10, 21, 30]).is_none());
+        // Même nombre de pistes mais d'autres durées : un autre album.
+        assert!(pick(&body, "inconnu", &[100, 200]).is_none());
+        assert!(pick(&json!({}), "moi", &[10, 20]).is_none());
     }
 
     #[test]
