@@ -42,8 +42,6 @@ export component NowPlaying inherits FadeIn {
     callback close();
 
     property <bool> lyrics: root.status == "" && root.lines.length > 0;
-    property <float> breath: Motion.calm ? 0 : 0.5 + 0.5 * sin(animation-tick() / 1ms * 0.17deg);
-    property <float> level: max(root.pulse, root.breath * 0.3);
     property <length> cover-w: root.width * 0.56;
     property <length> fade-w: root.cover-w * 0.5;
 
@@ -53,15 +51,13 @@ export component NowPlaying inherits FadeIn {
     Image { width: root.width; height: root.height; source: root.ambient; image-fit: ImageFit.fill; opacity: self.source.width > 0 ? 1 : 0; animate opacity { duration: 700ms; } }
     if root.ambient.width == 0 : Rectangle { background: @linear-gradient(180deg, #1c1c1c 0%, #0a0a0a 85%); }
 
-    // La pochette, à toute hauteur, qui gonfle un peu à chaque kick.
+    // La pochette, à toute hauteur : elle ne réagit pas à la musique (seul le fond bat).
     Rectangle {
         x: 0; y: 0; width: root.cover-w; height: root.height;
         clip: true;
         Image {
-            width: parent.width * (1 + 0.02 * root.level);
-            height: parent.height * (1 + 0.02 * root.level);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: parent.height;
             source: root.art;
             image-fit: ImageFit.cover;
             opacity: self.source.width > 0 ? 1 : 0;
