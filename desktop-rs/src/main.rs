@@ -3,6 +3,8 @@
 //! même pont `window.sonaDesktop`, mêmes réglages, même protocole Stream Deck.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cd;
+mod disc;
 mod discord;
 mod glyphs;
 mod iphone;
@@ -640,10 +642,85 @@ fn mini_files(path: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+// ── CD audio ────────────────────────────────────────────────────────────────
+
+/// Les pistes d'un CD servies à la page comme des fichiers WAV (`cdaudio`), avec les plages d'octets.
+fn cd_audio(request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
+    std::thread::spawn(move || responder.respond(cd_response(&request)));
+}
+
+fn cd_response(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let reply = |status: u16| tauri::http::Response::builder().status(status).header("Access-Control-Allow-Origin", "*");
+    let Some(span) = cd::span(request.uri().path()) else { return reply(404).body(Vec::new()).expect("réponse valide") };
+    let total = cd::wav_size(span.sectors);
+    // « bytes=début-fin » (fin facultative) ; au plus 384 Ko à la fois : le son démarre sans attendre le reste.
+    let (from, to) = request
+        .headers()
+        .get("range")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+        .and_then(|v| v.split_once('-'))
+        .map(|(a, b)| (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().ok()))
+        .map_or((0, None), |(a, b)| (a, b));
+    if from >= total {
+        return reply(416).header("Content-Range", format!("bytes */{total}")).body(Vec::new()).expect("réponse valide");
+    }
+    let to = to.unwrap_or(u64::MAX).min(from + 384 * 1024 - 1).min(total - 1);
+    match cd::wav_range(span, from, to) {
+        Some(data) => reply(206)
+            .header("Content-Type", "audio/wav")
+            .header("Accept-Ranges", "bytes")
+            .header("Content-Range", format!("bytes {from}-{to}/{total}"))
+            .body(data)
+            .expect("réponse valide"),
+        None => reply(503).body(Vec::new()).expect("réponse valide"),
+    }
+}
+
+/// Le disque inséré : ses pistes (adresses pour la lecture comprises) et, si `lookup`, ce que MusicBrainz en sait.
+#[tauri::command]
+async fn desktop_cd(app: AppHandle, lookup: bool) -> Result<Value, String> {
+    let Some(found) = tauri::async_runtime::spawn_blocking(cd::scan).await.map_err(|e| e.to_string())? else {
+        return Ok(json!({ "present": false }));
+    };
+    let album = if lookup { disc::lookup(&data_dir(&app), &found).await.ok().flatten() } else { disc::kept(&data_dir(&app), &found) };
+    let id = disc::disc_id(&found).map(|(id, _)| id);
+    let tracks: Vec<Value> = found
+        .audio()
+        .enumerate()
+        .map(|(i, s)| {
+            let named = album.as_ref().and_then(|a| a.tracks.get(i));
+            json!({
+                "number": s.number,
+                "seconds": s.sectors / cd::PER_SECOND,
+                "title": named.map_or_else(|| format!("Piste {}", s.number), |t| t.title.clone()),
+                "artist": named.map(|t| t.artist.clone()).or_else(|| album.as_ref().map(|a| a.artist.clone())).unwrap_or_default(),
+                "url": cd::url(found.drive, s),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "present": true, "drive": found.drive.to_string(), "id": id, "tracks": tracks, "known": album.is_some(),
+        "album": album.as_ref().map(|a| a.title.clone()), "artist": album.as_ref().map(|a| a.artist.clone()),
+        "covers": album.map(|a| a.covers).unwrap_or_default(),
+    }))
+}
+
+#[tauri::command]
+async fn desktop_cd_eject(drive: String) -> Result<(), String> {
+    let letter = drive.chars().next().ok_or("Lecteur inconnu.")?;
+    cd::eject(letter).map_err(|e| e.to_string())
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let id = app.config().identifier.clone();
     win::set_app_id(&id);
+    {
+        // Un disque arrive ou part : la page relit le lecteur.
+        let handle = handle.clone();
+        cd::watch(move || { let _ = handle.emit("desktop:cd", ()); });
+    }
     let settings = Arc::new(Settings::load(data_dir(&handle)));
     let args: Vec<String> = std::env::args().collect();
     let link = args.iter().find(|a| is_auth_link(a)).cloned();
@@ -719,6 +796,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .register_asynchronous_uri_scheme_protocol("cdaudio", |_, request, responder| cd_audio(request, responder))
         .register_uri_scheme_protocol("mini", |_, request| {
             let (status, kind, body) = match mini_files(request.uri().path()) {
                 Some((kind, body)) => (200, kind, body),
@@ -733,7 +811,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             desktop_window, desktop_external, desktop_state, desktop_reply, desktop_settings, desktop_set,
             desktop_status, desktop_iphone, desktop_iphone_state, desktop_iphone_pick, desktop_iphone_logs,
-            desktop_updates, desktop_save_track, desktop_auth, mini_command, mini_seek,
+            desktop_updates, desktop_save_track, desktop_auth, mini_command, mini_seek, desktop_cd, desktop_cd_eject,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

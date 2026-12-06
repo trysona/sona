@@ -44,6 +44,9 @@
       headers: { "x-name": encodeURIComponent(name), "x-mime": encodeURIComponent(mime || "") },
     }),
     openExternal: (url) => invoke("desktop_external", { url }),
+    cd: (lookup) => invoke("desktop_cd", { lookup: !!lookup }),
+    cdEject: (drive) => invoke("desktop_cd_eject", { drive }),
+    onCd: on("desktop:cd"),
   };
 
   // Ce que l'app Electron faisait côté fenêtre : F11, outils de développement,
