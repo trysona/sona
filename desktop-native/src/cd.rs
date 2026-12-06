@@ -339,6 +339,29 @@ pub fn url(drive: char, section: &Section) -> String {
     format!("cd:{drive}:{}:{}", section.start, section.sectors)
 }
 
+/// Relit les échantillons d'une piste (16 bits, stéréo) par blocs, sans l'en-tête, et les donne à `sink` qui rend
+/// `false` pour s'arrêter. Une courte pause entre deux blocs laisse passer la lecture en cours. Sert à repérer les
+/// kicks. `false` : disque parti.
+pub fn read_pcm(url: &str, mut sink: impl FnMut(&[u8]) -> bool) -> bool {
+    let Some(span) = span(url) else { return false };
+    let Ok(handle) = open(span.drive) else { return false };
+    let mut block = vec![0u8; CHUNK as usize * SECTOR];
+    let mut sector = 0;
+    while sector < span.sectors {
+        let count = (span.sectors - sector).min(CHUNK) as usize;
+        let block = &mut block[..count * SECTOR];
+        if !fill(span.start, span.sectors, HEADER + u64::from(sector) * SECTOR as u64, block, &mut |lba, buf| raw_read(&handle, lba, buf)) {
+            return false;
+        }
+        if !sink(block) {
+            return true;
+        }
+        sector += count as u32;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    true
+}
+
 fn span(url: &str) -> Option<Span> {
     let mut parts = url.strip_prefix("cd:")?.split(':');
     let drive = parts.next()?.chars().next()?;

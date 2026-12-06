@@ -1177,8 +1177,8 @@ fn main() {
     {
         let (player, beats, weak, shared) = (player.clone(), beats.clone(), weak.clone(), shared.clone());
         window.on_start_playback(move |url, title, artist, album, cover| {
-            // Sonami ne relit pas le CD une seconde fois : le lecteur ne sert qu'à l'écoute.
-            beats.load(if url.starts_with("cd:") { String::new() } else { url.to_string() });
+            // Un CD est relu à petit pas (voir `cd::read_all`) pour y repérer les kicks, seulement quand la vue les utilise.
+            beats.load(url.to_string());
             let wanted = lock(&shared.wanted_seek).take();
             *lock(&shared.armed_seek) = wanted;
             let cover = cover.to_string();

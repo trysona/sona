@@ -103,6 +103,11 @@ impl Beats {
             (url, analysis.ticket)
         };
         let beats = self.clone();
+        // Un CD se relit petit à petit : les kicks arrivent au fur et à mesure, en avance sur la lecture.
+        if url.starts_with("cd:") {
+            handle.spawn_blocking(move || beats.follow_disc(&url, ticket));
+            return;
+        }
         handle.spawn(async move {
             let Some(bytes) = fetch(&url).await else { return };
             if beats.lock().ticket != ticket {
@@ -113,6 +118,30 @@ impl Beats {
             if analysis.ticket == ticket {
                 analysis.kicks = Some(kicks);
             }
+        });
+    }
+
+    fn follow_disc(&self, url: &str, ticket: u64) {
+        let (mut detector, mut mono, mut read) = (KickDetector::new(44_100), Vec::<f32>::new(), 0u64);
+        self.lock().kicks = Some(Vec::new());
+        crate::cd::read_pcm(url, |pcm| {
+            // Des paires gauche/droite de 16 bits, ramenées à un seul canal.
+            mono.extend(pcm.chunks_exact(4).map(|f| (f32::from(i16::from_le_bytes([f[0], f[1]])) + f32::from(i16::from_le_bytes([f[2], f[3]]))) / 65_536.0));
+            let whole = mono.len() / STEP * STEP;
+            let mut found = Vec::new();
+            for chunk in mono[..whole].chunks(STEP) {
+                read += chunk.len() as u64;
+                if detector.push(chunk) > 0 {
+                    found.push((read as f64 / 44_100.0 - LATENCY).max(0.0));
+                }
+            }
+            mono.drain(..whole);
+            let mut analysis = self.lock();
+            if analysis.ticket != ticket {
+                return false;
+            }
+            analysis.kicks.get_or_insert_with(Vec::new).extend(found);
+            true
         });
     }
 
