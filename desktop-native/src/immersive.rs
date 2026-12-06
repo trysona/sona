@@ -123,6 +123,10 @@ impl Immersive {
 
     /// Montre le lecteur (le crée au premier appel). `false` : impossible, garder la vue Slint.
     pub fn open(&self, window: &slint::Window) -> bool {
+        // Essai (debug) : `SONA_NO_WEBVIEW` joue l'absence de WebView2.
+        if cfg!(debug_assertions) && std::env::var_os("SONA_NO_WEBVIEW").is_some() {
+            self.failed.set(true);
+        }
         if self.failed.get() {
             return false;
         }
