@@ -2295,7 +2295,9 @@ fn main() {
                     });
                     // `SONA_REOPEN` : ferme puis rouvre « En lecture » (essai de la réouverture).
                     if std::env::var_os("SONA_REOPEN").is_some() {
-                        for (secs, open) in [(35, false), (40, true)] {
+                        // `SONA_REOPEN=<s>` : rouvre après ce nombre de secondes (défaut 40 ; plus de 155 : la WebView est recréée).
+                        let back = std::env::var("SONA_REOPEN").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(40);
+                        for (secs, open) in [(35, false), (back, true)] {
                             let weak = again.clone();
                             let timer = slint::Timer::default();
                             timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
