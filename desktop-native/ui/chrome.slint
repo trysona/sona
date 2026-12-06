@@ -1,6 +1,6 @@
 // Le cadre de l'app : barre latérale, barre du lecteur, boutons de fenêtre.
 
-import { Theme, Icons, Icon, Pressable, Motion } from "theme.slint";
+import { Theme, Icons, Icon, Logo, Pressable, Motion } from "theme.slint";
 
 export struct Pin {
     id: string,
@@ -52,6 +52,8 @@ export component SideRail inherits Rectangle {
     in property <string> page;
     in property <string> section;
     in property <bool> library-active;
+    // Un disque audio est dans le lecteur.
+    in property <bool> has-disc;
     in property <string> tab;
     in property <bool> sonami-arrived;
     in property <[Pin]> pins;
@@ -69,6 +71,8 @@ export component SideRail inherits Rectangle {
         : tab == "stats" ? b-stats.icon-y : tab == "friends" ? b-friends.icon-y : tab == "party" ? b-party.icon-y : b-lock.icon-y;
 
     width: open ? 232px : 84px;
+    // Fenêtre basse : les boutons se resserrent pour rester tous visibles.
+    property <length> step: self.height < 600px ? 36px : 46px;
 
     Flickable {
         x: 0;
@@ -81,43 +85,44 @@ export component SideRail inherits Rectangle {
             padding-left: 19px;
             padding-top: 12px;
             spacing: 0px;
-            Text { height: 36px; width: 46px; text: "S"; color: Theme.text; font-size: 26px; font-weight: 800; letter-spacing: -1.3px; horizontal-alignment: center; vertical-alignment: center; }
-            RailButton { label: "Barre latérale"; icon: Icons.sidebar; open: root.open; activated => { root.open = !root.open; } }
+            Rectangle { height: 36px; width: 46px; Logo { size: 30px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; accessible-role: none; } }
+            RailButton { height: root.step; label: "Barre latérale"; icon: Icons.sidebar; open: root.open; activated => { root.open = !root.open; } }
             RailLine { }
-            RailButton { label: "Accueil"; icon: Icons.home; open: root.open; active: root.page == "home"; activated => { root.go("home"); } }
+            RailButton { height: root.step; label: "Accueil"; icon: Icons.home; open: root.open; active: root.page == "home"; activated => { root.go("home"); } }
             b-search := RailButton {
-                label: "Recherche"; icon: Icons.search; open: root.open; active: root.page == "search";
+                height: root.step; label: "Recherche"; icon: Icons.search; open: root.open; active: root.page == "search";
                 holds-sonami: root.tab == "search" && root.sonami-arrived; activated => { root.go("search"); }
             }
             b-radio := RailButton {
-                label: "Radio"; icon: Icons.radio; open: root.open; active: root.page == "list" && root.section == "radio";
+                height: root.step; label: "Radio"; icon: Icons.radio; open: root.open; active: root.page == "list" && root.section == "radio";
                 holds-sonami: root.tab == "radio" && root.sonami-arrived; activated => { root.go("radio"); }
             }
             RailLine { }
+            if root.has-disc : RailButton { height: root.step; label: "CD"; icon: Icons.disc; open: root.open; active: root.page == "list" && root.section == "cd"; activated => { root.go("cd"); } }
             b-library := RailButton {
-                label: "Bibliothèque"; icon: Icons.library; open: root.open; active: root.page == "list" && root.library-active;
+                height: root.step; label: "Bibliothèque"; icon: Icons.library; open: root.open; active: root.page == "list" && root.library-active;
                 holds-sonami: root.tab == "library" && root.sonami-arrived; activated => { root.go("library"); }
             }
             b-stats := RailButton {
-                label: "Statistiques"; icon: Icons.stats; open: root.open; active: root.page == "list" && root.section == "stats";
+                height: root.step; label: "Statistiques"; icon: Icons.stats; open: root.open; active: root.page == "list" && root.section == "stats";
                 holds-sonami: root.tab == "stats" && root.sonami-arrived; activated => { root.go("stats"); }
             }
             RailLine { }
             b-friends := RailButton {
-                label: "Amis"; icon: Icons.friends; open: root.open; active: root.page == "list" && root.section == "friends";
+                height: root.step; label: "Amis"; icon: Icons.friends; open: root.open; active: root.page == "list" && root.section == "friends";
                 holds-sonami: root.tab == "friends" && root.sonami-arrived; activated => { root.go("friends"); }
             }
             b-party := RailButton {
-                label: "Écoute ensemble"; icon: Icons.headphones; open: root.open; active: root.page == "party";
+                height: root.step; label: "Écoute ensemble"; icon: Icons.headphones; open: root.open; active: root.page == "party";
                 holds-sonami: root.tab == "party" && root.sonami-arrived; activated => { root.go("party"); }
             }
             b-lock := RailButton {
-                label: "Modération"; icon: Icons.lock; open: root.open; active: root.page == "soon" && root.section == "lock";
+                height: root.step; label: "Modération"; icon: Icons.lock; open: root.open; active: root.page == "soon" && root.section == "lock";
                 holds-sonami: root.tab == "lock" && root.sonami-arrived; activated => { root.go("lock"); }
             }
             RailLine { }
             for pin[i] in root.pins : Pressable {
-                visible: i < Math.floor((root.height - 90px - 498px) / 48px);
+                visible: i < Math.floor((root.height - 90px - 498px - (root.has-disc ? 48px : 0px)) / 48px);
                 label: "Playlist " + pin.title;
                 width: 46px;
                 height: 48px;
@@ -178,8 +183,51 @@ export component ControlButton inherits Pressable {
     if root.on && !root.solid : Rectangle { x: (parent.width - 4px) / 2; y: parent.height - 4px; width: 4px; height: 4px; border-radius: 2px; background: white; }
 }
 
+// Le bouton rond blanc : lecture ou pause.
+export component PlayButton inherits Pressable {
+    in property <bool> playing;
+    label: root.playing ? "Pause" : "Lecture";
+    width: 42px;
+    height: 42px;
+    ring-radius: 21px;
+    Rectangle { border-radius: 21px; background: root.hovered ? white : Theme.text; }
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: root.width * 0.43; solid: true; tint: Theme.ground; commands: root.playing ? Icons.pause : Icons.play; }
+}
+
+// Pochette, titre, artiste : ouvre la lecture en grand.
+component NowChip inherits Pressable {
+    in property <image> cover;
+    in property <string> title;
+    in property <string> artist;
+    in property <length> side: 64px;
+    ring-radius: 10px;
+    // Au changement de titre, pochette et nom reviennent en fondu.
+    property <bool> settled: true;
+    changed title => { root.settled = false; }
+    Timer { interval: 90ms; running: !root.settled; triggered => { root.settled = true; } }
+    label: "Voir la lecture en grand";
+    HorizontalLayout {
+        spacing: 14px;
+        opacity: root.settled || Motion.calm ? 1 : 0.15;
+        animate opacity { duration: 220ms; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.side; height: root.side; border-radius: 8px; clip: true; background: Theme.active;
+                Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.title; color: root.hovered ? white : Theme.text; font-size: 15px; font-weight: 700; overflow: elide; }
+            Text { text: root.artist; color: Theme.muted; font-size: 13px; font-weight: 500; overflow: elide; }
+        }
+    }
+}
+
 // Une barre fine : progression du titre, ou volume.
-component Gauge inherits Rectangle {
+export component Gauge inherits Rectangle {
     in property <float> value;
     in property <string> label;
     callback moved(float);
@@ -188,6 +236,7 @@ component Gauge inherits Rectangle {
     accessible-label: root.label;
     accessible-value: round(root.value * 100);
     forward-focus: keys;
+    property <bool> held: touch.has-hover || touch.pressed || keys.has-focus;
     keys := FocusScope {
         focus-on-click: false;
         key-pressed(event) => {
@@ -195,20 +244,22 @@ component Gauge inherits Rectangle {
             if event.text == Key.RightArrow { root.moved(min(1, root.value + 0.05)); return accept; }
             reject
         }
-        TouchArea {
+        touch := TouchArea {
             clicked => { root.moved(max(0, min(1, self.mouse-x / self.width))); }
             moved => { if self.pressed { root.moved(max(0, min(1, self.mouse-x / self.width))); } }
         }
     }
     Rectangle {
         x: 0;
-        y: (parent.height - 3px) / 2;
+        y: (parent.height - 4px) / 2;
         width: parent.width;
-        height: 3px;
+        height: 4px;
         border-radius: 2px;
-        background: Theme.line;
+        background: #ffffff24;
         Rectangle { x: 0; width: parent.width * max(0, min(1, root.value)); height: parent.height; border-radius: 2px; background: Theme.text; }
     }
+    // La poignée n'apparaît que lorsqu'on vise la barre.
+    if root.held : Rectangle { x: root.width * max(0, min(1, root.value)) - 6px; y: (root.height - 12px) / 2; width: 12px; height: 12px; border-radius: 6px; background: white; }
     if keys.has-focus : Rectangle { border-width: 2px; border-color: white; border-radius: 6px; }
 }
 
@@ -220,6 +271,8 @@ export component PlayerBar inherits Rectangle {
     in property <bool> shuffle;
     in property <bool> repeat;
     in property <bool> liked;
+    // Faux pour une piste de CD que le catalogue ne connaît pas.
+    in property <bool> can-like: true;
     in property <float> progress;
     in property <string> elapsed;
     in property <string> duration;
@@ -235,82 +288,58 @@ export component PlayerBar inherits Rectangle {
     callback seek(float);
     callback set-volume(float);
     callback open-big();
-    // Au changement de titre, pochette et nom reviennent en fondu.
-    property <bool> settled: true;
-    changed title => { root.settled = false; }
-    Timer { interval: 90ms; running: !root.settled; triggered => { root.settled = true; } }
-
-    height: 72px;
+    height: compact ? 72px : 96px;
     background: Theme.ground;
-    Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: Theme.line; }
+    Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: #ffffff14; }
+    // Les côtés gardent la même largeur : les commandes restent au milieu de la fenêtre.
+    property <length> flank: max(276px, min(380px, root.width * 0.28));
+    property <length> middle: min(660px, root.width - 2 * root.flank - 24px);
 
-    HorizontalLayout {
-        padding-left: root.compact ? 12px : 19px;
-        padding-right: root.compact ? 12px : 18px;
-        spacing: root.compact ? 8px : 20px;
-
-        Pressable {
-            width: root.compact ? 190px : 300px;
-            label: "Voir la lecture en grand";
-            activated => { if root.title != "" { root.open-big(); } }
-            HorizontalLayout {
-                spacing: 12px;
-                opacity: root.settled || Motion.calm ? 1 : 0.15;
-                animate opacity { duration: 220ms; }
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 46px; height: 46px; border-radius: 5px; background: Theme.active;
-                        Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                    Text { text: root.artist; color: Theme.muted; font-size: 12px; font-weight: 500; overflow: elide; }
-                }
-            }
-        }
-
+    if root.compact : HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        NowChip { width: 190px; side: 46px; cover: root.cover; title: root.title; artist: root.artist; activated => { if root.title != "" { root.open-big(); } } }
         HorizontalLayout {
-            horizontal-stretch: root.compact ? 1 : 0;
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 6px;
-            if !root.compact : VerticalLayout { alignment: center; ControlButton { label: "Lecture aléatoire"; icon: Icons.shuffle; on: root.shuffle; activated => { root.toggle-shuffle(); } } }
             VerticalLayout { alignment: center; ControlButton { label: "Titre précédent"; icon: Icons.previous; solid: true; activated => { root.previous(); } } }
-            VerticalLayout {
-                alignment: center;
-                Pressable {
-                    label: root.playing ? "Pause" : "Lecture";
-                    width: 40px;
-                    height: 40px;
-                    ring-radius: 20px;
-                    Rectangle { border-radius: 20px; background: parent.hovered ? white : Theme.text; }
-                    Icon { x: 11px; y: 11px; size: 18px; solid: true; tint: Theme.ground; commands: root.playing ? Icons.pause : Icons.play; }
-                    activated => { root.toggle(); }
-                }
-            }
+            VerticalLayout { alignment: center; PlayButton { playing: root.playing; activated => { root.toggle(); } } }
             VerticalLayout { alignment: center; ControlButton { label: "Titre suivant"; icon: Icons.next; solid: true; activated => { root.next(); } } }
-            if !root.compact : VerticalLayout { alignment: center; ControlButton { label: "Répéter le titre"; icon: Icons.repeat; on: root.repeat; activated => { root.toggle-repeat(); } } }
         }
+    }
 
-        if !root.compact : HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 10px;
-            Text { width: 36px; text: root.elapsed; color: Theme.muted; font-size: 11px; vertical-alignment: center; horizontal-alignment: right; }
-            VerticalLayout { alignment: center; horizontal-stretch: 1; Gauge { label: "Position dans le titre"; value: root.progress; moved(v) => { root.seek(v); } } }
-            Text { width: 36px; text: root.duration; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
-        }
-
-        if !root.compact : HorizontalLayout {
-            spacing: 4px;
-            VerticalLayout { alignment: center; ControlButton { label: root.liked ? "Retirer des titres aimés" : "J'aime"; icon: Icons.heart; solid: root.liked; activated => { root.toggle-like(); } } }
-            VerticalLayout { alignment: center; ControlButton { label: "Paroles"; icon: Icons.lyrics; on: root.panel == "lyrics"; activated => { root.panel = root.panel == "lyrics" ? "" : "lyrics"; } } }
-            VerticalLayout { alignment: center; ControlButton { label: "File d'attente"; icon: Icons.queue; on: root.panel == "queue"; activated => { root.panel = root.panel == "queue" ? "" : "queue"; } } }
-            VerticalLayout { alignment: center; ControlButton { label: root.volume > 0 ? "Couper le son" : "Remettre le son"; icon: Icons.volume; property <float> kept: 0.8; activated => { if root.volume > 0 { self.kept = root.volume; root.set-volume(0); } else { root.set-volume(self.kept); } } } }
-            VerticalLayout { alignment: center; Gauge { width: 80px; label: "Volume"; value: root.volume; moved(v) => { root.set-volume(v); } } }
-        }
+    if !root.compact : NowChip {
+        x: 16px; y: 16px; width: root.flank - 32px; height: 64px;
+        cover: root.cover; title: root.title; artist: root.artist;
+        activated => { if root.title != "" { root.open-big(); } }
+    }
+    if !root.compact : HorizontalLayout {
+        x: (root.width - root.middle) / 2; y: 10px; width: root.middle; height: 44px;
+        alignment: center;
+        spacing: 14px;
+        VerticalLayout { alignment: center; ControlButton { label: "Lecture aléatoire"; icon: Icons.shuffle; on: root.shuffle; activated => { root.toggle-shuffle(); } } }
+        VerticalLayout { alignment: center; ControlButton { label: "Titre précédent"; icon: Icons.previous; solid: true; activated => { root.previous(); } } }
+        VerticalLayout { alignment: center; PlayButton { playing: root.playing; activated => { root.toggle(); } } }
+        VerticalLayout { alignment: center; ControlButton { label: "Titre suivant"; icon: Icons.next; solid: true; activated => { root.next(); } } }
+        VerticalLayout { alignment: center; ControlButton { label: "Répéter le titre"; icon: Icons.repeat; on: root.repeat; activated => { root.toggle-repeat(); } } }
+    }
+    if !root.compact : HorizontalLayout {
+        x: (root.width - root.middle) / 2; y: 62px; width: root.middle; height: 18px;
+        spacing: 12px;
+        Text { width: 38px; text: root.elapsed; color: Theme.muted; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+        VerticalLayout { alignment: center; horizontal-stretch: 1; Gauge { label: "Position dans le titre"; value: root.progress; moved(v) => { root.seek(v); } } }
+        Text { width: 38px; text: root.duration; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+    if !root.compact : HorizontalLayout {
+        x: root.width - self.width - 20px; y: 0; width: self.preferred-width; height: parent.height;
+        spacing: 6px;
+        VerticalLayout { alignment: center; ControlButton { label: !root.can-like ? "J'aime indisponible pour cette piste" : root.liked ? "Retirer des titres aimés" : "J'aime"; icon: Icons.heart; solid: root.liked; opacity: root.can-like ? 1 : 0.3; activated => { root.toggle-like(); } } }
+        VerticalLayout { alignment: center; ControlButton { label: "Paroles"; icon: Icons.lyrics; on: root.panel == "lyrics"; activated => { root.panel = root.panel == "lyrics" ? "" : "lyrics"; } } }
+        VerticalLayout { alignment: center; ControlButton { label: "File d'attente"; icon: Icons.queue; on: root.panel == "queue"; activated => { root.panel = root.panel == "queue" ? "" : "queue"; } } }
+        VerticalLayout { alignment: center; ControlButton { label: root.volume > 0 ? "Couper le son" : "Remettre le son"; icon: Icons.volume; property <float> kept: 0.8; activated => { if root.volume > 0 { self.kept = root.volume; root.set-volume(0); } else { root.set-volume(self.kept); } } } }
+        VerticalLayout { alignment: center; Gauge { width: 92px; label: "Volume"; value: root.volume; moved(v) => { root.set-volume(v); } } }
     }
 }
 

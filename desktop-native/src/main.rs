@@ -1,9 +1,12 @@
-//! Sona pour Windows, 100 % Rust : interface Slint, réseau reqwest, lecture par Windows.
+﻿//! Sona pour Windows, 100 % Rust : interface Slint, réseau reqwest, lecture par Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
 mod auth;
 mod beat;
+mod cd;
+mod cdinfo;
+mod cdview;
 // Les appels Windows et les icônes de la version Tauri, réutilisés tels quels.
 #[path = "../../desktop-rs/src/glyphs.rs"]
 mod glyphs;
@@ -13,6 +16,8 @@ mod win;
 mod commands;
 mod connect;
 mod discord;
+mod fond;
+mod immersive;
 mod halftone;
 mod history;
 mod home;
@@ -89,6 +94,12 @@ struct Shared {
     session: tokio::sync::Mutex<Option<auth::Session>>,
     home: Mutex<Home>,
     queue: Mutex<queue::Queue>,
+    /// Le CD inséré, et de quoi demander à le regarder de nouveau.
+    cd: Mutex<cdinfo::Cd>,
+    cd_wake: Arc<tokio::sync::Notify>,
+    runtime: tokio::runtime::Handle,
+    /// Change à chaque demande de paroles.
+    words: AtomicU64,
     /// Les titres aimés (clés `source:id`).
     liked: Mutex<HashSet<String>>,
     /// L'écoute en cours (pour l'historique).
@@ -356,6 +367,7 @@ fn clear_list(ui: &MainWindow, status: &str) {
     ui.set_list_title(SharedString::new());
     ui.set_list_subtitle(SharedString::new());
     ui.set_list_cover(Default::default());
+    ui.set_list_tint(slint::Color::from_argb_u8(0, 0, 0, 0));
     ui.set_list_status(status.into());
     ui.set_list_shelves(shelf_model(Vec::new()));
     ui.set_list_editable(false);
@@ -582,7 +594,7 @@ impl Ui {
         let now = std::time::Instant::now();
         if ready && party::must_publish(live.sent.as_ref(), &key, paused, state.position, now) {
             live.sent = Some(party::Sent { key: key.clone(), paused, position: state.position, at: now });
-            party_post(&self.shared, &self.handle, format!("/party/{code}/state"), serde_json::json!({ "track": current, "position": state.position.max(0.0), "paused": paused }));
+            party_post(&self.shared, &self.handle, format!("/party/{code}/state"), serde_json::json!({ "track": current.as_ref().filter(|t| t.source != cd::SOURCE), "position": state.position.max(0.0), "paused": paused }));
         }
         drop(guard);
         if let Some(proposal) = taken {
@@ -627,9 +639,14 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
             ui.set_list_tab(period as i32);
         }
     }
-    if matches!(request, lists::Request::Offline) {
+    // Pages lues sur ce PC, sans serveur.
+    if matches!(request, lists::Request::Offline | lists::Request::Cd) {
         if let Some(ui) = window.upgrade() {
-            show_offline(&ui, shared);
+            if matches!(request, lists::Request::Cd) {
+                cdview::show(&ui, shared);
+            } else {
+                show_offline(&ui, shared);
+            }
         }
         return;
     }
@@ -670,6 +687,7 @@ fn open_list(window: &Weak<MainWindow>, shared: &Arc<Shared>, handle: &tokio::ru
                     ui.set_list_title(title.into());
                     ui.set_list_subtitle(subtitle.into());
                     if let Some(pixels) = cover {
+                        ui.set_list_tint(images::tint(&pixels));
                         ui.set_list_cover(pixels_to_image(pixels));
                     }
                     ui.set_rows(ModelRc::new(VecModel::from(rows)));
@@ -788,25 +806,29 @@ impl Ui {
         ui.set_now_key(queue.current().map(api::Track::key).unwrap_or_default().into());
         ui.set_shuffle(queue.shuffle);
         ui.set_repeat(queue.repeat);
-        ui.set_liked(queue.current().is_some_and(|t| lock(&self.shared.liked).contains(&t.key())));
+        ui.set_liked(queue.current().is_some_and(|t| self.shared.is_liked(t)));
+        ui.set_can_like(queue.current().is_none_or(|t| self.shared.known(t).is_some()));
     }
 
     /// Les paroles du titre, demandées dès qu'il commence : le volet s'ouvre sans attendre.
-    fn load_lyrics(&self, track: Track) {
-        let song = self.shared.song.fetch_add(1, Ordering::SeqCst) + 1;
+    /// `None` : une piste de CD que le catalogue ne connaît pas (ou pas encore).
+    fn load_lyrics(&self, track: Option<Track>) {
+        let words = self.shared.words.fetch_add(1, Ordering::SeqCst) + 1;
+        let song = self.shared.song.load(Ordering::SeqCst);
         *lock(&self.shared.lyrics) = Default::default();
         if let Some(ui) = self.window.upgrade() {
             ui.set_lyric_lines(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
             ui.set_lyric_current(-1);
-            ui.set_lyrics_status("Recherche des paroles…".into());
+            ui.set_lyrics_status(if track.is_some() { "Recherche des paroles…" } else { "Pas de paroles pour ce titre du CD." }.into());
         }
+        let Some(track) = track else { return };
         let (shared, window) = (self.shared.clone(), self.window.clone());
         self.handle.spawn(async move {
             let result = match shared.token().await {
                 Some(token) => lyrics::fetch(&track, &token).await,
                 None => Err(ApiError::Unauthorized),
             };
-            if shared.song.load(Ordering::SeqCst) != song {
+            if shared.song.load(Ordering::SeqCst) != song || shared.words.load(Ordering::SeqCst) != words {
                 return;
             }
             let (found, status) = match result {
@@ -869,14 +891,33 @@ impl Ui {
             let Some(track) = queue.current().cloned() else { return };
             track
         };
-        let listening = history::Listening::new(track.clone());
-        send(&self.shared, &self.handle, reqwest::Method::POST, "/plays/now".into(), Some(listening.now_playing()));
-        *lock(&self.shared.listening) = Some(listening);
+        let disc = track.source == cd::SOURCE;
+        let disc_url = lock(&self.shared.cd).url(&track).filter(|_| disc);
+        if disc && disc_url.is_none() {
+            return notify(&self.window, "Ce CD n'est plus dans le lecteur.");
+        }
+        // Une piste de CD ne compte que sous le nom du titre retrouvé dans le catalogue.
+        let known = self.shared.known(&track);
+        let listening = known.clone().map(history::Listening::new);
+        match &listening {
+            Some(l) => send(&self.shared, &self.handle, reqwest::Method::POST, "/plays/now".into(), Some(l.now_playing())),
+            None => send(&self.shared, &self.handle, reqwest::Method::DELETE, "/plays/now".into(), None),
+        }
+        *lock(&self.shared.listening) = listening;
+        // Numéro de ce lancement : si un autre titre est demandé entre-temps, celui-ci se tait.
+        let play = self.shared.song.fetch_add(1, Ordering::SeqCst) + 1;
         self.show_queue();
         self.refill_radio();
-        self.load_lyrics(track.clone());
-        // Numéro de ce lancement : si un autre titre est demandé entre-temps, celui-ci se tait.
-        let play = self.shared.song.load(Ordering::SeqCst);
+        self.load_lyrics(known);
+        if let Some(url) = disc_url {
+            let Some(ui) = self.window.upgrade() else { return };
+            ui.set_now_title(track.title.as_str().into());
+            ui.set_now_artist(track.artist.as_str().into());
+            self.cd_art(&track);
+            self.identify(&track);
+            let album = track.album.unwrap_or_default();
+            return ui.invoke_start_playback(url.into(), track.title.into(), track.artist.into(), album.into(), track.cover_url.unwrap_or_default().into());
+        }
         let (shared, window) = (self.shared.clone(), self.window.clone());
         // Le jeton peut devoir être renouvelé : on le prend hors du fil de l'interface, puis on revient lancer le titre.
         self.handle.spawn(async move {
@@ -893,6 +934,7 @@ impl Ui {
                 None => None,
             };
             let big_url = cover_url.clone();
+            let cover_key = track.key();
             let asked = shared.clone();
             let _ = window.upgrade_in_event_loop(move |ui| {
                 if asked.song.load(Ordering::SeqCst) != play {
@@ -900,13 +942,18 @@ impl Ui {
                 }
                 ui.set_now_title(track.title.clone().into());
                 ui.set_now_artist(track.artist.clone().into());
+                ui.set_now_tint(cover.as_ref().map(images::tint).unwrap_or_else(|| slint::Color::from_argb_u8(0, 0, 0, 0)));
                 ui.set_now_cover(cover.map(pixels_to_image).unwrap_or_default());
                 ui.set_now_art(Default::default());
                 ui.invoke_start_playback(SharedString::from(url), track.title.into(), track.artist.into(), track.album.unwrap_or_default().into(), cover_url.unwrap_or_default().into());
             });
             // La grande pochette tramée de la vue « En lecture ».
             let Some(big_url) = big_url else { return };
-            let Some((art, _)) = halftone::load(shared.dir.clone(), api::cover_size(&big_url, 500)).await else { return };
+            let Some((art, _)) = images::big(shared.dir.clone(), api::cover_size(&big_url, 700)).await else { return };
+            fond::announce(fond::palette(&art));
+            if let Some(bytes) = images::bytes(&shared.dir, &api::cover_size(&big_url, 700)).await {
+                immersive::set_cover(cover_key, bytes);
+            }
             let _ = window.upgrade_in_event_loop(move |ui| {
                 if shared.song.load(Ordering::SeqCst) == play {
                     ui.set_now_art(pixels_to_image(art));
@@ -932,6 +979,7 @@ impl Ui {
     }
 
     fn like(&self, track: &Track) {
+        let Some(track) = self.shared.known(track) else { return notify(&self.window, "« J'aime » indisponible : cette piste du CD n'a pas été retrouvée dans Sona.") };
         let add = {
             let mut liked = lock(&self.shared.liked);
             if liked.remove(&track.key()) {
@@ -986,6 +1034,40 @@ fn row(t: &Track) -> Row {
     }
 }
 
+/// L'état de « En lecture » pour la page web (la file autour du titre, les boutons, les paroles).
+fn immersive_state(shared: &Shared, ui: &MainWindow, state: &player::State, lyrics: bool) -> String {
+    let (base, index, tracks, shuffle, repeat) = {
+        let queue = lock(&shared.queue);
+        let index = queue.index();
+        let base = index.saturating_sub(5);
+        let tracks: Vec<serde_json::Value> = queue
+            .tracks()
+            .iter()
+            .skip(base)
+            .take(110)
+            .map(|t| {
+                serde_json::json!({
+                    "source": t.source, "source_id": t.source_id, "title": t.title, "artist": t.artist,
+                    "album": t.album, "cover_url": t.cover_url.as_deref().map(|u| api::cover_size(u, 640)),
+                })
+            })
+            .collect();
+        (base, index, tracks, queue.shuffle, queue.repeat)
+    };
+    let mut out = serde_json::json!({
+        "base": base, "index": index, "queue": tracks, "liked": ui.get_liked(), "shuffle": shuffle, "repeat": repeat,
+        "volume": ui.get_volume(), "playing": state.playing, "position": state.position, "duration": state.duration,
+    });
+    if lyrics {
+        out["lyrics"] = if ui.get_lyrics_status() == "Recherche des paroles…" {
+            serde_json::Value::Null
+        } else {
+            serde_json::to_value(&*lock(&shared.lyrics)).unwrap_or_default()
+        };
+    }
+    out.to_string()
+}
+
 fn main() {
     mark("main");
     let identity = APP_ID.replace('.', "-");
@@ -1015,6 +1097,10 @@ fn main() {
         session: tokio::sync::Mutex::new(stored.filter(|_| !trial).map(auth::Session::pending)),
         home: Default::default(),
         queue: Default::default(),
+        cd: Default::default(),
+        cd_wake: Default::default(),
+        runtime: handle.clone(),
+        words: AtomicU64::new(0),
         liked: Default::default(),
         listening: Default::default(),
         lyrics: Default::default(),
@@ -1091,7 +1177,8 @@ fn main() {
     {
         let (player, beats, weak, shared) = (player.clone(), beats.clone(), weak.clone(), shared.clone());
         window.on_start_playback(move |url, title, artist, album, cover| {
-            beats.load(url.to_string());
+            // Sonami ne relit pas le CD une seconde fois : le lecteur ne sert qu'à l'écoute.
+            beats.load(if url.starts_with("cd:") { String::new() } else { url.to_string() });
             let wanted = lock(&shared.wanted_seek).take();
             *lock(&shared.armed_seek) = wanted;
             let cover = cover.to_string();
@@ -1244,6 +1331,7 @@ fn main() {
             "stats" => open_list(&weak, &shared, &handle, lists::Request::Stats(0)),
             "friends" => open_list(&weak, &shared, &handle, lists::Request::Friends),
             "offline" => open_list(&weak, &shared, &handle, lists::Request::Offline),
+            "cd" => open_list(&weak, &shared, &handle, lists::Request::Cd),
             "party" => {
                 shared.ticket.fetch_add(1, Ordering::SeqCst);
                 if let Some(ui) = weak.upgrade() {
@@ -1335,7 +1423,7 @@ fn main() {
             let index = index.max(0) as usize;
             let track = if queued { lock(&shared.queue).tracks().get(index).cloned() } else { lock(&shared.view).get(index).cloned() };
             let (Some(track), Some(ui)) = (track, weak.upgrade()) else { return };
-            let liked = lock(&shared.liked).contains(&track.key());
+            let liked = shared.is_liked(&track);
             let saved = if lock(&shared.downloading).contains(&track.key()) {
                 menu::Action::Downloading
             } else if offline::file(&shared.dir, &track).is_some() {
@@ -1344,7 +1432,9 @@ fn main() {
                 menu::Action::Download
             };
             let mut entries = menu::entries(&track, liked, queued, saved, &lock(&shared.home).playlists);
-            if lock(&shared.party).as_ref().is_some_and(|l| !l.snap.is_host) {
+            if track.source == cd::SOURCE {
+                menu::for_disc(&mut entries, shared.known(&track).is_some());
+            } else if lock(&shared.party).as_ref().is_some_and(|l| !l.snap.is_host) {
                 entries.insert(0, ("Proposer à la session".into(), menu::Action::Propose));
             }
             let labels: Vec<SharedString> = entries.iter().map(|e| e.0.as_str().into()).collect();
@@ -1673,6 +1763,23 @@ fn main() {
         });
     }
 
+    {
+        let (ui, player) = (ui.clone(), player.clone());
+        window.on_cd_changed(move || ui.cd_changed(&player));
+    }
+    {
+        let (ui, player) = (ui.clone(), player.clone());
+        window.on_cd_eject(move || ui.eject(&player));
+    }
+    {
+        let (weak, shared, handle) = (weak.clone(), shared.clone(), handle.clone());
+        window.on_cd_retry_titles(move || cdview::search(&weak, &shared, &handle));
+    }
+    // Un essai regarde le lecteur si on le demande (`SONA_CD`) : rien du compte n'y est lu.
+    if !trial || (cfg!(debug_assertions) && std::env::var_os("SONA_CD").is_some()) {
+        cdview::start(weak.clone(), shared.clone(), &handle);
+    }
+
     // Position et état de lecture, paroles, historique : quatre fois par seconde suffisent.
     let timer = slint::Timer::default();
     let tray = Rc::new(RefCell::new(tray::Tray::new()));
@@ -1933,10 +2040,108 @@ fn main() {
     {
         let (weak, player) = (weak.clone(), player.clone());
         let mut pet = pet::Pet::new(beats.clone(), handle.clone());
+        let (beats, handle) = (beats.clone(), handle.clone());
+        let mut fond = fond::Fond::new();
+        window.set_fond_name(fond.name().into());
+        let cycle = Rc::new(std::cell::Cell::new(false));
+        {
+            let cycle = cycle.clone();
+            window.on_cycle_fond(move || cycle.set(true));
+        }
+        let web = Rc::new(immersive::Immersive::new(&dir, {
+            let weak = weak.clone();
+            move |m| {
+                let Some(ui) = weak.upgrade() else { return };
+                match m.cmd.as_str() {
+                    "close" => ui.set_big(false),
+                    "toggle" => ui.invoke_toggle(),
+                    "prev" => ui.invoke_previous(),
+                    "next" => ui.invoke_next(),
+                    "shuffle" => ui.invoke_toggle_shuffle(),
+                    "repeat" => ui.invoke_toggle_repeat(),
+                    "like" => ui.invoke_toggle_like(),
+                    "seek" => ui.invoke_seek(m.fraction),
+                    "volume" => {
+                        ui.set_volume(m.value);
+                        ui.invoke_set_volume(m.value);
+                    }
+                    "playAt" => ui.invoke_jump(m.index as i32),
+                    "drag" => ui.invoke_window_grab(2),
+                    "win-min" => ui.invoke_window_minimize(),
+                    "win-max" => ui.invoke_window_maximize(),
+                    "win-close" => ui.invoke_window_close(),
+                    _ => {}
+                }
+            }
+        }));
+        let shared = shared.clone();
+        // Ce que la page a déjà reçu : le titre et les boutons, les paroles, la pochette, la taille de la fenêtre.
+        let sent = RefCell::new((String::new(), String::new(), 0u64, slint::PhysicalSize::default()));
+        let frame = std::cell::Cell::new(0u32);
         pet_timer.start(slint::TimerMode::Repeated, pet::frame_time(), move || {
             if let Some(ui) = weak.upgrade() {
                 let state = player.state();
                 pet.tick(&ui, state.playing, state.position);
+                let big = ui.get_big() && !cfg!(target_os = "android") && std::env::var_os("SONA_SLINT_PLAYER").is_none();
+                web.sweep();
+                // « En lecture » : la vue du site (WebView2) ; la vue Slint seulement si WebView2 manque.
+                if big && web.open(ui.window()) {
+                    ui.set_web_player(true);
+                    let mut sent = sent.borrow_mut();
+                    let size = ui.window().size();
+                    if sent.3 != size {
+                        sent.3 = size;
+                        web.resize(ui.window());
+                    }
+                    if state.playing {
+                        beats.wake(&handle);
+                    }
+                    let pulse = if state.playing { beats.pulse(state.position) } else { 0.0 };
+                    let lyrics_key = format!("{}|{}|{}", ui.get_lyrics_status(), ui.get_lyric_lines().row_count(), shared.words.load(Ordering::SeqCst));
+                    let (queue_key, ..) = {
+                        let queue = lock(&shared.queue);
+                        (format!("{}|{}|{}|{}|{}|{}", queue.index(), queue.tracks().len(), queue.current().map(api::Track::key).unwrap_or_default(), queue.shuffle, queue.repeat, ui.get_liked()), 0)
+                    };
+                    let key = format!("{queue_key}|{}", state.playing);
+                    if sent.0 != key || sent.1 != lyrics_key {
+                        let with_lyrics = sent.1 != lyrics_key;
+                        web.set(&immersive_state(&shared, &ui, &state, with_lyrics));
+                        sent.0 = key;
+                        sent.1 = lyrics_key;
+                        sent.2 = 0;
+                    }
+                    let (generation, cover_key) = immersive::cover_id();
+                    if sent.2 != generation && lock(&shared.queue).current().map(api::Track::key).is_some_and(|k| k == cover_key) {
+                        sent.2 = generation;
+                        web.cover(generation);
+                    }
+                    frame.set(frame.get().wrapping_add(1));
+                    if frame.get() % 2 == 0 {
+                        web.tick(state.position, state.playing, pulse);
+                    }
+                    return;
+                }
+                if web.is_open() {
+                    web.close();
+                    *sent.borrow_mut() = Default::default();
+                }
+                ui.set_web_player(false);
+                // « En lecture » (vue Slint de secours) : le fond bat avec les kicks (l'analyse part dès que la vue s'ouvre).
+                if ui.get_big() {
+                    if state.playing {
+                        beats.wake(&handle);
+                    }
+                    let pulse = if state.playing { beats.pulse(state.position) } else { 0.0 };
+                    ui.set_pulse(pulse);
+                    if cycle.replace(false) {
+                        fond.kind = (fond.kind + 1) % fond::KINDS.len();
+                        ui.set_fond_name(fond.name().into());
+                    }
+                    if let Some((frame, fade)) = fond.frame(pulse) {
+                        ui.set_now_ambient(frame);
+                        ui.set_now_fade(fade);
+                    }
+                }
             }
         });
     }
@@ -1978,14 +2183,16 @@ fn main() {
             lock(&shared.queue).set(tracks, 1);
             lock(&shared.liked).insert("essai:1".into());
             ui.show_queue();
-            let lines: Vec<lyrics::Line> = (0..14).map(|i| lyrics::Line { time: Some(i as f64), text: format!("Ligne de paroles numéro {}", i + 1) }).collect();
+            let lines: Vec<lyrics::Line> = (0..14).map(|i| lyrics::Line { time: Some(i as f64), text: format!("Ligne de paroles numéro {}", i + 1), ..Default::default() }).collect();
             window.set_lyric_lines(ModelRc::new(VecModel::from(lines.iter().map(|l| SharedString::from(l.text.as_str())).collect::<Vec<_>>())));
-            *lock(&shared.lyrics) = lyrics::Lyrics { synced: true, instrumental: false, lines };
+            *lock(&shared.lyrics) = lyrics::Lyrics { synced: true, instrumental: false, lines, ..Default::default() };
             match std::env::var("SONA_PANEL").as_deref() {
                 Ok("menu") => {
                     window.set_panel("queue".into());
                     window.invoke_row_menu(true, 2);
                 }
+                Ok("big") if std::env::var_os("SONA_CD").is_some() => {}
+                Ok("big") => window.set_big(true),
                 Ok(panel) => window.set_panel(panel.into()),
                 Err(_) => {}
             }
@@ -2001,8 +2208,18 @@ fn main() {
             if let Some(url) = home::recents(&lock(&shared.home)).first().and_then(|t| t.cover_url.clone()) {
                 let (weak, dir) = (weak.clone(), dir.clone());
                 handle.spawn(async move {
-                    if let Some(pixels) = images::load_rounded(dir, url, 0.11).await {
-                        let _ = weak.upgrade_in_event_loop(move |ui| ui.set_now_cover(pixels_to_image(pixels)));
+                    if let Some(pixels) = images::load_rounded(dir, url, 0.0).await {
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            fond::announce(fond::palette(&pixels));
+                            let image = pixels_to_image(pixels);
+                            ui.set_now_cover(image.clone());
+                            ui.set_now_art(image.clone());
+                            ui.set_pulse(0.6);
+                            if ui.get_list_title().starts_with("Un album") {
+                                ui.set_list_tint(slint::Color::from_rgb_u8(120, 40, 40));
+                                ui.set_list_cover(image);
+                            }
+                        });
                     }
                 });
             }
@@ -2018,6 +2235,12 @@ fn main() {
                 window.set_list_tabs(ModelRc::new(VecModel::from(lists::PERIODS.iter().map(|(_, name)| SharedString::from(*name)).collect::<Vec<_>>())));
                 let cards = (1..=6).map(|i| card(format!("art:essai/{i}"), &format!("Artiste {i}"), "12 écoutes".into())).collect::<Vec<_>>();
                 window.set_list_shelves(shelf_model(vec![("Tes artistes".into(), cards)]));
+                window.set_rows(ModelRc::new(VecModel::from(lock(&shared.queue).tracks().iter().map(row).collect::<Vec<_>>())));
+            }
+            if std::env::var("SONA_PAGE").is_ok_and(|p| p == "album") {
+                window.set_page("list".into());
+                window.set_list_title("Un album au titre assez long".into());
+                window.set_list_subtitle("Artiste d'essai · 4 titres".into());
                 window.set_rows(ModelRc::new(VecModel::from(lock(&shared.queue).tracks().iter().map(row).collect::<Vec<_>>())));
             }
             if std::env::var("SONA_PAGE").is_ok_and(|p| p == "search") {
@@ -2051,12 +2274,34 @@ fn main() {
                 });
             }
             std::mem::forget(tab_timer);
+            // `SONA_CD=play` : « Tout lire » sur le disque inséré, son coupé ; la photo attend qu'il joue.
+            let disc = std::env::var("SONA_CD").ok();
+            if disc.as_deref() == Some("play") {
+                let big_weak = weak.clone();
+                let weak = weak.clone();
+                slint::Timer::single_shot(Duration::from_secs(6), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_volume(0.0);
+                        ui.invoke_set_volume(0.0);
+                        ui.invoke_play_all();
+                    }
+                });
+                if std::env::var("SONA_PANEL").as_deref() == Ok("big") {
+                    slint::Timer::single_shot(Duration::from_secs(20), move || {
+                        if let Some(ui) = big_weak.upgrade() {
+                            ui.set_big(true);
+                        }
+                    });
+                }
+            }
             let weak = weak.clone();
-            shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
+            shot_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(if disc.is_some() { 16 } else { 7 }), move || {
                 if let Some(ui) = weak.upgrade() {
-                    ui.set_progress(0.36);
-                    ui.set_elapsed_text("1:12".into());
-                    ui.set_duration_text("3:21".into());
+                    if disc.is_none() {
+                        ui.set_progress(0.36);
+                        ui.set_elapsed_text("1:12".into());
+                        ui.set_duration_text("3:21".into());
+                    }
                     match ui.window().take_snapshot() {
                         Ok(pixels) => {
                             if let Err(e) = image::save_buffer(&file, pixels.as_bytes(), pixels.width(), pixels.height(), image::ExtendedColorType::Rgba8) {
@@ -2066,7 +2311,10 @@ fn main() {
                         Err(e) => eprintln!("image : {e}"),
                     }
                 }
-                let _ = slint::quit_event_loop();
+                // `SONA_HOLD` : l'essai laisse la fenêtre ouverte (pour la regarder à l'écran).
+                if std::env::var_os("SONA_HOLD").is_none() {
+                    let _ = slint::quit_event_loop();
+                }
             });
         }
     }

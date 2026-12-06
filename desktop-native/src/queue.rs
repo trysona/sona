@@ -129,6 +129,27 @@ impl Queue {
         }
     }
 
+    /// Ne garde que les titres acceptés. `true` : celui en cours est parti.
+    pub fn keep(&mut self, wanted: impl Fn(&Track) -> bool) -> bool {
+        let lost = self.current().is_some_and(|t| !wanted(t));
+        let before = self.tracks.iter().take(self.index).filter(|t| wanted(t)).count();
+        self.tracks.retain(&wanted);
+        if let Some(ordered) = self.ordered.as_mut() {
+            ordered.retain(&wanted);
+        }
+        self.index = before.min(self.tracks.len().saturating_sub(1));
+        lost
+    }
+
+    /// Remplace les fiches des titres présents dans `fresh` (noms d'un CD arrivés après coup).
+    pub fn refresh(&mut self, fresh: &[Track]) {
+        for track in self.tracks.iter_mut().chain(self.ordered.iter_mut().flatten()) {
+            if let Some(new) = fresh.iter().find(|f| same(f, track)) {
+                track.clone_from(new);
+            }
+        }
+    }
+
     pub fn jump(&mut self, index: usize) -> bool {
         let ok = index < self.tracks.len();
         if ok {
@@ -159,6 +180,23 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn titres_retires_et_renommes() {
+        let t = |id: &str| crate::api::Track { source: "d".into(), source_id: id.into(), ..Default::default() };
+        let mut q = super::Queue::default();
+        q.set(vec![t("1"), t("2"), t("3"), t("4")], 2);
+        assert!(!q.keep(|t| t.source_id != "1"));
+        assert_eq!((q.index(), q.current().unwrap().source_id.as_str()), (1, "3"));
+        let mut named = t("3");
+        named.title = "Nom".into();
+        q.refresh(&[named]);
+        assert_eq!(q.current().unwrap().title, "Nom");
+        assert!(q.keep(|t| t.source_id != "3"));
+        assert_eq!(q.tracks().len(), 2);
+        assert!(q.keep(|_| false));
+        assert!(q.current().is_none());
+    }
+
     #[test]
     fn radio_sans_fin() {
         let t = |id: &str| crate::api::Track { source: "d".into(), source_id: id.into(), ..Default::default() };

@@ -22,13 +22,14 @@ export struct Recent {
 export component MixCard inherits Pressable {
     in property <Mix> mix;
     label: "Lire " + root.mix.title;
-    height: self.width + 50px;
+    height: self.width + 58px;
 
     Rectangle {
         y: root.hovered && !Motion.calm ? -6px : 0px;
         width: root.width;
         height: root.width;
-        border-radius: 6px;
+        border-radius: 10px;
+        clip: true;
         background: Theme.active;
         animate y { duration: 160ms; easing: ease-out; }
         Image {
@@ -42,32 +43,35 @@ export component MixCard inherits Pressable {
             animate opacity { duration: 180ms; }
         }
         Text {
-            x: 12px;
-            y: parent.height - self.height - 6px;
+            x: parent.width * 0.07;
+            y: parent.height - self.height - parent.width * 0.03;
             text: root.mix.label;
             color: white;
-            font-size: 40px;
+            font-size: max(26px, parent.width * 0.17);
             font-weight: 800;
-            letter-spacing: -2px;
+            letter-spacing: self.font-size * -0.04;
         }
     }
-    Text { x: 0; y: root.width + 10px; width: root.width; text: root.mix.title; color: Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
-    Text { x: 0; y: root.width + 30px; width: root.width; text: root.mix.subtitle; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
+    Text { x: 0; y: root.width + 12px; width: root.width; text: root.mix.title; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
+    Text { x: 0; y: root.width + 36px; width: root.width; text: root.mix.subtitle; color: Theme.muted; font-size: 13px; font-weight: 500; overflow: elide; }
 }
 
 export component RecentRow inherits Pressable {
     in property <Recent> track;
     callback menu();
     label: "Lire " + root.track.title + ", " + root.track.artist;
-    height: 46px;
-    ring-radius: 4px;
+    height: 64px;
+    ring-radius: 10px;
 
+    Rectangle { x: -8px; width: parent.width + 16px; height: parent.height; border-radius: 10px; background: root.hovered ? #ffffff0f : transparent; animate background { duration: 140ms; } }
     Rectangle {
         x: 0;
-        width: 46px;
-        height: 46px;
+        y: 4px;
+        width: 56px;
+        height: 56px;
+        clip: true;
         background: Theme.active;
-        border-radius: 4px;
+        border-radius: 6px;
         Image {
             width: parent.width; height: parent.height; source: root.track.cover; image-fit: ImageFit.cover;
             opacity: self.source.width > 0 ? 1 : 0;
@@ -75,12 +79,12 @@ export component RecentRow inherits Pressable {
         }
     }
     VerticalLayout {
-        x: 58px;
-        width: root.width - 58px - 52px;
+        x: 70px;
+        width: root.width - 70px - 52px;
         alignment: center;
-        spacing: 2px;
-        Text { text: root.track.title; color: root.hovered ? white : Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
-        Text { text: root.track.artist; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
+        spacing: 3px;
+        Text { text: root.track.title; color: root.hovered ? white : Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+        Text { text: root.track.artist; color: Theme.muted; font-size: 13px; font-weight: 500; overflow: elide; }
     }
     Text {
         x: root.width - self.width;
@@ -106,13 +110,13 @@ export component TextLink inherits Pressable {
 export component SolidButton inherits Pressable {
     in property <string> text;
     label: root.text;
-    width: words.preferred-width + 48px;
-    height: 40px;
-    ring-radius: 6px;
+    width: words.preferred-width + 60px;
+    height: 44px;
+    ring-radius: 22px;
     Rectangle {
-        border-radius: 6px;
+        border-radius: 22px;
         background: root.hovered ? white : Theme.text;
-        words := Text { text: root.text; color: Theme.ground; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        words := Text { text: root.text; color: Theme.ground; font-size: 14.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
     }
 }
 
@@ -121,15 +125,17 @@ export component OutlineButton inherits Pressable {
     in property <string> icon;
     label: root.text;
     width: line.preferred-width;
-    height: 40px;
+    height: 44px;
+    ring-radius: 22px;
     Rectangle {
-        border-radius: 6px;
+        border-radius: 22px;
         border-width: 1px;
         border-color: root.hovered ? Theme.muted : Theme.outline;
+        background: root.hovered ? #ffffff0a : transparent;
     }
     line := HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
+        padding-left: 22px;
+        padding-right: 22px;
         spacing: 9px;
         if root.icon != "" : VerticalLayout { alignment: center; Icon { commands: root.icon; size: 16px; } }
         Text { text: root.text; color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
@@ -144,8 +150,6 @@ export component HomeView inherits Flickable {
     in property <bool> mobile;
     // Largeur de la fenêtre : le titre et la grille s'y accordent.
     in property <length> window-width;
-    // Place prise à droite par un volet ouvert (Sonami reste à sa gauche).
-    in property <length> covered;
     callback play-hero();
     callback listen-together();
     callback open-mix(string);
@@ -161,18 +165,18 @@ export component HomeView inherits Flickable {
     in-out property <bool> all-recents: false;
     property <int> mix-count: all-mixes ? mixes.length : min(mixes.length, 8);
     property <int> recent-count: all-recents ? recents.length : min(recents.length, 6);
-    property <int> columns: mobile ? 2 : window-width >= 1400px ? 8 : window-width >= 1000px ? 4 : 3;
+    property <int> columns: mobile ? 2 : window-width >= 1900px ? 8 : window-width >= 1000px ? 4 : 3;
     property <length> card: (inner - (columns - 1) * 22px) / columns;
     property <int> mix-rows: Math.ceil(mix-count / columns);
     // Sur téléphone, pas de Sonami : le hero se resserre.
-    property <length> hero-height: mobile ? 180px : 250px;
+    property <length> hero-height: mobile ? 180px : 236px;
     property <length> grid-top: 30px + hero-height + 42px;
-    property <length> grid-height: mix-rows * (card + 50px) + max(0, mix-rows - 1) * 22px;
+    property <length> grid-height: mix-rows * (card + 58px) + max(0, mix-rows - 1) * 26px;
     property <int> recent-columns: mobile ? 1 : window-width >= 1100px ? 3 : 2;
     property <length> recent-card: (inner - (recent-columns - 1) * 40px) / recent-columns;
-    property <length> recent-top: grid-top + grid-height + 34px;
+    property <length> recent-top: grid-top + grid-height + 44px;
 
-    content-height: recent-top + 48px + Math.ceil(recent-count / recent-columns) * 58px + 40px;
+    content-height: recent-top + 52px + Math.ceil(recent-count / recent-columns) * 72px + 40px;
 
     hero := Rectangle {
         x: root.left;
@@ -184,6 +188,8 @@ export component HomeView inherits Flickable {
             x: -3px;
             y: 30px;
             text: root.greeting-title;
+            // L'interlettrage serré rognerait le dernier signe.
+            width: self.preferred-width + self.font-size * 0.2;
             color: Theme.chrome;
             font-size: max(52px, min(124px, root.window-width * 0.0775));
             font-weight: 800;
@@ -194,14 +200,14 @@ export component HomeView inherits Flickable {
             // Sous la ligne de base du titre (interligne serré, quelle que soit sa taille).
             y: headline.y + headline.font-size * 0.95 + 26px;
             width: self.preferred-width;
-            height: 40px;
-            spacing: 10px;
+            height: 44px;
+            spacing: 12px;
             SolidButton { text: "Lecture"; activated => { root.play-hero(); } }
             OutlineButton { text: "Écoute ensemble"; icon: Icons.headphones; activated => { root.listen-together(); } }
         }
         property <length> free-left: self.absolute-position.x + max(headline.preferred-width, root.mobile ? 0px : 340px) + 16px;
         property <length> free-top: self.absolute-position.y - 30px;
-        property <length> free-right: self.absolute-position.x + self.width + (root.mobile ? 16px : 48px) - root.covered;
+        property <length> free-right: self.absolute-position.x + self.width + (root.mobile ? 16px : 48px);
         property <length> free-bottom: self.absolute-position.y + self.height + 8px;
         init => { root.free-area(self.free-left, self.free-top, self.free-right, self.free-bottom); }
         changed free-left => { root.free-area(self.free-left, self.free-top, self.free-right, self.free-bottom); }
@@ -210,18 +216,18 @@ export component HomeView inherits Flickable {
         changed free-bottom => { root.free-area(self.free-left, self.free-top, self.free-right, self.free-bottom); }
     }
 
-    SectionTitle { x: root.left; y: root.grid-top - 42px; text: "Tes mixes"; }
+    SectionTitle { x: root.left; y: root.grid-top - 46px; text: "Tes mixes"; }
     if root.mixes.length > 8 : TextLink {
         x: root.left + root.inner - self.width;
-        y: root.grid-top - 34px;
+        y: root.grid-top - 38px;
         text: root.all-mixes ? "Voir moins" : "Voir plus";
         activated => { root.all-mixes = !root.all-mixes; }
     }
     for mix[i] in root.mixes : Rectangle {
         x: root.left + Math.mod(i, root.columns) * (root.card + 22px);
-        y: root.grid-top + Math.floor(i / root.columns) * (root.card + 50px + 22px);
+        y: root.grid-top + Math.floor(i / root.columns) * (root.card + 58px + 26px);
         width: root.card;
-        height: root.card + 50px;
+        height: root.card + 58px;
         if i < root.mix-count : MixCard {
             x: 0;
             y: 0;
@@ -240,9 +246,9 @@ export component HomeView inherits Flickable {
     }
     for track[i] in root.recents : Rectangle {
         x: root.left + Math.mod(i, root.recent-columns) * (root.recent-card + 40px);
-        y: root.recent-top + 48px + Math.floor(i / root.recent-columns) * 58px;
+        y: root.recent-top + 52px + Math.floor(i / root.recent-columns) * 72px;
         width: root.recent-card;
-        height: 46px;
+        height: 64px;
         if i < root.recent-count : RecentRow {
             width: parent.width;
             track: track;

@@ -16,10 +16,30 @@ fn file_for(dir: &Path, url: &str) -> PathBuf {
 }
 
 /// Pixels RGBA `SIZE` × `SIZE`, coins arrondis.
+#[derive(Clone)]
 pub struct Pixels {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+}
+
+/// La teinte d'une pochette pour le fond de page : sa couleur moyenne, assombrie (jamais plus claire que le texte ne le supporte).
+pub fn tint(pixels: &Pixels) -> slint::Color {
+    let (mut sum, mut n) = ([0u64; 3], 0u64);
+    for p in pixels.rgba.chunks_exact(4).step_by(7).filter(|p| p[3] > 200) {
+        for i in 0..3 {
+            sum[i] += u64::from(p[i]);
+        }
+        n += 1;
+    }
+    if n == 0 {
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    }
+    let avg = [0, 1, 2].map(|i| (sum[i] / n) as f32);
+    let peak = avg.iter().cloned().fold(1.0, f32::max);
+    // La teinte garde son éclat relatif, puis le tout descend à ~46 % de luminosité.
+    let k = 0.46 * 255.0 / peak;
+    slint::Color::from_rgb_u8((avg[0] * k) as u8, (avg[1] * k) as u8, (avg[2] * k) as u8)
 }
 
 /// Alpha d'un coin arrondi de rayon `r` au point (x, y) d'une image `w` × `h` (bord lissé sur un pixel).
@@ -101,6 +121,29 @@ pub fn prune(dir: &Path, max: u64) {
             total -= size;
         }
     }
+}
+
+/// La grande pochette de « En lecture » (640 px, en couleur) et son fond flou, comme sur le site : la pochette
+/// réduite, adoucie, plus saturée et assombrie, que la fenêtre étire derrière tout.
+pub async fn big(dir: PathBuf, url: String) -> Option<(Pixels, Pixels)> {
+    let bytes = bytes(&dir, &url).await?;
+    tokio::task::spawn_blocking(move || {
+        let image = image::load_from_memory(&bytes).ok()?;
+        let art = image.resize_to_fill(640, 640, image::imageops::FilterType::Triangle).to_rgba8();
+        let small = image::imageops::resize(&art, 40, 40, image::imageops::FilterType::Triangle);
+        let mut small = image::imageops::blur(&small, 3.0);
+        for p in small.pixels_mut() {
+            let mean = (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) as f32 / 3.0;
+            for c in 0..3 {
+                // saturation x1,7 puis luminosité x0,62
+                p[c] = ((mean + (f32::from(p[c]) - mean) * 1.7) * 0.62).clamp(0.0, 255.0) as u8;
+            }
+            p[3] = 255;
+        }
+        Some((Pixels { width: 640, height: 640, rgba: art.into_raw() }, Pixels { width: 40, height: 40, rgba: small.into_raw() }))
+    })
+    .await
+    .ok()?
 }
 
 pub async fn load(dir: PathBuf, url: String) -> Option<Pixels> {

@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Essai</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="desktop.css"><link rel="stylesheet" href="immersive.css">
+<body class="np-open"><section class="np open" id="np"></section>
+<script>window.ipc = { postMessage: (m) => (window.__sent = (window.__sent || []).concat([m])) };</script>
+<script src="host.js"></script><script src="vendor.js"></script><script src="np.js"></script>
+<script>
+const q = [1,2,3,4].map((n) => ({ source: "cd", source_id: String(n), title: ["Ohma Tokita","Bandit","Zéro","Jolie"][n-1], artist: "GIMS", album: "Les dernières volontés de Mozart", cover_url: "/mock-cover.jpg" }));
+const lines = Array.from({length: 20}, (_, i) => ({ time: i * 3, text: i % 5 === 4 ? "" : `Ligne de paroles numéro ${i + 1} qui chante` }));
+host.set({ queue: q, index: 0, liked: false, shuffle: false, repeat: false, volume: 0.8, playing: true, duration: 200, position: 5, lyrics: { synced: true, lines, sync: "line", source: "lrclib" } });
+let p = 5; setInterval(() => { p += 0.066; host.tick(p, true, Math.max(0, Math.sin(p * 6.3) - 0.5) * 2); }, 66);
+</script>

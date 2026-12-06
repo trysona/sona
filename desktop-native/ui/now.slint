@@ -1,53 +1,161 @@
-// « En lecture » : la pochette en trame, le titre en géant, les paroles. Toute la place à la musique.
+// « En lecture », disposition Sonoma : la pochette prend toute la moitié gauche et se dissout dans un fond animé
+// fait de ses propres couleurs ; les commandes flottent sur elle dans une carte de verre ; les paroles, géantes,
+// occupent la droite. Le fond bat avec les kicks du titre.
 
-import { Theme, Icons, FadeIn } from "theme.slint";
-import { ControlButton } from "chrome.slint";
+import { Theme, Icons, Icon, Pressable, FadeIn, Motion } from "theme.slint";
+import { ControlButton, Gauge, PlayButton } from "chrome.slint";
 import { LyricsSheet } from "pages.slint";
 
 export component NowPlaying inherits FadeIn {
+    clip: true;
     in property <image> art;
+    // Le fond animé (une image que Rust redessine ~30 fois par seconde).
+    in property <image> ambient;
+    in property <image> fade;
     in property <string> title;
     in property <string> artist;
     in property <[string]> lines;
     in property <int> line;
     in property <string> status;
+    // 0 à 1 : le dernier kick, qui retombe (0 tant que le titre n'est pas analysé).
+    in property <float> pulse;
+    in property <string> fond-name;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <string> elapsed;
+    in property <string> duration;
+    in property <float> volume;
+    in property <bool> shuffle;
+    in property <bool> repeat;
+    in property <bool> liked;
+    in property <bool> can-like: true;
+    callback toggle();
+    callback previous();
+    callback next();
+    callback toggle-shuffle();
+    callback toggle-repeat();
+    callback toggle-like();
+    callback seek(float);
+    callback set-volume(float);
+    callback cycle-fond();
     callback seek-line(int);
     callback close();
-    property <length> side: min(root.height - 128px, root.width * 0.44);
 
-    Rectangle { background: @linear-gradient(180deg, #1c1c1c 0%, #0a0a0a 70%); }
+    property <bool> lyrics: root.status == "" && root.lines.length > 0;
+    property <float> breath: Motion.calm ? 0 : 0.5 + 0.5 * sin(animation-tick() / 1ms * 0.17deg);
+    property <float> level: max(root.pulse, root.breath * 0.3);
+    property <length> cover-w: root.width * 0.56;
+    property <length> fade-w: root.cover-w * 0.5;
+
+    Rectangle { background: #0a0a0a; }
     // Les clics ne traversent pas.
     TouchArea { }
+    Image { width: root.width; height: root.height; source: root.ambient; image-fit: ImageFit.fill; opacity: self.source.width > 0 ? 1 : 0; animate opacity { duration: 700ms; } }
+    if root.ambient.width == 0 : Rectangle { background: @linear-gradient(180deg, #1c1c1c 0%, #0a0a0a 85%); }
+
+    // La pochette, à toute hauteur, qui gonfle un peu à chaque kick.
     Rectangle {
-        x: 56px;
-        y: (root.height - root.side) / 2 + 12px;
-        width: root.side;
-        height: root.side;
-        border-radius: 8px;
-        background: Theme.active;
+        x: 0; y: 0; width: root.cover-w; height: root.height;
+        clip: true;
         Image {
-            width: parent.width; height: parent.height; source: root.art; image-fit: ImageFit.cover;
+            width: parent.width * (1 + 0.02 * root.level);
+            height: parent.height * (1 + 0.02 * root.level);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: root.art;
+            image-fit: ImageFit.cover;
             opacity: self.source.width > 0 ? 1 : 0;
-            animate opacity { duration: 400ms; }
+            animate opacity { duration: 500ms; }
         }
     }
-    VerticalLayout {
-        x: root.side + 112px;
-        y: (root.height - root.side) / 2 + 12px;
-        width: root.width - self.x - 48px;
-        height: root.side;
+    // Le bord droit de la pochette se dissout dans le fond : un dégradé calculé avec le fond lui-même.
+    Image { x: root.cover-w - root.fade-w; y: 0; width: root.fade-w; height: root.height; source: root.fade; image-fit: ImageFit.fill; }
+    // Les paroles, géantes, ou le titre quand il n'y en a pas.
+    if root.lyrics : LyricsSheet {
+        x: root.width * 0.54;
+        y: 0;
+        width: root.width * 0.40;
+        height: root.height;
+        lines: root.lines;
+        line: root.line;
+        step: 116px;
+        size: 36px;
+        spotlight: true;
+        seek-line(i) => { root.seek-line(i); }
+    }
+    if !root.lyrics : VerticalLayout {
+        x: root.width * 0.60;
+        y: 0;
+        width: root.width * 0.34;
+        height: root.height;
+        alignment: center;
         spacing: 12px;
-        Text { text: root.artist; color: Theme.muted; font-size: 18px; font-weight: 600; overflow: elide; }
-        Text { text: root.title; color: Theme.chrome; font-size: max(34px, min(76px, root.width * 0.046)); font-weight: 800; letter-spacing: self.font-size * -0.05; wrap: word-wrap; overflow: elide; max-height: self.font-size * 2.5; }
-        if root.status != "" : Text { text: root.status; color: Theme.muted; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
-        if root.status == "" : LyricsSheet {
-            lines: root.lines;
-            line: root.line;
-            step: 62px;
-            size: 22px;
-            vertical-stretch: 1;
-            seek-line(i) => { root.seek-line(i); }
+        Text { text: root.artist; color: #ffffffb8; font-size: 20px; font-weight: 600; overflow: elide; }
+        Text { text: root.title; color: white; font-size: max(34px, min(72px, root.width * 0.045)); font-weight: 800; letter-spacing: self.font-size * -0.04; wrap: word-wrap; overflow: elide; max-height: self.font-size * 2.5; }
+        if root.status != "" : Text { text: root.status; color: #ffffffb0; font-size: 15px; wrap: word-wrap; }
+    }
+
+    // La carte de commandes en verre, sur la pochette.
+    card := Rectangle {
+        x: root.width * 0.026;
+        width: min(460px, root.width * 0.42);
+        height: controls.preferred-height;
+        y: root.height - self.height - root.height * 0.05;
+        border-radius: 22px;
+        background: #121214b8;
+        border-width: 1px;
+        border-color: #ffffff1c;
+        controls := VerticalLayout {
+            padding: 18px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: root.title; color: white; font-size: 18px; font-weight: 700; overflow: elide; }
+                    Text { text: root.artist; color: #ffffffa8; font-size: 14px; font-weight: 500; overflow: elide; }
+                }
+                VerticalLayout { alignment: center; ControlButton { label: !root.can-like ? "J'aime indisponible pour cette piste" : root.liked ? "Retirer des titres aimés" : "J'aime"; icon: Icons.heart; solid: root.liked; tint: white; opacity: root.can-like ? 1 : 0.3; activated => { root.toggle-like(); } } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                height: 18px;
+                Text { width: 36px; text: root.elapsed; color: #ffffffa8; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Gauge { label: "Position dans le titre"; value: root.progress; moved(v) => { root.seek(v); } } }
+                Text { width: 36px; text: root.duration; color: #ffffffa8; font-size: 12px; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 18px;
+                VerticalLayout { alignment: center; ControlButton { label: "Lecture aléatoire"; icon: Icons.shuffle; tint: #ffffffc0; on: root.shuffle; activated => { root.toggle-shuffle(); } } }
+                VerticalLayout { alignment: center; ControlButton { label: "Titre précédent"; icon: Icons.previous; solid: true; tint: white; glyph: 22px; activated => { root.previous(); } } }
+                VerticalLayout { alignment: center; PlayButton { width: 56px; height: 56px; ring-radius: 28px; playing: root.playing; activated => { root.toggle(); } } }
+                VerticalLayout { alignment: center; ControlButton { label: "Titre suivant"; icon: Icons.next; solid: true; tint: white; glyph: 22px; activated => { root.next(); } } }
+                VerticalLayout { alignment: center; ControlButton { label: "Répéter le titre"; icon: Icons.repeat; tint: #ffffffc0; on: root.repeat; activated => { root.toggle-repeat(); } } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                height: 22px;
+                VerticalLayout { alignment: center; Icon { commands: Icons.volume; size: 16px; tint: #ffffffa8; } }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Gauge { label: "Volume"; value: root.volume; moved(v) => { root.set-volume(v); } } }
+            }
         }
     }
-    ControlButton { x: 20px; y: 14px; label: "Fermer la lecture en grand"; icon: Icons.close; tint: Theme.muted; activated => { root.close(); } }
+
+    // En haut à gauche : fermer, et changer de fond animé.
+    Rectangle {
+        x: 18px; y: 14px; width: 40px + switch.width + 14px; height: 40px; border-radius: 20px; background: #00000066;
+        ControlButton { x: 4px; y: 4px; label: "Fermer la lecture en grand"; icon: Icons.close; tint: white; activated => { root.close(); } }
+        switch := Pressable {
+            x: 44px;
+            label: "Changer de fond animé : " + root.fond-name;
+            width: label-text.preferred-width + 12px;
+            height: 40px;
+            ring-radius: 20px;
+            label-text := Text { x: 0; width: parent.width; height: parent.height; text: "Fond · " + root.fond-name; color: parent.hovered ? white : #ffffffc0; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            activated => { root.cycle-fond(); }
+        }
+    }
 }

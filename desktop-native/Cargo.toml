@@ -32,9 +32,14 @@ windows = { version = "0.62", features = [
   "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_System_IO",
   "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_Storage_EnhancedStorage", "Win32_System_RemoteDesktop", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
   "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
-  "UI_ViewManagement", "Media", "Media_Core", "Media_Playback", "Foundation", "Storage_Streams",
+  "UI_ViewManagement", "Win32_System_WinRT", "Media", "Media_Core", "Media_Playback", "Foundation", "Storage_Streams",
 ] }
 tray-icon = "0.28.0"
+# « En lecture » avec le rendu du site : WebView2 (Edge) posée sur la fenêtre.
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+# Pour offrir à Windows un flux écrit ici (les pistes d'un CD).
+windows-core = "0.62"
+windows-future = "0.3"
 
 [build-dependencies]
 slint-build = "1.19"

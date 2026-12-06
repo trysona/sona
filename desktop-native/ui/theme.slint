@@ -15,7 +15,7 @@ export global Theme {
     out property <color> idle-icon: #7a7a7a;
     out property <color> control: #d6d6d6;
     out property <color> outline: #3a3a3a;
-    out property <brush> chrome: @linear-gradient(180deg, #ffffff 0%, #b4b8c0 52%, #f4f4f4 100%);
+    out property <brush> chrome: @linear-gradient(180deg, #ffffff 30%, #c9ccd2 100%);
 }
 
 // Dessins sur une grille de 24 × 24, au trait fin (ou pleins).
@@ -44,6 +44,20 @@ export global Icons {
     out property <string> minimize: "M5 12 L19 12";
     out property <string> maximize: "M6 6 L18 6 L18 18 L6 18 Z";
     out property <string> close: "M6 6 L18 18 M18 6 L6 18";
+    out property <string> disc: "M12 4 A8 8 0 1 0 12.01 4 M12 10 A2 2 0 1 0 12.01 10";
+}
+
+// Le vrai logo de Sona : le « S » plein (#D2D1D8), même dessin que le site, l'iPhone et l'icône de l'app.
+export component Logo inherits Path {
+    in property <length> size: 32px;
+    width: size;
+    height: size * 160 / 162.5;
+    viewbox-x: 118;
+    viewbox-y: 120;
+    viewbox-width: 162.5;
+    viewbox-height: 160;
+    commands: "M271.23,120.00 L133.00,120.00 A15.00,15.00 0 0 0 118.00,135.00 L118.00,146.83 A15.00,15.00 0 0 0 121.19,156.07 L173.56,222.99 A13.00,13.00 0 0 1 163.32,244.00 L133.00,244.00 A15.00,15.00 0 0 0 118.00,259.00 L118.00,265.00 A15.00,15.00 0 0 0 133.00,280.00 L260.23,280.00 A15.00,15.00 0 0 0 274.25,259.66 L269.52,247.24 A212.16,212.16 0 0 0 237.99,191.57 L226.56,177.04 A13.00,13.00 0 0 1 236.77,156.00 L259.97,156.00 A15.00,15.00 0 0 0 272.45,149.32 L280.48,137.28 A11.11,11.11 0 0 0 271.23,120.00 Z";
+    fill: #d2d1d8;
 }
 
 export component Icon inherits Path {

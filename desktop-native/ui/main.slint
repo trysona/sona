@@ -1,6 +1,6 @@
 // Sona pour Windows, 100 % Rust : la fenêtre. Les composants sont dans les fichiers voisins.
 
-import { Theme, Icons, Icon, Pressable, Motion, FadeIn } from "theme.slint";
+import { Theme, Icons, Icon, Logo, Pressable, Motion, FadeIn } from "theme.slint";
 import { NowPlaying } from "now.slint";
 import { HomeView, Mix, Recent, SolidButton } from "home.slint";
 import { MiniPlayer, SideRail, RailButton, PlayerBar, WindowButtons, Grip, Pin } from "chrome.slint";
@@ -10,6 +10,7 @@ export { Mix, Recent, Pin, Card, Shelf, Row, Session, Motion }
 
 export component MainWindow inherits Window {
     title: "Sona";
+    icon: @image-url("../../web/icons/icon-192.png");
     // Sur ordinateur, la fenêtre dessine elle-même ses boutons.
     no-frame: !root.mobile;
     min-width: root.mobile ? 360px : root.mini ? 380px : 940px;
@@ -31,7 +32,16 @@ export component MainWindow inherits Window {
     // Le titre en cours : sa clé (marqué dans les listes), sa grande pochette, et la vue « En lecture ».
     in property <string> now-key;
     in property <image> now-art;
+    in property <color> now-tint;
+    in property <image> now-ambient;
+    in property <image> now-fade;
+    // Le dernier kick du titre (0 à 1), pour le fond de « En lecture ».
+    in property <float> pulse;
+    in property <string> fond-name;
+    callback cycle-fond();
     in-out property <bool> big: false;
+    // « En lecture » est alors dessinée par la WebView (rendu du site) : la vue Slint reste cachée.
+    in-out property <bool> web-player: false;
     // Largeur disponible pour les pages.
     property <length> room: root.width - root.rail-width;
 
@@ -69,9 +79,18 @@ export component MainWindow inherits Window {
     in property <string> section;
     in property <string> section-title;
     in property <bool> library-active: false;
+    // Le CD inséré.
+    in property <bool> has-disc: false;
+    in property <bool> cd-retry: false;
+    in property <bool> can-like: true;
+    callback cd-changed();
+    callback cd-eject();
+    callback cd-retry-titles();
     in property <string> list-title;
     in property <string> list-subtitle;
     in property <image> list-cover;
+    // Couleur de la pochette de la page : elle teinte le haut du fond.
+    in property <color> list-tint;
     in property <string> list-status;
     in property <[Shelf]> list-shelves;
     in property <[Row]> rows;
@@ -167,7 +186,7 @@ export component MainWindow inherits Window {
     callback window-close();
 
     property <length> rail-width: root.mobile || !root.logged-in ? 0px : rail.width;
-    property <length> bottom: root.logged-in ? (root.mobile ? 136px : 72px) : 0px;
+    property <length> bottom: root.logged-in && !(root.big && !root.mobile) ? (root.mobile ? 136px : 96px) : 0px;
     property <length> drawer: root.panel == "" ? 0px : 360px;
 
     forward-focus: shortcuts;
@@ -199,6 +218,13 @@ export component MainWindow inherits Window {
     // Le fond : un dégradé sur les 420 premiers pixels, puis uni.
     Rectangle { x: 0; y: 0; width: parent.width; height: 420px; background: @linear-gradient(180deg, #171717 0%, #0a0a0a 100%); }
 
+    Rectangle {
+        x: 0; y: 0; width: parent.width; height: 680px;
+        background: @linear-gradient(180deg, root.list-tint 0%, root.list-tint.with-alpha(0.45) 45%, Theme.ground 100%);
+        opacity: root.page == "list" && root.list-cover.width > 0 && root.list-tint.alpha > 0 ? 1 : 0;
+        animate opacity { duration: Motion.calm ? 0ms : 450ms; easing: ease-out; }
+    }
+
     // Sonami : au-dessus du fond, derrière les icônes et tout le reste ; elle ne capte aucun clic.
     Image {
         x: 0;
@@ -219,11 +245,12 @@ export component MainWindow inherits Window {
         page: root.page;
         section: root.section;
         library-active: root.library-active;
+        has-disc: root.has-disc;
         tab: root.tab;
         sonami-arrived: root.sonami-arrived;
         pins: root.pins;
         initial: root.initial;
-        go(name) => { root.tab = name == "home" ? "" : name; root.navigate(name); }
+        go(name) => { root.tab = name == "home" || name == "cd" ? "" : name; root.navigate(name); }
         open-pin(id) => { root.open-card(id); }
         more => { root.more-menu(); }
         profile => { root.tab = ""; root.navigate("settings"); }
@@ -241,6 +268,7 @@ export component MainWindow inherits Window {
             height: parent.height;
             alignment: center;
             spacing: 22px;
+            HorizontalLayout { alignment: center; Logo { size: 72px; accessible-role: none; } }
             Text { text: "Ta musique, en clair."; color: Theme.chrome; font-size: 64px; font-weight: 800; letter-spacing: -3.8px; horizontal-alignment: center; }
             HorizontalLayout { alignment: center; SolidButton { text: "Se connecter dans le navigateur"; activated => { root.login(); } } }
             Text { text: root.status; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
@@ -250,15 +278,15 @@ export component MainWindow inherits Window {
             width: parent.width;
             height: parent.height;
             HomeView {
-                width: parent.width;
+                x: 0;
+                width: parent.width - (root.mobile ? 0px : root.drawer);
                 height: parent.height;
                 greeting-line: root.greeting-line;
                 greeting-title: root.greeting-title;
                 mixes: root.mixes;
                 recents: root.recents;
                 mobile: root.mobile;
-                window-width: root.width;
-                covered: root.drawer;
+                window-width: root.width - (root.mobile ? 0px : root.drawer);
                 play-hero => { root.play-hero(); }
                 listen-together => { root.tab = "party"; root.navigate("party"); }
                 all-mixes <=> root.all-mixes;
@@ -273,7 +301,8 @@ export component MainWindow inherits Window {
             width: parent.width;
             height: parent.height;
             ListPage {
-                width: parent.width;
+                x: 0;
+                width: parent.width - (root.mobile ? 0px : root.drawer);
                 height: parent.height;
                 searching: root.page == "search";
                 title: root.list-title;
@@ -286,6 +315,10 @@ export component MainWindow inherits Window {
                 playing: root.playing;
                 tabs: root.list-tabs;
                 tab: root.list-tab;
+                disc: root.page == "list" && root.section == "cd";
+                can-retry: root.cd-retry;
+                eject => { root.cd-eject(); }
+                retry => { root.cd-retry-titles(); }
                 pick-tab(i) => { root.pick-tab(i); }
                 editable: root.list-editable;
                 rename(name) => { root.rename-playlist(name); }
@@ -370,7 +403,7 @@ export component MainWindow inherits Window {
         close => { root.panel = ""; }
     }
 
-    if root.logged-in : PlayerBar {
+    if root.logged-in && !(root.big && !root.mobile) : PlayerBar {
         x: 0;
         y: root.height - root.bottom;
         width: root.width;
@@ -382,6 +415,7 @@ export component MainWindow inherits Window {
         shuffle: root.shuffle;
         repeat: root.repeat;
         liked: root.liked;
+        can-like: root.can-like;
         progress: root.progress;
         elapsed: root.elapsed-text;
         duration: root.duration-text;
@@ -398,12 +432,34 @@ export component MainWindow inherits Window {
         open-big => { root.big = !root.big; }
     }
 
-    if root.logged-in && root.big && !root.mobile : NowPlaying {
+    if root.logged-in && root.big && !root.mobile && !root.web-player : NowPlaying {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height - root.bottom;
         art: root.now-art;
+        ambient: root.now-ambient;
+        fade: root.now-fade;
+        pulse: root.pulse;
+        fond-name: root.fond-name;
+        cycle-fond => { root.cycle-fond(); }
+        playing: root.playing;
+        progress: root.progress;
+        elapsed: root.elapsed-text;
+        duration: root.duration-text;
+        volume: root.volume;
+        shuffle: root.shuffle;
+        repeat: root.repeat;
+        liked: root.liked;
+        can-like: root.can-like;
+        toggle => { root.toggle(); }
+        previous => { root.previous(); }
+        next => { root.next(); }
+        toggle-shuffle => { root.toggle-shuffle(); }
+        toggle-repeat => { root.toggle-repeat(); }
+        toggle-like => { root.toggle-like(); }
+        seek(v) => { root.seek(v); }
+        set-volume(v) => { root.volume = v; root.set-volume(v); }
         title: root.now-title;
         artist: root.now-artist;
         lines: root.lyric-lines;
@@ -469,18 +525,19 @@ export component MainWindow inherits Window {
             height: menu-column.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 6px;
-            background: #121212;
+            border-radius: 14px;
+            background: #151515;
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: #ffffff1a;
             TouchArea { }
             menu-column := VerticalLayout {
                 padding: 8px;
                 Text { text: root.menu-title; color: Theme.muted; font-size: 13px; height: 34px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
                 for entry[index] in root.menu-items : Pressable {
                     label: entry;
-                    height: 36px;
-                    Rectangle { border-radius: 4px; background: parent.hovered ? Theme.active : transparent; }
+                    height: 40px;
+                    ring-radius: 8px;
+                    Rectangle { border-radius: 8px; background: parent.hovered ? #ffffff14 : transparent; }
                     Text { x: 12px; width: parent.width - 24px; text: entry; color: Theme.text; font-size: 14px; font-weight: 500; vertical-alignment: center; overflow: elide; }
                     activated => { root.menu-pick(index); }
                 }

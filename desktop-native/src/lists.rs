@@ -39,6 +39,8 @@ pub enum Request {
     Friend(u64),
     /// Les titres gardés sur le PC : lus du disque, sans serveur.
     Offline,
+    /// Le disque inséré : lu dans le lecteur, sans serveur.
+    Cd,
 }
 
 pub const PERIODS: [(&str, &str); 4] = [("week", "Semaine"), ("month", "Mois"), ("year", "Année"), ("all", "Depuis toujours")];
@@ -50,6 +52,7 @@ impl Request {
             Request::Radios | Request::Radio(_) => "radio",
             Request::Stats(_) => "stats",
             Request::Friends | Request::Friend(_) => "friends",
+            Request::Cd => "cd",
             _ => "",
         }
     }
@@ -60,7 +63,7 @@ fn plural(count: usize, word: &str) -> String {
 }
 
 /// Un titre tel quel, ou rangé sous `track` (entrées de playlist, bibliothèque). Ce qui n'en est pas un est ignoré.
-fn tracks_in(list: &Value) -> Vec<Track> {
+pub fn tracks_in(list: &Value) -> Vec<Track> {
     list.as_array()
         .into_iter()
         .flatten()
@@ -250,7 +253,7 @@ fn read(request: &Request, parts: &[Value]) -> Listing {
             let cards = friends(body);
             Listing { title: "Amis".into(), subtitle: plural(cards.len(), "ami"), shelves: shelves(vec![("Tes amis", cards)]), ..Default::default() }
         }
-        Request::Offline => Listing::default(),
+        Request::Offline | Request::Cd => Listing::default(),
         Request::Friend(_) => Listing {
             title: friend_name(body),
             subtitle: body["compatibility"].as_u64().map_or_else(|| "Affinité pas encore calculée".into(), |c| format!("Affinité musicale : {c} %")),
@@ -281,7 +284,7 @@ impl Request {
             // shortcut: le fuseau n'est pas envoyé (défaut du serveur), à ajouter si les heures paraissent décalées.
             Request::Stats(period) => vec![format!("/stats?period={}", PERIODS[(*period).min(PERIODS.len() - 1)].0)],
             Request::Friends => vec!["/friends".into()],
-            Request::Offline => Vec::new(),
+            Request::Offline | Request::Cd => Vec::new(),
             Request::Friend(id) => vec![format!("/friends/{id}")],
         }
     }

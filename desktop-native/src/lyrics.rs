@@ -1,18 +1,21 @@
 //! Paroles : celles du serveur, avec la ligne chantée.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::{self, encode, ApiError, Track};
 
-#[derive(Deserialize, Clone, Default, Debug)]
+#[derive(Deserialize, Serialize, Clone, Default, Debug)]
 pub struct Line {
     #[serde(default)]
     pub time: Option<f64>,
     #[serde(default)]
     pub text: String,
+    /// Le reste (mots horodatés…) : transmis tel quel à la vue « En lecture ».
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Deserialize, Clone, Default, Debug)]
+#[derive(Deserialize, Serialize, Clone, Default, Debug)]
 pub struct Lyrics {
     #[serde(default)]
     pub synced: bool,
@@ -20,6 +23,8 @@ pub struct Lyrics {
     pub instrumental: bool,
     #[serde(default)]
     pub lines: Vec<Line>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Lyrics {

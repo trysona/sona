@@ -56,6 +56,11 @@ pub fn entries(track: &Track, liked: bool, queued: bool, saved: Action, playlist
     items
 }
 
+/// Une piste de CD reste sur ce PC : la file, et « j'aime » si elle est retrouvée dans le catalogue.
+pub fn for_disc(items: &mut Vec<(String, Action)>, known: bool) {
+    items.retain(|(_, a)| matches!(a, Action::PlayNext | Action::Append | Action::Remove) || (known && *a == Action::Like));
+}
+
 /// Le corps de l'ajout à une playlist.
 pub fn add_body(track: &Track) -> Value {
     serde_json::json!({ "tracks": [track] })
@@ -64,6 +69,17 @@ pub fn add_body(track: &Track) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn piste_de_cd() {
+        let mut items = entries(&Track::default(), false, true, Action::Download, &[]);
+        let mut known = items.clone();
+        for_disc(&mut items, false);
+        for_disc(&mut known, true);
+        let actions = |v: Vec<(String, Action)>| v.into_iter().map(|e| e.1).collect::<Vec<_>>();
+        assert_eq!(actions(items), [Action::PlayNext, Action::Append, Action::Remove]);
+        assert_eq!(actions(known), [Action::PlayNext, Action::Append, Action::Like, Action::Remove]);
+    }
 
     #[test]
     fn lignes_selon_le_titre() {

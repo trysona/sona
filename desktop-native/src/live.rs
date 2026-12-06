@@ -41,6 +41,10 @@ pub fn device_name(shared: &Shared) -> String {
 /// Le début de la fenêtre envoyée (la commande « jouer le rang n » s'y rapporte) et l'état.
 fn connect_window(queue: &Queue, now: Playback, liked: bool) -> Option<(usize, Value)> {
     queue.current()?;
+    // Les pistes d'un CD ne sortent pas du PC : tant que la file en contient, rien n'est annoncé.
+    if queue.tracks().iter().any(|t| t.source == crate::cd::SOURCE) {
+        return None;
+    }
     let start = queue.index().saturating_sub(BEFORE);
     let tracks: Vec<&Track> = queue.tracks().iter().skip(start).take(MOST).collect();
     let state = json!({
@@ -52,8 +56,8 @@ fn connect_window(queue: &Queue, now: Playback, liked: bool) -> Option<(usize, V
 }
 
 fn is_liked(shared: &Shared) -> bool {
-    let key = lock(&shared.queue).current().map(Track::key);
-    key.is_some_and(|k| lock(&shared.liked).contains(&k))
+    let current = lock(&shared.queue).current().cloned();
+    current.is_some_and(|t| shared.is_liked(&t))
 }
 
 pub fn connect_state(shared: &Shared) -> Value {
@@ -115,6 +119,9 @@ mod tests {
         assert_eq!(state["queue"][20]["source_id"], "100");
         assert_eq!(state["paused"], false);
         assert!(connect_window(&Queue::default(), Playback::default(), false).is_none());
+        let mut disc = queue(3, 0);
+        disc.append(Track { source: "cd".into(), source_id: "x".into(), ..Default::default() });
+        assert!(connect_window(&disc, Playback::default(), false).is_none());
         assert!(describe(&Queue::default(), Playback::default(), false)["track"].is_null());
     }
 

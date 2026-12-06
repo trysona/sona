@@ -116,6 +116,16 @@ impl Beats {
         });
     }
 
+    /// L'éclat du dernier kick (1 à l'instant, puis retombe en une demi-seconde) ; ne consomme rien.
+    pub fn pulse(&self, position: f64) -> f32 {
+        let analysis = self.lock();
+        let Some(kicks) = analysis.kicks.as_ref() else { return 0.0 };
+        match kicks.partition_point(|&k| k <= position).checked_sub(1) {
+            Some(i) => (-((position - kicks[i]) as f32) * 5.5).exp(),
+            None => 0.0,
+        }
+    }
+
     /// Kicks tombés depuis le dernier appel. `None` : pas (encore) d'analyse, Sonami suit un tempo fixe.
     pub fn take(&self, position: f64) -> Option<u32> {
         let mut analysis = self.lock();

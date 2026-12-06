@@ -28,11 +28,11 @@ export struct Row {
 component CardView inherits Pressable {
     in property <Card> card;
     label: root.card.title;
-    width: 156px;
-    height: 206px;
+    width: 188px;
+    height: 244px;
     // Au survol la pochette se soulève ; à son arrivée elle apparaît en fondu.
     Rectangle {
-        x: 0; y: root.hovered && !Motion.calm ? -5px : 0px; width: 156px; height: 156px; border-radius: 6px; background: Theme.active;
+        x: 0; y: root.hovered && !Motion.calm ? -5px : 0px; width: 188px; height: 188px; border-radius: 10px; clip: true; background: Theme.active;
         animate y { duration: 160ms; easing: ease-out; }
         Image {
             width: parent.width; height: parent.height; source: root.card.cover; image-fit: ImageFit.cover;
@@ -40,8 +40,8 @@ component CardView inherits Pressable {
             animate opacity { duration: 280ms; }
         }
     }
-    Text { x: 0; y: 164px; width: parent.width; text: root.card.title; color: root.hovered ? white : Theme.text; font-size: 14.5px; font-weight: 600; overflow: elide; }
-    Text { x: 0; y: 185px; width: parent.width; text: root.card.subtitle; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
+    Text { x: 0; y: 198px; width: parent.width; text: root.card.title; color: root.hovered ? white : Theme.text; font-size: 15.5px; font-weight: 700; overflow: elide; }
+    Text { x: 0; y: 221px; width: parent.width; text: root.card.subtitle; color: Theme.muted; font-size: 13px; font-weight: 500; overflow: elide; }
 }
 
 // Une rangée de cartes : une ligne, « Voir plus » déplie le reste en grille.
@@ -51,7 +51,7 @@ component ShelfView inherits VerticalLayout {
     in property <length> avail;
     callback open(string);
     property <bool> all: false;
-    property <int> columns: max(1, Math.floor((avail + 22px) / 178px));
+    property <int> columns: max(1, Math.floor((avail + 22px) / 210px));
     property <int> count: all ? shelf.cards.length : min(shelf.cards.length, columns);
     spacing: 14px;
     HorizontalLayout {
@@ -62,12 +62,12 @@ component ShelfView inherits VerticalLayout {
         }
     }
     Rectangle {
-        height: Math.ceil(root.count / root.columns) * 224px - 16px;
+        height: Math.ceil(root.count / root.columns) * 266px - 20px;
         for card[i] in root.shelf.cards : Rectangle {
-            x: Math.mod(i, root.columns) * 178px;
-            y: Math.floor(i / root.columns) * 224px;
-            width: 156px;
-            height: 206px;
+            x: Math.mod(i, root.columns) * 210px;
+            y: Math.floor(i / root.columns) * 266px;
+            width: 188px;
+            height: 244px;
             if i < root.count : CardView {
                 card: card;
                 activated => { root.open(card.id); }
@@ -83,14 +83,18 @@ export component TrackRow inherits Pressable {
     in property <bool> playing: false;
     callback more();
     label: "Lire " + root.item.title + ", " + root.item.subtitle;
-    height: 54px;
-    ring-radius: 4px;
+    height: 58px;
+    ring-radius: 10px;
     Rectangle {
-        background: root.hovered ? #ffffff0d : transparent;
+        y: 1px;
+        height: parent.height - 2px;
+        border-radius: 10px;
+        background: root.current ? #ffffff14 : root.hovered ? #ffffff0d : transparent;
         animate background { duration: 140ms; }
     }
-    Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
     HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
         spacing: 14px;
         Rectangle {
             width: 28px;
@@ -100,8 +104,8 @@ export component TrackRow inherits Pressable {
         VerticalLayout {
             alignment: center;
             spacing: 2px;
-            Text { text: root.item.title; color: root.current || root.hovered ? white : Theme.text; font-size: 14.5px; font-weight: root.current ? 800 : 600; overflow: elide; }
-            Text { text: root.item.subtitle; color: Theme.muted; font-size: 12.5px; font-weight: 500; overflow: elide; }
+            Text { text: root.item.title; color: root.current || root.hovered ? white : Theme.text; font-size: 15px; font-weight: root.current ? 800 : 600; overflow: elide; }
+            Text { text: root.item.subtitle; color: Theme.muted; font-size: 13px; font-weight: 500; overflow: elide; }
         }
         Text { text: root.item.duration; width: 46px; color: Theme.muted; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
         VerticalLayout {
@@ -134,6 +138,11 @@ export component ListPage inherits VerticalLayout {
     // Le titre en cours, marqué dans la liste.
     in property <string> now-key;
     in property <bool> playing;
+    // La page du disque inséré : l'éjecter, redemander ses titres.
+    in property <bool> disc;
+    in property <bool> can-retry;
+    callback eject();
+    callback retry();
     // Choix en tête de page (périodes des statistiques).
     in property <[string]> tabs;
     in property <int> tab;
@@ -151,24 +160,35 @@ export component ListPage inherits VerticalLayout {
     callback row-menu(int);
     padding-left: 24px;
     padding-right: 48px;
-    padding-top: 30px;
-    spacing: 18px;
+    padding-top: 40px;
+    spacing: 22px;
+    // La pochette prend la place qu'elle peut sans écraser la liste.
+    property <length> art: self.width < 600px ? 128px : self.height < 640px ? 150px : self.width < 800px ? 176px : 232px;
 
     if root.searching : LineEdit {
+        height: 48px;
+        font-size: 17px;
         placeholder-text: "Titres, artistes… puis Entrée";
         accepted(text) => { root.search(text); }
         init => { self.focus(); }
     }
     if !root.searching : HorizontalLayout {
-        height: root.cover.width > 0 ? 150px : root.rows.length > 0 ? 128px : 80px;
-        spacing: 22px;
-        if root.cover.width > 0 : Rectangle { width: 150px; border-radius: 6px; background: Theme.active; Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; } }
+        height: root.cover.width > 0 ? max(root.art, 166px) : root.rows.length > 0 ? 166px : 80px;
+        spacing: 32px;
+        if root.cover.width > 0 : Rectangle { y: parent.height - self.height; width: root.art; height: root.art; border-radius: 12px; clip: true; background: Theme.active; Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; } }
         VerticalLayout {
             alignment: end;
-            spacing: 8px;
-            Text { text: root.title; color: Theme.chrome; font-size: 44px; font-weight: 800; letter-spacing: -1.8px; overflow: elide; }
-            Text { text: root.subtitle; color: Theme.muted; font-size: 14px; font-weight: 500; overflow: elide; }
-            if root.rows.length > 0 : HorizontalLayout { alignment: start; SolidButton { text: "Lecture"; activated => { root.play-all(); } } }
+            spacing: 10px;
+            Text { text: root.title; color: Theme.chrome; font-size: root.width < 600px ? 32px : root.cover.width > 0 && root.art > 200px ? 56px : 46px; font-weight: 800; letter-spacing: self.font-size * -0.035; wrap: root.art > 200px ? word-wrap : no-wrap; overflow: elide; max-height: self.font-size * 2.6; }
+            Text { text: root.subtitle; color: Theme.muted; font-size: 15px; font-weight: 500; overflow: elide; }
+            if root.rows.length > 0 : Rectangle { height: 6px; }
+            if root.rows.length > 0 : HorizontalLayout {
+                alignment: start;
+                spacing: 18px;
+                SolidButton { text: root.disc ? "Tout lire" : "Lecture"; activated => { root.play-all(); } }
+                if root.disc : VerticalLayout { alignment: center; TextLink { text: "Éjecter"; activated => { root.eject(); } } }
+                if root.disc && root.can-retry : VerticalLayout { alignment: center; TextLink { text: "Réessayer les titres"; activated => { root.retry(); } } }
+            }
         }
     }
     if root.tabs.length > 0 : HorizontalLayout {
@@ -238,8 +258,8 @@ component SettingLine inherits Rectangle {
     in property <string> hint;
     in-out property <bool> on;
     callback changed(bool);
-    height: 68px;
-    Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
+    height: 70px;
+    Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: #ffffff12; }
     HorizontalLayout {
         spacing: 16px;
         VerticalLayout {
@@ -268,16 +288,23 @@ export component SettingsPage inherits Flickable {
     callback logout();
     content-height: lines.preferred-height;
     lines := VerticalLayout {
+        x: 0;
+        // Une colonne lisible : l'interrupteur reste près de son texte.
+        width: min(root.width, 820px);
         padding-left: 24px;
         padding-right: 48px;
-        padding-top: 30px;
+        padding-top: 40px;
         padding-bottom: 40px;
         alignment: start;
-        Text { text: "Réglages"; color: Theme.chrome; font-size: 64px; font-weight: 800; letter-spacing: -3px; }
+        Text { text: "Réglages"; color: Theme.chrome; font-size: 56px; font-weight: 800; letter-spacing: -2px; }
+        Rectangle { height: 26px; }
+        SectionTitle { text: "Sur ce PC"; font-size: 20px; }
         SettingLine { title: "Continuer en arrière-plan"; hint: "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge."; on <=> root.close-to-tray; changed(v) => { root.setting("closeToTray", v); } }
         SettingLine { title: "Lancer avec Windows"; hint: "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone."; on <=> root.launch-at-login; changed(v) => { root.setting("launchAtLogin", v); } }
-        SettingLine { title: "Statut Discord"; hint: root.discord-status; on <=> root.discord-on; changed(v) => { root.setting("discordEnabled", v); } }
         SettingLine { title: "Raccourcis partout dans Windows"; hint: "Ctrl+Alt+Espace : lecture. Ctrl+Alt+← et → : titre précédent, suivant."; on <=> root.keys-on; changed(v) => { root.setting("globalKeys", v); } }
+        Rectangle { height: 34px; }
+        SectionTitle { text: "Connexions"; font-size: 20px; }
+        SettingLine { title: "Statut Discord"; hint: root.discord-status; on <=> root.discord-on; changed(v) => { root.setting("discordEnabled", v); } }
         SettingLine { title: "Plugin Stream Deck"; hint: "Le plugin Sona pilote la lecture sur ce PC."; on <=> root.deck-on; changed(v) => { root.setting("remoteEnabled", v); } }
         Rectangle { height: 18px; }
         Text { text: "Nom dans Sona Connect"; color: Theme.muted; font-size: 13px; }
@@ -391,6 +418,8 @@ export component LyricsSheet inherits Flickable {
     in property <int> line;
     in property <length> step: 56px;
     in property <length> size: 16px;
+    // Vue « En lecture » : tout en blanc, les lignes voisines s'éteignent avec la distance.
+    in property <bool> spotlight: false;
     callback seek-line(int);
     content-height: root.lines.length * root.step + self.height / 2;
     content-y: min(0px, self.height / 3 - max(0, root.line) * root.step);
@@ -404,7 +433,9 @@ export component LyricsSheet inherits Flickable {
             width: parent.width - 8px;
             height: parent.height;
             text: words;
-            color: index == root.line || root.line < 0 ? Theme.text : Theme.muted;
+            color: root.spotlight ? white : index == root.line || root.line < 0 ? Theme.text : Theme.muted;
+            opacity: root.spotlight ? (root.line < 0 ? 0.75 : max(0.16, 1 - 0.3 * abs(index - root.line))) : 1;
+            animate opacity { duration: 300ms; }
             font-size: index == root.line ? root.size * 1.2 : root.size;
             font-weight: index == root.line ? 800 : 500;
             wrap: word-wrap;
