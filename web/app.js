@@ -5340,6 +5340,7 @@ function restoreResume() {
   try { saved = JSON.parse(store.get("sona.resume")); } catch {}
   if (!saved?.queue?.length || Date.now() - (saved.at || 0) > 14 * 86400e3) return;
   if (saved.who && saved.who !== account?.username) return; // la file d'un autre compte de cet appareil
+  if (saved.queue.some((x) => x.source === "cd")) return; // le disque a pu changer depuis
   const t = saved.queue[saved.index];
   if (!t) return;
   state.queue = saved.queue;
@@ -7661,6 +7662,7 @@ audio.addEventListener("ended", () => {
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
 async function explainPlaybackError(src) {
+  if (src.startsWith("https://cdaudio.localhost/")) return "Le CD n'est plus dans le lecteur, ou la piste est illisible";
   if (!navigator.onLine) return "Pas de connexion à internet";
   try {
     const res = await fetch(src, { headers: { Range: "bytes=0-0" } });
@@ -8196,12 +8198,39 @@ async function viewIphone() {
 // ── CD audio (app Windows) ───────────────────────────────────────────────
 // L'app lit le disque (secteurs bruts) et sert chaque piste à la page (`local_url`) ; MusicBrainz donne les titres.
 
+/** Disque que MusicBrainz ne connaît pas, nommé à la main : titres et pochette repris du catalogue. */
+const cdNamed = (d) => { try { return JSON.parse(store.get(`sona.cd.${d.id}`)); } catch { return null; } };
+
+function cdInfo(d) {
+  const named = d.known ? null : cdNamed(d);
+  return named
+    ? { ...d, album: named.album, artist: named.artist, covers: [named.cover].filter(Boolean), named: true, tracks: d.tracks.map((t, i) => ({ ...t, ...named.tracks[i] })) }
+    : d;
+}
+
 function cdTracks(d) {
   const cover = (d.covers || [])[0] || "";
   return (d.tracks || []).map((t) => ({
     source: "cd", source_id: `${d.id || d.drive}:${t.number}`, title: t.title, artist: t.artist || d.artist || "", album: d.album || "CD audio",
     cover_url: cover, duration_seconds: t.seconds, track_number: t.number, local_url: t.url,
   }));
+}
+
+/** Le même album que le disque : autant de pistes, chacune à quelques secondes près (le CD compte les blancs). */
+const cdSameTracks = (disc, tracks) => tracks.length === disc.length && tracks.every((t, i) => Math.abs((t.duration_seconds || 0) - disc[i].seconds) <= 6);
+
+async function cdName(d, q) {
+  const found = await api(`/search/albums?q=${encodeURIComponent(q)}&limit=8`);
+  for (const a of found) {
+    const album = await api(`/albums/${encodeURIComponent(a.source)}/${encodeURIComponent(a.source_id)}`).catch(() => null);
+    if (!album || !cdSameTracks(d.tracks, album.tracks || [])) continue;
+    store.set(`sona.cd.${d.id}`, JSON.stringify({
+      album: album.title, artist: album.artist, cover: album.cover_url,
+      tracks: album.tracks.map((t) => ({ title: t.title, artist: t.artist })),
+    }));
+    return true;
+  }
+  return false;
 }
 
 async function cdRefresh() {
@@ -8212,7 +8241,8 @@ async function cdRefresh() {
 }
 
 async function viewCd() {
-  const d = await desktop.cd(true).catch(() => null);
+  const read = await desktop.cd(true).catch(() => null);
+  const d = read?.present ? cdInfo(read) : read;
   state.cd = d?.present ? d : null;
   Sidebar.renderCd();
   if (!state.cd) return page(`<h1 class="page-title">CD</h1>${empty(icons.disc, "Aucun CD dans le lecteur", "Insère un CD audio : il apparaît ici tout seul.")}`);
@@ -8220,12 +8250,27 @@ async function viewCd() {
   const total = tracks.reduce((n, t) => n + (t.duration_seconds || 0), 0);
   setTimeout(() => {
     $("#cd-all")?.addEventListener("click", () => playList(tracks, 0, d.album || "CD audio"));
+    $("#cd-find")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = $("#cd-q").value.trim();
+      if (!q) return;
+      const button = $("#cd-find button");
+      button.disabled = true;
+      try {
+        if (await cdName(d, q)) return route();
+        toast("Aucun album de ce nom n'a les mêmes pistes que ce disque.");
+      } catch (err) { toast(err.message); }
+      button.disabled = false;
+    });
+    $("#cd-forget")?.addEventListener("click", () => { store.set(`sona.cd.${d.id}`, null); route(); });
     $("#cd-eject")?.addEventListener("click", () => desktop.cdEject(d.drive).catch((e) => toast(String(e))));
   });
   return page(`<div class="cd-head">${d.covers?.[0] ? `<img class="cd-cover" src="${esc(d.covers[0])}" alt="">` : ""}
       <div><h1 class="page-title">${esc(d.album || "CD audio")}</h1>
-      <p class="page-sub">${esc(d.artist || (d.known ? "" : "Disque inconnu de MusicBrainz : les pistes gardent leur numéro."))} ${plural(tracks.length, "piste")} · ${minutesLabel(Math.round(total / 60))}</p>
-      <div class="cd-actions"><button class="btn" id="cd-all">${icons.play} Tout lire</button><button class="btn ghost" id="cd-eject">Éjecter</button></div></div></div>
+      <p class="page-sub">${esc(d.artist || (d.known || d.named ? "" : "Disque inconnu de MusicBrainz : les pistes gardent leur numéro."))} ${plural(tracks.length, "piste")} · ${minutesLabel(Math.round(total / 60))}</p>
+      <div class="cd-actions"><button class="btn" id="cd-all">${icons.play} Tout lire</button><button class="btn ghost" id="cd-eject">Éjecter</button>${d.named ? `<button class="btn ghost" id="cd-forget">Pas le bon album ?</button>` : ""}</div></div></div>
+    ${d.known || d.named || !d.id ? "" : `<form class="cd-find" id="cd-find"><label for="cd-q">Quel est ce disque ?</label>
+      <input id="cd-q" type="search" placeholder="Artiste et album" autocomplete="off"><button class="btn ghost" type="submit">Chercher</button></form>`}
     ${trackTable(tracks, d.album || "CD audio", { showAlbum: false })}`);
 }
 

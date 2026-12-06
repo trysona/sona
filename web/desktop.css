@@ -677,3 +677,5 @@ html.desktop .content .hero-glow, html.desktop .content .profile-head .hero-glow
 .cd-head { display: flex; gap: 20px; align-items: flex-end; margin-bottom: 12px; }
 .cd-cover { width: 160px; height: 160px; border-radius: 10px; object-fit: cover; flex: none; }
 .cd-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cd-find { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.cd-find input { flex: 1; min-width: 180px; max-width: 360px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, .35); background: transparent; color: inherit; font: inherit; }
