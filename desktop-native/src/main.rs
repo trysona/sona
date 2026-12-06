@@ -2287,11 +2287,25 @@ fn main() {
                     }
                 });
                 if std::env::var("SONA_PANEL").as_deref() == Ok("big") {
+                    let again = big_weak.clone();
                     slint::Timer::single_shot(Duration::from_secs(20), move || {
                         if let Some(ui) = big_weak.upgrade() {
                             ui.set_big(true);
                         }
                     });
+                    // `SONA_REOPEN` : ferme puis rouvre « En lecture » (essai de la réouverture).
+                    if std::env::var_os("SONA_REOPEN").is_some() {
+                        for (secs, open) in [(35, false), (40, true)] {
+                            let weak = again.clone();
+                            let timer = slint::Timer::default();
+                            timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
+                                if let Some(ui) = weak.upgrade() {
+                                    ui.set_big(open);
+                                }
+                            });
+                            std::mem::forget(timer);
+                        }
+                    }
                 }
             }
             let weak = weak.clone();
