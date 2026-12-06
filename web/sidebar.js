@@ -34,6 +34,8 @@ const Sidebar = (() => {
     ]],
   ];
   const STAFF = { id: "admin", label: "Modération", icon: "lock" };
+  /** Un CD dans le lecteur (app Windows seulement) : une entrée de plus sous « Ma musique ». */
+  const CD = { id: "cd", label: "CD", icon: "disc" };
 
   const root = () => document.getElementById("sb");
   const h = (s) => esc(s);
@@ -155,7 +157,7 @@ const Sidebar = (() => {
 
   function groups() {
     return MAIN.map(([title, items], i) => {
-      const list = i === MAIN.length - 1 && account?.is_staff ? [...items, STAFF] : items;
+      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_staff ? [STAFF] : [])];
       return `<div class="sb-group" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
     }).join("");
   }
@@ -313,6 +315,14 @@ const Sidebar = (() => {
     liquid.bottom = bottom;
   }
 
+  /** Un disque arrive ou part : l'entrée « CD » apparaît ou disparaît sans refaire tout le menu. */
+  function renderCd() {
+    document.querySelectorAll('.sb-link[data-nav="cd"]').forEach((a) => a.remove());
+    if (!state.cd?.present) return mark();
+    document.querySelectorAll('.sb-link[data-nav="stats"]').forEach((a) => a.insertAdjacentHTML("afterend", linkHtml(CD)));
+    mark();
+  }
+
   function renderLists() {
     const pl = document.getElementById("sb-pl");
     if (pl) pl.innerHTML = playlistsHtml();
@@ -424,7 +434,7 @@ const Sidebar = (() => {
   });
   mq.addEventListener?.("change", () => { if (root()) applyMode(); });
 
-  return { html, mount, mark, placeLiquid, renderLists, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
+  return { html, mount, mark, placeLiquid, renderLists, renderCd, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
 })();
 
 // Noms attendus par app.js et par les réglages.

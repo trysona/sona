@@ -175,6 +175,8 @@ const state = {
 };
 
 async function api(path, options = {}) {
+  // Un CD n'existe que sur ce PC : le serveur ne le connaît pas (écoutes, bibliothèque…).
+  if (/"source":"cd"/.test(options.body || "")) throw new Error("Ce titre est sur ton CD, pas sur Sona.");
   // Jeton renouvelé automatiquement par supabase-js : toujours valable ici.
   token = (await Sona.auth.accessToken()) || token;
   const res = await fetch(BASE + path, {
@@ -833,6 +835,7 @@ async function route() {
     stats: viewStats, recent: viewRecent, radios: viewRadios, exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
+    ...(desktop?.cd ? { cd: viewCd } : {}),
   };
   const view = views[parts[0]] || viewHome;
   const token_ = (route.seq = (route.seq || 0) + 1);
@@ -2705,7 +2708,7 @@ function addToQueue(track) {
 
 /** Version d'un exclu choisie à la main dans le menu « Qualité » (sinon, selon les réglages). */
 const exclVersion = new Map();
-const streamUrl = (t) => `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
+const streamUrl = (t) => t.local_url || `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
   + `&quality=${encodeURIComponent(state.settings?.quality || "best")}`
   + (t.exclusive && exclVersion.has(t.source_id) ? `&version=${encodeURIComponent(exclVersion.get(t.source_id))}` : "");
 const OFFLINE_CACHE = "sona-offline-v1";
@@ -8190,6 +8193,42 @@ async function viewIphone() {
     <div id="iphone-root">${iphoneBody()}</div>`);
 }
 
+// ── CD audio (app Windows) ───────────────────────────────────────────────
+// L'app lit le disque (secteurs bruts) et sert chaque piste à la page (`local_url`) ; MusicBrainz donne les titres.
+
+function cdTracks(d) {
+  const cover = (d.covers || [])[0] || "";
+  return (d.tracks || []).map((t) => ({
+    source: "cd", source_id: `${d.id || d.drive}:${t.number}`, title: t.title, artist: t.artist || d.artist || "", album: d.album || "CD audio",
+    cover_url: cover, duration_seconds: t.seconds, track_number: t.number, local_url: t.url,
+  }));
+}
+
+async function cdRefresh() {
+  const d = await desktop.cd(false).catch(() => null);
+  state.cd = d?.present ? d : null;
+  Sidebar.renderCd();
+  if (location.hash.startsWith("#/cd")) route();
+}
+
+async function viewCd() {
+  const d = await desktop.cd(true).catch(() => null);
+  state.cd = d?.present ? d : null;
+  Sidebar.renderCd();
+  if (!state.cd) return page(`<h1 class="page-title">CD</h1>${empty(icons.disc, "Aucun CD dans le lecteur", "Insère un CD audio : il apparaît ici tout seul.")}`);
+  const tracks = cdTracks(d);
+  const total = tracks.reduce((n, t) => n + (t.duration_seconds || 0), 0);
+  setTimeout(() => {
+    $("#cd-all")?.addEventListener("click", () => playList(tracks, 0, d.album || "CD audio"));
+    $("#cd-eject")?.addEventListener("click", () => desktop.cdEject(d.drive).catch((e) => toast(String(e))));
+  });
+  return page(`<div class="cd-head">${d.covers?.[0] ? `<img class="cd-cover" src="${esc(d.covers[0])}" alt="">` : ""}
+      <div><h1 class="page-title">${esc(d.album || "CD audio")}</h1>
+      <p class="page-sub">${esc(d.artist || (d.known ? "" : "Disque inconnu de MusicBrainz : les pistes gardent leur numéro."))} ${plural(tracks.length, "piste")} · ${minutesLabel(Math.round(total / 60))}</p>
+      <div class="cd-actions"><button class="btn" id="cd-all">${icons.play} Tout lire</button><button class="btn ghost" id="cd-eject">Éjecter</button></div></div></div>
+    ${trackTable(tracks, d.album || "CD audio", { showAlbum: false })}`);
+}
+
 function iphoneTargetDevice(m) {
   const reachable = (m.devices || []).filter((d) => d.connection !== "offline");
   if (iph.target && (m.devices || []).some((d) => d.udid === iph.target)) return (m.devices || []).find((d) => d.udid === iph.target);
@@ -8478,6 +8517,7 @@ function updatePill(u) {
 
 desktopInit();
 iphoneInit();
+if (desktop?.cd) { desktop.onCd(cdRefresh); cdRefresh(); }
 
 boot();
 
