@@ -1,5 +1,9 @@
 package fr.trysona.sona.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
@@ -249,97 +253,6 @@ fun LibraryScreen(nav: Nav) {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// MARK: - Fiches
-
-@Composable
-fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
-    val state by load(Triple(source, id, isPlaylist)) { if (isPlaylist) SonaApi.playlist(source, id) else SonaApi.album(source, id) }
-    val scope = rememberCoroutineScope()
-    val kind = if (isPlaylist) "playlist" else "album"
-    var liked by remember { mutableStateOf(false) }
-    Loaded(state) { album ->
-        val base = rememberCoverColor(album.coverUrl)
-        LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(base, Color.Black), endY = 1400f)).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Column(Modifier.fillMaxWidth().reveal(0).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back) }
-                    Artwork(album.coverUrl, 260.dp, Modifier.shadow(32.dp, RoundedCornerShape(14.dp)), corner = 14.dp)
-                    Text(album.title, style = Typo.title, fontFamily = DisplayFamily, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
-                    Text(
-                        listOfNotNull(album.artist.takeIf { it.isNotBlank() }, album.year).joinToString(" · "), style = Typo.body, color = Tone.secondary,
-                        modifier = Modifier.clickable(enabled = album.artistSourceId != null) { nav.artist(album.source, album.artistSourceId!!) },
-                    )
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillButton("Lecture", { PlayerManager.play(album.tracks, 0, album.title) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
-                        PillButton("Aléatoire", { PlayerManager.playShuffled(album.tracks, album.title) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
-                    }
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        CircleButton(Icons.Rounded.Download, "Télécharger", { fr.trysona.sona.player.DownloadManager.enqueue(album.tracks) })
-                        CircleButton(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Bibliothèque", {
-                            liked = !liked
-                            scope.launch { runCatching { if (liked) SonaApi.addToLibrary(kind, source, id) else SonaApi.removeFromLibrary(kind, source, id) } }
-                        })
-                        CircleButton(Icons.Rounded.Share, "Partager", { createAndShare(scope, ctx, kind, source, id) })
-                    }
-                }
-            }
-            itemsIndexed(album.tracks) { i, t ->
-                TrackRow(t, { PlayerManager.play(album.tracks, i, album.title) }, Modifier.reveal(minOf(i, 6) + 1), number = i + 1, showCover = isPlaylist, onArtist = nav::artist, onAlbum = nav::album)
-            }
-        }
-    }
-}
-
-@Composable
-fun ArtistScreen(source: String, id: String, nav: Nav) {
-    val artist by load(source to id) { SonaApi.artist(source, id) }
-    val top by load(source to id) { runCatching { SonaApi.artistTopTracks(source, id) }.getOrDefault(emptyList()) }
-    val albums by load(source to id) { runCatching { SonaApi.artistAlbums(source, id) }.getOrNull() }
-    val related by load(source to id) { runCatching { SonaApi.relatedArtists(source, id) }.getOrDefault(emptyList()) }
-    val scope = rememberCoroutineScope()
-    var following by remember { mutableStateOf(false) }
-    Loaded(artist) { a ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Box(Modifier.fillMaxWidth().height(320.dp)) {
-                    coil3.compose.AsyncImage(a.pictureUrl, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 300f)))
-                    CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back, Modifier.statusBarsPadding().padding(16.dp))
-                    Text(a.name, style = Typo.hero, fontFamily = DisplayFamily, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
-                }
-                Row(Modifier.reveal(0).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("Radio", { scope.launch { runCatching { PlayerManager.playStation("Radio · ${a.name}") { SonaApi.artistRadio(source, id) } } } }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
-                    PillButton(if (following) "Suivi" else "Suivre", {
-                        following = !following
-                        scope.launch { runCatching { if (following) SonaApi.addToLibrary("artist", source, id) else SonaApi.removeFromLibrary("artist", source, id) } }
-                    }, Modifier.weight(1f), secondary = true)
-                }
-            }
-            (top as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { tracks ->
-                item { SectionTitle("Populaires") }
-                itemsIndexed(tracks.take(5)) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, a.name) }, Modifier.reveal(i + 1), number = i + 1, onAlbum = nav::album) }
-            }
-            (albums as? Load.Done)?.value?.let { al ->
-                fun row(title: String, list: List<Album>) {
-                    if (list.isEmpty()) return
-                    item { SectionTitle(title) }
-                    item { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(list) { x -> Tile(x.title, x.year, x.coverUrl, zoomKey = "album:${x.source}:${x.sourceId}") { nav.album(x.source, x.sourceId) } }
-                    } }
-                }
-                row("Albums", al.albums); row("Singles et EP", al.singles)
-            }
-            (related as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
-                item { SectionTitle("Artistes similaires") }
-                item { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list) { x -> Tile(x.name, null, x.pictureUrl, circle = true, width = 110.dp, zoomKey = "artist:${x.source}:${x.sourceId}") { nav.artist(x.source, x.sourceId) } }
-                } }
             }
         }
     }

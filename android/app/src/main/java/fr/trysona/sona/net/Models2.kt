@@ -70,6 +70,13 @@ data class Artist(
 ) { val id: String get() = "$source:$sourceId" }
 
 @Serializable
+data class ArtistBio(val text: String = "", val url: String? = null, val source: String? = null)
+
+/** Logo et couleur de marque Apple Music d'un artiste (la boucle vidéo n'est pas reprise). */
+@Serializable
+data class MotionVideo(val logo: String? = null, val accent: String? = null, @SerialName("dark_logo") val darkLogo: Boolean? = null)
+
+@Serializable
 data class ArtistAlbums(
     val upcoming: List<Album>? = null,
     val albums: List<Album> = emptyList(),

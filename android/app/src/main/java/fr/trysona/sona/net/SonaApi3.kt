@@ -56,6 +56,8 @@ suspend fun SonaApi.createPublicLink(): PublicLink = Api.post("/me/public-link")
 suspend fun SonaApi.deletePublicLink() { Api.send("/me/public-link", "DELETE") }
 
 suspend fun SonaApi.exclusives(): List<Track> = Api.get<ExclusiveList>("/exclusives").tracks
+suspend fun SonaApi.artistExclusives(source: String, id: String, name: String): List<Track> =
+    Api.get<ExclusiveList>("/artists/$source/$id/exclusives", mapOf("name" to name)).tracks
 
 suspend fun SonaApi.importPlaylist(url: String): UserPlaylist =
     Api.post("/me/playlists/import", Api.json.encodeToString(mapOf("url" to url)))

@@ -27,6 +27,8 @@ object SonaApi {
     suspend fun artistTopTracks(source: String, id: String): List<Track> = Api.get("/artists/$source/$id/top-tracks")
     suspend fun artistAlbums(source: String, id: String): ArtistAlbums = Api.get("/artists/$source/$id/albums")
     suspend fun relatedArtists(source: String, id: String): List<Artist> = Api.get("/artists/$source/$id/related")
+    suspend fun artistBio(source: String, id: String): ArtistBio = Api.get("/artists/$source/$id/bio")
+    suspend fun artistMotion(source: String, id: String): MotionVideo = Api.get("/artists/$source/$id/motion")
     suspend fun artistRadio(source: String, id: String): List<Track> = Api.get("/artists/$source/$id/radio")
 
     suspend fun djRadio(seed: Track, exclude: List<String>): List<Track> =

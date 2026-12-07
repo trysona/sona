@@ -9,10 +9,6 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -138,26 +134,14 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val mode = currentThemeMode()
     val bg = when (mode) { ThemeMode.Gta -> Brush.verticalGradient(listOf(GtaColor.night, Color(0xFF3B0A5E), GtaColor.night)); ThemeMode.Archive -> Brush.verticalGradient(listOf(ArchiveColor.canvas, ArchiveColor.canvas)); else -> Brush.verticalGradient(listOf(Color.Black, Color.Black)) }
     androidx.compose.runtime.CompositionLocalProvider(LocalThemeMode provides mode, androidx.compose.material3.LocalTextStyle provides (if (mode == ThemeMode.Archive) androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) else androidx.compose.material3.LocalTextStyle.current)) {
-    // Comme sur iOS, la barre se réduit quand on descend dans une page et revient quand on remonte.
-    var minimized by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(tab, stack.lastOrNull()) { minimized = false }
-    val scrollWatch = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (consumed.y < -12f) minimized = true else if (consumed.y > 12f) minimized = false
-                return Offset.Zero
-            }
-        }
-    }
     SharedTransitionLayout {
     CompositionLocalProvider(LocalSharedScope provides this) {
     Box(Modifier.fillMaxSize().background(bg)) {
         Scaffold(
-            modifier = Modifier.nestedScroll(scrollWatch),
             containerColor = Color.Transparent,
-            bottomBar = { Dock(mode, tab, player.current != null, minimized, !showPlayer, { minimized = false; if (tab == it) stacks.getValue(it).clear() else tab = it }) { showPlayer = true } },
+            bottomBar = { Dock(mode, tab, player.current != null, !showPlayer, { if (tab == it) stacks.getValue(it).clear() else tab = it }) { showPlayer = true } },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
                 androidx.compose.animation.AnimatedContent(
                     tab to stack.lastOrNull(), label = "page",
                     transitionSpec = {
@@ -168,7 +152,9 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 ) { (shown, d) ->
                 CompositionLocalProvider(LocalPageScope provides this) {
                 val key = d?.zoomKey()
-                Box(if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()) {
+                // Les affiches (artiste, album) montent sous la barre d'état.
+                val top = if (d is Dest.Artist || d is Dest.Album) 0.dp else padding.calculateTopPadding()
+                Box((if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()).padding(top = top)) {
                 when (d) {
                     is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
                     is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
@@ -238,34 +224,32 @@ private fun SharedTransitionScope.playerBounds(visibility: AnimatedVisibilitySco
     clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(32.dp)),
 )
 
-/** Bas d'écran, comme sur iOS 26 : mini-lecteur et onglets en capsules ; réduit, tout tient sur une rangée. */
+/** Bas d'écran façon Cider : la carte du mini-lecteur, puis une pilule d'icônes où seul l'onglet actif montre son nom. */
 @Composable
-private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, minimized: Boolean, miniVisible: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
+private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, miniVisible: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
     val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
-    val inline = minimized && hasTrack && remote == null
     val shared = LocalSharedScope.current ?: return
-    @Composable
-    fun Mini(modifier: Modifier) = AnimatedVisibility(miniVisible, modifier, enter = fadeIn(), exit = fadeOut()) {
-        MiniPlayer(with(shared) { playerBounds(this@AnimatedVisibility) }, inline, openPlayer)
-    }
-    @Composable
-    fun Tab(t: AppTab, modifier: Modifier) {
-        val on = t == tab
-        val tint by animateColorAsState(if (on) mode.accent() else Tone.secondary, label = "tab")
-        val back by animateColorAsState(if (on) Tone.surfaceStrong else Color.Transparent, label = "tabBack")
-        Column(modifier.semantics { selected = on }.pressable(scale = 0.9f) { select(t) }.clip(CircleShape).background(back), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(t.icon, t.title, Modifier.size(23.dp), tint = tint)
-            if (!inline) Text(t.title, style = Typo.caption.copy(fontSize = 10.sp), color = tint, maxLines = 1)
+    val player by PlayerManager.state.collectAsStateCompat()
+    val tint = Tint(rememberCoverColor(player.current?.coverUrl))
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        if (remote != null) RemoteMiniPlayer()
+        else if (hasTrack) AnimatedVisibility(miniVisible, Modifier.fillMaxWidth().height(68.dp), enter = fadeIn(), exit = fadeOut()) {
+            MiniPlayer(with(shared) { playerBounds(this@AnimatedVisibility) }, openPlayer)
         }
-    }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 8.dp).animateContentSize(Motion.smooth()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (remote != null) RemoteMiniPlayer() else if (hasTrack && !inline) Mini(Modifier.fillMaxWidth().height(60.dp))
-        if (inline) Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(60.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) { Tab(tab, Modifier.fillMaxSize()) }
-            Mini(Modifier.weight(1f))
-            if (tab != AppTab.Search) Box(Modifier.size(60.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) { Tab(AppTab.Search, Modifier.fillMaxSize()) }
-        } else Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF17171A), CircleShape).padding(5.dp)) {
-            AppTab.entries.forEach { Tab(it, Modifier.weight(1f).fillMaxHeight()) }
+        Row(Modifier.background(Color(0xFF1E1E22), CircleShape).padding(6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+            AppTab.entries.forEach { t ->
+                val on = t == tab
+                val color by animateColorAsState(if (on) (if (mode == ThemeMode.Gta || mode == ThemeMode.Archive) mode.accent() else Color.White) else Tone.secondary, label = "tab")
+                val back by animateColorAsState(if (on) (if (hasTrack) tint.container else Tone.surfaceStrong) else Color.Transparent, label = "tabBack")
+                Row(
+                    Modifier.height(48.dp).semantics { selected = on }.pressable(scale = 0.9f) { select(t) }.clip(CircleShape).background(back)
+                        .animateContentSize(Motion.snappy()).padding(horizontal = if (on) 18.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(t.icon, if (on) null else t.title, Modifier.size(24.dp), tint = color)
+                    if (on) Text(t.title, style = Typo.rowSubtitle, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }

@@ -2,6 +2,7 @@
 
 package fr.trysona.sona.ui
 
+import androidx.compose.ui.graphics.lerp
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -98,7 +99,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -165,9 +165,9 @@ fun PlayPauseIcon(playing: Boolean, size: Dp, tint: Color = Color.White) {
     }) { on -> Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture/pause", Modifier.size(size), tint = tint) }
 }
 
-/** Mini-lecteur (`MiniPlayerView`) : pochette, titre qui suit le doigt, lecture, suivant, fine barre de progression. */
+/** Mini-lecteur façon Cider : carte teintée par la pochette, titre qui suit le doigt, barre droite, grand bouton lecture. */
 @Composable
-fun MiniPlayer(modifier: Modifier = Modifier, inline: Boolean = false, onOpen: () -> Unit) {
+fun MiniPlayer(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val s by PlayerManager.state.collectAsStateCompat()
     val track = s.current ?: return
     val pos = positionMs()
@@ -178,12 +178,10 @@ fun MiniPlayer(modifier: Modifier = Modifier, inline: Boolean = false, onOpen: (
     var backwards by remember { mutableStateOf(false) }
     val artScale by animateFloatAsState(if (s.playing) 1f else 0.9f, Motion.bouncy(), label = "miniArt")
     val progress by animateFloatAsState(if (s.durationMs > 0) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f, tween(500, easing = androidx.compose.animation.core.LinearEasing), label = "miniProgress")
-    Box(
-        modifier.fillMaxWidth().height(60.dp).pressable(scale = 0.98f, onClick = onOpen).clip(CircleShape)
-            .background(Brush.horizontalGradient(listOf(base, Color(0xFF1B1B1F)))),
-    ) {
-        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(track.coverUrl, 38.dp, Modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }, corner = 7.dp)
+    val tint = Tint(base)
+    Box(modifier.fillMaxWidth().height(68.dp).pressable(scale = 0.98f, onClick = onOpen).clip(RoundedCornerShape(30.dp)).background(tint.container)) {
+        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Artwork(track.coverUrl, 46.dp, Modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }, circle = true)
             AnimatedContent(
                 track, Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(0.dp)).pointerInput(Unit) {
                     // À gauche le suivant, à droite le précédent ; sans suivant, le titre résiste.
@@ -203,21 +201,31 @@ fun MiniPlayer(modifier: Modifier = Modifier, inline: Boolean = false, onOpen: (
                 },
             ) { t ->
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).graphicsLayer { translationX = shownDrag; alpha = 1 - (abs(shownDrag) / 600f).coerceAtMost(0.6f) }, Arrangement.Center) {
-                    Text(t.title, style = Typo.rowTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!inline) Text(t.artist, style = Typo.rowSubtitle.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.title, style = Typo.rowTitle.copy(fontSize = 15.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artist, style = Typo.rowSubtitle.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp)) {
+                        val round = CornerRadius(size.height / 2)
+                        drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = round)
+                        drawRoundRect(tint.accent, size = Size(size.width * progress, size.height), cornerRadius = round)
+                    }
                 }
             }
-            Box(Modifier.size(46.dp).pressable(scale = 0.85f) { haptic(); PlayerManager.togglePlayPause() }, Alignment.Center) {
-                if (s.buffering) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White) else PlayPauseIcon(s.playing, 28.dp)
+            Box(Modifier.size(48.dp).pressable(scale = 0.85f) { haptic(); PlayerManager.togglePlayPause() }.clip(RoundedCornerShape(16.dp)).background(tint.accent), Alignment.Center) {
+                if (s.buffering) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = tint.onAccent) else PlayPauseIcon(s.playing, 28.dp, tint.onAccent)
             }
-            if (!inline) Box(Modifier.size(44.dp).pressable(enabled = PlayerManager.canNext, scale = 0.85f) { backwards = false; PlayerManager.next() }, Alignment.Center) {
+            Box(Modifier.size(44.dp).pressable(enabled = PlayerManager.canNext, scale = 0.85f) { backwards = false; PlayerManager.next() }, Alignment.Center) {
                 Icon(Icons.Rounded.FastForward, "Suivant", Modifier.size(28.dp), tint = if (PlayerManager.canNext) Color.White else Tone.tertiary)
             }
         }
-        Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 3.dp).height(2.dp)) {
-            drawRoundRect(Color.White.copy(alpha = 0.85f), size = Size(size.width * progress, size.height), cornerRadius = CornerRadius(size.height / 2))
-        }
     }
+}
+
+/** Les teintes tirées de la pochette, comme les couleurs dynamiques de Cider : fond de carte, accent clair et son contraire. */
+class Tint(base: Color) {
+    // La couleur ne vient que de la pochette, en sourdine ; le reste est blanc.
+    val container = lerp(base, Color(0xFF1C1C1E), 0.55f)
+    val accent = Color.White
+    val onAccent = Color.Black
 }
 
 private enum class Panel { Cover, Lyrics, Queue }
