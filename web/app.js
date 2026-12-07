@@ -518,8 +518,12 @@ async function siteFingerprint() {
     return marks.every(Boolean) ? marks.join("|") : null;
   } catch { return null; }
 }
+let siteCheckedAt = 0;
 async function checkSiteVersion() {
   if (siteUpdateReady || !navigator.onLine) return applySiteUpdate();
+  // Retours rapides sur l'onglet : inutile de redemander au serveur à chaque fois.
+  if (Date.now() - siteCheckedAt < 120e3) return;
+  siteCheckedAt = Date.now();
   const now = await siteFingerprint();
   if (!now) return;
   if (siteVersion == null) { siteVersion = now; return; }

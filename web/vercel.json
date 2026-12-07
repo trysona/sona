@@ -11,15 +11,27 @@
       ]
     },
     {
-      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|masonry.js)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+      "source": "/",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
+    },
+    {
+      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|masonry.js|desktop.css|presentation-i18n.js|presentation|mentions-legales|confidentialite|conditions|now)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
     },
     {
       "source": "/manifest.webmanifest",
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json" },
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }
       ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(img|flags|icons|vendor)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=31536000, stale-while-revalidate=86400" }]
     }
   ]
 }
