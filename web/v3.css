@@ -1,0 +1,82 @@
+/* L'application Windows en « v3 » : noir, gris, blanc, Bricolage, menu plat et lecteur sur toute la largeur.
+   Mesures de desktop-native/ui (theme.slint, chrome.slint). Chargée après desktop.css, seulement dans l'application. */
+
+html.desktop {
+  --font: "Bricolage", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --canvas: #0a0a0a; --bg: #0a0a0a; --bg-elevated: #151515; --text: #f5f5f5; --text-2: #8f8f8f; --text-3: #6e6e6e;
+  --hairline: #262626; --fill: #141414; --fill-strong: #1f1f1f; --g-tint: #0a0a0a;
+  --r-panel: 8px; --r-card: 6px; --r-art: 6px; --r-ctl: 6px;
+  --gap: 0px; --bar-h: 72px; --sb-rail: 84px; --sb-gap: 0px;
+}
+html.desktop body { font-family: var(--font); background: var(--bg); }
+html.desktop :is(.ambient, .content-glow, .sb-liquid, .sb-bridge, .sb-glow, .page .hero-glow) { display: none !important; }
+html.desktop .app { padding: 0; gap: 0; background: var(--bg); }
+html.desktop .content { margin: 0; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
+html.desktop .page-title { font-weight: 800; letter-spacing: -0.05em; font-size: clamp(40px, 4.6vw, 72px); }
+html.desktop .page .section-head h2 { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; }
+
+/* La fenêtre n'a pas de cadre : la bande du haut la déplace, ses boutons sont à droite. */
+html.desktop .drag-top { height: 28px; right: 138px; }
+html.desktop .wctl { top: 6px; right: 6px; gap: 0; }
+html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; background: none; box-shadow: none; }
+
+@media (min-width: 761px) {
+  /* ── Menu : une colonne plate, la page active sur un carré gris ── */
+  html.desktop .sb { top: 0; bottom: var(--bar-h); left: 0; padding: 12px 19px; background: transparent; border-radius: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0); }
+  html.desktop .sb-face { inset: 0; border-radius: 0; background: transparent; clip-path: none; }
+  html.desktop .sb[data-open="true"] { clip-path: inset(0); background: var(--bg); box-shadow: 1px 0 0 var(--hairline); }
+  html.desktop .sb-scroll { margin: 0 -19px; padding-left: 19px; padding-right: 19px; }
+  html.desktop .sb-link, html.desktop .sb-profile { height: 46px; margin-bottom: 1px; border-radius: 12px; clip-path: inset(0 calc(100% - 46px) 0 0 round 12px); }
+  html.desktop .sb[data-open="true"] :is(.sb-link, .sb-profile) { clip-path: inset(0 round 12px); }
+  html.desktop .sb-ico { width: 46px; height: 46px; }
+  html.desktop .sb-ico .icon { width: 21px; height: 21px; }
+  html.desktop .sb .sb-link { color: #7a7a7a; }
+  html.desktop .sb .sb-link:hover { color: var(--text); background: var(--fill); }
+  html.desktop .sb .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: var(--fill-strong); color: var(--text); }
+  /* Sonami rangée dans l'icône : celle-ci passe en noir, sans fond, pour rester lisible sur le chrome. */
+  html.desktop .sb .sb-link.active.holds { background: transparent; }
+  html.desktop .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
+  html.desktop[data-menu="ouvert"] .sb[data-open="true"] { background: transparent; box-shadow: none; }
+  html.desktop .sb-title { height: 11px; }
+  html.desktop .sb-title span { display: none; }
+  html.desktop .sb-title::after, html.desktop .sb[data-open="true"] .sb-title::after { left: 10px; bottom: 5px; width: 26px; background: var(--hairline); opacity: 1; }
+  html.desktop .content { margin-left: 0; }
+  html.desktop .page { padding: 40px 48px calc(var(--bar-h) + 40px) 24px; max-width: 1600px; }
+
+  /* ── Lecteur : pleine largeur en bas — titre, commandes, progression, outils ── */
+  html.desktop .topbar, html.desktop.drawer-open .topbar {
+    left: 0; right: 0; bottom: 0; width: auto; height: var(--bar-h); transform: none; z-index: 25;
+    display: grid; grid-template-columns: 46px minmax(0, 238px) auto auto minmax(60px, 1fr) auto auto; grid-template-rows: 100%;
+    column-gap: 12px; align-items: center; padding: 0 18px 0 19px;
+    background: var(--bg); border: 0; border-top: 1px solid var(--hairline); border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html.desktop .topbar > * { grid-row: 1; }
+  html.desktop .topbar .grip { display: none; }
+  html.desktop .topbar .lcd { display: contents; }
+  html.desktop .topbar .lcd .art { grid-area: 1 / 1; width: 46px; height: 46px; border-radius: 5px; }
+  html.desktop .topbar .lcd .meta { grid-area: 1 / 2; min-width: 0; text-align: left; }
+  html.desktop .topbar .lcd .meta :is(.t, .a) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.desktop .topbar .lcd.idle > span { grid-area: 1 / 1; color: var(--text-3); text-align: center; }
+  html.desktop .topbar .transport { grid-area: 1 / 3; margin: 0 8px; }
+  html.desktop .topbar .lcd .tm { position: static; opacity: 1; font-size: 12px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  html.desktop .topbar .tm.cur { grid-area: 1 / 4; }
+  html.desktop .topbar .lcd .progress { grid-area: 1 / 5; position: relative; inset: auto; width: 100%; height: 3px; border-radius: 2px; background: var(--hairline); }
+  html.desktop .topbar .lcd .progress::before { content: ""; position: absolute; inset: -8px 0; }
+  html.desktop .topbar .lcd .progress .fill { background: var(--text); }
+  html.desktop .topbar .tm.rem { grid-area: 1 / 6; }
+  html.desktop .topbar .right-tools { grid-area: 1 / 7; margin-left: 8px; }
+  html.desktop .topbar .tbtn.big, html.desktop .topbar .tbtn.big:hover { width: 40px; height: 40px; font-size: 20px; background: var(--text); color: var(--bg); filter: none; }
+  html.desktop .topbar .volume { width: 130px; }
+  html.desktop .topbar .vol-pct { display: none; }
+  html.desktop .drawer { bottom: var(--bar-h); }
+
+  canvas.v3-sonami { position: fixed; z-index: 29; top: 0; left: 0; image-rendering: pixelated; pointer-events: none; }
+  canvas.v3-sonami[hidden] { display: none; }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  html.desktop .topbar, html.desktop.drawer-open .topbar { grid-template-columns: 46px minmax(0, 170px) auto 0 minmax(40px, 1fr) 0 auto; column-gap: 8px; }
+  html.desktop .topbar .tm { display: none; }
+  html.desktop .topbar .volume { width: 80px; }
+}

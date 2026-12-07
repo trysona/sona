@@ -149,7 +149,8 @@ if (desktop) {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = "desktop.css";
-  document.head.append(link);
+  // La v3 (menu plat, lecteur pleine largeur) vient après : elle remplace une partie de desktop.css.
+  document.head.append(link, Object.assign(document.createElement("link"), { rel: "stylesheet", href: "v3.css" }));
 }
 
 const SERVER = ((desktop && desktop.server) || $('meta[name="sona-server"]')?.content || "").replace(/\/$/, "");
