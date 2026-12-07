@@ -330,8 +330,10 @@ mod tests {
     async fn ajouts_simultanes_sans_verrou_ni_doublon_de_position() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.db");
-        std::fs::File::create(&path).unwrap();
-        let db = crate::db::connect(&path).await.unwrap();
+        // Sans synchronisation disque : sur un disque lent (WSL, CI), vingt écritures dépasseraient les 5 s d'attente.
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(&path).create_if_missing(true).busy_timeout(std::time::Duration::from_secs(5))
+            .synchronous(sqlx::sqlite::SqliteSynchronous::Off);
+        let db = SqlitePool::connect_with(options).await.unwrap();
         sqlx::raw_sql(
             "CREATE TABLE playlists (id INTEGER PRIMARY KEY, updated_at TEXT);
              CREATE TABLE playlist_tracks (id INTEGER PRIMARY KEY, playlist_id, position, source, source_id, title, artist, album,
