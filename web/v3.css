@@ -35,8 +35,9 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .sb .sb-link.active { background: var(--fill-strong); color: var(--text); }
   html.desktop .sb[data-liquid="on"] .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: transparent; color: var(--text); }
   /* Sonami rangée dans l'icône : celle-ci passe en noir, sans fond, pour rester lisible sur le chrome. */
-  html.desktop .sb .sb-link.active.holds { background: transparent; }
-  html.desktop .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  /* Seulement tant qu'on la voit : un menu ouvert au survol la recouvre, l'icône et le carré gris reviennent. */
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.active.holds { background: transparent; }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
   /* Ouvert au survol, il passe par-dessus la page : une ombre le détache (le rognage la laisse dépasser). */
   html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75); }
   /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
@@ -92,20 +93,13 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 38px); }
   html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 12px; }
   html.desktop .sb-liquid i::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--text); }
-  html.desktop .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
-  /* Au survol d'une entrée : l'icône se soulève, le nom avance. */
-  html.desktop .sb-ico .icon { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
-  html.desktop .sb .sb-link:hover .sb-ico .icon { transform: scale(1.18) rotate(-6deg); }
-  html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.85); }
-  html.desktop .sb[data-open="true"] .sb-link:hover .sb-label { transform: translateX(4px); transition-delay: 0ms; }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
+  /* Au survol, rien ne se déplace dans le menu : seul le clic enfonce un peu l'icône. */
+  html.desktop .sb-ico .icon { transition: transform 0.2s; }
+  html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.88); }
   /* Playlists en noir et blanc, comme les mixes : la couleur revient au survol et sur celle qu'on regarde. */
-  html.desktop .sb-pl .thumb { border-radius: 6px; filter: grayscale(1); transition: filter 0.25s, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .sb-pl .thumb { border-radius: 6px; filter: grayscale(1); transition: filter 0.25s; }
   html.desktop .sb-pl .sb-link:is(:hover, .active) .thumb { filter: none; }
-  html.desktop .sb-pl .sb-link:hover .thumb { transform: scale(1.18) rotate(-4deg); }
-  html.desktop .sb-logo svg { transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
-  html.desktop .sb-logo:hover svg { transform: translateY(4.8px) rotate(-12deg) scale(1.12); }
-  html.desktop .sb-profile .avatar { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
-  html.desktop .sb-profile:hover .avatar { transform: scale(1.12); }
 
   /* Lecteur : la barre s'épaissit sous la souris et montre sa poignée. */
   html.desktop .topbar .lcd .art { cursor: pointer; transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
@@ -153,4 +147,103 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
 @media (prefers-reduced-motion: reduce) {
   html.desktop :is(.page > *, .v3 > *, .v3-mix) { animation: none !important; }
   html.desktop :is(.sb-ico .icon, .sb-pl .thumb, .topbar .tbtn, .topbar .art, .card .art-wrap, .v3-row img, .tr img, .btn, .sb-liquid) { transition: none !important; transform: none !important; }
+}
+
+/* ══ Menus (feuilles d'actions) : l'icône à gauche dans sa case, les lignes arrivent l'une après l'autre ══ */
+
+@media (min-width: 761px) {
+  html.desktop .sheet { width: min(430px, 92vw); padding: 10px 10px 12px; background: #101010; border-radius: 16px; }
+  html.desktop .sheet-title { margin: 8px 10px 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  html.desktop .sheet .menu { gap: 2px; }
+  html.desktop .sheet .menu-item { grid-template-columns: 40px 1fr auto; gap: 14px; padding: 8px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; transition: background 0.15s; }
+  html.desktop .sheet .menu-item:is(:hover, :focus-visible) { background: var(--fill-strong); }
+  html.desktop .sheet .menu-item :is(.mi-icon, .mi-text, .mi-check) { order: 0; }
+  html.desktop .sheet .mi-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--fill); font-size: 19px; transition: background 0.15s, color 0.15s, scale 0.25s cubic-bezier(0.34, 1.6, 0.5, 1); }
+  html.desktop .sheet .menu-item:is(:hover, :focus-visible) .mi-icon { background: #fff; color: #0a0a0a; scale: 1.06; }
+  html.desktop .sheet .menu-item:active .mi-icon { scale: 0.92; }
+  html.desktop .sheet .menu-item.danger:is(:hover, :focus-visible) .mi-icon { background: #ff453a; color: #fff; }
+  html.desktop .sheet .mi-sub { font-weight: 500; }
+  html.desktop .sheet .mi-check { color: var(--text); margin-right: 6px; }
+  html.desktop .sheet-wrap.open .menu-item { animation: v3-rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(2) { animation-delay: 30ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(3) { animation-delay: 60ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(4) { animation-delay: 90ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(5) { animation-delay: 120ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(n + 6) { animation-delay: 150ms; }
+}
+
+/* ══ Épingles ══ */
+
+html.desktop .sb-pins .thumb.round { border-radius: 50%; }
+html.desktop .btn[data-pin][aria-pressed="true"] { background: var(--text); color: var(--bg); }
+html.desktop .hero-art.pickable { cursor: pointer; transition: filter 0.2s; }
+html.desktop .hero-art.pickable:hover { filter: brightness(0.7); }
+
+/* ══ La pochette en fond de fiche : entière, sans dégradé, juste assombrie pour lire ══ */
+
+html.desktop .app.has-backdrop { background: transparent; }
+html.desktop .app.has-backdrop::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: linear-gradient(rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.7)), var(--page-cover) center / cover no-repeat;
+}
+html.desktop .app.has-backdrop .hero-glow { display: none; }
+html.desktop .app.has-backdrop .content { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); background: transparent; }
+
+/* ══ File : bascule À suivre / Historique ══ */
+
+html.desktop .q-switch { display: flex; gap: 4px; margin: 0 0 14px; }
+html.desktop .q-switch button { padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--text-2); background: var(--fill); transition: background 0.2s, color 0.2s; }
+html.desktop .q-switch button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+html.desktop .queue .qd { font-variant-numeric: tabular-nums; }
+
+/* ══ Onglets : une pastille blanche qui glisse (voir slideTabs) ══ */
+
+html.desktop :is(.np-tabs, .drawer-tabs) { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: 999px; }
+html.desktop :is(.np-tabs, .drawer-tabs)::before {
+  content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3);
+  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%));
+}
+html.desktop :is(.np-tabs, .drawer-tabs) button { border-radius: 999px; background: transparent; box-shadow: none; transition: color 0.25s, scale 0.2s; }
+html.desktop :is(.np-tabs, .drawer-tabs) button:hover:not(.on) { color: #fff; }
+html.desktop :is(.np-tabs, .drawer-tabs) button:active { scale: 0.94; }
+html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; color: #000; box-shadow: none; }
+
+/* ══ Forme du lecteur : « compact » (au milieu) et « carte » (en bas à droite) ══ */
+
+@media (min-width: 761px) {
+  html.desktop[data-bar="compact"], html.desktop[data-bar="carte"] { --bar-h: 0px; }
+  html.desktop[data-bar="compact"] .page { padding-bottom: 130px; }
+  html.desktop[data-bar="carte"] .page { padding-right: 344px; }
+
+  html.desktop[data-bar="compact"] .topbar, html.desktop[data-bar="carte"] .topbar {
+    border: 1px solid var(--hairline); background: #101010; box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
+    animation: v3-rise 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+  html.desktop[data-bar="compact"] .topbar {
+    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(700px, calc(100% - 200px)); height: 70px; border-radius: 999px; overflow: hidden;
+    grid-template-columns: 46px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 0 16px 0 12px;
+  }
+  html.desktop[data-bar="compact"] .topbar .lcd .art { border-radius: 50%; }
+  html.desktop[data-bar="compact"] .topbar .transport { grid-area: 1 / 3; margin: 0; }
+  html.desktop[data-bar="compact"] .topbar .right-tools { grid-area: 1 / 4; margin: 0; }
+  html.desktop[data-bar="compact"] .topbar :is(.tm, .volume input, .vol-pct, [data-act="shuffle"], [data-act="repeat"], [data-act="lyrics"], [data-act="devices"], [data-act="mini"]) { display: none; }
+  html.desktop[data-bar="compact"] .topbar .volume { width: auto; }
+  html.desktop[data-bar="compact"] .topbar .lcd .progress { position: absolute; left: 36px; right: 36px; bottom: 0; width: auto; }
+
+  html.desktop[data-bar="carte"] .topbar {
+    left: auto; right: 16px; bottom: 16px; width: 308px; height: auto; border-radius: 20px; padding: 14px;
+    grid-template-columns: auto 1fr auto; grid-template-rows: auto; gap: 8px 10px;
+  }
+  html.desktop[data-bar="carte"].drawer-open .topbar { right: calc(var(--drawer-w) + 16px); }
+  html.desktop[data-bar="carte"] .topbar .lcd .art { grid-area: 1 / 1 / 2 / -1; width: 100%; height: auto; aspect-ratio: 1; max-height: 36vh; object-fit: cover; border-radius: 10px; }
+  html.desktop[data-bar="carte"] .topbar .lcd.idle > span { grid-area: 1 / 1 / 2 / -1; padding: 24px; }
+  html.desktop[data-bar="carte"] .topbar .lcd .meta { grid-area: 2 / 1 / 3 / -1; }
+  html.desktop[data-bar="carte"] .topbar .lcd .progress { grid-area: 3 / 1 / 4 / -1; margin-top: 4px; }
+  html.desktop[data-bar="carte"] .topbar .tm { display: inline; }
+  html.desktop[data-bar="carte"] .topbar .tm.cur { grid-area: 4 / 1; }
+  html.desktop[data-bar="carte"] .topbar .tm.rem { grid-area: 4 / 3; }
+  html.desktop[data-bar="carte"] .topbar .transport { grid-area: 5 / 1 / 6 / -1; justify-content: center; margin: 0; }
+  html.desktop[data-bar="carte"] .topbar .right-tools { grid-area: 6 / 1 / 7 / -1; justify-content: space-between; margin: 0; flex-wrap: wrap; }
+  html.desktop[data-bar="carte"] .topbar .volume { width: 100%; }
+  html.desktop[data-bar="carte"] .topbar .volume input { flex: 1; }
 }

@@ -68,6 +68,7 @@ function applyLook() {
   root.dataset.lyrblur = look.lyrBlur ? "on" : "off";
   root.dataset.shape = look.shape;
   root.dataset.menu = look.menu || (innerWidth >= 1200 ? "ouvert" : "rail");
+  root.dataset.bar = look.bar || "plein";
   if (typeof Sidebar !== "undefined") Sidebar.applyMode?.();
 }
 function setLook(patch) {
@@ -306,6 +307,8 @@ const icons = {
   expand: ic("M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"),
   // Écran qui brille : le bouton « Style immersif » (le lecteur flottant garde miniPlayer).
   immersive: ic("M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9h16V6zM8 19h8a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2zm4-12.1l1.15 2.45 2.45 1.15-2.45 1.15L12 14.1l-1.15-2.45L8.4 10.5l2.45-1.15z"),
+  image: ic("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.500l4-4 3.500 3.500 3-3 3.500 3.500V6zm10.500 1.500a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200z"),
+  barShape: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm2 8h12v2H6z"),
   miniPlayer: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm8 6h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"),
   clock: ic("M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a1 1 0 0 1 1 1v4.6l3.2 1.9a1 1 0 1 1-1 1.7l-3.7-2.2A1 1 0 0 1 11 12V7a1 1 0 0 1 1-1z"),
   logo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10v4M9.5 6.5v11M13.5 9v6M17.5 11v2" stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none"/></svg>`,
@@ -871,6 +874,7 @@ async function route() {
   }
   const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content)?.textContent || "";
   nav.titles[hash] = title;
+  if (desktop) { pageBackdrop(content); pinButton(content); }
   $("#mhead .mh-title")?.replaceChildren(document.createTextNode(title));
   content.dispatchEvent(new Event("scroll"));
 }
@@ -2181,6 +2185,12 @@ async function viewUserPlaylist(id) {
   setTimeout(() => {
     bindPageSearch({ tracks, name: p.name, opts: { ctx }, noun: "cette playlist", addTo: canAdd ? p : null });
     $("[data-pl-menu]")?.addEventListener("click", () => playlistMenu(p));
+    const art = desktop && p.is_owner && $(".hero-art");
+    if (art) {
+      art.classList.add("pickable");
+      art.title = "Choisir une image";
+      art.onclick = () => pickPlaylistCover(p);
+    }
     $("[data-import-report]")?.addEventListener("click", () => importReport(p));
   });
   const synced = p.origin_url && p.synced_at && SOURCE_NAMES[p.origin] ? `Synchronisée avec ${SOURCE_NAMES[p.origin]} ${since(p.synced_at)}` : "";
@@ -2209,6 +2219,10 @@ function playlistMenu(p) {
       loadSidebar(); route();
     } });
   }
+  if (desktop && p.is_owner) {
+    items.push({ icon: icons.image, label: "Choisir une image", sub: "Rangée sur Drivecord", run: () => pickPlaylistCover(p) });
+    if (p.custom_cover) items.push({ icon: icons.close, label: "Retirer mon image", run: () => removePlaylistCover(p) });
+  }
   if (p.is_owner) {
     items.push({ icon: VISIBILITY[p.visibility]?.[2] || icons.lock, label: `Visibilité : ${VISIBILITY[p.visibility]?.[0] || "Privée"}`, run: () => actionSheet("Qui peut la voir ?",
       Object.entries(VISIBILITY).map(([key, [label, sub, icon]]) => ({ icon, label, sub, checked: key === p.visibility, run: async () => {
@@ -2225,6 +2239,7 @@ function playlistMenu(p) {
     items.push({ icon: icons.trash, label: "Supprimer la playlist", danger: true, run: async () => {
       if (!(await confirmSheet(`Supprimer « ${p.name} » ?`, "Supprimer"))) return;
       await api(`/me/playlists/${p.id}`, { method: "DELETE" });
+      unpin(`#/playlist/${p.id}`);
       toast("Playlist supprimée"); loadSidebar(); go("#/library/playlists");
     } });
   }
@@ -2987,7 +3002,8 @@ function renderTopbar() {
       : `<div class="lcd idle"><span>${icons.note}</span></div>`}
     ${grip()}
     <div class="right-tools">
-      ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>` : ""}
+      ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>
+      <button class="tbtn small" data-act="shape" title="Forme du lecteur">${icons.barShape}</button>` : ""}
       <button class="tbtn small ${remote || otherDevices().length ? "on" : ""}" data-act="devices" title="Relais : tes appareils">${icons.devices}</button>
       ${t ? `<button class="tbtn small ${liked ? "on" : ""}" data-act="like" title="Bibliothèque">${liked ? icons.heartFill : icons.heart}</button>` : ""}
       <button class="tbtn small opt-2 ${panelTab() === "lyrics" ? "on" : ""}" data-act="lyrics" title="Paroles">${icons.quote}</button>
@@ -3003,6 +3019,7 @@ function renderTopbar() {
     if (act === "devices") return toggleDevices();
     if (act === "volume") return remoteDevice() ? null : volumeSheet();
     if (act === "tools") return toolsSheet();
+    if (act === "shape") return barShapeSheet();
     if (act === "mini") return desktop?.set("mini", !desk.mini);
     if (act === "toggle") toggle();
     if (act === "prev") prev();
@@ -3171,6 +3188,7 @@ function renderDrawer() {
   if (!el) return;
   if (!state.drawer) return;
   $$("[data-dtab]", el).forEach((b) => b.classList.toggle("on", b.dataset.dtab === state.drawer));
+  slideTabs($(".drawer-tabs", el), $("#drawer-body"));
   state.lastLyric = -1;
   if (!state.queue[state.index]) $("#drawer-body").innerHTML = `<p class="drawer-empty">Rien en lecture.</p>`;
   else if (state.drawer === "queue") renderQueue();
@@ -3847,6 +3865,7 @@ function renderNowPlayingView() {
     </div>`;
   bindNowPlaying(np, t);
   bindNpVolume(np);
+  slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
   if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else renderLyrics(); }
@@ -3987,6 +4006,7 @@ function renderQueue() {
   const box = panelBox();
   // Seulement dans l'onglet « À suivre » : jamais par-dessus les paroles ou les crédits.
   if (!box || panelTab() !== "queue") return;
+  if (desktop && state.queueView === "history") return renderPlayHistory(box);
   const all = state.queue.map((t, i) => ({ t, i }));
   const cur = state.queue[state.index];
   const past = all.slice(Math.max(0, state.index - 3), state.index);
@@ -3999,7 +4019,7 @@ function renderQueue() {
         : kind === "next" ? `<button class="q-up" data-qup="${i}" title="Lire ensuite" aria-label="Lire ensuite">${icons.nextUp}</button><button class="q-x" data-qx="${i}" title="Retirer" aria-label="Retirer">${icons.close}</button><span class="q-grip" data-qgrip title="Glisser pour déplacer" aria-label="Déplacer">${dots}</span>` : ""}</span></div>`;
   const ending = state.index >= state.queue.length - 1
     ? `<p class="q-end">${icons.sparkles}<span>${state.station || state.settings?.autoplay !== false ? "La suite arrive toute seule (lecture automatique)." : "Rien après ce morceau."}</span></p>` : "";
-  box.innerHTML = `<div class="queue scroll">
+  box.innerHTML = `<div class="queue scroll">${desktop ? queueSwitch() : ""}
     <div class="q-head"><div><h3>À suivre</h3>${label ? `<p>${esc(label)}</p>` : ""}</div>${upcoming.length ? `<button class="q-clear" data-qclear>Vider</button>` : ""}</div>
     ${past.length ? `<div class="q-sec">Déjà écoutés</div>${past.map((r) => row(r, "past")).join("")}` : ""}
     ${cur ? `<div class="q-sec">En lecture</div>${row({ t: cur, i: state.index }, "now")}` : ""}
@@ -4008,6 +4028,8 @@ function renderQueue() {
     ${ending}</div>`;
   box.onclick = (e) => {
     if (box._dragged && Date.now() - box._dragged < 300) return;
+    const view = e.target.closest("[data-qview]")?.dataset.qview;
+    if (view) { state.queueView = view; return renderQueue(); }
     const x = e.target.closest("[data-qx]");
     if (x) { e.stopPropagation(); state.queue.splice(+x.dataset.qx, 1); renderQueue(); startConnect.now?.(); return; }
     const up = e.target.closest("[data-qup]");

@@ -275,7 +275,7 @@ function sonamiStart() {
     const dt = (now - last) / 1000;
     last = now;
     const hero = $(".v3-hero");
-    const link = hero ? null : $("#sb .sb-scroll .sb-link.active");
+    const link = hero ? null : $("#sb .sb-scroll .sb-link.active:has(.sb-ico)");
     if (hero) {
       const box = hero.getBoundingClientRect(), title = $(".v3-title", hero).getBoundingClientRect();
       const left = Math.max(title.right, box.left + 340) + 16;
