@@ -1,0 +1,12 @@
+Serveur de musique Sona (Rust)
+Copyright (C) 2026 Lunatix
+
+Ce programme est un logiciel libre : vous pouvez le redistribuer et le modifier
+selon les termes de la GNU Affero General Public License version 3 ou ultérieure
+(fichier LICENSE). Il est fourni sans aucune garantie.
+
+Code tiers : src/shazam.rs est repris de SongRec (https://github.com/marin-m/SongRec),
+Copyright (C) Marin M. et contributeurs, GNU GPL version 3 ou ultérieure
+(fichier LICENSE-GPL-3.0). Les deux licences se combinent (article 13 de chacune).
+
+Cette licence couvre le dossier rust/ sauf rust/sona-accounts (MIT).

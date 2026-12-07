@@ -1,0 +1,627 @@
+{
+ "matches": [
+  {
+   "args": [
+    "Alors on danse",
+    "Stromae",
+    "Cheese",
+    206,
+    "Alors On Danse",
+    "Stromae",
+    "Cheese",
+    207
+   ],
+   "result": [
+    1.0,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Alors on danse (feat. X)",
+    "Stromae",
+    null,
+    206,
+    "Alors on danse - Radio Edit",
+    "Stromae",
+    null,
+    206
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Alors on danse",
+    "Stromae",
+    null,
+    206,
+    "Alors on danse (Remix)",
+    "Stromae",
+    null,
+    206
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Alors on danse",
+    "Stromae",
+    null,
+    206,
+    "Alors on danse (Live)",
+    "Stromae",
+    null,
+    206
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Live and Let Die",
+    "Wings",
+    null,
+    190,
+    "Live and Let Die",
+    "Wings",
+    null,
+    191
+   ],
+   "result": [
+    0.95,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Papaoutai",
+    "Stromae",
+    "Racine carrée",
+    232,
+    "Papaoutai",
+    "Stromae",
+    "Racine Carrée",
+    250
+   ],
+   "result": [
+    0.886,
+    false
+   ]
+  },
+  {
+   "args": [
+    "Papaoutai",
+    "Stromae",
+    null,
+    232,
+    "Papaoutai",
+    "Stromae",
+    null,
+    300
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Papaoutai",
+    "Stromae, Ninho",
+    null,
+    null,
+    "papaoutai",
+    "Ninho",
+    null,
+    null
+   ],
+   "result": [
+    0.815,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Papaoutai",
+    "Stromae",
+    null,
+    null,
+    "Papa outai",
+    "Strome",
+    null,
+    null
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Bohemian Rhapsody",
+    "Queen",
+    null,
+    354,
+    "Bohemian Rhapsody (Remastered 2011)",
+    "Queen",
+    "A Night At The Opera",
+    355
+   ],
+   "result": [
+    0.95,
+    true
+   ]
+  },
+  {
+   "args": [
+    "One More Time",
+    "Daft Punk",
+    "Discovery",
+    320,
+    "One More Time",
+    "Daft Punk",
+    "Discovery (Deluxe)",
+    322
+   ],
+   "result": [
+    1.0,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Die For You",
+    "The Weeknd",
+    null,
+    260,
+    "Die For You (Remix)",
+    "The Weeknd",
+    null,
+    260
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Blinding Lights",
+    "The Weeknd",
+    null,
+    200,
+    "Blinding Lights Extended Version",
+    "The Weeknd",
+    null,
+    201
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Yellow",
+    "Coldplay",
+    null,
+    267,
+    "Yellow Submarine",
+    "Coldplay",
+    null,
+    267
+   ],
+   "result": [
+    0.8825,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Ziak x Gazo",
+    "Ziak",
+    null,
+    null,
+    "Ziak x Gazo",
+    "Gazo",
+    null,
+    null
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "ABC",
+    "AB",
+    null,
+    null,
+    "ABCD",
+    "AB",
+    null,
+    null
+   ],
+   "result": null
+  },
+  {
+   "args": [
+    "Sped Up Song",
+    "X",
+    null,
+    100,
+    "Sped Up Song (sped up)",
+    "X",
+    null,
+    100
+   ],
+   "result": [
+    0.8825,
+    true
+   ]
+  },
+  {
+   "args": [
+    "日本語の曲",
+    "歌手",
+    null,
+    200,
+    "日本語の曲",
+    "歌手",
+    null,
+    202
+   ],
+   "result": [
+    0.95,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Déjà vu",
+    "Beyoncé",
+    null,
+    240,
+    "Deja Vu",
+    "Beyonce",
+    null,
+    241
+   ],
+   "result": [
+    0.95,
+    true
+   ]
+  },
+  {
+   "args": [
+    "Mots un deux trois quatre",
+    "Art",
+    null,
+    null,
+    "Mots un deux trois cinq",
+    "Art",
+    null,
+    null
+   ],
+   "result": [
+    0.74,
+    true
+   ]
+  }
+ ],
+ "bases": [
+  {
+   "in": "Song (From \"Film\") - 2019 Mix",
+   "out": "Song"
+  },
+  {
+   "in": "Simple",
+   "out": "Simple"
+  },
+  {
+   "in": "(feat. X)",
+   "out": "(feat. X)"
+  },
+  {
+   "in": "A - B - C",
+   "out": "A"
+  },
+  {
+   "in": "Titre [Remastered] (live)",
+   "out": "Titre"
+  },
+  {
+   "in": "Tiret – long",
+   "out": "Tiret"
+  },
+  {
+   "in": "  Espaces  (x) ",
+   "out": "Espaces"
+  }
+ ],
+ "langs": [
+  {
+   "in": "Je suis dans la nuit et je ne sais pas pourquoi mais avec toi c'est comme ça",
+   "out": "fr"
+  },
+  {
+   "in": "I'm in love with you and this is the only thing I can say baby oh oh",
+   "out": "en"
+  },
+  {
+   "in": "la la la la la",
+   "out": null
+  },
+  {
+   "in": "Yo soy el que quiere contigo nada más que para ti",
+   "out": "es"
+  },
+  {
+   "in": "日本語の歌詞です",
+   "out": "ja"
+  },
+  {
+   "in": "한국어 가사",
+   "out": "ko"
+  },
+  {
+   "in": "Привет мир это песня",
+   "out": "ru"
+  },
+  {
+   "in": "Eu sou você que quero amor nós tudo",
+   "out": "pt"
+  },
+  {
+   "in": "Ich bin nicht mit dir und das ist ein Lied",
+   "out": "de"
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": "12345 !!!",
+   "out": null
+  },
+  {
+   "in": "Ho sono per te con come ma tu io questo sei anche più",
+   "out": "it"
+  },
+  {
+   "in": "word",
+   "out": null
+  }
+ ],
+ "lrcs": [
+  {
+   "in": "[00:01.00]Hello\n[00:05.50]World\n[ar:Artist]\n[00:03.25]Middle",
+   "out": [
+    {
+     "time": 1.0,
+     "text": "Hello",
+     "words": null
+    },
+    {
+     "time": 3.25,
+     "text": "Middle",
+     "words": null
+    },
+    {
+     "time": 5.5,
+     "text": "World",
+     "words": null
+    }
+   ]
+  },
+  {
+   "in": "[00:10.00][00:20.00]Refrain\n[00:12.00]Couplet",
+   "out": [
+    {
+     "time": 10.0,
+     "text": "Refrain",
+     "words": null
+    },
+    {
+     "time": 12.0,
+     "text": "Couplet",
+     "words": null
+    },
+    {
+     "time": 20.0,
+     "text": "Refrain",
+     "words": null
+    }
+   ]
+  },
+  {
+   "in": "[offset: 500]\n[00:01.00]Ligne\n[00:00.20]Tôt",
+   "out": [
+    {
+     "time": 0.0,
+     "text": "Tôt",
+     "words": null
+    },
+    {
+     "time": 0.5,
+     "text": "Ligne",
+     "words": null
+    }
+   ]
+  },
+  {
+   "in": "[00:01.00]<00:01.00>Je <00:01.40>suis <00:01.80>là",
+   "out": [
+    {
+     "time": 1.0,
+     "text": "Je suis là",
+     "words": [
+      [
+       1.0,
+       "Je "
+      ],
+      [
+       1.4,
+       "suis "
+      ],
+      [
+       1.8,
+       "là"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "in": "[00:10.00][00:30.00]<00:10.00>Re<00:10.50>frain",
+   "out": [
+    {
+     "time": 10.0,
+     "text": "Refrain",
+     "words": [
+      [
+       10.0,
+       "Re"
+      ],
+      [
+       10.5,
+       "frain"
+      ]
+     ]
+    },
+    {
+     "time": 30.0,
+     "text": "Refrain",
+     "words": [
+      [
+       30.0,
+       "Re"
+      ],
+      [
+       30.5,
+       "frain"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "in": "[01:02:50]Deux points\n[1:2.5]court\nsans stamp",
+   "out": [
+    {
+     "time": 62.5,
+     "text": "Deux points",
+     "words": null
+    },
+    {
+     "time": 62.5,
+     "text": "court",
+     "words": null
+    }
+   ]
+  },
+  {
+   "in": "[offset:-250]\n[00:05.00]Tard",
+   "out": [
+    {
+     "time": 5.25,
+     "text": "Tard",
+     "words": null
+    }
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  }
+ ],
+ "cache_keys": [
+  {
+   "in": [
+    "Alors on danse (feat. X)",
+    "Stromae, Ninho",
+    206
+   ],
+   "out": "v2|alorsondanse|stromae|206"
+  },
+  {
+   "in": [
+    "Café",
+    "Malcolm X",
+    1
+   ],
+   "out": "v2|cafe|malcolmx|1"
+  },
+  {
+   "in": [
+    "Song - 2011 Remastered",
+    "Ziak feat. Gazo",
+    null
+   ],
+   "out": "v2|song|ziak|"
+  },
+  {
+   "in": [
+    "日本語",
+    "歌手",
+    5
+   ],
+   "out": "v2|日本語|歌手|5"
+  },
+  {
+   "in": [
+    "",
+    "",
+    null
+   ],
+   "out": "v2|||"
+  }
+ ],
+ "headers": [
+  {
+   "title": "Alors on danse",
+   "artist": "Stromae",
+   "lines": [
+    "Stromae - Alors on danse",
+    "Premier vers",
+    "Second vers"
+   ],
+   "out": [
+    "Premier vers",
+    "Second vers"
+   ]
+  },
+  {
+   "title": "Alors on danse",
+   "artist": "Stromae",
+   "lines": [
+    "Alors on danse",
+    "Alors on danse",
+    "Vers"
+   ],
+   "out": [
+    "Alors on danse",
+    "Alors on danse",
+    "Vers"
+   ]
+  },
+  {
+   "title": "Song",
+   "artist": "A",
+   "lines": [
+    "A - Song",
+    "Song by A"
+   ],
+   "out": [
+    "Song by A"
+   ]
+  },
+  {
+   "title": "Song",
+   "artist": "A",
+   "lines": [
+    "Seul vers"
+   ],
+   "out": [
+    "Seul vers"
+   ]
+  }
+ ],
+ "ttl": [
+  {
+   "tier": 3,
+   "sync": "line",
+   "ttl_secs": 259200.0
+  },
+  {
+   "tier": 1,
+   "sync": "none",
+   "ttl_secs": 259200.0
+  }
+ ]
+}
