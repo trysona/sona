@@ -29,6 +29,8 @@ main() {
         grep -q "^$key=." .env || { echo "ARRÊT : $key manque dans .env (voir docs/AUTH_SETUP.md)." >&2; exit 1; }
     done
     .venv/bin/pip install --quiet --upgrade -r requirements.txt
+    # Site (web/) servi par Caddy si deploy/setup_site.sh a été lancé ; sinon sans effet.
+    ./deploy/sync_site.sh || echo "Avertissement : mise à jour du site échouée" >&2
     install_nightly_update
     # `sona` était le bot Telegram, retiré : seul le serveur de musique redémarre.
     for name in sona-api; do
