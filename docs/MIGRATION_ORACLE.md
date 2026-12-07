@@ -209,6 +209,11 @@ push sur master) :
 3. **Root Directory** : `web` (bouton « Edit »). Framework : « Other ».
    Rien d'autre à régler → **Deploy**.
 
+**Sans Vercel** (compte Vercel bloqué, quota dépassé…) : le serveur peut servir le site
+lui-même sur `trysona.fr` et `www.trysona.fr`. Sur le serveur : `cd ~/sona && ./deploy/setup_site.sh`,
+puis chez ton registrar, enregistrements DNS « A » de `trysona.fr` et `www.trysona.fr` vers l'IP
+du serveur (affichée par le script). Chaque déploiement remet le site à jour (`deploy/sync_site.sh`).
+
 Le site appelle le serveur dont l'adresse est dans `web/index.html`
 (balise `<meta name="sona-server">`) : à changer là si le serveur change
 d'adresse (DuckDNS…).

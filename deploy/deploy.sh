@@ -29,6 +29,12 @@ main() {
         grep -q "^$key=." .env || { echo "ARRÊT : $key manque dans .env (voir docs/AUTH_SETUP.md)." >&2; exit 1; }
     done
     .venv/bin/pip install --quiet --upgrade -r requirements.txt
+    # Site (web/) servi par Caddy sur trysona.fr : installé au premier déploiement
+    # (sudo sans mot de passe requis), puis simplement remis à jour.
+    if [ ! -d /var/www/trysona ] && sudo -n true 2>/dev/null; then
+        ./deploy/setup_site.sh || echo "Avertissement : installation du site échouée" >&2
+    fi
+    ./deploy/sync_site.sh || echo "Avertissement : mise à jour du site échouée" >&2
     install_nightly_update
     # `sona` était le bot Telegram, retiré : seul le serveur de musique redémarre.
     for name in sona-api; do
