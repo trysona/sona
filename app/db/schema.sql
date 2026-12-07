@@ -191,7 +191,8 @@ CREATE TABLE IF NOT EXISTS playlists (
     -- par la dernière resynchronisation ; date de celle-ci.
     import_uncertain INTEGER NOT NULL DEFAULT 0,
     import_added INTEGER NOT NULL DEFAULT 0,
-    synced_at TEXT
+    synced_at TEXT,
+    custom_cover TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_playlists_user ON playlists (user_id, updated_at DESC);
 

@@ -198,6 +198,8 @@ class Playlist:
     import_uncertain: int = 0
     import_added: int = 0
     synced_at: str | None = None
+    # Image choisie par la personne (JSON, voir services/playlist_covers).
+    custom_cover: str | None = None
     track_count: int = 0
     duration_seconds: int = 0
     # Pochettes des premiers morceaux : mosaïque quand la playlist n'a pas
@@ -268,7 +270,7 @@ class PlaylistEntry:
 _PLAYLIST_COLUMNS = (
     "id, user_id, name, description, cover_url, origin, origin_url, import_status, import_total, "
     "import_done, import_missing, import_error, visibility, created_at, updated_at, "
-    "import_uncertain, import_added, synced_at"
+    "import_uncertain, import_added, synced_at, custom_cover"
 )
 _PLAYLIST_TRACK_COLUMNS = (
     "source, source_id, title, artist, album, year, duration_seconds, cover_url, "
@@ -1464,7 +1466,7 @@ class Repository:
         allowed = {
             "name", "description", "cover_url", "import_status", "import_total",
             "import_done", "import_missing", "import_error", "visibility",
-            "import_uncertain", "import_added", "synced_at",
+            "import_uncertain", "import_added", "synced_at", "custom_cover",
         }
         unknown = set(fields) - allowed
         if unknown:

@@ -269,6 +269,8 @@ class PlaylistOut(BaseModel):
     import_added: int = 0
     synced_at: str | None = None
     origin_url: str | None = None
+    # L'image a été choisie par la personne (elle peut la retirer).
+    custom_cover: bool = False
 
     @classmethod
     def from_playlist(cls, p: Playlist, viewer_id: int | None = None, owner_name: str | None = None) -> "PlaylistOut":
@@ -282,6 +284,7 @@ class PlaylistOut(BaseModel):
             can_edit=is_owner or p.visibility == "collaborative",
             import_uncertain=p.import_uncertain, import_added=p.import_added, synced_at=p.synced_at,
             origin_url=p.origin_url if is_owner else None,
+            custom_cover=bool(p.custom_cover),
         )
 
 
