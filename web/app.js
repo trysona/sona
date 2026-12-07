@@ -1122,7 +1122,7 @@ async function viewHome() {
       href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
     }))),
     shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
-  ].join("");
+  ];
   setTimeout(() => {
     $("[data-install]")?.addEventListener("click", installApp);
     $("[data-install-close]")?.addEventListener("click", () => { store.set("sona.installDismissed", "1"); $("#install").replaceChildren(); });
@@ -1132,15 +1132,17 @@ async function viewHome() {
       playList(lists[key], +i, key === "recent" ? "Écoutés récemment" : "Exclus");
     }));
   });
+  const lives = `${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
+    ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}`;
+  const banners = `<div id="install">${installBanner()}</div><div id="resume">${resumeCard()}</div>${lives}`;
+  // L'application Windows a l'accueil v3 (accueil.js) : ses mixes et ses écoutes, puis les mêmes autres rangées.
+  if (desktop) return accueilV3({ name, mixes, recent: playsToTracks(recent, 36), top: banners, bottom: rows.slice(2).join("") });
   // Accueil « Classique » (v2.5) : des rangées, rien à apprendre.
   return page(`<header class="home-head"><h1 class="page-title">${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
       <div class="home-actions"><a class="btn ghost" href="#/party">${icons.headphones} Écoute ensemble</a>
         ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}</div></header>
-    <div id="install">${installBanner()}</div>
-    <div id="resume">${resumeCard()}</div>
-    ${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
-    ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}
-    ${rows || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
+    ${banners}
+    ${rows.join("") || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
 }
 
 /** Gros « pixels » blancs, en trois calques qui respirent à tour de rôle (trois animations par cover,
