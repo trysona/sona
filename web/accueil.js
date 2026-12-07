@@ -53,6 +53,7 @@ function accueilBind(count, recent) {
   }));
   $$("[data-recent]", root).forEach((b) => (b.onclick = () => playList(recent, +b.dataset.recent, "Écoutés récemment")));
   sonamiStart();
+  mixEffects($(".v3-grid", root));
   accueilMoreMixes(root, count, recent);
 }
 
