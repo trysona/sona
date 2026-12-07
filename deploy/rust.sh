@@ -13,7 +13,7 @@ set -euo pipefail
 
 PUBLIC_PORT="${SONA_PUBLIC_PORT:-8000}"
 PYTHON_PORT="${SONA_PYTHON_PORT:-8001}"
-PREFLIGHT_PORT="${SONA_PREFLIGHT_PORT:-8100}"
+PREFLIGHT_PORT="${SONA_PREFLIGHT_PORT:-8102}"  # 8100 : sona-accounts
 
 cd "$(dirname "$0")/.."
 DIR="$(pwd)"
@@ -24,13 +24,14 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 
 ensure_toolchain() {
     [ -x "$HOME/.cargo/bin/cargo" ] && export PATH="$HOME/.cargo/bin:$PATH"
+    # Vérifiés même quand Rust est déjà là (installé pour sona-accounts, qui se passe de cmake).
+    if ! command -v cc >/dev/null || ! command -v cmake >/dev/null; then
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential pkg-config cmake >/dev/null
+    fi
     if command -v cargo >/dev/null; then
         return 0
     fi
     say "Installation de Rust (une seule fois)…"
-    if ! command -v cc >/dev/null || ! command -v cmake >/dev/null; then
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential pkg-config cmake >/dev/null
-    fi
     curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null
     export PATH="$HOME/.cargo/bin:$PATH"
 }
@@ -78,6 +79,8 @@ disable() {
 # Essai à blanc : le serveur Rust, sur un port libre, devant l'API Python actuelle (encore sur le port public).
 preflight() {
     pm2 describe sona-api >/dev/null 2>&1 || die "sona-api n'est pas lancé : rien à placer derrière Rust."
+    # Un port déjà pris répondrait à la place du binaire à essayer.
+    ! curl -s -o /dev/null "http://127.0.0.1:$PREFLIGHT_PORT/" || die "Le port $PREFLIGHT_PORT est pris : choisir SONA_PREFLIGHT_PORT."
     API_PORT="$PREFLIGHT_PORT" PY_UPSTREAM="http://127.0.0.1:$PUBLIC_PORT" "$BIN" >/tmp/sona-rs-preflight.log 2>&1 &
     local pid=$!
     local ok=0

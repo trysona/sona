@@ -120,7 +120,7 @@ pub async fn delete_user_data(db: &SqlitePool, user_id: i64) -> Result<()> {
 /// Rattache un compte Supabase à un ancien compte (et à toutes ses données). Ce qui a été fait avec le compte provisoire créé à la
 /// première requête passe sur l'ancien, puis le provisoire est supprimé.
 pub async fn relink_uid(db: &SqlitePool, uid: &str, account_id: i64) -> Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write(db).await?;
     let previous: Option<i64> = sqlx::query_scalar("SELECT account_id FROM supabase_links WHERE uid=?").bind(uid).fetch_optional(&mut *tx).await?;
     sqlx::query("DELETE FROM supabase_links WHERE uid=?").bind(uid).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO supabase_links (uid, account_id, created_at) VALUES (?, ?, ?)").bind(uid).bind(account_id).bind(now()).execute(&mut *tx).await?;

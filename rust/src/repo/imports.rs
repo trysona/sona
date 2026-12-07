@@ -85,7 +85,7 @@ pub async fn playlist_add_infos(db: &SqlitePool, playlist_id: i64, tracks: &[Tra
     if tracks.is_empty() {
         return Ok(Vec::new());
     }
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write(db).await?;
     let last: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id=?").bind(playlist_id).fetch_one(&mut *tx).await?;
     let now = now();
     let mut ids = Vec::with_capacity(tracks.len());

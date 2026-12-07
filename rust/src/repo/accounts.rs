@@ -87,7 +87,7 @@ pub async fn upsert_account(
     is_admin: bool,
     legacy_user_id: i64,
 ) -> Result<(Account, bool)> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write(db).await?;
     let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM app_accounts WHERE lastfm_username=? COLLATE NOCASE")
         .bind(username)
         .fetch_optional(&mut *tx)
@@ -198,7 +198,7 @@ pub async fn ensure_account_for_uid(db: &SqlitePool, uid: &str, display_name: &s
             .execute(db)
             .await?;
     } else {
-        let mut tx = db.begin().await?;
+        let mut tx = crate::db::write(db).await?;
         // Jamais réutilisé, même après une suppression : sinon le compte suivant héritait des données laissées sous ce numéro.
         let number: i64 = sqlx::query_scalar(
             "SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name='app_accounts'), 0), COALESCE((SELECT MAX(id) FROM app_accounts), 0)) + 1",

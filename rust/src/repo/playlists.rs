@@ -146,17 +146,16 @@ pub async fn playlist_update(db: &SqlitePool, id: i64, patch: PlaylistPatch) -> 
 }
 
 pub async fn playlist_delete(db: &SqlitePool, user_id: i64, id: i64) -> Result<()> {
-    let owned: Option<i64> = sqlx::query_scalar("SELECT id FROM playlists WHERE id=? AND user_id=?").bind(id).bind(user_id).fetch_optional(db).await?;
-    if owned.is_some() {
-        sqlx::query("UPDATE share_links SET revoked=1 WHERE kind='playlist' AND ref=?").bind(id.to_string()).execute(db).await?;
-    }
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE id=? AND user_id=?)")
         .bind(id)
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM playlists WHERE id=? AND user_id=?").bind(id).bind(user_id).execute(&mut *tx).await?;
+    let gone = sqlx::query("DELETE FROM playlists WHERE id=? AND user_id=?").bind(id).bind(user_id).execute(&mut *tx).await?;
+    if gone.rows_affected() > 0 {
+        sqlx::query("UPDATE share_links SET revoked=1 WHERE kind='playlist' AND ref=?").bind(id.to_string()).execute(&mut *tx).await?;
+    }
     tx.commit().await
 }
 
@@ -235,7 +234,7 @@ pub async fn playlist_add_tracks(db: &SqlitePool, playlist_id: i64, tracks: &[Tr
     if tracks.is_empty() {
         return Ok(());
     }
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write(db).await?;
     let last: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id=?")
         .bind(playlist_id)
         .fetch_one(&mut *tx)
@@ -321,4 +320,33 @@ pub async fn playlists_shared_by(db: &SqlitePool, user_id: i64) -> Result<Vec<Pl
         out.push(extras(db, p).await?);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn ajouts_simultanes_sans_verrou_ni_doublon_de_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        std::fs::File::create(&path).unwrap();
+        let db = crate::db::connect(&path).await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE playlists (id INTEGER PRIMARY KEY, updated_at TEXT);
+             CREATE TABLE playlist_tracks (id INTEGER PRIMARY KEY, playlist_id, position, source, source_id, title, artist, album,
+                 year, duration_seconds, cover_url, artist_source_id, album_source_id, added_at);",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let one = || TrackIn { source: "d".into(), source_id: "1".into(), title: "t".into(), artist: "a".into(), album: None, year: None,
+            duration_seconds: None, cover_url: None, artist_source_id: None, album_source_id: None };
+        let jobs: Vec<_> = (0..20).map(|_| { let db = db.clone(); let t = one(); tokio::spawn(async move { playlist_add_tracks(&db, 1, &[t]).await }) }).collect();
+        for job in jobs {
+            job.await.unwrap().unwrap();
+        }
+        let positions: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT position) FROM playlist_tracks").fetch_one(&db).await.unwrap();
+        assert_eq!(positions, 20);
+    }
 }
