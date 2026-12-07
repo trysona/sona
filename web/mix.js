@@ -128,3 +128,12 @@ function mixEffects(grid) {
     el.style.setProperty("--rx", `${(-y * 16).toFixed(1)}deg`);
   });
 }
+
+/** Les autres cartes (playlists, albums) s'inclinent aussi vers la souris ; v3.css lit --rx et --ry. */
+document.addEventListener("pointermove", (e) => {
+  const art = e.target.closest?.(".card .art-wrap");
+  if (!art) return;
+  const box = art.getBoundingClientRect();
+  art.style.setProperty("--ry", `${(((e.clientX - box.left) / box.width - 0.5) * 12).toFixed(1)}deg`);
+  art.style.setProperty("--rx", `${((0.5 - (e.clientY - box.top) / box.height) * 12).toFixed(1)}deg`);
+}, { passive: true });

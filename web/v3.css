@@ -9,7 +9,7 @@ html.desktop {
   --gap: 0px; --bar-h: 72px; --sb-rail: 84px; --sb-gap: 0px;
 }
 html.desktop body { font-family: var(--font); background: var(--bg); }
-html.desktop :is(.ambient, .content-glow, .sb-liquid, .sb-bridge, .sb-glow, .page .hero-glow) { display: none !important; }
+html.desktop :is(.ambient, .content-glow, .sb-bridge, .sb-glow, .page .hero-glow) { display: none !important; }
 html.desktop .app { padding: 0; gap: 0; background: var(--bg); }
 html.desktop .content { margin: 0; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
 html.desktop .page-title { font-weight: 800; letter-spacing: -0.05em; font-size: clamp(40px, 4.6vw, 72px); }
@@ -32,15 +32,18 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .sb-ico .icon { width: 21px; height: 21px; }
   html.desktop .sb .sb-link { color: #7a7a7a; }
   html.desktop .sb .sb-link:hover { color: var(--text); background: var(--fill); }
-  html.desktop .sb .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: var(--fill-strong); color: var(--text); }
+  html.desktop .sb .sb-link.active { background: var(--fill-strong); color: var(--text); }
+  html.desktop .sb[data-liquid="on"] .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: transparent; color: var(--text); }
   /* Sonami rangée dans l'icône : celle-ci passe en noir, sans fond, pour rester lisible sur le chrome. */
   html.desktop .sb .sb-link.active.holds { background: transparent; }
   html.desktop .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  /* Ouvert au survol, il passe par-dessus la page : une ombre le détache (le rognage la laisse dépasser). */
+  html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75); }
   /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
   html.desktop[data-menu="ouvert"] .sb[data-open="true"] { background: transparent; box-shadow: none; }
-  html.desktop .sb-title { height: 11px; }
-  html.desktop .sb-title span { display: none; }
-  html.desktop .sb-title::after, html.desktop .sb[data-open="true"] .sb-title::after { left: 10px; bottom: 5px; width: 26px; background: var(--hairline); opacity: 1; }
+  /* Sections : un trait quand le menu est replié, leur nom quand il est ouvert. Hauteur fixe : rien ne bouge. */
+  html.desktop .sb-title { height: 26px; padding: 0 12px 5px; }
+  html.desktop .sb-title::after { left: 10px; bottom: 12px; width: 26px; background: var(--hairline); }
   html.desktop .content { margin-left: 0; }
   html.desktop .page { padding: 40px 48px calc(var(--bar-h) + 40px) 24px; max-width: 1600px; }
 
@@ -79,4 +82,75 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .topbar, html.desktop.drawer-open .topbar { grid-template-columns: 46px minmax(0, 170px) auto 0 minmax(40px, 1fr) 0 auto; column-gap: 8px; }
   html.desktop .topbar .tm { display: none; }
   html.desktop .topbar .volume { width: 80px; }
+}
+
+/* ══ Mouvement et finitions ═══════════════════════════════════════════════ */
+
+@media (min-width: 761px) {
+  /* La page active : un carré gris qui glisse d'une entrée à l'autre (en s'étirant, voir sidebar.js), marqué d'un trait blanc. */
+  html.desktop .sb-liquid { left: 19px; width: 46px; }
+  html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 38px); }
+  html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 12px; }
+  html.desktop .sb-liquid i::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--text); }
+  html.desktop .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
+  /* Au survol d'une entrée : l'icône se soulève, le nom avance. */
+  html.desktop .sb-ico .icon { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .sb .sb-link:hover .sb-ico .icon { transform: scale(1.18) rotate(-6deg); }
+  html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.85); }
+  html.desktop .sb[data-open="true"] .sb-link:hover .sb-label { transform: translateX(4px); transition-delay: 0ms; }
+  /* Playlists en noir et blanc, comme les mixes : la couleur revient au survol et sur celle qu'on regarde. */
+  html.desktop .sb-pl .thumb { border-radius: 6px; filter: grayscale(1); transition: filter 0.25s, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .sb-pl .sb-link:is(:hover, .active) .thumb { filter: none; }
+  html.desktop .sb-pl .sb-link:hover .thumb { transform: scale(1.18) rotate(-4deg); }
+  html.desktop .sb-logo svg { transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
+  html.desktop .sb-logo:hover svg { transform: translateY(4.8px) rotate(-12deg) scale(1.12); }
+  html.desktop .sb-profile .avatar { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .sb-profile:hover .avatar { transform: scale(1.12); }
+
+  /* Lecteur : la barre s'épaissit sous la souris et montre sa poignée. */
+  html.desktop .topbar .lcd .art { cursor: pointer; transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
+  html.desktop .topbar .lcd .art:hover { transform: translateY(-5px) scale(1.2); box-shadow: 0 10px 24px rgb(0 0 0 / 0.7); }
+  html.desktop .topbar .lcd .progress { cursor: pointer; transition: height 0.15s; }
+  html.desktop .topbar .lcd .progress:hover { height: 6px; }
+  html.desktop .topbar .lcd .progress .fill { position: relative; }
+  html.desktop .topbar .lcd .progress .fill::after { content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 3px; background: var(--text); transform: scale(0); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .topbar .lcd .progress:hover .fill::after { transform: scale(1) rotate(45deg); }
+  html.desktop .topbar .tbtn { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.8), background 0.18s, color 0.18s; }
+  html.desktop .topbar .tbtn:hover { transform: scale(1.14); }
+  html.desktop .topbar .tbtn:active { transform: scale(0.86); }
+}
+
+/* Onglets et pastilles : mêmes angles que le reste. */
+html.desktop :is(.segmented, .segmented a, .segmented button, .chip, .shelf-nav button) { border-radius: 6px; }
+
+/* Cartes (playlists, albums, artistes) : elles se soulèvent et s'inclinent vers la souris (mix.js). */
+html.desktop .page .card .art-wrap { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.25s; }
+html.desktop .page .card:not(.round):hover .art-wrap { transform: perspective(600px) translateY(-6px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.04); box-shadow: 0 20px 36px rgb(0 0 0 / 0.6); }
+html.desktop .page .card.round:hover .art-wrap { transform: translateY(-6px) scale(1.05); }
+
+/* Listes : la ligne s'éclaire, la pochette grossit. */
+html.desktop .v3-row { margin: -6px -8px; padding: 6px 8px; border-radius: 8px; transition: background 0.15s; }
+html.desktop .v3-row:hover { background: var(--fill-strong); }
+html.desktop .v3-row:hover b { text-decoration: none; }
+html.desktop :is(.v3-row, .tr) img { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+html.desktop :is(.v3-row, .tr):hover img { transform: scale(1.14); }
+html.desktop :is(.btn, .v3-solid, .v3-outline) { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.8), background 0.18s, border-color 0.18s; }
+html.desktop :is(.btn, .v3-solid, .v3-outline):hover { transform: translateY(-2px); }
+html.desktop :is(.btn, .v3-solid, .v3-outline):active { transform: scale(0.95); }
+
+/* Arrivée d'une page : ses blocs montent l'un après l'autre, puis les mixes un à un. */
+@keyframes v3-rise { from { opacity: 0; translate: 0 22px; } }
+html.desktop .page:not(.no-enter) > :not(.v3), html.desktop .page:not(.no-enter) > .v3 > *, html.desktop .v3-mix { animation: v3-rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+html.desktop .page > :nth-child(2), html.desktop .v3 > :nth-child(2) { animation-delay: 60ms; }
+html.desktop .page > :nth-child(3), html.desktop .v3 > :nth-child(3) { animation-delay: 120ms; }
+html.desktop .page > :nth-child(4), html.desktop .v3 > :nth-child(4) { animation-delay: 180ms; }
+html.desktop .page > :nth-child(n+5), html.desktop .v3 > :nth-child(n+5) { animation-delay: 240ms; }
+html.desktop .v3-mix:nth-child(2) { animation-delay: 45ms; } html.desktop .v3-mix:nth-child(3) { animation-delay: 90ms; }
+html.desktop .v3-mix:nth-child(4) { animation-delay: 135ms; } html.desktop .v3-mix:nth-child(5) { animation-delay: 180ms; }
+html.desktop .v3-mix:nth-child(6) { animation-delay: 225ms; } html.desktop .v3-mix:nth-child(7) { animation-delay: 270ms; }
+html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.desktop :is(.page > *, .v3 > *, .v3-mix) { animation: none !important; }
+  html.desktop :is(.sb-ico .icon, .sb-pl .thumb, .topbar .tbtn, .topbar .art, .card .art-wrap, .v3-row img, .tr img, .btn, .sb-liquid) { transition: none !important; transform: none !important; }
 }
