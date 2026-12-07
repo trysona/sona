@@ -155,10 +155,11 @@ const Sidebar = (() => {
       <span class="sb-ico">${icons[it.icon]}${it.badge ? badgeHtml(it.badge) : ""}</span><span class="sb-label">${h(it.label)}</span></a>`;
   }
 
-  function groups() {
+  /** Sections du menu (panneau et tiroir mobile), avec les entrées qui vont et viennent. */
+  function groups(cls = "") {
     return MAIN.map(([title, items], i) => {
       const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_staff ? [STAFF] : [])];
-      return `<div class="sb-group" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
+      return `<div class="${cls}" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
     }).join("");
   }
 
@@ -187,7 +188,7 @@ const Sidebar = (() => {
       <button class="sb-link sb-toggle" id="sb-toggle" type="button" aria-expanded="false" aria-controls="sb-scroll" data-tip="Menu" data-key="" style="margin-top:6px">
         <span class="sb-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h3.5V6zm5.500 0v12H19V6z"/></svg></span><span class="sb-label">Réduire le menu</span></button>
       <div class="sb-scroll" id="sb-scroll">
-        ${groups()}
+        ${groups("sb-group")}
         <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
       </div>
       <div class="sb-foot">
@@ -401,7 +402,7 @@ const Sidebar = (() => {
     const name = account.display_name || account.username || "Moi";
     const wrap = openSheet(`<div class="more-sheet">
       <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Invité" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
-      ${MAIN.map(([title, items], i) => `<div role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${(i === MAIN.length - 1 && account?.is_staff ? [...items, STAFF] : items).map(linkHtml).join("")}</div>`).join("")}
+      ${groups()}
       <h2 class="sb-title"><span>Plus</span></h2>
       ${[{ id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
       <h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl">${playlistsHtml()}</div></div>`);
