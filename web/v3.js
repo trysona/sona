@@ -101,7 +101,30 @@ function pageBackdrop(content) {
   const src = art && (art.matches("img") ? art : $("img", art))?.getAttribute("src");
   const shown = !!src && src !== BLANK;
   app.classList.toggle("has-backdrop", shown);
-  if (shown) app.style.setProperty("--page-cover", `url(${JSON.stringify(big(src, 1000))})`);
+  app.classList.remove("has-mix");
+  if (!shown) return;
+  app.style.setProperty("--page-cover", `url(${JSON.stringify(big(src, 1000))})`);
+  const wanted = (pageBackdrop.src = src);
+  // Pochette illisible (pas de CORS) : on garde son flou.
+  livingBg.extract(big(src, 250)).then((colors) => {
+    if (!colors || pageBackdrop.src !== wanted || !app.classList.contains("has-backdrop")) return;
+    app.style.setProperty("--page-mix", coverMix(colors));
+    app.classList.add("has-mix");
+  });
+}
+
+/** Les couleurs les plus vives ET différentes de la pochette (parmi ses 16 cases), mêlées en taches. */
+function coverMix(colors) {
+  const rgbOf = (i) => [...colors.slice(i * 3, i * 3 + 3)];
+  const spread = (i) => Math.max(...rgbOf(i)) - Math.min(...rgbOf(i));
+  const apart = (i, j) => Math.hypot(...rgbOf(i).map((c, k) => c - rgbOf(j)[k]));
+  const order = [...Array(16).keys()].sort((i, j) => spread(j) - spread(i));
+  const picked = [];
+  // Les cases ternes (bordure blanche ou noire) sont écartées quand la pochette a de la couleur.
+  for (const i of order) if (spread(i) >= spread(order[0]) / 3 && picked.every((j) => apart(i, j) > 45)) picked.push(i);
+  const color = (k) => rgbOf(picked[k % picked.length]).join(" ");
+  const spots = ["0% 0%", "100% 10%", "10% 100%", "100% 100%", "55% 45%"].map((at, k) => `radial-gradient(at ${at}, rgb(${color(k)}), rgb(${color(k)} / 0) 62%)`);
+  return [...spots, `linear-gradient(135deg, rgb(${color(0)}), rgb(${color(1)}))`].join(", ");
 }
 
 // ── Historique d'écoutes, à côté de la file ──────────────────────────────

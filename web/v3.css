@@ -179,16 +179,21 @@ html.desktop .btn[data-pin][aria-pressed="true"] { background: var(--text); colo
 html.desktop .hero-art.pickable { cursor: pointer; transition: filter 0.2s; }
 html.desktop .hero-art.pickable:hover { filter: brightness(0.7); }
 
-/* ══ Fond de fiche : le halo flou de la pochette, sur toute la page jusqu'en bas, sans s'éteindre ══ */
+/* ══ Fond de fiche : les couleurs de la pochette, sur toute la page jusqu'en bas, sans s'éteindre ══ */
 
 html.desktop .app.has-backdrop { background: transparent; }
 html.desktop .app.has-backdrop::before {
   content: ""; position: fixed; inset: -180px; z-index: -1; opacity: 0.5;
   background: var(--page-cover) center / cover no-repeat; filter: blur(90px) saturate(1.5);
 }
+/* Couleurs lues : un mélange net de taches, plutôt que l'image floutée. */
+html.desktop .app.has-backdrop.has-mix::before { inset: 0; opacity: 0.8; background: var(--page-mix); filter: none; }
 /* La barre du bas laisse passer la couleur ; floutée, pour que les titres qui défilent dessous ne se lisent pas. */
 html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(0 0 0 / 0.3); border-top-color: transparent; backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); }
 html.desktop .app.has-backdrop .hero-glow { display: none; }
+/* Sur la couleur, le gris du menu et de la barre ne se lit plus. */
+html.desktop .app.has-backdrop :is(.sb, .topbar) { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); }
+html.desktop .app.has-backdrop .sb[data-open="false"] .sb-link:not(.holds) { color: rgb(255 255 255 / 0.72); }
 html.desktop .app.has-backdrop .content { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); background: transparent; }
 
 /* ══ File : bascule À suivre / Historique ══ */

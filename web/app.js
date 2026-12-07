@@ -3610,7 +3610,7 @@ const livingBg = (() => {
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   reduce.addEventListener?.("change", kick);
-  return { sync };
+  return { sync, extract };
 })();
 
 // ── Styles immersifs : réservés à l'app Sona pour Windows ───────────────────
