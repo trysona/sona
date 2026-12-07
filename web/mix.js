@@ -1,12 +1,12 @@
-// Le survol des mixes : la pochette en noir et blanc éclate en petits carrés qui s'écartent depuis la souris et
-// découvrent la couleur ; la carte s'incline avec le curseur. En repartant, les carrés se recollent.
+// Le survol des mixes : sous la souris, les petits carrés de la pochette en noir et blanc s'écartent et découvrent
+// la couleur ; ils suivent le curseur et se recollent derrière lui. La carte s'incline vers la souris.
 "use strict";
 
-const MIX_TILES = 14;      // carrés par côté
+const MIX_TILES = 18;      // carrés par côté
 const MIX_BLEED = 36;      // place autour de la pochette pour les carrés qui sortent (px)
-const MIX_SPREAD = 46;     // distance parcourue par un carré (px)
-const MIX_OPEN = 0.42;     // durée de l'envol d'un carré (s)
-const MIX_WAVE = 0.28;     // retard du carré le plus loin de la souris (s)
+const MIX_RADIUS = 0.36;   // rayon d'action de la souris, en fraction de la pochette
+const MIX_PUSH = 30;       // distance parcourue par un carré tout près de la souris (px)
+const MIX_EASE = 14;       // vivacité : plus grand, plus nerveux
 
 const mixStates = new WeakMap();
 
@@ -39,70 +39,70 @@ function mixState(art) {
   canvas.style.width = canvas.style.height = `${full}px`;
   img.after(canvas);
   const tiles = [];
-  for (let y = 0; y < MIX_TILES; y++) for (let x = 0; x < MIX_TILES; x++) tiles.push({ x, y, t: 0, wait: 0, turn: Math.random() * 2 - 1, reach: 0.5 + Math.random() });
-  s = { canvas, ctx: canvas.getContext("2d"), gray: mixGray(img, size, ratio), tiles, size, ratio, open: false, origin: [0.5, 0.5], last: 0, running: false };
+  for (let y = 0; y < MIX_TILES; y++) for (let x = 0; x < MIX_TILES; x++) tiles.push({ x, y, t: 0, dx: 0, dy: 0, turn: Math.random() * 2 - 1, reach: 0.6 + Math.random() * 0.8 });
+  s = { canvas, ctx: canvas.getContext("2d"), gray: mixGray(img, size, ratio), tiles, size, ratio, mouse: null, last: 0, running: false };
   mixStates.set(art, s);
   return s;
 }
 
-function mixDraw(art, s) {
-  const { ctx, size, ratio, gray, origin } = s;
+function mixDraw(s) {
+  const { ctx, size, ratio, gray } = s;
   const step = size / MIX_TILES, source = gray.width / MIX_TILES;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  for (const tile of s.tiles) {
-    const p = 1 - (1 - tile.t) ** 3;
-    if (p > 0.999) continue;
-    const cx = (tile.x + 0.5) * step, cy = (tile.y + 0.5) * step;
-    const dx = cx - origin[0] * size, dy = cy - origin[1] * size, far = Math.hypot(dx, dy) || 1;
-    const push = p * MIX_SPREAD * tile.reach;
-    const side = (step + (p ? 0 : 0.6)) * (1 - p * 0.75);
-    ctx.setTransform(ratio, 0, 0, ratio, (MIX_BLEED + cx + (dx / far) * push) * ratio, (MIX_BLEED + cy + (dy / far) * push) * ratio);
-    ctx.rotate(p * tile.turn * 1.4);
-    ctx.globalAlpha = 1 - p;
+  // Les carrés au repos d'abord, ceux qui s'écartent par-dessus.
+  for (const tile of [...s.tiles].sort((a, b) => a.t - b.t)) {
+    const p = tile.t, push = p * MIX_PUSH * tile.reach;
+    const side = p < 0.01 ? step + 0.6 : step * (1 - p * 0.7);
+    ctx.setTransform(ratio, 0, 0, ratio, (MIX_BLEED + (tile.x + 0.5) * step + tile.dx * push) * ratio, (MIX_BLEED + (tile.y + 0.5) * step + tile.dy * push) * ratio);
+    ctx.rotate(p * tile.turn * 1.1);
+    ctx.globalAlpha = 1 - p * 0.75;
     ctx.drawImage(gray, tile.x * source, tile.y * source, source, source, -side / 2, -side / 2, side, side);
   }
   ctx.globalAlpha = 1;
 }
 
+/** Chaque carré vise un écartement selon sa distance à la souris, et le rejoint en douceur. */
 function mixRun(art, s) {
   if (s.running) return;
   s.running = true;
   s.last = performance.now();
   const frame = (now) => {
-    const dt = Math.min((now - s.last) / 1000, 0.05);
+    const ease = 1 - Math.exp(-MIX_EASE * Math.min((now - s.last) / 1000, 0.05));
     s.last = now;
     let moving = false;
     for (const tile of s.tiles) {
-      const target = s.open ? 1 : 0;
-      if (tile.t === target) continue;
+      let target = 0;
+      if (s.mouse) {
+        const dx = (tile.x + 0.5) / MIX_TILES - s.mouse[0], dy = (tile.y + 0.5) / MIX_TILES - s.mouse[1], far = Math.hypot(dx, dy) || 0.001;
+        target = Math.min(1, Math.max(0, 1 - far / MIX_RADIUS) * 1.8);
+        if (target) { tile.dx = dx / far; tile.dy = dy / far; }
+      }
+      if (Math.abs(target - tile.t) < 0.004) { tile.t = target; continue; }
+      tile.t += (target - tile.t) * ease;
       moving = true;
-      if (tile.wait > 0) { tile.wait -= dt; continue; }
-      tile.t = s.open ? Math.min(1, tile.t + dt / MIX_OPEN) : Math.max(0, tile.t - dt / MIX_OPEN);
     }
-    mixDraw(art, s);
+    mixDraw(s);
+    // Au repos sous une souris immobile, on s'arrête : le prochain mouvement relance.
     if (moving && art.isConnected) return requestAnimationFrame(frame);
     s.running = false;
-    // Recollée : on rend la main à la pochette CSS.
-    if (!s.open) { art.classList.remove("live"); s.canvas.remove(); mixStates.delete(art); }
+    // Recollée et souris partie : on rend la main à la pochette CSS.
+    if (!s.mouse) { art.classList.remove("live"); s.canvas.remove(); mixStates.delete(art); }
   };
-  mixDraw(art, s);
+  mixDraw(s);
   art.classList.add("live");
   requestAnimationFrame(frame);
 }
 
-function mixToggle(art, open, event) {
+/** `event` : la position de la souris (au clavier : le centre) ; `null` : elle est partie. */
+function mixPoint(art, event) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const s = open ? mixState(art) : mixStates.get(art);
-  if (!s || s.open === open) return;
-  const box = art.getBoundingClientRect();
-  s.origin = event?.clientX ? [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height] : [0.5, 0.5];
-  s.open = open;
-  for (const tile of s.tiles) {
-    const far = Math.hypot((tile.x + 0.5) / MIX_TILES - s.origin[0], (tile.y + 0.5) / MIX_TILES - s.origin[1]);
-    // À l'ouverture l'onde part de la souris ; au retour les carrés les plus loin reviennent d'abord.
-    tile.wait = Math.max(0, open ? far : 1 - far) * MIX_WAVE;
-  }
+  const s = event ? mixState(art) : mixStates.get(art);
+  if (!s) return;
+  if (event) {
+    const box = art.getBoundingClientRect();
+    s.mouse = event.clientX === undefined ? [0.5, 0.5] : [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];
+  } else s.mouse = null;
   mixRun(art, s);
 }
 
@@ -111,8 +111,8 @@ function mixEffects(grid) {
   if (!grid) return;
   const card = (e) => e.target.closest(".v3-mix");
   const inside = (e, el) => e.relatedTarget && el.contains(e.relatedTarget);
-  const enter = (e) => { const el = card(e); if (el && !inside(e, el)) mixToggle($(".v3-art", el), true, e); };
-  const leave = (e) => { const el = card(e); if (el && !inside(e, el)) { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); mixToggle($(".v3-art", el), false, e); } };
+  const enter = (e) => { const el = card(e); if (el && !inside(e, el)) mixPoint($(".v3-art", el), e); };
+  const leave = (e) => { const el = card(e); if (el && !inside(e, el)) { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); mixPoint($(".v3-art", el), null); } };
   grid.addEventListener("pointerover", enter);
   grid.addEventListener("pointerout", leave);
   grid.addEventListener("focusin", enter);
@@ -120,6 +120,7 @@ function mixEffects(grid) {
   grid.addEventListener("pointermove", (e) => {
     const el = card(e);
     if (!el) return;
+    mixPoint($(".v3-art", el), e);
     const box = $(".v3-art", el).getBoundingClientRect();
     const x = Math.min(Math.max((e.clientX - box.left) / box.width, 0), 1) - 0.5;
     const y = Math.min(Math.max((e.clientY - box.top) / box.height, 0), 1) - 0.5;
