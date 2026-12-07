@@ -254,3 +254,26 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   html.desktop[data-bar="carte"] .topbar .volume { width: 100%; }
   html.desktop[data-bar="carte"] .topbar .volume input { flex: 1; }
 }
+
+/* ══ Le fond bouge, lentement : la couche déborde largement pour que ses bords ne se voient jamais ══ */
+
+@media (prefers-reduced-motion: no-preference) {
+  html.desktop .app.has-backdrop.has-mix::before { inset: -35%; animation: v3-drift 26s ease-in-out infinite alternate; }
+}
+@keyframes v3-drift {
+  0% { transform: translate(-6%, -4%) rotate(-9deg) scale(1); }
+  50% { transform: translate(5%, 3%) rotate(5deg) scale(1.16); }
+  100% { transform: translate(-3%, 6%) rotate(13deg) scale(1.05); }
+}
+
+/* ══ Menu gardé ouvert : un voile sombre derrière lui (sous Sonami) et des noms clairs ══ */
+
+@media (min-width: 761px) {
+  html.desktop[data-menu="ouvert"] .app::after {
+    content: ""; position: fixed; z-index: 28; top: 0; left: 0; bottom: var(--bar-h); width: var(--sidebar-w);
+    background: rgb(8 8 8 / 0.72); border-right: 1px solid var(--hairline); pointer-events: none;
+  }
+  html.desktop[data-menu="ouvert"] .app .sb .sb-link:not(.holds, .active) { color: #c4c4c4; }
+  html.desktop[data-menu="ouvert"] .app .sb .sb-link:is(:hover, .active) { color: #fff; }
+  html.desktop[data-menu="ouvert"] .app .sb :is(.sb-title, .sb-name small) { color: #9a9a9a; }
+}

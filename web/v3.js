@@ -122,8 +122,9 @@ function coverMix(colors) {
   const picked = [];
   // Les cases ternes (bordure blanche ou noire) sont écartées quand la pochette a de la couleur.
   for (const i of order) if (spread(i) >= spread(order[0]) / 3 && picked.every((j) => apart(i, j) > 45)) picked.push(i);
+  // Taches entre 24 et 76 % : la couche déborde de l'écran pour pouvoir bouger.
   const color = (k) => rgbOf(picked[k % picked.length]).join(" ");
-  const spots = ["0% 0%", "100% 10%", "10% 100%", "100% 100%", "55% 45%"].map((at, k) => `radial-gradient(at ${at}, rgb(${color(k)}), rgb(${color(k)} / 0) 62%)`);
+  const spots = ["24% 24%", "76% 28%", "28% 76%", "74% 72%", "52% 48%"].map((at, k) => `radial-gradient(at ${at}, rgb(${color(k)}), rgb(${color(k)} / 0) 42%)`);
   return [...spots, `linear-gradient(135deg, rgb(${color(0)}), rgb(${color(1)}))`].join(", ");
 }
 
