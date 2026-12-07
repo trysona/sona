@@ -283,7 +283,7 @@ html:lang(ar) .lw, html:lang(ar) .lyrics .w { letter-spacing: 0; }
     <div class="install-side">
       <div class="os" data-os="windows"><b>Windows<em data-i18n="you">Ton système</em></b><span data-i18n="os_win_d">L'app complète : mini-lecteur, raccourcis clavier.</span><a class="btn" href="https://github.com/trysona/sona/releases/tag/windows" data-i18n="os_dl">Télécharger</a></div>
       <div class="os" data-os="ios"><b><span data-i18n="os_ios">iPhone et iPad</span><em data-i18n="you">Ton système</em></b><span data-i18n="os_ios_d">Ouvre cette page dans Safari, touche Partager, puis « Sur l'écran d'accueil ».</span><a class="btn" href="#installer" data-install data-i18n="os_inst">Installer</a></div>
-      <div class="os" data-os="android"><b>Android<em data-i18n="you">Ton système</em></b><span data-i18n="os_and_d">Ouvre cette page dans Chrome, puis menu ⋮ et « Installer l'application ».</span><a class="btn" href="#installer" data-install data-i18n="os_inst">Installer</a></div>
+      <div class="os" data-os="android"><b>Android<em data-i18n="you">Ton système</em></b><span data-i18n="os_and_d">Ouvre le fichier téléchargé et autorise l'installation.</span><a class="btn" href="https://github.com/trysona/sona/releases/download/android/Sona-android.apk" data-i18n="os_dl">Télécharger</a></div>
       <div class="os" data-os="mac"><b>macOS<em data-i18n="you">Ton système</em></b><span data-i18n="os_prep">En préparation.</span><em class="soon" data-i18n="soon">Bientôt</em></div>
       <div class="os" data-os="linux"><b>Linux<em data-i18n="you">Ton système</em></b><span data-i18n="os_prep">En préparation.</span><em class="soon" data-i18n="soon">Bientôt</em></div>
       <p class="more" data-i18n="more">Sona existe aussi sur Android TV, Meta Quest et Stream Deck, avec le même compte.</p>
@@ -404,7 +404,7 @@ const dec = () => (["fr", "es", "de", "it", "pt", "nl"].includes(lang) ? "," : "
 
 function applyCta() {
   const url = "https://github.com/trysona/sona/releases/tag/windows";
-  const c = { windows: [L.cta_win, url], ios: [L.cta_ios, "#installer"], android: [L.cta_and, "#installer"] }[os];
+  const c = { windows: [L.cta_win, url], ios: [L.cta_ios, "#installer"], android: [L.cta_and, "https://github.com/trysona/sona/releases/download/android/Sona-android.apk"] }[os];
   document.querySelectorAll("[data-cta]").forEach((a) => {
     a.removeAttribute("aria-disabled");
     if (c) { a.textContent = c[0]; a.href = c[1]; }
