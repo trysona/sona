@@ -244,9 +244,14 @@ pub fn url(drive: char, section: &Section) -> String {
 
 /// La piste désignée par le chemin d'une adresse `cdaudio`.
 pub fn span(path: &str) -> Option<Span> {
+    parse(path).filter(|s| drives().contains(&s.drive))
+}
+
+/// Le chemin `/E/début/secteurs`, sans regarder les lecteurs de la machine.
+fn parse(path: &str) -> Option<Span> {
     let mut parts = path.trim_start_matches('/').split('/');
     let drive = parts.next()?.chars().next()?.to_ascii_uppercase();
-    if !drive.is_ascii_uppercase() || !drives().contains(&drive) {
+    if !drive.is_ascii_uppercase() {
         return None;
     }
     Some(Span { drive, start: parts.next()?.parse().ok()?, sectors: parts.next()?.parse().ok()? })
@@ -375,8 +380,10 @@ mod tests {
     #[test]
     fn adresse_d_une_piste() {
         let section = Section { number: 3, start: 1234, sectors: 99, audio: true };
-        let span = span(&url('E', &section)).unwrap();
+        let url = url('E', &section);
+        let span = parse(url.strip_prefix("https://cdaudio.localhost").unwrap()).unwrap();
         assert_eq!((span.drive, span.start, span.sectors), ('E', 1234, 99));
-        assert!(super::span("https://x").is_none());
+        assert!(parse("/E/abc/1").is_none());
+        assert!(parse("").is_none());
     }
 }
