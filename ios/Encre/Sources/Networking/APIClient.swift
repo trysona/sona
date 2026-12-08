@@ -380,6 +380,17 @@ final class APIClient {
         ]))
     }
 
+    func sonadumpInfo() async throws -> SonadumpInfo {
+        try await send(try request("/stats/sonadump", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
+    }
+
+    /// « Lui dire coucou » : demande d'ami anonyme. Renvoie le nouvel état.
+    func sosieHello() async throws -> String {
+        struct Answer: Decodable { let state: String }
+        let answer: Answer = try await send(try request("/stats/sosie/hello", method: "POST"))
+        return answer.state
+    }
+
     func lastfmImportStatus() async throws -> LastfmImportStatus {
         try await send(try request("/stats/import/lastfm"))
     }
@@ -885,9 +896,14 @@ final class APIClient {
         try await send(try request("/settings"))
     }
 
-    func updateSettings(quality: String? = nil, format: String? = nil, autoplay: Bool? = nil) async throws -> UserSettingsDTO {
-        struct Body: Encodable { let quality: String?; let format: String?; let autoplay: Bool? }
-        let data = try encode(Body(quality: quality, format: format, autoplay: autoplay))
+    func updateSettings(quality: String? = nil, format: String? = nil, autoplay: Bool? = nil,
+                        sosieEnabled: Bool? = nil, sosieShowLocation: Bool? = nil) async throws -> UserSettingsDTO {
+        struct Body: Encodable {
+            let quality: String?; let format: String?; let autoplay: Bool?
+            let sosie_enabled: Bool?; let sosie_show_location: Bool?
+        }
+        let data = try encode(Body(quality: quality, format: format, autoplay: autoplay,
+                                   sosie_enabled: sosieEnabled, sosie_show_location: sosieShowLocation))
         return try await send(try request("/settings", method: "PUT", bodyData: data))
     }
 

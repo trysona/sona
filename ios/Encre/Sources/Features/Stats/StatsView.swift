@@ -12,6 +12,7 @@ struct StatsView: View {
     @State private var chartsVisible = false
     @State private var openingTrackId: String?
     @State private var recap: RecapLaunch?
+    @State private var sonadump: SonadumpInfo?
     @State private var showingMap = false
 
     var body: some View {
@@ -81,6 +82,8 @@ struct StatsView: View {
             RecapView(period: launch.period, offset: launch.offset)
         }
         .task { await viewModel.load() }
+        // Serveur pas à jour : pas de carte, la tuile « année » habituelle reste.
+        .task { sonadump = try? await APIClient.shared.sonadumpInfo() }
         .fullScreenCover(isPresented: $showingMap) {
             ListeningMapView().environmentObject(player)
         }
@@ -118,15 +121,39 @@ struct StatsView: View {
                     colors: [Color(red: 0.55, green: 0.2, blue: 0.95), Color(red: 0.95, green: 0.3, blue: 0.5)]
                 ) { recap = RecapLaunch(period: "month", offset: -1) }
             }
-            recapTile(
-                title: "Ton \(String(calendar.component(.year, from: now) - 1))",
-                subtitle: "Ton année en musique : tops, découvertes, profil d'écoute",
-                colors: [Color(red: 0.95, green: 0.55, blue: 0.15), Color(red: 0.85, green: 0.2, blue: 0.35)]
-            ) { recap = RecapLaunch(period: "year", offset: -1) }
+            if let dump = sonadump, dump.available {
+                sonadumpCard(dump)
+            } else {
+                recapTile(
+                    title: "Ton \(String(calendar.component(.year, from: now) - 1))",
+                    subtitle: "Ton année en musique : tops, découvertes, profil d'écoute",
+                    colors: [Color(red: 0.95, green: 0.55, blue: 0.15), Color(red: 0.85, green: 0.2, blue: 0.35)]
+                ) { recap = RecapLaunch(period: "year", offset: -1) }
+            }
             Text("Prochains récaps : \(nextMonday.formatted(.dateTime.weekday(.wide).day().month())) pour la semaine, le \(nextMonth.formatted(.dateTime.day().month(.wide))) pour le mois.")
                 .font(Typo.caption)
                 .foregroundStyle(Tone.tertiary)
         }
+    }
+
+    private func sonadumpCard(_ dump: SonadumpInfo) -> some View {
+        Button { recap = RecapLaunch(period: "year", offset: dump.offset) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("SONADUMP").font(.custom("FamiljenGrotesk-Bold", size: 38)).foregroundStyle(.white)
+                Text("\(SonadumpTheme.theme(for: dump.year).tagline) Découvrir →")
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(SonadumpTheme.silver)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18).fill(SonadumpTheme.silver).offset(x: 4, y: 4)
+                    RoundedRectangle(cornerRadius: 18).fill(Color.black)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ouvrir \(dump.name), ton récap de l'année")
     }
 
     private func recapTile(title: String, subtitle: String, colors: [Color], action: @escaping () -> Void) -> some View {

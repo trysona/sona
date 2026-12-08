@@ -13,6 +13,9 @@ struct SettingsView: View {
     @State private var serverVersion: String?
     @State private var errorMessage: String?
     @State private var quality = PlaybackQuality.current
+    /// `nil` tant que le serveur n'a pas répondu (ou s'il ne connaît pas le sosie) : section masquée.
+    @State private var sosieEnabled: Bool?
+    @State private var sosieShowLocation = false
     @ObservedObject private var notifications = NotificationManager.shared
 
     var body: some View {
@@ -97,6 +100,23 @@ struct SettingsView: View {
                     Text("Lecture")
                 } footer: {
                     Text(PlaybackQuality.choices.first { $0.id == quality }?.detail ?? "")
+                }
+
+                if account.id != nil, sosieEnabled != nil {
+                    Section {
+                        Toggle("Trouver mon sosie musical", isOn: Binding(
+                            get: { sosieEnabled ?? false },
+                            set: { value in Task { await setSosie(enabled: value) } }
+                        ))
+                        Toggle("Montrer ma zone", isOn: Binding(
+                            get: { sosieShowLocation },
+                            set: { value in Task { await setSosie(showLocation: value) } }
+                        ))
+                    } header: {
+                        Text("Sosie musical")
+                    } footer: {
+                        Text("Ton pourcentage de goûts en commun est comparé à d’autres utilisateurs qui ont aussi activé l’option. Ta ville approximative n’est montrée qu’à ton sosie, et seulement s’il a activé l’option lui aussi.")
+                    }
                 }
 
                 Section {
@@ -207,6 +227,7 @@ struct SettingsView: View {
             scrobble = auth.account?.scrobbleToLastfm ?? true
             shareListening = auth.account?.shareListening ?? true
         }
+        .task { await loadSosie() }
         .task {
             let health = try? await APIClient.shared.health()
             serverVersion = health?.version ?? (health == nil ? "injoignable" : "ancienne")
@@ -254,6 +275,22 @@ struct SettingsView: View {
                 try? await Task.sleep(for: .seconds(2))
                 lovedImport = try? await APIClient.shared.lovedImportStatus()
             }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadSosie() async {
+        guard let settings = try? await APIClient.shared.getSettings() else { return }
+        sosieEnabled = settings.sosieEnabled
+        sosieShowLocation = settings.sosieShowLocation ?? false
+    }
+
+    private func setSosie(enabled: Bool? = nil, showLocation: Bool? = nil) async {
+        do {
+            let settings = try await APIClient.shared.updateSettings(sosieEnabled: enabled, sosieShowLocation: showLocation)
+            sosieEnabled = settings.sosieEnabled
+            sosieShowLocation = settings.sosieShowLocation ?? false
         } catch {
             errorMessage = error.localizedDescription
         }
