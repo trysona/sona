@@ -5383,6 +5383,7 @@ function restoreResume() {
       artwork: t.cover_url ? [{ src: big(t.cover_url, 512), sizes: "512x512", type: "image/jpeg" }] : [] });
   }
   renderTopbar();
+  if (state.drawer) renderDrawer(); // ouvert avant la reprise, il disait « Rien en lecture »
   loadLyrics(t);
 }
 
