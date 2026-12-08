@@ -160,3 +160,19 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 .sheet .menu-item :is(.mi-label, .mi-sub) { white-space: normal; overflow-wrap: anywhere; }
 .sheet-body { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
 
+/* Fenêtre étroite (navigateur) : la barre de lecture débordait et coupait le volume. Le curseur laisse
+   sa place au bouton, qui ouvre la feuille « Volume ». */
+@media (min-width: 761px) and (max-width: 1099px) {
+  html:not(.desktop) .topbar { width: calc(100vw - var(--sidebar-w) - 32px); grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 0 14px; }
+  html:not(.desktop) .topbar .volume { width: auto; }
+  html:not(.desktop) .topbar .volume .slider { display: none; }
+}
+
+/* Téléphone : le halo d'une fiche s'arrêtait en rectangle (à 4 px des bords, fondu vers une autre teinte que le fond). */
+@media (max-width: 760px) {
+  :root .hero-glow, :root .profile-head .hero-glow { top: -96px; left: calc(-1 * var(--page-x)); right: calc(-1 * var(--page-x)); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
+  :root .hero-glow::after { display: none; }
+}
+
+/* 320 px : « Rechercher » et « Bibliothèque » se touchaient. */
+@media (max-width: 340px) { .tabbar button span { font-size: 9.5px; letter-spacing: -.02em; } }
