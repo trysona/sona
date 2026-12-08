@@ -98,6 +98,7 @@ pub async fn export_user_data(db: &SqlitePool, user_id: i64) -> Result<serde_jso
 /// Supprime TOUT ce que le serveur musique garde sur la personne (le compte lui-même compris).
 pub async fn delete_user_data(db: &SqlitePool, user_id: i64) -> Result<()> {
     let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM sosie_matches WHERE user_id=? OR match_user_id=?").bind(user_id).bind(user_id).execute(&mut *tx).await?;
     for sql in [
         "DELETE FROM playlist_import_items WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)",
         "DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)",

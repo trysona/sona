@@ -42,11 +42,11 @@ def test_unauthenticated_requests_are_rejected(client):
 def test_settings_roundtrip(client):
     got = client.get("/settings", headers=AUTH)
     assert got.status_code == 200
-    assert got.json() == {"quality": "best", "format": "auto", "autoplay": True}
+    assert got.json() == {"quality": "best", "format": "auto", "autoplay": True, "sosie_enabled": False, "sosie_show_location": False}
 
     updated = client.put("/settings", headers=AUTH, json={"quality": "standard", "autoplay": False})
     assert updated.status_code == 200
-    assert updated.json() == {"quality": "standard", "format": "auto", "autoplay": False}
+    assert updated.json() == {"quality": "standard", "format": "auto", "autoplay": False, "sosie_enabled": False, "sosie_show_location": False}
 
     bad = client.put("/settings", headers=AUTH, json={"quality": "ultra"})
     assert bad.status_code == 400

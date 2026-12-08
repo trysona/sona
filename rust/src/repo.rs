@@ -46,6 +46,8 @@ pub struct UserSettings {
     pub quality: String,
     pub format: String,
     pub autoplay: bool,
+    pub sosie_enabled: bool,
+    pub sosie_show_location: bool,
 }
 
 pub const QUALITY_CHOICES: [&str; 3] = ["lossless", "best", "standard"];
@@ -62,7 +64,7 @@ async fn ensure_user(db: &SqlitePool, user_id: i64) -> Result<()> {
 
 pub async fn get_settings(db: &SqlitePool, user_id: i64) -> Result<UserSettings> {
     ensure_user(db, user_id).await?;
-    sqlx::query_as("SELECT quality, format, autoplay FROM users WHERE user_id = ?")
+    sqlx::query_as("SELECT quality, format, autoplay, sosie_enabled, sosie_show_location FROM users WHERE user_id = ?")
         .bind(user_id)
         .fetch_one(db)
         .await

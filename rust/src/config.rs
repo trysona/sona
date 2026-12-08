@@ -27,6 +27,8 @@ pub struct Settings {
     pub supabase_anon_key: Option<String>,
     pub api_token: Option<String>,
     pub api_user_id: i64,
+    /// À partir de cette date, le Sonadump de l'année en cours est consultable.
+    pub sonadump_open_from: chrono::NaiveDate,
     pub lastfm_user: Option<String>,
     pub spotify_configured: bool,
     /// Dossier de musique locale configuré : le fichier lossless prime alors sur le cache, Python tranche.
@@ -115,6 +117,7 @@ pub fn load() -> Settings {
         karaoke_threads: var("KARAOKE_THREADS").and_then(|v| v.parse().ok()).unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(2))),
         api_token: var("API_TOKEN"),
         api_user_id: var("API_USER_ID").and_then(|v| v.parse().ok()).unwrap_or(1),
+        sonadump_open_from: var("SONADUMP_OPEN_FROM").and_then(|v| v.parse().ok()).unwrap_or_else(|| chrono::NaiveDate::from_ymd_opt(2026, 12, 1).expect("date")),
         lastfm_user: var("LASTFM_USER"),
         spotify_configured: var("SPOTIFY_CLIENT_ID").is_some() && var("SPOTIFY_CLIENT_SECRET").is_some(),
         local_music_dir: var("LOCAL_MUSIC_DIR").map(|d| if Path::new(&d).is_absolute() { PathBuf::from(d) } else { root.join(d) }),
