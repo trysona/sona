@@ -38,6 +38,11 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   /* Seulement tant qu'on la voit : un menu ouvert au survol la recouvre, l'icône et le carré gris reviennent. */
   html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.active.holds { background: transparent; }
   html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  /* Le chrome de Sonami est sombre en bas : une pastille blanche sous l'icône la garde lisible. */
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { position: relative; isolation: isolate; text-shadow: none; }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico::before {
+    content: ""; position: absolute; z-index: -1; inset: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0a0a0a, 0 3px 10px rgb(0 0 0 / 0.45); animation: v3-pop 0.25s cubic-bezier(0.34, 1.6, 0.5, 1) backwards;
+  }
   /* Ouvert au survol, il passe par-dessus la page : une ombre le détache (le rognage la laisse dépasser). */
   html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75); }
   /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
@@ -295,3 +300,4 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   html.desktop[data-bar="compact"] .topbar::before { animation: v3-slide 18s ease-in-out infinite alternate; }
 }
 @keyframes v3-slide { from { transform: translateX(-18%); } to { transform: translateX(18%); } }
+@keyframes v3-pop { from { opacity: 0; scale: 0.4; } }
