@@ -5779,9 +5779,23 @@ function renderDevices() {
   }));
   const vol = $('input[data-dc="volume"]', pop);
   if (vol) vol.onchange = () => { vol.style.setProperty("--p", `${vol.value * 100}%`); sendCommand(remote.id, "volume", { volume: +vol.value }); };
-  const anchor = $('.right-tools [data-act="devices"]')?.getBoundingClientRect();
-  if (!isMobile() && anchor && anchor.width) { pop.style.top = `${anchor.bottom + 8}px`; pop.style.right = `${Math.max(12, innerWidth - anchor.right - 8)}px`; }
-  else { pop.style.top = ""; pop.style.right = ""; }
+  placeDevices(pop);
+}
+
+// Le lecteur peut être en haut ou en bas, et le plein écran a son propre bouton :
+// le panneau s'ouvre du côté où il y a la place, sans jamais sortir de la fenêtre.
+function placeDevices(pop) {
+  // La barre compacte cache le bouton : on s'accroche alors à la barre elle-même.
+  const visible = (selector) => $$(selector).find((e) => e.offsetWidth);
+  const button = state.npOpen ? visible('[data-np="devices"]') : visible('.right-tools [data-act="devices"]') || visible("#topbar");
+  const s = pop.style;
+  if (isMobile() || !button) { s.top = s.bottom = s.right = s.maxHeight = ""; return; }
+  const a = button.getBoundingClientRect();
+  const up = a.top > innerHeight / 2;
+  s.top = up ? "auto" : `${a.bottom + 8}px`;
+  s.bottom = up ? `${innerHeight - a.top + 8}px` : "auto";
+  s.maxHeight = `${(up ? a.top : innerHeight - a.bottom) - 20}px`;
+  s.right = `${Math.max(12, Math.min(innerWidth - a.right - 8, innerWidth - pop.offsetWidth - 12))}px`;
 }
 
 // ── Appareils : tes PC enregistrés, pilotés d'un appui ───────────────────

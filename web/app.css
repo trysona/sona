@@ -619,7 +619,7 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .devices-pop {
   position: fixed; top: 76px; right: 20px; width: 340px; max-width: calc(100vw - 24px); z-index: 60;
   background: var(--glass); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid var(--hairline); border-radius: 16px; box-shadow: var(--shadow-pop); padding: 10px; color: var(--text);
+  border: 1px solid var(--hairline); border-radius: 16px; box-shadow: var(--shadow-pop); padding: 10px; color: var(--text); overflow-y: auto;
   animation: popIn .25s var(--spring) both;
 }
 @keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
@@ -636,8 +636,9 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .dp-device:hover { background: var(--fill); }
 .dp-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--fill-strong); font-size: 20px; color: var(--text-2); }
 .dp-device.playing .dp-icon { background: var(--accent); color: var(--on-accent, #fff); }
-.dp-device .n { display: block; font-weight: 600; font-size: 14.5px; }
-.dp-device .st { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .n { display: block; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .st { display: block; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .st .bars { height: 11px; margin-right: 6px; }
 .dp-device.playing .st { color: var(--accent); }
 .dp-device .go { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .dp-hint { font-size: 13px; color: var(--text-3); padding: 6px 8px 4px; margin: 0; }
