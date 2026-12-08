@@ -2902,3 +2902,50 @@ select.field option { background: var(--bg-elevated); color: var(--text); }
   .top-result .tr { grid-template-columns: 44px minmax(0, 1fr) 60px auto; }
   .top-result .tr > :is(.n, .al) { display: none; }
 }
+
+/* ── Thème PNL ─────────────────────────────────────────────────────────────
+   Réservé à PNL, Ademo et N.O.S (voir `syncGta`, app.js). Pas de décor inventé : leurs pochettes font la page
+   (`PNL_ALBUMS`, app.js), le reste se tait. Noir, blanc, quelques étoiles, et « Deux frères » flouté derrière. */
+@font-face { font-family: "PNL Titre"; font-weight: 800; font-display: swap; src: url("fonts/BricolageGrotesque-ExtraBold.ttf"); }
+html.pnl {
+  --canvas: #000; --bg: transparent; --bg-elevated: #101014; --sidebar: transparent;
+  --glass: rgba(10, 10, 14, .82); --hairline: rgba(255, 255, 255, .14);
+  --fill: rgba(255, 255, 255, .05); --fill-strong: rgba(255, 255, 255, .11);
+  --text: #fff; --text-2: rgba(255, 255, 255, .7); --text-3: rgba(255, 255, 255, .46);
+  --accent: #fff !important; --accent-2: #fff !important; --accent-soft: rgba(255, 255, 255, .12) !important; --on-accent: #000 !important;
+  color-scheme: dark;
+}
+html.pnl, html.pnl body { background: #000; }
+html.pnl body::before {
+  content: ""; position: fixed; inset: -140px; z-index: 0; pointer-events: none;
+  background: url("https://cdn-images.dzcdn.net/images/cover/6e14fef7ed2c5684a36badd00b693036/500x500-000000-80-0-0.jpg") center / cover;
+  filter: blur(90px) brightness(.32) saturate(1.25);
+}
+html.pnl body::after { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url("img/pnl-stars.svg") 0 0 / 900px; opacity: .55; }
+html.pnl #root, html.pnl .app { position: relative; z-index: 1; }
+html.pnl .ambient, html.pnl .content-glow, html.pnl .hero-glow { display: none !important; }
+html.pnl .content { background: rgba(0, 0, 0, .35); border-color: var(--hairline); }
+html.pnl .page-title, html.pnl .hero h1, html.pnl .profile-head h1 { font-family: "PNL Titre", var(--font); text-transform: uppercase; }
+
+.pnl-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.pnl-head .pnl-back { align-self: flex-start; font-size: 14px; color: var(--text-2); }
+.pnl-art { display: block; width: min(100%, 400px); aspect-ratio: 1; object-fit: cover; border-radius: 36px; margin-top: 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, .55); }
+.pnl-head .page-title { margin: 10px 0 0; font-size: clamp(56px, 9vw, 88px); line-height: 1; letter-spacing: .02em; color: #fff; }
+.pnl-head small { color: var(--text-2); font-size: 13px; }
+.pnl-head .pill-row { justify-content: center; margin: 4px 0 0; }
+
+.pnl-sec { min-width: 0; margin-top: 20px; padding: 18px 14px 12px; border-radius: 28px; background: rgba(255, 255, 255, .06); }
+.pnl-sec .section-head { margin: 0 8px 6px; }
+.pnl-sec .section-head h2 { font-family: "PNL Titre", var(--font); font-size: 24px; }
+.pnl-brothers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 20px; align-items: start; }
+.pnl-brothers > .pnl-sec { margin-top: 20px; }
+.pnl-sec .tr { border-radius: 18px; }
+.pnl-brothers .tag-exclu { display: none; }
+.pnl-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; margin: 12px 8px 8px; }
+.pnl-albums a { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; }
+.pnl-albums img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 22px; margin-bottom: 6px; }
+.pnl-albums small { color: var(--text-3); }
+@media (min-width: 761px) {
+  .pnl-sec .tr { grid-template-columns: 44px minmax(0, 1fr) 48px auto; }
+  .pnl-sec .tr > :is(.n, .al) { display: none; }
+}
