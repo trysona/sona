@@ -343,6 +343,28 @@ class Repository:
         if column == "sosie_enabled" and not value:
             await self.sosie_purge(user_id)
 
+    # -- Annonces ---------------------------------------------------------
+
+    async def announcements(self, limit: int = 20) -> list[dict]:
+        cursor = await self._db.conn.execute(
+            "SELECT id, title, body, style, link, created_at FROM announcements ORDER BY id DESC LIMIT ?", (limit,)
+        )
+        return [dict(row) for row in await cursor.fetchall()]
+
+    async def add_announcement(self, title: str, body: str, style: str, link: str) -> dict:
+        created_at = _now()
+        cursor = await self._db.conn.execute(
+            "INSERT INTO announcements (title, body, style, link, created_at) VALUES (?, ?, ?, ?, ?)",
+            (title, body, style, link, created_at),
+        )
+        await self._db.conn.commit()
+        return {"id": cursor.lastrowid, "title": title, "body": body, "style": style, "link": link, "created_at": created_at}
+
+    async def delete_announcement(self, announcement_id: int) -> bool:
+        cursor = await self._db.conn.execute("DELETE FROM announcements WHERE id = ?", (announcement_id,))
+        await self._db.conn.commit()
+        return cursor.rowcount > 0
+
     # -- Sosie musical et Sonadump ----------------------------------------
 
     async def sosie_candidates(self) -> list[tuple[int, str, bool]]:

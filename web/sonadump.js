@@ -307,7 +307,8 @@ function openSonadump(r) {
     sound.close(!keepSilent);
     document.removeEventListener("keydown", onKey, true);
     removeEventListener("hashchange", close);
-    el.remove();
+    el.classList.add("closing");
+    setTimeout(() => el.remove(), 280);
     before?.focus?.();
   };
   const show = (n) => {

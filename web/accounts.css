@@ -269,6 +269,7 @@
 .admin-tabs a { flex: none; padding: 10px 16px; min-height: 44px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600; color: var(--text-2); }
 .admin-tabs a.on { background: var(--text); color: var(--bg); }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.admin .stat-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); max-width: none; }
 .tile.stat { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 18px; background: var(--fill); }
 .tile.stat b { font-size: 30px; letter-spacing: -.02em; line-height: 1.1; }
 .tile.stat span { font-size: 13px; color: var(--text-2); }
@@ -288,6 +289,17 @@
 .user-head { display: flex; align-items: center; gap: 14px; }
 .user-head > .avatar { flex: none; aspect-ratio: 1; }
 .user-who { min-width: 0; overflow-wrap: anywhere; }
+html .sheet .user-who .sheet-title { margin: 0; }
+/* Une seule largeur pour les filtres, les listes et les graphiques ; les cartes sont celles des réglages (.set-body). */
+.admin { max-width: 820px; }
+.page.compact .admin .set-group { max-width: none; }
+.admin.set-body select.field, .admin-sheet select.field { max-width: none; }
+@media (min-width: 761px) {
+  .admin-tabs { flex-wrap: wrap; }
+  html.desktop .admin-sheet .sheet { width: min(520px, 92vw); padding: 12px 22px 22px; }
+  html.desktop .admin-sheet .sheet-title { margin-inline: 0; }
+  html.desktop .admin-sheet .sheet-body > p { margin-inline: 0; }
+}
 .proof dd { white-space: pre-wrap; }
 .proof-img { display: block; width: 96px; height: 96px; border-radius: 14px; object-fit: cover; }
 .facts { margin: 10px 0; }

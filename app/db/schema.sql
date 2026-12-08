@@ -461,3 +461,14 @@ CREATE TABLE IF NOT EXISTS sosie_matches (
     plays INTEGER NOT NULL DEFAULT 0,
     computed_at TEXT NOT NULL
 );
+
+-- Annonces affichées à l'ouverture de l'app. AUTOINCREMENT : un numéro retiré ne resert jamais, les appareils
+-- retiennent le dernier qu'ils ont montré.
+CREATE TABLE IF NOT EXISTS announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    style TEXT NOT NULL DEFAULT 'simple',
+    link TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);

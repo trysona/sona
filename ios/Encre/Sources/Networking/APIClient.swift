@@ -380,6 +380,10 @@ final class APIClient {
         ]))
     }
 
+    func announcements() async throws -> [Announcement] {
+        try await send(try request("/announcements"))
+    }
+
     func sonadumpInfo() async throws -> SonadumpInfo {
         try await send(try request("/stats/sonadump", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
     }

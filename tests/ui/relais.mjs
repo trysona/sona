@@ -7,11 +7,11 @@ const grab = (name) => source.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?
 const body = grab("neckSvg") + grab("popFrom");
 
 function place(a) {
-  const panel = { style: {}, offsetWidth: 320 };
+  const panel = { style: {}, offsetWidth: 320, classList: { toggle: (_, on) => (panel.fromBelow = on) } };
   const neck = { style: {}, hidden: false, classList: { toggle: (_, on) => (neck.up = on) } };
   const rect = { ...a, width: a.right - a.left };
   new Function("innerWidth", "innerHeight", "panel", "rect", "neck", `${body}\npopFrom(panel, rect, neck);`)(1280, 720, panel, rect, neck);
-  return { ...panel.style, neck };
+  return { ...panel.style, fromBelow: panel.fromBelow, neck };
 }
 
 // Bouton en bas à droite (lecteur) : au-dessus, avec la languette sous le panneau.
@@ -20,6 +20,9 @@ assert.deepEqual([bas.bottom, bas.top, bas.left, bas.maxHeight], ["67px", "auto"
 assert.deepEqual([bas.neck.hidden, bas.neck.up, bas.neck.style.left, bas.neck.style.top], [false, true, "956px", "651px"]);
 // Bouton en haut (plein écran) : dessous.
 assert.equal(place({ left: 1060, right: 1100, top: 20, bottom: 60 }).top, "77px");
+// Le panneau se déroule depuis le côté de son bouton.
+assert.equal(bas.fromBelow, true);
+assert.equal(place({ left: 1060, right: 1100, top: 20, bottom: 60 }).fromBelow, false);
 // Bouton au bord : le panneau et sa languette restent dans la fenêtre.
 const bord = place({ left: 0, right: 40, top: 670, bottom: 710 });
 assert.deepEqual([bord.left, bord.neck.style.left], ["6px", "-4px"]);

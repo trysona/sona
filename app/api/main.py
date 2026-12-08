@@ -15,7 +15,7 @@ from app.api.auth import SanctionedError
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.routers import (
-    accounts, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
+    accounts, announcements, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
     public, internal,
     playlists,
     local, search, share, stats, stream, tv, uploads, user_settings,
@@ -229,6 +229,7 @@ def create_app() -> FastAPI:
     app.include_router(extras.router)
     app.include_router(public.router)
     app.include_router(share.router)
+    app.include_router(announcements.router)
 
     @app.get("/health", tags=["health"])
     async def health() -> dict:
@@ -253,7 +254,7 @@ def create_app() -> FastAPI:
                  "sw.js": ("sw.js", "application/javascript"),
                  "manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
     # Comptes (Supabase) : scripts et styles de l'interface.
-    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js"):
+    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js", "annonces.js"):
         web_files[script] = (script, "application/javascript")
     web_files["accounts.css"] = ("accounts.css", "text/css")
     web_files["sidebar.css"] = ("sidebar.css", "text/css")

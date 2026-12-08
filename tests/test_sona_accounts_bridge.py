@@ -512,3 +512,26 @@ def test_hiding_or_deleting_a_playlist_kills_its_public_links(client):
         else:
             assert client.delete(f"/me/playlists/{pid}", headers=alice).status_code == 204
         assert client.get(f"/s/{link['token']}").status_code != 200
+
+
+# -- Annonces -------------------------------------------------------------
+
+
+def test_only_the_owner_publishes_announcements_and_everyone_reads_them(client):
+    boss, other, user = person(client, "boss", "admin"), person(client, "second", "admin"), person(client, "alice")
+    client.deps.settings = dataclasses.replace(client.deps.settings, owner_uid="uid-boss")
+    news = {"title": " Sonadump 26 ", "body": "Il est là.", "style": "sonadump"}
+    assert client.post("/announcements", headers=user, json=news).status_code == 403
+    assert client.post("/announcements", headers=other, json=news).status_code == 403
+    assert client.post("/announcements", json=news).status_code == 401
+    first = client.post("/announcements", headers=boss, json=news)
+    assert first.status_code == 201 and first.json()["title"] == "Sonadump 26"
+    # Jamais une adresse extérieure derrière le bouton, jamais un titre vide.
+    assert client.post("/announcements", headers=boss, json={"title": "x", "link": "https://exemple.test"}).status_code == 422
+    assert client.post("/announcements", headers=boss, json={"title": "   "}).status_code == 422
+    assert [a["id"] for a in client.get("/announcements", headers=user).json()] == [first.json()["id"]]
+    assert client.delete(f"/announcements/{first.json()['id']}", headers=user).status_code == 403
+    assert client.delete(f"/announcements/{first.json()['id']}", headers=boss).status_code == 204
+    assert client.get("/announcements", headers=user).json() == []
+    # Le numéro retiré ne resert pas : sinon un appareil croirait avoir déjà vu la suivante.
+    assert client.post("/announcements", headers=boss, json={"title": "Suite"}).json()["id"] > first.json()["id"]
