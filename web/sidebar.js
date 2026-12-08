@@ -369,7 +369,7 @@ const Sidebar = (() => {
       { icon: icons.sparkles, label: "Exclus", run: () => go("#/exclusives") },
       { icon: icons.devices, label: "Appareils", sub: "Tes PC enregistrés", run: () => go("#/devices") },
       { icon: icons.clock, label: "Écoutes récentes", run: () => go("#/recent") },
-      { icon: icons.sparkles, label: "Apparence", sub: "Couleur, formes, menu", run: () => go("#/appearance") },
+      { icon: icons.palette, label: "Apparence", sub: "Couleur, formes, menu", run: () => go("#/appearance") },
       desktop ? { icon: icons.phone, label: "Sona sur l'iPhone", run: () => go("#/iphone") } : { icon: icons.download, label: "Installer Sona pour Windows", run: () => window.open(WINDOWS_PAGE, "_blank", "noopener") },
       isOwner() && { icon: icons.pulse, label: "Santé de la lecture", run: () => go("#/health") },
     ];

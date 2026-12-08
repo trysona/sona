@@ -604,17 +604,15 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.page.keyboard.press("Escape");
   await t.page.waitForTimeout(400);
   await t.page.evaluate(() => trackMenu({ title: "Grabba", artist: "Ziak", album: "Roche", cover_url: null, source: "deezer", source_id: "1" }));
-  await t.page.waitForSelector(".sheet-wrap.mas-menu .menu-item");
+  await t.page.waitForSelector(".sheet-wrap .menu-item");
   const mn = await t.page.evaluate(() => {
-    const w = document.querySelector(".sheet-wrap.mas-menu");
-    const items = [...w.querySelectorAll(".menu-item")].map((x) => x.getBoundingClientRect());
-    const left = Math.min(...items.map((r) => r.left));
-    const cols = new Set(items.map((r) => Math.round(r.left))).size;
-    const heights = new Set(items.map((r) => Math.round(r.height))).size;
-    const first = getComputedStyle(w.querySelector(".menu-item")).backgroundColor;
-    return { cols, heights, first, fullWidth: items.every((r) => r.width > 120), left };
+    const w = document.querySelector(".sheet-wrap .menu");
+    const items = [...w.querySelectorAll(".menu-item")];
+    const rects = items.map((x) => x.getBoundingClientRect());
+    return { cols: new Set(rects.map((r) => Math.round(r.left))).size, groups: w.querySelectorAll("hr").length, first: items[0].querySelector(".mi-label").textContent,
+      doubled: !!w.querySelector("hr + hr, hr:first-child, hr:last-child") };
   });
-  ok("masonry : menu d'un titre en deux colonnes de tuiles de hauteurs différentes, première tuile blanche", mn.cols === 2 && mn.heights >= 3 && mn.fullWidth && /^rgb\((24[0-9]|25[0-5]), /.test(mn.first), JSON.stringify(mn));
+  ok("menu d'un titre : une seule colonne rangée en groupes", mn.cols === 1 && mn.groups >= 2 && !mn.doubled && mn.first === "Lire ensuite", JSON.stringify(mn));
   await t.close();
 }
 

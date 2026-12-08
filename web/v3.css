@@ -352,6 +352,10 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   /* L'historique n'est fait que d'écoutes passées : les griser le rendait illisible. */
   html.desktop .queue .qrow.past[data-h] { opacity: 1; }
   html.desktop .sheet .menu { gap: 8px; }
+  /* Le menu d'un titre est long : lignes resserrées pour qu'il tienne sans défiler autant. */
+  html.desktop .sheet .menu:has(hr) { gap: 2px; }
+  html.desktop .sheet .menu:has(hr) .menu-item { padding-block: 4px; }
+  html.desktop .sheet .menu:has(hr) .mi-icon { width: 34px; height: 34px; }
   html.desktop .sb .sb-link { margin-bottom: 6px; }
 }
 

@@ -140,36 +140,12 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 .iph-guide > .btn { margin-top: 14px; }
 .iph-note { font-size: 13px; margin: 14px 0 0; color: var(--text-3); }
 
-.sheet-wrap.mas-menu .menu { display: block; columns: 2; column-gap: 8px; }
-.sheet-wrap.mas-menu .menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; break-inside: avoid; margin: 0 0 8px; padding: 14px; text-align: left; position: relative;
-  background: var(--fill-strong); border: 0; border-radius: 20px; font-size: 15.5px; font-weight: 650; }
-.sheet-wrap.mas-menu .menu-item:hover { background: rgba(255, 255, 255, .13); }
-.sheet-wrap.mas-menu .menu-item .mi-icon { order: 0; width: 34px; height: 34px; border-radius: 11px; background: var(--fill-strong); color: var(--text); font-size: 18px; margin-bottom: 10px; }
-.sheet-wrap.mas-menu .menu-item .mi-text { order: 1; min-width: 0; max-width: 100%; }
-.sheet-wrap.mas-menu .menu-item .mi-label { white-space: normal; }
-.sheet-wrap.mas-menu .menu-item .mi-sub { white-space: normal; font-weight: 500; font-size: 12.5px; margin-top: 2px; }
-.sheet-wrap.mas-menu .menu-item .mi-check { position: absolute; right: 12px; top: 12px; }
-.sheet-wrap.mas-menu .menu .menu-item:first-child { background: var(--accent); color: var(--on-accent, #0a0a0b); padding-bottom: 22px; }
-.sheet-wrap.mas-menu .menu .menu-item:first-child .mi-icon { background: rgba(10, 10, 11, .1); color: inherit; }
-.sheet-wrap.mas-menu .menu .menu-item:first-child .mi-sub { color: rgba(10, 10, 11, .6); }
-.sheet-wrap.mas-menu .menu-item.danger { background: rgba(255, 107, 107, .12); color: #ff7b7b; }
-.sheet-wrap.mas-menu .menu-item.danger .mi-icon { background: rgba(255, 107, 107, .16); color: #ff7b7b; }
-.sheet-wrap.mas-menu .menu-head { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: center; padding: 4px 4px 14px; border-bottom: 0; }
-.sheet-wrap.mas-menu .menu-head img { width: 52px; height: 52px; border-radius: 12px; }
-.sheet-wrap.mas-menu .menu-head .t { font-size: 17px; letter-spacing: -.015em; }
-@media (min-width: 761px) { .sheet-wrap.mas-menu .sheet { width: min(480px, 92vw); } }
 
 .page-title { margin-bottom: 28px; }
 .page-sub, .page-title + .page-sub { line-height: 1.55; }
 .btn.wide { margin-top: 34px; }
 
 /* Menu d'un titre en tuiles. */
-.sheet-wrap.mas-menu .menu { column-gap: 12px; padding-bottom: 8px; }
-.sheet-wrap.mas-menu .menu-item { margin-bottom: 12px; padding: 18px 16px; gap: 2px; }
-.sheet-wrap.mas-menu .menu-item .mi-icon { margin-bottom: 14px; }
-.sheet-wrap.mas-menu .menu-item .mi-sub { margin-top: 4px; line-height: 1.4; }
-.sheet-wrap.mas-menu .menu .menu-item:first-child { padding-bottom: 28px; }
-.sheet-wrap.mas-menu .menu-head { padding: 8px 4px 20px; gap: 16px; }
 
 /* Feuilles et popups. */
 .sheet { padding-top: 10px; padding-bottom: 22px; }
@@ -177,5 +153,10 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 .sheet .muted { margin-bottom: 22px; line-height: 1.5; }
 .confirm-sheet .sheet-title { margin: 14px 0 28px; }
 .confirm-sheet .pill-row { gap: 12px; }
-.menu-item { padding-block: 16px; }
+.menu-item { padding-block: 13px; }
+.menu hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--hairline); }
+/* Une liste en groupes n'a de trait qu'entre les groupes ; une explication passe à la ligne au lieu d'être coupée. */
+.menu:has(hr) .menu-item { border-bottom: 0; }
+.sheet .menu-item :is(.mi-label, .mi-sub) { white-space: normal; overflow-wrap: anywhere; }
+.sheet-body { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
 
