@@ -46,10 +46,10 @@ jobs:
           cache-dependency-path: desktop/streamdeck/package-lock.json
 
       - name: Numéroter la version
-        # 2.6.<numéro d'exécution> : plus grand que toute version 2.5.x de l'app Electron,
+        # 3.1.<numéro d'exécution> : plus grand que toute version 3.0.x de l'app Electron,
         # c'est ce que compare la recherche de mises à jour.
         shell: bash
-        run: echo "VERSION=2.6.${{ github.run_number }}" >> "$GITHUB_ENV"
+        run: echo "VERSION=3.1.${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
 
