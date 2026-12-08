@@ -230,16 +230,21 @@ class UserSettingsOut(BaseModel):
     quality: str
     format: str
     autoplay: bool
+    sosie_enabled: bool = False
+    sosie_show_location: bool = False
 
     @classmethod
     def from_settings(cls, s: UserSettings) -> "UserSettingsOut":
-        return cls(quality=s.quality, format=s.format, autoplay=s.autoplay)
+        return cls(quality=s.quality, format=s.format, autoplay=s.autoplay,
+                   sosie_enabled=s.sosie_enabled, sosie_show_location=s.sosie_show_location)
 
 
 class UserSettingsUpdate(BaseModel):
     quality: str | None = None
     format: str | None = None
     autoplay: bool | None = None
+    sosie_enabled: bool | None = None
+    sosie_show_location: bool | None = None
 
 
 class PlaylistOut(BaseModel):

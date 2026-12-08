@@ -147,6 +147,18 @@ class SonaAccounts:
         resp.raise_for_status()
         return {str(p["id"]): p for p in resp.json().get("profiles", [])}
 
+    async def sosie_state(self, uid: str, other: str) -> str:
+        """Où en est la demande entre deux sosies : none, pending ou friends."""
+        resp = await self._post("/internal/sosie/state", {"from": uid, "to": other})
+        resp.raise_for_status()
+        return resp.json()["state"]
+
+    async def sosie_hello(self, uid: str, other: str) -> str:
+        """Demande d'ami anonyme ; renvoie le nouvel état."""
+        resp = await self._post("/internal/sosie/hello", {"from": uid, "to": other})
+        resp.raise_for_status()
+        return resp.json()["state"]
+
     async def profile(self, uid: str) -> dict:
         """Pseudo / photo, gardés 5 min (le nom affiché ne change pas à chaque requête)."""
         now = time.monotonic()

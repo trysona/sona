@@ -29,4 +29,7 @@ async def update_settings(payload: UserSettingsUpdate, deps: ApiDeps = Depends(r
         current = await deps.repo.get_settings(deps.user_id)
         if current.autoplay != payload.autoplay:
             await deps.repo.toggle_autoplay(deps.user_id)
+    for column in ("sosie_enabled", "sosie_show_location"):
+        if (value := getattr(payload, column)) is not None:
+            await deps.repo.set_sosie(deps.user_id, column, value)
     return UserSettingsOut.from_settings(await deps.repo.get_settings(deps.user_id))
