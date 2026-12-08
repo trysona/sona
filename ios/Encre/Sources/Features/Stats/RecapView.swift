@@ -19,6 +19,7 @@ struct RecapView: View {
 
     private enum Page: Hashable {
         case intro, minutes, topArtist, artists, favourite, tracks, discoveries, habits, personality, friends, summary
+        case sonadump(SonadumpScreen)
     }
 
     var body: some View {
@@ -30,7 +31,7 @@ struct RecapView: View {
                 ZStack {
                     background(for: current)
                         .ignoresSafeArea()
-                    pageView(current, recap)
+                    pageView(current, recap, count: story.count)
                         .id(current)
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .scale(scale: 1.05)),
@@ -52,6 +53,8 @@ struct RecapView: View {
                         .onChanged { _ in paused = true }
                         .onEnded { _ in paused = false }
                 )
+                .accessibilityAction(named: "Écran suivant") { go(1, count: story.count) }
+                .accessibilityAction(named: "Écran précédent") { go(-1, count: story.count) }
                 .overlay(alignment: .top) { header(count: story.count) }
                 .task(id: page) { await autoAdvance(count: story.count) }
                 .animation(.easeInOut(duration: 0.45), value: page)
@@ -76,6 +79,7 @@ struct RecapView: View {
 
     private func pages(for recap: Recap) -> [Page] {
         guard recap.plays > 0 else { return [.intro] }
+        if let sd = recap.sonadump { return SonadumpScreen.all(recap, sd).map { Page.sonadump($0) } }
         var pages: [Page] = [.intro, .minutes]
         if !recap.topArtists.isEmpty { pages += [.topArtist, .artists] }
         if recap.favouriteTrack != nil { pages.append(.favourite) }
@@ -105,11 +109,15 @@ struct RecapView: View {
             progress = 1
             return
         }
+        var seconds = Self.pageSeconds
+        if let recap, let sd = recap.sonadump, case let .sonadump(screen) = pages(for: recap)[min(page, count - 1)] {
+            seconds = screen.duration(sd)
+        }
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
             if paused { continue }
-            progress += 0.05 / Self.pageSeconds
+            progress += 0.05 / seconds
             if progress >= 1 {
                 go(1, count: count)
                 return
@@ -122,6 +130,8 @@ struct RecapView: View {
             let loaded = try await APIClient.shared.recap(period: period, offset: offset)
             withAnimation { recap = loaded }
             shareImage = renderShareCard(loaded)
+            // VoiceOver : pas de défilement automatique, on avance à son rythme.
+            if UIAccessibility.isVoiceOverRunning { paused = true }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -146,8 +156,9 @@ struct RecapView: View {
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                 }
+                .accessibilityLabel("Fermer le récap")
             }
         }
         .padding(.horizontal, 14)
@@ -157,8 +168,12 @@ struct RecapView: View {
     // MARK: - Pages
 
     @ViewBuilder
-    private func pageView(_ current: Page, _ recap: Recap) -> some View {
+    private func pageView(_ current: Page, _ recap: Recap, count: Int) -> some View {
         switch current {
+        case let .sonadump(screen):
+            if let sd = recap.sonadump {
+                SonadumpScreenView(screen: screen, recap: recap, sd: sd, shareImage: shareImage) { go(1, count: count) }
+            }
         case .intro: intro(recap)
         case .minutes: minutes(recap)
         case .topArtist: topArtist(recap)
@@ -438,14 +453,28 @@ struct RecapView: View {
 
     @MainActor
     private func renderShareCard(_ recap: Recap) -> UIImage? {
-        let renderer = ImageRenderer(content: RecapShareCard(recap: recap).frame(width: 360, height: 640))
+        let renderer: ImageRenderer<AnyView>
+        if let sd = recap.sonadump {
+            renderer = ImageRenderer(content: AnyView(SonadumpShareCard(recap: recap, sd: sd)))
+        } else {
+            renderer = ImageRenderer(content: AnyView(RecapShareCard(recap: recap).frame(width: 360, height: 640)))
+        }
         renderer.scale = 3
         return renderer.uiImage
     }
 
     // MARK: - Fonds
 
+    @ViewBuilder
     private func background(for page: Page) -> some View {
+        if case .sonadump = page {
+            Color.black
+        } else {
+            gradient(for: page)
+        }
+    }
+
+    private func gradient(for page: Page) -> some View {
         let palettes: [Page: [Color]] = [
             .intro: [.purple, .indigo, .black],
             .minutes: [.pink, .orange, .purple],

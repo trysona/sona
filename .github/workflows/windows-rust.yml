@@ -1,0 +1,154 @@
+name: Windows (Rust)
+
+# Sona pour Windows en Rust (dossier desktop-rs/, Tauri) : installateur, version portable
+# et plugin Stream Deck. Remplacera « Windows » (desktop/, Electron).
+#
+# Tant que la variable du dépôt WINDOWS_RUST_PUBLIE n'est pas « oui », rien n'est publié :
+# les fichiers restent dans les artefacts du workflow. Pour passer à la nouvelle appli :
+# 1. mettre WINDOWS_RUST_PUBLIE=oui et supprimer windows.yml (les deux écrivent dans la même version « windows ») ;
+# 2. fusionner : les copies de l'ancienne appli se mettent à jour vers celle-ci (voir desktop-rs/installer-hooks.nsh).
+on:
+  pull_request:
+    paths:
+      - "desktop-rs/**"
+      - "desktop/iphone/**"
+      - "desktop/streamdeck/**"
+      - "web/**"
+      - ".github/workflows/windows-rust.yml"
+  push:
+    branches: [master]
+    paths:
+      - "desktop-rs/**"
+      - "desktop/iphone/**"
+      - "desktop/streamdeck/**"
+      - "web/**"
+      - ".github/workflows/windows-rust.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    name: Sona pour Windows (Rust)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/streamdeck/package-lock.json
+
+      - name: Numéroter la version
+        # 3.1.<numéro d'exécution> : plus grand que toute version 3.0.x de l'app Electron,
+        # c'est ce que compare la recherche de mises à jour.
+        shell: bash
+        run: echo "VERSION=3.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop-rs
+            desktop/iphone
+
+      # Le module iPhone est compilé d'abord : l'appli l'embarque (installateur et version portable).
+      - name: Module iPhone
+        working-directory: desktop/iphone
+        run: |
+          cargo test --release
+          cargo build --release
+
+      - name: Tests de l'appli
+        working-directory: desktop-rs
+        run: cargo test --features embed_iphone
+
+      - name: Fabriquer l'installateur et l'exécutable
+        # Pas de certificat de signature : Windows SmartScreen le signale au premier lancement.
+        working-directory: desktop-rs
+        shell: bash
+        run: >
+          npx --yes @tauri-apps/cli@2 build --bundles nsis --features embed_iphone
+          --config tauri.release.conf.json --config "{\"version\":\"$VERSION\"}"
+
+      - name: Plugin Stream Deck
+        working-directory: desktop/streamdeck
+        shell: bash
+        run: |
+          npm ci
+          npm test
+          node -e "const f='app.sona.remote.sdPlugin/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.Version=process.env.VERSION+'.0';fs.writeFileSync(f,JSON.stringify(m,null,2))"
+          npm run build
+          npx streamdeck validate app.sona.remote.sdPlugin
+          npx streamdeck pack app.sona.remote.sdPlugin --output dist --force
+
+      - name: Rassembler et décrire la version (latest.json)
+        # Lu par l'app au démarrage puis toutes les heures : numéro de version, adresse de
+        # l'installateur et empreinte SHA-256 (vérifiée avant de l'exécuter).
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          MESSAGE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
+        run: |
+          mkdir -p out
+          cp "desktop-rs/target/release/bundle/nsis/Sona_${VERSION}_x64-setup.exe" "out/Sona-Setup-$VERSION.exe"
+          cp desktop-rs/target/release/Sona.exe "out/Sona-Portable-$VERSION.exe"
+          cp desktop/streamdeck/dist/app.sona.remote.streamDeckPlugin out/Sona-StreamDeck.streamDeckPlugin
+          node - <<'JS'
+          const fs = require("fs"), crypto = require("crypto");
+          const { VERSION: version, REPO: repo } = process.env;
+          const base = `https://github.com/${repo}/releases/download/windows`;
+          const file = (name) => {
+            const data = fs.readFileSync(`out/${name}`);
+            return { url: `${base}/${name}`, size: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") };
+          };
+          const latest = {
+            version,
+            date: new Date().toISOString(),
+            notes: (process.env.MESSAGE || "").split("\n")[0].slice(0, 300),
+            setup: file(`Sona-Setup-${version}.exe`),
+            portable: file(`Sona-Portable-${version}.exe`),
+            streamdeck: file("Sona-StreamDeck.streamDeckPlugin"),
+          };
+          fs.writeFileSync("out/latest.json", JSON.stringify(latest, null, 2));
+          console.log(JSON.stringify(latest, null, 2));
+          JS
+
+      - name: Garder les fichiers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sona-Windows-Rust
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publier la version Windows
+        # Toujours la même version « windows », en préversion : elle ne prend jamais la place
+        # de la dernière version iOS (« latest »), que SideStore lit pour Sona sur iPhone.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.WINDOWS_RUST_PUBLIE == 'oui'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          FILES=("out/Sona-Setup-$VERSION.exe" "out/Sona-Portable-$VERSION.exe" out/Sona-StreamDeck.streamDeckPlugin out/latest.json)
+          NOTES="Sona pour Windows $VERSION — installateur (Sona-Setup), version portable (Sona-Portable) et plugin Stream Deck. L'app se met à jour toute seule depuis cette page (latest.json)."
+          if ! gh release view windows --repo "$REPO" >/dev/null 2>&1; then
+            gh release create windows --repo "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sona pour Windows" --notes "$NOTES"
+          else
+            gh release edit windows --repo "$REPO" --notes "$NOTES"
+          fi
+          gh release upload windows "${FILES[@]}" --repo "$REPO" --clobber
+          # Les 5 dernières versions restent : une app qui connaît encore la précédente la télécharge sans 404.
+          gh release view windows --repo "$REPO" --json assets --jq '.assets[].name' \
+            | sed -nE 's/^Sona-(Setup|Portable)-([0-9.]+)\.exe$/\2/p' | sort -Vu | head -n -5 | while read -r old; do
+              for kind in Setup Portable; do gh release delete-asset windows "Sona-$kind-$old.exe" --repo "$REPO" --yes || true; done
+            done

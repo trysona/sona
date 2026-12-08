@@ -230,16 +230,21 @@ class UserSettingsOut(BaseModel):
     quality: str
     format: str
     autoplay: bool
+    sosie_enabled: bool = False
+    sosie_show_location: bool = False
 
     @classmethod
     def from_settings(cls, s: UserSettings) -> "UserSettingsOut":
-        return cls(quality=s.quality, format=s.format, autoplay=s.autoplay)
+        return cls(quality=s.quality, format=s.format, autoplay=s.autoplay,
+                   sosie_enabled=s.sosie_enabled, sosie_show_location=s.sosie_show_location)
 
 
 class UserSettingsUpdate(BaseModel):
     quality: str | None = None
     format: str | None = None
     autoplay: bool | None = None
+    sosie_enabled: bool | None = None
+    sosie_show_location: bool | None = None
 
 
 class PlaylistOut(BaseModel):
@@ -269,6 +274,8 @@ class PlaylistOut(BaseModel):
     import_added: int = 0
     synced_at: str | None = None
     origin_url: str | None = None
+    # L'image a été choisie par la personne (elle peut la retirer).
+    custom_cover: bool = False
 
     @classmethod
     def from_playlist(cls, p: Playlist, viewer_id: int | None = None, owner_name: str | None = None) -> "PlaylistOut":
@@ -282,6 +289,7 @@ class PlaylistOut(BaseModel):
             can_edit=is_owner or p.visibility == "collaborative",
             import_uncertain=p.import_uncertain, import_added=p.import_added, synced_at=p.synced_at,
             origin_url=p.origin_url if is_owner else None,
+            custom_cover=bool(p.custom_cover),
         )
 
 

@@ -128,6 +128,13 @@ impl SonaAccounts {
         serde_json::from_value(data).map_err(|e| e.to_string())
     }
 
+    /// Où en est la demande entre deux sosies : none, pending ou friends.
+    pub async fn sosie_state(&self, uid: &str, other: &str) -> Result<String, String> {
+        let body = json!({ "from": uid, "to": other });
+        let data = self.json_of(self.http.post(format!("{}/internal/sosie/state", self.base)).json(&body)).await?;
+        data["state"].as_str().map(str::to_owned).ok_or_else(|| "réponse illisible".to_owned())
+    }
+
     /// Last.fm relié à un compte Sona (la clé reste chiffrée chez le service) : (pseudo, scrobbling actif).
     pub async fn lastfm_link(&self, uid: &str) -> (Option<String>, bool) {
         match self.json_of(self.http.get(format!("{}/internal/lastfm/{uid}", self.base))).await {

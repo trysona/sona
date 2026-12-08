@@ -7,10 +7,10 @@ parmi tes amis.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.db.repository import Play
-from app.services import artist_photos
+from app.services import artist_photos, sonadump
 from app.services import stats as stats_service
 from app.services.stats import MONTHS_FR, WEEKDAYS_FR, parse_iso, seconds_of
 
@@ -127,7 +127,8 @@ async def compute(deps, user_id: int, period: str, offset: int, tz_name: str | N
     await artist_photos.fix(deps, report.discoveries, limit=5)
     first = plays[0] if plays else None
     favourite = most_played_play(plays)
-    return {
+    profile = personality(plays, len(report.discoveries), tz) if plays else None
+    out = {
         "period": report.period,
         "offset": report.offset,
         "label": report.label,
@@ -147,6 +148,14 @@ async def compute(deps, user_id: int, period: str, offset: int, tz_name: str | N
         "biggest_day": biggest_day(plays, tz),
         "first_track": _track_out(first) if first else None,
         "favourite_track": _track_out(favourite) if favourite else None,
-        "personality": personality(plays, len(report.discoveries), tz) if plays else None,
+        "personality": profile,
         "friends_rank": {"rank": rank, "total": len(board)} if len(board) > 1 else None,
     }
+    moment = (now or datetime.now(timezone.utc)).astimezone(tz)
+    rng = stats_service.period_range(period, offset, moment)
+    if period == "year" and rng.start.year == sonadump.RECAP_EDITION["year"]:
+        last_day = min(rng.end.date() - timedelta(days=1), moment.date())
+        out["sonadump"] = await sonadump.build(
+            deps, user_id, plays, tz, rng.start.date(), last_day, report.start, report.end, report.minutes, profile
+        )
+    return out

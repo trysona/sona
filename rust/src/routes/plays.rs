@@ -32,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/plays/recent", get(recent))
         .route("/stats/live", get(live))
         .route("/stats", get(get_stats))
+        .route("/stats/sonadump", get(get_sonadump))
         .route("/stats/recap", get(get_recap))
 }
 
@@ -372,6 +373,15 @@ async fn get_stats(State(s): State<AppState>, Approved(c): Approved, RawQuery(ra
     Ok(Json(report))
 }
 
+/// Le Sonadump est-il consultable, et avec quel `offset` demander le récap de l'année.
+async fn get_sonadump(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+    use chrono::Datelike;
+    let today = chrono::Utc::now().with_timezone(&crate::stats::resolve_tz(q.get("tz").map(String::as_str))).date_naive();
+    let offset = crate::sonadump::EDITION_YEAR - today.year();
+    let available = offset < 0 || crate::sonadump::is_open(s.settings.sonadump_open_from, today, c.is_admin);
+    Json(serde_json::json!({"available": available, "name": crate::sonadump::EDITION_NAME, "year": crate::sonadump::EDITION_YEAR, "offset": offset.min(0)}))
+}
+
 /// Récap en story : le récap d'une période sort quand elle est finie.
 async fn get_recap(State(s): State<AppState>, Approved(c): Approved, RawQuery(raw): RawQuery, Query(q): Query<HashMap<String, String>>) -> Result<Json<Value>, ApiError> {
     let period = q.get("period").map_or("month", String::as_str);
@@ -379,7 +389,10 @@ async fn get_recap(State(s): State<AppState>, Approved(c): Approved, RawQuery(ra
     if !["week", "month", "year"].contains(&period) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Période inconnue : {period}")));
     }
-    if offset >= 0 {
+    // Le Sonadump de l'année en cours sort en décembre (les admins le voient avant).
+    let today = chrono::Utc::now().with_timezone(&crate::stats::resolve_tz(q.get("tz").map(String::as_str))).date_naive();
+    let early = period == "year" && crate::sonadump::is_open(s.settings.sonadump_open_from, today, c.is_admin);
+    if offset >= 0 && !early {
         return Err(ApiError::new(StatusCode::CONFLICT, &crate::recap::available_message(period)));
     }
     Ok(Json(crate::recap::compute(&s, c.user_id, c.account.as_ref(), period, offset, q.get("tz").map(String::as_str), None).await.map_err(ApiError::internal)?))

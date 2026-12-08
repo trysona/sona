@@ -13,6 +13,7 @@ use crate::{
     app::AppState,
     artist_photos,
     repo::{self, Play},
+    sonadump,
     stats::{self, seconds_of},
 };
 
@@ -170,7 +171,8 @@ pub async fn compute(s: &AppState, user_id: i64, viewer: Option<&crate::auth::Ac
     artist_photos::fix(s, &mut report.top_artists, 5).await;
     artist_photos::fix(s, &mut report.discoveries, 5).await;
     let head = |v: &[stats::RankedItem], n: usize| serde_json::to_value(&v[..v.len().min(n)]).unwrap_or(Value::Null);
-    Ok(json!({
+    let personality = if plays.is_empty() { Value::Null } else { personality(&plays, report.discoveries.len(), tz) };
+    let mut out = json!({
         "period": report.period,
         "offset": report.offset,
         "label": report.label,
@@ -190,7 +192,16 @@ pub async fn compute(s: &AppState, user_id: i64, viewer: Option<&crate::auth::Ac
         "biggest_day": biggest_day(&plays, tz),
         "first_track": plays.first().map(track_out),
         "favourite_track": most_played(&plays).map(track_out),
-        "personality": if plays.is_empty() { Value::Null } else { personality(&plays, report.discoveries.len(), tz) },
+        "personality": personality,
         "friends_rank": if board.len() > 1 { json!({"rank": rank, "total": board.len()}) } else { Value::Null },
-    }))
+    });
+    let moment = now.unwrap_or_else(Utc::now).with_timezone(&tz);
+    let range = stats::period_range(period, offset, moment);
+    if period == "year" && range.start.as_ref().is_some_and(|d| d.year() == sonadump::EDITION_YEAR) {
+        let first_day = range.start.as_ref().map_or_else(|| moment.date_naive(), |d| d.date_naive());
+        let last_day = range.end.as_ref().and_then(|d| d.date_naive().pred_opt()).map_or_else(|| moment.date_naive(), |d| d.min(moment.date_naive()));
+        let (start, end) = (report.start.clone().unwrap_or_default(), report.end.clone().unwrap_or_default());
+        out["sonadump"] = sonadump::build(s, user_id, viewer, &plays, tz, first_day, last_day, &start, &end, report.minutes, &out["personality"].clone()).await?;
+    }
+    Ok(out)
 }

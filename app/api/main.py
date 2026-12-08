@@ -23,7 +23,7 @@ from app.api.routers import (
 from app.api.routers import health as health_admin
 from app.api.state import ApiDeps
 from app.config import load_settings
-from app.services import alerts, audio_vault, karaoke as karaoke_service, playlist_import, stream_health, youtube_session, ytdlp_updater
+from app.services import alerts, audio_vault, karaoke as karaoke_service, playlist_import, sosie, stream_health, youtube_session, ytdlp_updater
 from app.services.backup import run_backups
 from app.services.discord_storage import DiscordStorage
 from app.services.lyrics import LyricsService
@@ -113,6 +113,7 @@ async def lifespan(app: FastAPI):
     watcher = None
     syncer = None
     vaulter = None
+    twins = None
     if "PYTEST_CURRENT_TEST" not in os.environ:
         # Toujours : confiées au bot, plus personne ne sauvegardait une fois celui-ci arrêté.
         backups = asyncio.create_task(run_backups(settings.database_path, settings.backup_dir))
@@ -123,12 +124,14 @@ async def lifespan(app: FastAPI):
         karaoke_service.start_nightly(app.state.deps)
         # Coffre Drivecord : met peu à peu de côté les titres déjà sur le disque.
         vaulter = asyncio.create_task(audio_vault.backfill_loop(app.state.deps))
+        # Sosie musical : calculé hors requête.
+        twins = asyncio.create_task(sosie.background_loop(app.state.deps))
         cron = asyncio.create_task(asyncio.to_thread(ytdlp_updater.ensure_cron))
         app.state.cron_task = cron  # gardée : sans référence elle pourrait disparaître avant la fin
     try:
         yield
     finally:
-        for task in (backups, watcher, syncer, vaulter):
+        for task in (backups, watcher, syncer, vaulter, twins):
             if task is not None:
                 task.cancel()
         karaoke_service.reset()
@@ -250,11 +253,13 @@ def create_app() -> FastAPI:
                  "sw.js": ("sw.js", "application/javascript"),
                  "manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
     # Comptes (Supabase) : scripts et styles de l'interface.
-    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "sidebar.js", "silk.js", "masonry.js"):
+    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "sidebar.js", "silk.js", "masonry.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js"):
         web_files[script] = (script, "application/javascript")
     web_files["accounts.css"] = ("accounts.css", "text/css")
     web_files["sidebar.css"] = ("sidebar.css", "text/css")
     web_files["pochette.css"] = ("pochette.css", "text/css")
+    web_files["sonadump.css"] = ("sonadump.css", "text/css")
+    web_files["accueil.css"] = ("accueil.css", "text/css")
     web_files["vendor/supabase.js"] = ("vendor/supabase.js", "application/javascript")
     web_files["vendor/qrcode.js"] = ("vendor/qrcode.js", "application/javascript")
     for icon in ("icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "favicon-64.png"):

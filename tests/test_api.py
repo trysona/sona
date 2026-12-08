@@ -4,6 +4,7 @@ réglages, sans appel réseau réel (les providers sont remplacés par des faux)
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -42,11 +43,11 @@ def test_unauthenticated_requests_are_rejected(client):
 def test_settings_roundtrip(client):
     got = client.get("/settings", headers=AUTH)
     assert got.status_code == 200
-    assert got.json() == {"quality": "best", "format": "auto", "autoplay": True}
+    assert got.json() == {"quality": "best", "format": "auto", "autoplay": True, "sosie_enabled": False, "sosie_show_location": False}
 
     updated = client.put("/settings", headers=AUTH, json={"quality": "standard", "autoplay": False})
     assert updated.status_code == 200
-    assert updated.json() == {"quality": "standard", "format": "auto", "autoplay": False}
+    assert updated.json() == {"quality": "standard", "format": "auto", "autoplay": False, "sosie_enabled": False, "sosie_show_location": False}
 
     bad = client.put("/settings", headers=AUTH, json={"quality": "ultra"})
     assert bad.status_code == 400
@@ -119,3 +120,13 @@ def test_search_paginates_through_query_cache(client, monkeypatch):
     assert second.json()["query_id"] == query_id
 
     assert client.get("/search", headers=AUTH, params={"query_id": "unknown"}).status_code == 404
+
+
+def test_every_local_file_of_the_web_page_is_served(client):
+    """La liste servie sous /web/ est fermée : un script oublié reçoit la page à la place, et l'app plante."""
+    page = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    names = re.findall(r'<(?:script src|link rel="stylesheet" href)="([^":]+)"', page)
+    assert "app.js" in names
+    for name in names:
+        kind = client.get(f"/web/{name}").headers["content-type"]
+        assert not kind.startswith("text/html"), name

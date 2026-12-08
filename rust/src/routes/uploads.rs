@@ -164,6 +164,18 @@ pub(super) async fn erase(s: &AppState, row: &Upload) {
     }
 }
 
+/// Efface l'image choisie pour une playlist : copie de travail et messages Drivecord.
+/// Fiche écrite par Python : `{"token": …, "chunks": "<liste JSON des morceaux>"}`.
+pub(super) async fn erase_cover(s: &AppState, record: Option<&str>) {
+    let Some(saved) = record.and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok()) else { return };
+    if let Some(token) = saved["token"].as_str() {
+        let _ = std::fs::remove_file(s.settings.uploads_dir.join("cache").join(format!("pochette-{token}.jpg")));
+    }
+    if let (Some(storage), Some(chunks)) = (drivecord(s), saved["chunks"].as_str().and_then(|c| serde_json::from_str::<Vec<Chunk>>(c).ok())) {
+        storage.delete(&chunks).await;
+    }
+}
+
 fn quota(s: &AppState, c: &Caller) -> i64 {
     let mb = s.settings.upload_quota_mb;
     (if c.is_admin { mb.max(ADMIN_QUOTA_MB) } else { mb }) * 1024 * 1024

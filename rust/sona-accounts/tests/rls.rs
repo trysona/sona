@@ -386,3 +386,29 @@ async fn a_user_can_replace_only_their_own_avatar() {
     assert_eq!(sqlstate(&db.x(u(b), &upsert(a)).await.unwrap_err()), "42501");
     assert_eq!(db.count(u(b), "select 1 from storage.objects").await, 0);
 }
+
+// « Lui dire coucou » au sosie : rien ne révèle l'autre tant que la demande n'est pas acceptée.
+#[tokio::test]
+async fn sosie_hello_stays_anonymous_until_accepted() {
+    let db = db_or_skip!();
+    let a = db.named("alice").await;
+    let b = db.named("bruno").await;
+    let sent = db.q(Who::Service, &format!("select public.service_sosie_hello('{a}', '{b}') as s")).await.unwrap();
+    assert_eq!(sent[0]["s"], "pending");
+    for who in [a, b] {
+        let listed = db.q(u(who), "select * from public.list_friend_requests()").await.unwrap();
+        assert!(listed[0]["user_id"].is_null() && listed[0]["username"].is_null() && listed[0]["avatar_url"].is_null(), "{listed}");
+        assert_eq!(listed[0]["display_name"], "Sosie musical");
+        let direct = db.q(u(who), "select * from public.friendships").await.unwrap();
+        assert_eq!(direct.as_array().unwrap().len(), 0, "{direct}");
+    }
+    let seen = db.q(u(b), "select payload from public.notifications").await.unwrap();
+    assert!(!seen.to_string().contains(&a.to_string()), "{seen}");
+    // Dire coucou en retour : les deux ont accepté.
+    let back = db.q(Who::Service, &format!("select public.service_sosie_hello('{b}', '{a}') as s")).await.unwrap();
+    assert_eq!(back[0]["s"], "friends");
+    let friends = db.q(u(a), "select username from public.list_friends()").await.unwrap();
+    assert_eq!(friends[0]["username"], "bruno");
+    // Fonctions réservées au serveur.
+    assert!(db.x(u(a), &format!("select public.service_sosie_state('{a}', '{b}')")).await.is_err());
+}

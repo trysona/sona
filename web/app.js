@@ -68,6 +68,8 @@ function applyLook() {
   root.dataset.lyrblur = look.lyrBlur ? "on" : "off";
   root.dataset.shape = look.shape;
   root.dataset.menu = look.menu || (innerWidth >= 1200 ? "ouvert" : "rail");
+  root.dataset.bar = look.bar || "plein";
+  root.dataset.game = look.game && window.sonaDesktop ? "on" : "off";
   if (typeof Sidebar !== "undefined") Sidebar.applyMode?.();
 }
 function setLook(patch) {
@@ -149,7 +151,8 @@ if (desktop) {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = "desktop.css";
-  document.head.append(link);
+  // La v3 (menu plat, lecteur pleine largeur) vient après : elle remplace une partie de desktop.css.
+  document.head.append(link, Object.assign(document.createElement("link"), { rel: "stylesheet", href: "v3.css" }));
 }
 
 const SERVER = ((desktop && desktop.server) || $('meta[name="sona-server"]')?.content || "").replace(/\/$/, "");
@@ -175,6 +178,8 @@ const state = {
 };
 
 async function api(path, options = {}) {
+  // Un CD n'existe que sur ce PC : le serveur ne le connaît pas (écoutes, bibliothèque…).
+  if (/"source":"cd"/.test(options.body || "")) throw new Error("Ce titre est sur ton CD, pas sur Sona.");
   // Jeton renouvelé automatiquement par supabase-js : toujours valable ici.
   token = (await Sona.auth.accessToken()) || token;
   const res = await fetch(BASE + path, {
@@ -303,6 +308,10 @@ const icons = {
   expand: ic("M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"),
   // Écran qui brille : le bouton « Style immersif » (le lecteur flottant garde miniPlayer).
   immersive: ic("M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9h16V6zM8 19h8a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2zm4-12.1l1.15 2.45 2.45 1.15-2.45 1.15L12 14.1l-1.15-2.45L8.4 10.5l2.45-1.15z"),
+  image: ic("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.500l4-4 3.500 3.500 3-3 3.500 3.500V6zm10.500 1.500a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200z"),
+  barShape: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm2 8h12v2H6z"),
+  tack: ic("M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"),
+  gamepad: ic("M7.5 6h9a5.5 5.5 0 0 1 5.4 6.5l-.9 4.6a2.4 2.4 0 0 1-4.1 1.2L14.6 16H9.4l-2.3 2.3A2.4 2.4 0 0 1 3 17.1l-.9-4.6A5.5 5.5 0 0 1 7.5 6zM7 9v2H5v2h2v2h2v-2h2v-2H9V9zm8.5 1a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm2.5 2.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"),
   miniPlayer: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm8 6h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"),
   clock: ic("M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a1 1 0 0 1 1 1v4.6l3.2 1.9a1 1 0 1 1-1 1.7l-3.7-2.2A1 1 0 0 1 11 12V7a1 1 0 0 1 1-1z"),
   logo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10v4M9.5 6.5v11M13.5 9v6M17.5 11v2" stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none"/></svg>`,
@@ -837,6 +846,7 @@ async function route() {
     stats: viewStats, recent: viewRecent, radios: viewRadios, exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
+    ...(desktop?.cd ? { cd: viewCd } : {}),
   };
   const view = views[parts[0]] || viewHome;
   const token_ = (route.seq = (route.seq || 0) + 1);
@@ -871,6 +881,7 @@ async function route() {
   }
   const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content)?.textContent || "";
   nav.titles[hash] = title;
+  if (desktop) { pageBackdrop(content); pinButton(content); }
   $("#mhead .mh-title")?.replaceChildren(document.createTextNode(title));
   content.dispatchEvent(new Event("scroll"));
 }
@@ -1123,7 +1134,7 @@ async function viewHome() {
       href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
     }))),
     shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
-  ].join("");
+  ];
   setTimeout(() => {
     $("[data-install]")?.addEventListener("click", installApp);
     $("[data-install-close]")?.addEventListener("click", () => { store.set("sona.installDismissed", "1"); $("#install").replaceChildren(); });
@@ -1133,15 +1144,17 @@ async function viewHome() {
       playList(lists[key], +i, key === "recent" ? "Écoutés récemment" : "Exclus");
     }));
   });
+  const lives = `${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
+    ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}`;
+  const banners = `<div id="install">${installBanner()}</div><div id="resume">${resumeCard()}</div>${lives}`;
+  // L'application Windows a l'accueil v3 (accueil.js) : ses mixes et ses écoutes, puis les mêmes autres rangées.
+  if (desktop) return accueilV3({ name, mixes, recent: playsToTracks(recent, 36), top: banners, bottom: rows.slice(2).join("") });
   // Accueil « Classique » (v2.5) : des rangées, rien à apprendre.
   return page(`<header class="home-head"><h1 class="page-title">${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
       <div class="home-actions"><a class="btn ghost" href="#/party">${icons.headphones} Écoute ensemble</a>
         ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}</div></header>
-    <div id="install">${installBanner()}</div>
-    <div id="resume">${resumeCard()}</div>
-    ${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
-    ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}
-    ${rows || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
+    ${banners}
+    ${rows.join("") || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
 }
 
 /** Gros « pixels » blancs, en trois calques qui respirent à tour de rôle (trois animations par cover,
@@ -2179,6 +2192,12 @@ async function viewUserPlaylist(id) {
   setTimeout(() => {
     bindPageSearch({ tracks, name: p.name, opts: { ctx }, noun: "cette playlist", addTo: canAdd ? p : null });
     $("[data-pl-menu]")?.addEventListener("click", () => playlistMenu(p));
+    const art = desktop && p.is_owner && $(".hero-art");
+    if (art) {
+      art.classList.add("pickable");
+      art.title = "Choisir une image";
+      art.onclick = () => pickPlaylistCover(p);
+    }
     $("[data-import-report]")?.addEventListener("click", () => importReport(p));
   });
   const synced = p.origin_url && p.synced_at && SOURCE_NAMES[p.origin] ? `Synchronisée avec ${SOURCE_NAMES[p.origin]} ${since(p.synced_at)}` : "";
@@ -2207,6 +2226,10 @@ function playlistMenu(p) {
       loadSidebar(); route();
     } });
   }
+  if (desktop && p.is_owner) {
+    items.push({ icon: icons.image, label: "Choisir une image", sub: "Rangée sur Drivecord", run: () => pickPlaylistCover(p) });
+    if (p.custom_cover) items.push({ icon: icons.close, label: "Retirer mon image", run: () => removePlaylistCover(p) });
+  }
   if (p.is_owner) {
     items.push({ icon: VISIBILITY[p.visibility]?.[2] || icons.lock, label: `Visibilité : ${VISIBILITY[p.visibility]?.[0] || "Privée"}`, run: () => actionSheet("Qui peut la voir ?",
       Object.entries(VISIBILITY).map(([key, [label, sub, icon]]) => ({ icon, label, sub, checked: key === p.visibility, run: async () => {
@@ -2223,6 +2246,7 @@ function playlistMenu(p) {
     items.push({ icon: icons.trash, label: "Supprimer la playlist", danger: true, run: async () => {
       if (!(await confirmSheet(`Supprimer « ${p.name} » ?`, "Supprimer"))) return;
       await api(`/me/playlists/${p.id}`, { method: "DELETE" });
+      unpin(`#/playlist/${p.id}`);
       toast("Playlist supprimée"); loadSidebar(); go("#/library/playlists");
     } });
   }
@@ -2709,7 +2733,7 @@ function addToQueue(track) {
 
 /** Version d'un exclu choisie à la main dans le menu « Qualité » (sinon, selon les réglages). */
 const exclVersion = new Map();
-const streamUrl = (t) => `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
+const streamUrl = (t) => t.local_url || `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
   + `&quality=${encodeURIComponent(state.settings?.quality || "best")}`
   + (t.exclusive && exclVersion.has(t.source_id) ? `&version=${encodeURIComponent(exclVersion.get(t.source_id))}` : "");
 const OFFLINE_CACHE = "sona-offline-v1";
@@ -2977,7 +3001,7 @@ function renderTopbar() {
       <button class="tbtn small ${(remote ? remote.repeat && remote.repeat !== "off" : state.repeat) ? "on" : ""}" data-act="repeat" title="Répéter le titre">${icons.repeat}</button>
     </div>
     ${grip()}
-    ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" src="${esc(big(t.cover_url, 120))}" alt="">
+    ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" src="${esc(big(t.cover_url, desktop ? 600 : 120))}" alt="">
       <div class="meta" data-act="${remote ? "devices" : "open"}"><div class="t">${esc(t.title)}</div>
         <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : `${artistHtml(t)}${t.album ? ` — ${albumHtml(t)}` : ""}`}</div></div>
       <div class="progress" data-act="seek"><div class="fill" id="lcd-fill"></div></div>
@@ -2985,7 +3009,8 @@ function renderTopbar() {
       : `<div class="lcd idle"><span>${icons.note}</span></div>`}
     ${grip()}
     <div class="right-tools">
-      ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>` : ""}
+      ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>
+      <button class="tbtn small" data-act="shape" title="Forme du lecteur">${icons.barShape}</button>` : ""}
       <button class="tbtn small ${remote || otherDevices().length ? "on" : ""}" data-act="devices" title="Relais : tes appareils">${icons.devices}</button>
       ${t ? `<button class="tbtn small ${liked ? "on" : ""}" data-act="like" title="Bibliothèque">${liked ? icons.heartFill : icons.heart}</button>` : ""}
       <button class="tbtn small opt-2 ${panelTab() === "lyrics" ? "on" : ""}" data-act="lyrics" title="Paroles">${icons.quote}</button>
@@ -2995,12 +3020,14 @@ function renderTopbar() {
     </div>`;
   // La pochette en cours, très floue, teinte la barre (voir `.topbar::before`).
   bar.style.setProperty("--bar-cover", t?.cover_url ? `url("${big(t.cover_url, 120)}")` : "none");
+  if (desktop) barMix(bar, t?.cover_url);
   bar.onclick = (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (!act) return;
     if (act === "devices") return toggleDevices();
     if (act === "volume") return remoteDevice() ? null : volumeSheet();
     if (act === "tools") return toolsSheet();
+    if (act === "shape") return barShapeSheet();
     if (act === "mini") return desktop?.set("mini", !desk.mini);
     if (act === "toggle") toggle();
     if (act === "prev") prev();
@@ -3169,6 +3196,7 @@ function renderDrawer() {
   if (!el) return;
   if (!state.drawer) return;
   $$("[data-dtab]", el).forEach((b) => b.classList.toggle("on", b.dataset.dtab === state.drawer));
+  slideTabs($(".drawer-tabs", el), $("#drawer-body"));
   state.lastLyric = -1;
   if (!state.queue[state.index]) $("#drawer-body").innerHTML = `<p class="drawer-empty">Rien en lecture.</p>`;
   else if (state.drawer === "queue") renderQueue();
@@ -3555,7 +3583,7 @@ const livingBg = (() => {
   function sync() {
     const bg = $("#np .np-bg");
     const t = state.queue[state.index];
-    if (!bg || !t || !state.npOpen) return stop();
+    if (!bg || !t || !state.npOpen || look.game) return stop();
     if (!gl && !init()) return;
     if (canvas.parentNode !== bg) bg.append(canvas);
     // Le fond choisi dans le menu « Style immersif » ; « none » : la pochette floue seule.
@@ -3590,7 +3618,7 @@ const livingBg = (() => {
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   reduce.addEventListener?.("change", kick);
-  return { sync };
+  return { sync, extract };
 })();
 
 // ── Styles immersifs : réservés à l'app Sona pour Windows ───────────────────
@@ -3786,7 +3814,7 @@ const npSpectrum = (() => {
   }
   function kick() {
     if (raf) return;
-    if (npStyle() === "spectrum" && state.npOpen) raf = requestAnimationFrame(frame);
+    if (npStyle() === "spectrum" && state.npOpen && !look.game) raf = requestAnimationFrame(frame);
   }
   audio.addEventListener("play", kick);
   return { sync: kick };
@@ -3845,6 +3873,7 @@ function renderNowPlayingView() {
     </div>`;
   bindNowPlaying(np, t);
   bindNpVolume(np);
+  slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
   if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else renderLyrics(); }
@@ -3985,6 +4014,7 @@ function renderQueue() {
   const box = panelBox();
   // Seulement dans l'onglet « À suivre » : jamais par-dessus les paroles ou les crédits.
   if (!box || panelTab() !== "queue") return;
+  if (desktop && state.queueView === "history") return renderPlayHistory(box);
   const all = state.queue.map((t, i) => ({ t, i }));
   const cur = state.queue[state.index];
   const past = all.slice(Math.max(0, state.index - 3), state.index);
@@ -3997,7 +4027,7 @@ function renderQueue() {
         : kind === "next" ? `<button class="q-up" data-qup="${i}" title="Lire ensuite" aria-label="Lire ensuite">${icons.nextUp}</button><button class="q-x" data-qx="${i}" title="Retirer" aria-label="Retirer">${icons.close}</button><span class="q-grip" data-qgrip title="Glisser pour déplacer" aria-label="Déplacer">${dots}</span>` : ""}</span></div>`;
   const ending = state.index >= state.queue.length - 1
     ? `<p class="q-end">${icons.sparkles}<span>${state.station || state.settings?.autoplay !== false ? "La suite arrive toute seule (lecture automatique)." : "Rien après ce morceau."}</span></p>` : "";
-  box.innerHTML = `<div class="queue scroll">
+  box.innerHTML = `<div class="queue scroll">${desktop ? queueSwitch() : ""}
     <div class="q-head"><div><h3>À suivre</h3>${label ? `<p>${esc(label)}</p>` : ""}</div>${upcoming.length ? `<button class="q-clear" data-qclear>Vider</button>` : ""}</div>
     ${past.length ? `<div class="q-sec">Déjà écoutés</div>${past.map((r) => row(r, "past")).join("")}` : ""}
     ${cur ? `<div class="q-sec">En lecture</div>${row({ t: cur, i: state.index }, "now")}` : ""}
@@ -4006,6 +4036,8 @@ function renderQueue() {
     ${ending}</div>`;
   box.onclick = (e) => {
     if (box._dragged && Date.now() - box._dragged < 300) return;
+    const view = e.target.closest("[data-qview]")?.dataset.qview;
+    if (view) { state.queueView = view; return renderQueue(); }
     const x = e.target.closest("[data-qx]");
     if (x) { e.stopPropagation(); state.queue.splice(+x.dataset.qx, 1); renderQueue(); startConnect.now?.(); return; }
     const up = e.target.closest("[data-qup]");
@@ -5341,6 +5373,7 @@ function restoreResume() {
   try { saved = JSON.parse(store.get("sona.resume")); } catch {}
   if (!saved?.queue?.length || Date.now() - (saved.at || 0) > 14 * 86400e3) return;
   if (saved.who && saved.who !== account?.username) return; // la file d'un autre compte de cet appareil
+  if (saved.queue.some((x) => x.source === "cd")) return; // le disque a pu changer depuis
   const t = saved.queue[saved.index];
   if (!t) return;
   state.queue = saved.queue;
@@ -5354,6 +5387,7 @@ function restoreResume() {
       artwork: t.cover_url ? [{ src: big(t.cover_url, 512), sizes: "512x512", type: "image/jpeg" }] : [] });
   }
   renderTopbar();
+  if (state.drawer) renderDrawer(); // ouvert avant la reprise, il disait « Rien en lecture »
   loadLyrics(t);
 }
 
@@ -6598,9 +6632,10 @@ async function viewStats() {
   const seg = `<div class="segmented">${PERIODS.map(([k, label]) => `<button data-period="${k}" class="${k === period ? "on" : ""}">${label}</button>`).join("")}</div>`;
   $("#content").innerHTML = page(`<h1 class="page-title">Stats</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
   bindStatsControls();
-  const [r, live] = await Promise.all([
+  const [r, live, dump] = await Promise.all([
     api(`/stats?period=${period}&offset=${offset}&tz=${encodeURIComponent(tz())}`),
     api(`/stats/live?tz=${encodeURIComponent(tz())}`).catch(() => null),
+    api(`/stats/sonadump?tz=${encodeURIComponent(tz())}`).catch(() => null), // serveur pas à jour : pas de carte
   ]);
   const delta = r.previous_plays ? Math.round(((r.plays - r.previous_plays) / r.previous_plays) * 100) : null;
   const hourLabels = Array.from({ length: 24 }, (_, h) => (h % 6 === 0 ? `${h}h` : ""));
@@ -6613,10 +6648,12 @@ async function viewStats() {
       playList(tracks, Math.max(0, tracks.findIndex((t) => t.source_id === it.source_id)), `Top titres · ${r.label}`);
     }));
     $$("[data-recap]").forEach((b) => (b.onclick = () => openRecap(b.dataset.recap, -1)));
+    $("[data-sonadump]")?.addEventListener("click", (e) => openRecap("year", Number(e.currentTarget.dataset.sonadump)));
     $("[data-import-history]")?.addEventListener("click", importLastfmHistory);
   });
   const nowPlaying = live?.now_playing;
   return page(`<h1 class="page-title">Stats</h1>${seg}
+    ${dump?.available ? sdEntry(dump) : ""}
     <div class="period-nav">${period === "all" ? "" : `<button data-offset="-1" aria-label="Période précédente">${icons.left}</button>`}
       <span>${esc(r.label)}</span>${period !== "all" && offset < 0 ? `<button data-offset="1" aria-label="Période suivante">${icons.right}</button>` : "<i></i>"}</div>
     ${r.plays ? `
@@ -6640,7 +6677,7 @@ async function viewStats() {
       <div class="tiles">
         ${tile({ icon: icons.sparkles, title: "Ta semaine", subtitle: "Le récap de la semaine dernière", tone: "violet", data: 'data-recap="week"' })}
         ${tile({ icon: icons.calendar, title: "Ton mois", subtitle: "Le récap du mois dernier", tone: "blue", data: 'data-recap="month"' })}
-        ${tile({ icon: icons.trophy, title: "Ton année", subtitle: "Le récap de l'année dernière", tone: "orange", data: 'data-recap="year"' })}
+        ${dump?.available ? "" : tile({ icon: icons.trophy, title: "Ton année", subtitle: "Le récap de l'année dernière", tone: "orange", data: 'data-recap="year"' })}
       </div></section>
     ${live ? `<section class="section"><div class="section-head"><h2>En direct</h2><a class="more" href="#/recent">Écoutes récentes</a></div>
       <div class="live-card">
@@ -6696,6 +6733,7 @@ async function openRecap(period, offset) {
   try { r = await api(`/stats/recap?period=${period}&offset=${offset}&tz=${encodeURIComponent(tz())}`); }
   catch (e) { return toast(e.message); }
   if (!r.plays) return toast("Pas d'écoute sur cette période.");
+  if (period === "year" && r.sonadump) return openSonadump(r);
   const what = { week: "ta semaine", month: "ton mois", year: "ton année" }[period];
   const art = r.top_artists[0];
   const slides = [
@@ -7526,6 +7564,11 @@ async function viewSettings() {
       ${settings ? `<a class="set-row" data-quality><span class="set-text"><b>Qualité audio</b><small>${{ lossless: "Lossless (tes fichiers et exclus)", standard: "Standard (débit réduit)" }[settings.quality] || "Meilleure disponible"}</small></span>${icons.right}</a>` : ""}
     </div>
 
+    ${settings && !me.guest && settings.sosie_enabled !== undefined ? `<h3 class="set-head" id="sosie">Sosie musical</h3><div class="set-group">
+      ${toggleRow("sosie_enabled", "Trouver mon sosie musical", "Ton pourcentage de goûts en commun est comparé à d’autres utilisateurs qui ont aussi activé l’option. Ta ville approximative n’est montrée qu’à ton sosie, et seulement s’il a activé l’option lui aussi.", settings.sosie_enabled)}
+      ${toggleRow("sosie_show_location", "Montrer ma zone", "La grande ville la plus proche, jamais ton adresse, aux personnes dont tu es le sosie.", settings.sosie_show_location)}
+    </div>` : ""}
+
     <h3 class="set-head">Apparence</h3><div class="set-group">
       ${linkRow('href="#/appearance"', icons.sparkles, "Apparence", "Couleur, formes, menu et paroles")}
     </div>
@@ -7567,12 +7610,16 @@ async function viewSettings() {
 }
 
 function bindSettings() {
+  if (sessionStorage.getItem("sona.goSosie")) { // arrivé depuis le Sonadump
+    sessionStorage.removeItem("sona.goSosie");
+    $("#sosie")?.setAttribute("data-focus", ""); // masonry.js ouvre sa catégorie et y fait défiler
+  }
   $$("[data-setting]").forEach((input) => (input.onchange = async () => {
     const key = input.dataset.setting;
     const on = input.checked;
     haptic();
     try {
-      if (key === "autoplay") state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ autoplay: on }) });
+      if (["autoplay", "sosie_enabled", "sosie_show_location"].includes(key)) state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ [key]: on }) });
       // (les réglages de compte sont dans Réglages › Compte, Confidentialité et Services connectés)
     } catch (e) { input.checked = !on; toast(e.message); }
   }));
@@ -7662,6 +7709,7 @@ audio.addEventListener("ended", () => {
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
 async function explainPlaybackError(src) {
+  if (src.startsWith("https://cdaudio.localhost/")) return "Le CD n'est plus dans le lecteur, ou la piste est illisible";
   if (!navigator.onLine) return "Pas de connexion à internet";
   try {
     const res = await fetch(src, { headers: { Range: "bytes=0-0" } });
@@ -8194,6 +8242,85 @@ async function viewIphone() {
     <div id="iphone-root">${iphoneBody()}</div>`);
 }
 
+// ── CD audio (app Windows) ───────────────────────────────────────────────
+// L'app lit le disque (secteurs bruts) et sert chaque piste à la page (`local_url`) ; MusicBrainz donne les titres.
+
+/** Disque que MusicBrainz ne connaît pas, nommé à la main : titres et pochette repris du catalogue. */
+const cdNamed = (d) => { try { return JSON.parse(store.get(`sona.cd.${d.id}`)); } catch { return null; } };
+
+function cdInfo(d) {
+  const named = d.known ? null : cdNamed(d);
+  return named
+    ? { ...d, album: named.album, artist: named.artist, covers: [named.cover].filter(Boolean), named: true, tracks: d.tracks.map((t, i) => ({ ...t, ...named.tracks[i] })) }
+    : d;
+}
+
+function cdTracks(d) {
+  const cover = (d.covers || [])[0] || "";
+  return (d.tracks || []).map((t) => ({
+    source: "cd", source_id: `${d.id || d.drive}:${t.number}`, title: t.title, artist: t.artist || d.artist || "", album: d.album || "CD audio",
+    cover_url: cover, duration_seconds: t.seconds, track_number: t.number, local_url: t.url,
+  }));
+}
+
+/** Le même album que le disque : autant de pistes, chacune à quelques secondes près (le CD compte les blancs). */
+const cdSameTracks = (disc, tracks) => tracks.length === disc.length && tracks.every((t, i) => Math.abs((t.duration_seconds || 0) - disc[i].seconds) <= 6);
+
+async function cdName(d, q) {
+  const found = await api(`/search/albums?q=${encodeURIComponent(q)}&limit=8`);
+  for (const a of found) {
+    const album = await api(`/albums/${encodeURIComponent(a.source)}/${encodeURIComponent(a.source_id)}`).catch(() => null);
+    if (!album || !cdSameTracks(d.tracks, album.tracks || [])) continue;
+    store.set(`sona.cd.${d.id}`, JSON.stringify({
+      album: album.title, artist: album.artist, cover: album.cover_url,
+      tracks: album.tracks.map((t) => ({ title: t.title, artist: t.artist })),
+    }));
+    return true;
+  }
+  return false;
+}
+
+async function cdRefresh() {
+  const d = await desktop.cd(false).catch(() => null);
+  state.cd = d?.present ? d : null;
+  Sidebar.renderCd();
+  if (location.hash.startsWith("#/cd")) route();
+}
+
+async function viewCd() {
+  const read = await desktop.cd(true).catch(() => null);
+  const d = read?.present ? cdInfo(read) : read;
+  state.cd = d?.present ? d : null;
+  Sidebar.renderCd();
+  if (!state.cd) return page(`<h1 class="page-title">CD</h1>${empty(icons.disc, "Aucun CD dans le lecteur", "Insère un CD audio : il apparaît ici tout seul.")}`);
+  const tracks = cdTracks(d);
+  const total = tracks.reduce((n, t) => n + (t.duration_seconds || 0), 0);
+  setTimeout(() => {
+    $("#cd-all")?.addEventListener("click", () => playList(tracks, 0, d.album || "CD audio"));
+    $("#cd-find")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = $("#cd-q").value.trim();
+      if (!q) return;
+      const button = $("#cd-find button");
+      button.disabled = true;
+      try {
+        if (await cdName(d, q)) return route();
+        toast("Aucun album de ce nom n'a les mêmes pistes que ce disque.");
+      } catch (err) { toast(err.message); }
+      button.disabled = false;
+    });
+    $("#cd-forget")?.addEventListener("click", () => { store.set(`sona.cd.${d.id}`, null); route(); });
+    $("#cd-eject")?.addEventListener("click", () => desktop.cdEject(d.drive).catch((e) => toast(String(e))));
+  });
+  return page(`<div class="cd-head">${d.covers?.[0] ? `<img class="cd-cover" src="${esc(d.covers[0])}" alt="">` : ""}
+      <div><h1 class="page-title">${esc(d.album || "CD audio")}</h1>
+      <p class="page-sub">${esc(d.artist || (d.known || d.named ? "" : "Disque inconnu de MusicBrainz : les pistes gardent leur numéro."))} ${plural(tracks.length, "piste")} · ${minutesLabel(Math.round(total / 60))}</p>
+      <div class="cd-actions"><button class="btn" id="cd-all">${icons.play} Tout lire</button><button class="btn ghost" id="cd-eject">Éjecter</button>${d.named ? `<button class="btn ghost" id="cd-forget">Pas le bon album ?</button>` : ""}</div></div></div>
+    ${d.known || d.named || !d.id ? "" : `<form class="cd-find" id="cd-find"><label for="cd-q">Quel est ce disque ?</label>
+      <input id="cd-q" type="search" placeholder="Artiste et album" autocomplete="off"><button class="btn ghost" type="submit">Chercher</button></form>`}
+    ${trackTable(tracks, d.album || "CD audio", { showAlbum: false })}`);
+}
+
 function iphoneTargetDevice(m) {
   const reachable = (m.devices || []).filter((d) => d.connection !== "offline");
   if (iph.target && (m.devices || []).some((d) => d.udid === iph.target)) return (m.devices || []).find((d) => d.udid === iph.target);
@@ -8482,6 +8609,7 @@ function updatePill(u) {
 
 desktopInit();
 iphoneInit();
+if (desktop?.cd) { desktop.onCd(cdRefresh); cdRefresh(); }
 
 boot();
 

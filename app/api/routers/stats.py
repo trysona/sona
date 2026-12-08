@@ -5,6 +5,7 @@ import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
@@ -14,7 +15,7 @@ from app.db.repository import Play
 from app.providers.lastfm import ImportStatus, LastfmClient, import_history
 from app.providers.base import TrackInfo
 from app.providers.lastfm_auth import LastfmAuthError
-from app.services import artist_photos, presence
+from app.services import artist_photos, presence, sonadump, sosie
 from app.services import recap as recap_service
 from app.services import stats as stats_service
 
@@ -343,13 +344,38 @@ async def get_recap(
     """Récap en story (voir services/recap.py)."""
     if period not in ("week", "month", "year"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Période inconnue : {period}")
-    if offset >= 0:
-        # Comme un vrai Wrapped : le récap d'une période sort quand elle est finie.
+    today = datetime.now(stats_service.resolve_tz(tz)).date()
+    early = period == "year" and sonadump.is_open(deps.settings.sonadump_open_from, today, deps.is_admin)
+    if offset >= 0 and not early:
+        # Comme un vrai Wrapped : le récap d'une période sort quand elle est finie (sauf le Sonadump, dès décembre).
         raise HTTPException(status.HTTP_409_CONFLICT, recap_service.available_message(period))
     recap = await recap_service.compute(deps, deps.user_id, period, offset, tz)
     for key in ("top_artists", "top_tracks", "top_albums", "discoveries"):
         recap[key] = [asdict(item) for item in recap[key]]
     return recap
+
+
+@router.get("/stats/sonadump")
+async def get_sonadump(tz: str | None = Query(None), deps: ApiDeps = Depends(require_token)) -> dict:
+    """Le Sonadump est-il consultable, et avec quel `offset` demander le récap de l'année."""
+    today = datetime.now(stats_service.resolve_tz(tz)).date()
+    edition = sonadump.RECAP_EDITION
+    offset = edition["year"] - today.year
+    available = offset < 0 or sonadump.is_open(deps.settings.sonadump_open_from, today, deps.is_admin)
+    return {"available": available, "name": edition["name"], "year": edition["year"], "offset": min(offset, 0)}
+
+
+@router.post("/stats/sosie/hello")
+async def sosie_hello(deps: ApiDeps = Depends(require_token)) -> dict:
+    """« Lui dire coucou » : demande d'ami anonyme à mon sosie (le serveur seul sait qui c'est)."""
+    try:
+        state = await sosie.say_hello(deps)
+    except httpx.HTTPError as exc:  # quota d'envoi atteint ou service de comptes injoignable
+        logger.info("Coucou au sosie non envoyé : %s", exc)
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Impossible pour l'instant, réessaie plus tard.") from exc
+    if state is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de sosie pour l'instant.")
+    return {"state": state}
 
 
 async def lastfm_link(deps: ApiDeps) -> tuple[str | None, bool, bool]:

@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from app.api import limits
-from app.api.auth import require_token, is_owner
+from app.api.auth import get_deps, require_token, is_owner
 from app.api.routers import stream
 from app.api.schemas import (
     ImportFixIn,
@@ -34,7 +34,8 @@ from app.api.schemas import (
 from app.api.state import ApiDeps
 from app.db.repository import PLAYLIST_VISIBILITIES, Playlist
 from app.providers.base import TrackInfo
-from app.services import playlist_import, social
+from app.services import playlist_covers, playlist_import, social
+from app.services.discord_storage import StorageError
 from app.services.resolver import ResolutionError, source_from_url
 
 logger = logging.getLogger(__name__)
@@ -255,8 +256,60 @@ async def update_playlist(
 
 @router.delete("/{playlist_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_playlist(playlist_id: int, deps: ApiDeps = Depends(require_token)) -> None:
-    await _owned(deps, playlist_id)
+    playlist = await _owned(deps, playlist_id)
     await deps.repo.playlist_delete(deps.user_id, playlist_id)
+    await playlist_covers.remove(deps, playlist.custom_cover)
+
+
+@router.put("/{playlist_id}/cover", response_model=PlaylistOut)
+async def set_cover(
+    playlist_id: int, request: Request, deps: ApiDeps = Depends(limits.heavy("cover", 30))
+) -> PlaylistOut:
+    """Le corps de la requête est l'image elle-même."""
+    playlist = await _owned(deps, playlist_id)
+    if playlist_covers.storage_of(deps) is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Drivecord n'est pas configuré sur le serveur.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > playlist_covers.MAX_BYTES:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Image trop lourde (8 Mo maximum).")
+    try:
+        token, record = await playlist_covers.save(deps, bytes(data))
+    except playlist_covers.CoverError as exc:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(exc)) from exc
+    except StorageError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Drivecord n'a pas pris l'image : réessaie.") from exc
+    url = f"{str(request.base_url).rstrip('/')}/me/playlists/cover/{playlist_id}?k={token}"
+    await deps.repo.playlist_update(playlist_id, cover_url=url, custom_cover=record)
+    await playlist_covers.remove(deps, playlist.custom_cover)
+    return await _out(deps, await _owned(deps, playlist_id))
+
+
+@router.delete("/{playlist_id}/cover", response_model=PlaylistOut)
+async def remove_cover(playlist_id: int, deps: ApiDeps = Depends(require_token)) -> PlaylistOut:
+    playlist = await _owned(deps, playlist_id)
+    if playlist.custom_cover:
+        await deps.repo.playlist_update(playlist_id, cover_url=None, custom_cover=None)
+        await playlist_covers.remove(deps, playlist.custom_cover)
+    return await _out(deps, await _owned(deps, playlist_id))
+
+
+@router.get("/cover/{playlist_id}")
+async def get_cover(playlist_id: int, k: str = Query(..., max_length=64), deps: ApiDeps = Depends(get_deps)) -> Response:
+    """Sans jeton (une balise <img> n'en envoie pas) : le secret `k` en tient lieu."""
+    playlist = await deps.repo.playlist_by_id(playlist_id)
+    data = None
+    if playlist is not None and playlist.custom_cover:
+        try:
+            data = await playlist_covers.read(deps, playlist.custom_cover, k)
+        except StorageError:
+            data = None
+    if data is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Image introuvable.")
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.post("/{playlist_id}/tracks", response_model=PlaylistDetailOut)

@@ -49,6 +49,7 @@ mod search;
 mod sources;
 mod spotify;
 mod social;
+mod sonadump;
 mod stats;
 mod stream_health;
 mod vault;

@@ -56,6 +56,9 @@ async fn remove(State(s): State<AppState>, _: Internal, Path(uid): Path<String>)
         for row in repo::upload_list(&s.db, user_id).await.map_err(ApiError::internal)? {
             super::uploads::erase(&s, &row).await;
         }
+        for cover in repo::custom_covers(&s.db, user_id).await.map_err(ApiError::internal)? {
+            super::uploads::erase_cover(&s, Some(&cover)).await;
+        }
         repo::delete_user_data(&s.db, user_id).await.map_err(ApiError::internal)?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -77,16 +80,16 @@ async fn moderate(State(s): State<AppState>, _: Internal, Path((kind, reference,
         None => None,
     };
     let Some(owner) = owner else { return Err(ApiError::new(StatusCode::NOT_FOUND, "Propriétaire introuvable.")) };
-    let found = repo::playlist_get(&s.db, owner, id).await.map_err(ApiError::internal)?.is_some();
-    if !found {
+    let Some(playlist) = repo::playlist_get(&s.db, owner, id).await.map_err(ApiError::internal)? else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Playlist introuvable."));
-    }
+    };
     if action == "hide" {
         // Masquée : ses liens publics ne la montrent plus non plus.
         sqlx::query("UPDATE playlists SET visibility='private' WHERE id=? AND user_id=?").bind(id).bind(owner).execute(&s.db).await.map_err(ApiError::internal)?;
         sqlx::query("UPDATE share_links SET revoked=1 WHERE kind='playlist' AND ref=?").bind(id.to_string()).execute(&s.db).await.map_err(ApiError::internal)?;
     } else {
         repo::playlist_delete(&s.db, owner, id).await.map_err(ApiError::internal)?;
+        super::uploads::erase_cover(&s, playlist.custom_cover.as_deref()).await;
     }
     Ok(Json(json!({"ok": true})))
 }

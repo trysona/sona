@@ -280,4 +280,35 @@ mod tests {
         assert_eq!(source, "abcdefghijk");
         assert!(fix_with_link(&s, true, 1, 9, "https://example.com/x").await.is_err());
     }
+
+    /// Une image choisie survit à la resynchronisation, est annoncée à l'appli et part avec la playlist.
+    #[tokio::test]
+    async fn image_choisie_gardee_puis_effacee() {
+        use crate::import_playlist::{ExternalPlaylist, run_import_now};
+        let s = crate::app::tests::state("http://127.0.0.1:1").await;
+        let record = r#"{"token":"jeton-essai-rust","chunks":"[]"}"#;
+        sqlx::query("INSERT INTO playlists (id, user_id, name, cover_url, custom_cover, created_at, updated_at) VALUES (41, 80, 'P', 'moi', ?, 'x', 'x')").bind(record).execute(&s.db).await.unwrap();
+        sqlx::query("INSERT INTO playlist_import_items (playlist_id, position, origin_key, original, status, updated_at) VALUES (41, 0, 'spotify:x', ?, 'missing', 'x')")
+            .bind(r#"{"source":"spotify","source_id":"x","title":"T","artist":"A"}"#)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        // Un seul titre, déjà connu : la resynchronisation va au bout sans rien chercher en ligne.
+        let known = serde_json::from_str(r#"{"source":"spotify","source_id":"x","title":"T","artist":"A"}"#).unwrap();
+        let source = ExternalPlaylist { name: "P".into(), description: None, cover_url: Some("origine".into()), tracks: vec![known], note: None };
+        run_import_now(s.clone(), 41, None, true, Some(source)).await;
+        let (cover, state): (String, String) = sqlx::query_as("SELECT cover_url, import_status FROM playlists WHERE id=41").fetch_one(&s.db).await.unwrap();
+        assert_eq!((cover.as_str(), state.as_str()), ("moi", "done"));
+
+        let cache = s.settings.uploads_dir.join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let copy = cache.join("pochette-jeton-essai-rust.jpg");
+        std::fs::write(&copy, b"x").unwrap();
+        let app = crate::app::router(s.clone());
+        let (_, listed) = crate::app::tests::call(&app, "GET", "tok-ok", "/me/playlists", None).await;
+        assert!(listed.contains(r#""custom_cover":true"#), "{listed}");
+        let (status, _) = crate::app::tests::call(&app, "DELETE", "tok-ok", "/me/playlists/41", None).await;
+        assert_eq!(status.as_u16(), 204);
+        assert!(!copy.exists());
+    }
 }

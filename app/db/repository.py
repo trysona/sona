@@ -52,6 +52,8 @@ class UserSettings:
     # Lecture automatique : choisir un morceau envoie le son dans la foulée.
     # Désactivée, seul le bouton « Écouter » déclenche un envoi.
     autoplay: bool = True
+    sosie_enabled: bool = False
+    sosie_show_location: bool = False
 
 
 @dataclass(slots=True)
@@ -198,6 +200,8 @@ class Playlist:
     import_uncertain: int = 0
     import_added: int = 0
     synced_at: str | None = None
+    # Image choisie par la personne (JSON, voir services/playlist_covers).
+    custom_cover: str | None = None
     track_count: int = 0
     duration_seconds: int = 0
     # Pochettes des premiers morceaux : mosaïque quand la playlist n'a pas
@@ -268,7 +272,7 @@ class PlaylistEntry:
 _PLAYLIST_COLUMNS = (
     "id, user_id, name, description, cover_url, origin, origin_url, import_status, import_total, "
     "import_done, import_missing, import_error, visibility, created_at, updated_at, "
-    "import_uncertain, import_added, synced_at"
+    "import_uncertain, import_added, synced_at, custom_cover"
 )
 _PLAYLIST_TRACK_COLUMNS = (
     "source, source_id, title, artist, album, year, duration_seconds, cover_url, "
@@ -321,13 +325,90 @@ class Repository:
     async def get_settings(self, user_id: int) -> UserSettings:
         await self.ensure_user(user_id)
         cursor = await self._db.conn.execute(
-            "SELECT quality, format, notifications, autoplay FROM users WHERE user_id = ?",
+            "SELECT quality, format, notifications, autoplay, sosie_enabled, sosie_show_location FROM users WHERE user_id = ?",
             (user_id,),
         )
         row = await cursor.fetchone()
         return UserSettings(
-            row["quality"], row["format"], bool(row["notifications"]), bool(row["autoplay"])
+            row["quality"], row["format"], bool(row["notifications"]), bool(row["autoplay"]),
+            bool(row["sosie_enabled"]), bool(row["sosie_show_location"]),
         )
+
+    async def set_sosie(self, user_id: int, column: str, value: bool) -> None:
+        if column not in ("sosie_enabled", "sosie_show_location"):
+            raise ValueError(column)
+        await self.ensure_user(user_id)
+        await self._db.conn.execute(f"UPDATE users SET {column} = ? WHERE user_id = ?", (int(value), user_id))
+        await self._db.conn.commit()
+        if column == "sosie_enabled" and not value:
+            await self.sosie_purge(user_id)
+
+    # -- Sosie musical et Sonadump ----------------------------------------
+
+    async def sosie_candidates(self) -> list[tuple[int, str, bool]]:
+        """(user_id, uid, montre sa zone) des comptes qui participent : acceptés et partageant leurs écoutes."""
+        cursor = await self._db.conn.execute(
+            "SELECT u.user_id, l.uid, u.sosie_show_location FROM users u "
+            "JOIN app_accounts a ON a.user_id = u.user_id JOIN supabase_links l ON l.account_id = a.id "
+            "WHERE u.sosie_enabled = 1 AND a.status = 'approved' AND a.share_listening = 1 ORDER BY u.user_id, l.uid"
+        )
+        seen: dict[int, tuple[int, str, bool]] = {}
+        for r in await cursor.fetchall():
+            seen.setdefault(r["user_id"], (r["user_id"], r["uid"], bool(r["sosie_show_location"])))
+        return list(seen.values())
+
+    async def sosie_row(self, user_id: int):
+        cursor = await self._db.conn.execute("SELECT * FROM sosie_matches WHERE user_id = ?", (user_id,))
+        return await cursor.fetchone()
+
+    async def sosie_save(self, user_id: int, match_user_id: int | None, score: float, plays: int) -> None:
+        # Pas d'écriture si la personne s'est retirée pendant le calcul.
+        await self._db.conn.execute(
+            "INSERT OR REPLACE INTO sosie_matches (user_id, match_user_id, score, plays, computed_at) "
+            "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE user_id = ? AND sosie_enabled = 1)",
+            (user_id, match_user_id, score, plays, _now(), user_id),
+        )
+        await self._db.conn.commit()
+
+    async def sosie_forget(self, user_id: int) -> None:
+        await self._db.conn.execute("DELETE FROM sosie_matches WHERE user_id = ?", (user_id,))
+        await self._db.conn.commit()
+
+    async def sosie_purge(self, user_id: int) -> None:
+        """Retrait : mon résultat et ceux où j'apparais."""
+        await self._db.conn.execute("DELETE FROM sosie_matches WHERE user_id = ? OR match_user_id = ?", (user_id, user_id))
+        await self._db.conn.commit()
+
+    async def plays_count(self, user_id: int, start: str, end: str) -> int:
+        cursor = await self._db.conn.execute(
+            "SELECT COUNT(*) AS n FROM plays WHERE user_id=? AND played_at >= ? AND played_at < ?", (user_id, start, end)
+        )
+        return (await cursor.fetchone())["n"]
+
+    async def listening_seconds_by_user(self, start: str, end: str) -> dict[int, int]:
+        """Temps d'écoute de chaque compte actif sur la période (même règle que stats.seconds_of)."""
+        cursor = await self._db.conn.execute(
+            "SELECT user_id, SUM(COALESCE(NULLIF(listened_seconds, 0), NULLIF(duration_seconds, 0), 210)) AS s "
+            "FROM plays WHERE played_at >= ? AND played_at < ? GROUP BY user_id", (start, end)
+        )
+        return {r["user_id"]: r["s"] for r in await cursor.fetchall()}
+
+    async def artist_first_plays(self, artists: list[str], user_id: int) -> dict[str, dict[int, str]]:
+        """Première écoute de ces artistes (clés lower()) par chaque compte accepté qui partage ses écoutes."""
+        out: dict[str, dict[int, str]] = {}
+        for i in range(0, len(artists), 400):
+            chunk = artists[i:i + 400]
+            marks = ",".join("?" for _ in chunk)
+            cursor = await self._db.conn.execute(
+                f"SELECT lower(artist) AS k, user_id, MIN(played_at) AS first FROM plays "
+                f"WHERE lower(artist) IN ({marks}) AND (user_id = ? OR user_id IN "
+                f"(SELECT user_id FROM app_accounts WHERE status='approved' AND share_listening=1)) "
+                f"GROUP BY lower(artist), user_id",
+                (*chunk, user_id),
+            )
+            for r in await cursor.fetchall():
+                out.setdefault(r["k"], {})[r["user_id"]] = r["first"]
+        return out
 
     async def set_quality(self, user_id: int, quality: str) -> None:
         # Sans ligne existante, l'UPDATE ne toucherait rien : le réglage
@@ -814,6 +895,7 @@ class Repository:
     async def delete_user_data(self, user_id: int) -> None:
         """Supprime TOUT ce que le serveur musique garde sur la personne (le compte lui-même compris)."""
         conn = self._db.conn
+        await conn.execute("DELETE FROM sosie_matches WHERE user_id=? OR match_user_id=?", (user_id, user_id))
         await conn.execute("DELETE FROM playlist_import_items WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
         await conn.execute("DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id=?)", (user_id,))
         for table in self._USER_TABLES:
@@ -1464,7 +1546,7 @@ class Repository:
         allowed = {
             "name", "description", "cover_url", "import_status", "import_total",
             "import_done", "import_missing", "import_error", "visibility",
-            "import_uncertain", "import_added", "synced_at",
+            "import_uncertain", "import_added", "synced_at", "custom_cover",
         }
         unknown = set(fields) - allowed
         if unknown:

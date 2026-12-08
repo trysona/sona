@@ -430,6 +430,8 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
     ];
     if !replace {
         details.push(("name", Val::Text(Some(playlist.name.chars().take(200).collect()))));
+    } else if repo::playlist_by_id(&s.db, playlist_id).await.map_err(db_err)?.is_some_and(|p| p.custom_cover.is_some()) {
+        details.retain(|(column, _)| *column != "cover_url"); // la personne a choisi la sienne
     }
     repo::playlist_update_fields(&s.db, playlist_id, details).await.map_err(db_err)?;
 

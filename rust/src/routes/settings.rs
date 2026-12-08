@@ -21,6 +21,8 @@ struct Update {
     quality: Option<String>,
     format: Option<String>,
     autoplay: Option<bool>,
+    sosie_enabled: Option<bool>,
+    sosie_show_location: Option<bool>,
 }
 
 async fn update(
@@ -45,6 +47,16 @@ async fn update(
     }
     if let Some(a) = body.autoplay {
         repo::set_setting(db, c.user_id, "autoplay", a).await.map_err(ApiError::internal)?;
+    }
+    if let Some(on) = body.sosie_enabled {
+        repo::set_setting(db, c.user_id, "sosie_enabled", on).await.map_err(ApiError::internal)?;
+        if !on {
+            // Retrait : mon résultat et ceux où j'apparais.
+            sqlx::query("DELETE FROM sosie_matches WHERE user_id = ? OR match_user_id = ?").bind(c.user_id).bind(c.user_id).execute(db).await.map_err(ApiError::internal)?;
+        }
+    }
+    if let Some(on) = body.sosie_show_location {
+        repo::set_setting(db, c.user_id, "sosie_show_location", on).await.map_err(ApiError::internal)?;
     }
     read(State(s), Approved(c)).await
 }

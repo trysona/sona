@@ -59,6 +59,8 @@ pub(super) struct PlaylistOut {
     import_added: i64,
     synced_at: Option<String>,
     origin_url: Option<String>,
+    /// L'image a été choisie par la personne (elle peut la retirer).
+    custom_cover: bool,
 }
 
 impl PlaylistOut {
@@ -87,6 +89,7 @@ impl PlaylistOut {
             import_uncertain: p.import_uncertain,
             import_added: p.import_added,
             synced_at: p.synced_at,
+            custom_cover: p.custom_cover.is_some(),
         }
     }
 }
@@ -267,8 +270,9 @@ async fn update(
 
 async fn delete(State(s): State<AppState>, Approved(c): Approved, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
     let id = path_id(&id, "playlist_id")?;
-    owned(&s.db, c.user_id, id).await?;
+    let playlist = owned(&s.db, c.user_id, id).await?;
     repo::playlist_delete(&s.db, c.user_id, id).await.map_err(ApiError::internal)?;
+    super::uploads::erase_cover(&s, playlist.custom_cover.as_deref()).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

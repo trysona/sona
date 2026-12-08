@@ -1,0 +1,5848 @@
+name,country,lat,lon,country_name
+Abu Dhabi,AE,24.45,54.40,Émirats arabes unis
+Ajman,AE,25.40,55.48,Émirats arabes unis
+Al Ain City,AE,24.19,55.76,Émirats arabes unis
+Dubai,AE,25.08,55.31,Émirats arabes unis
+Fujairah,AE,25.12,56.34,Émirats arabes unis
+Jebel Ali,AE,25.00,55.11,Émirats arabes unis
+Musaffah,AE,24.36,54.48,Émirats arabes unis
+Ras Al Khaimah,AE,25.79,55.94,Émirats arabes unis
+Sharjah,AE,25.33,55.41,Émirats arabes unis
+Warīsān,AE,25.17,55.41,Émirats arabes unis
+Baghlān,AF,36.13,68.71,Afghanistan
+Bagrām,AF,34.97,69.27,Afghanistan
+Balkh,AF,36.76,66.90,Afghanistan
+Gardez,AF,33.60,69.23,Afghanistan
+Ghazni,AF,33.55,68.42,Afghanistan
+Herāt,AF,34.35,62.20,Afghanistan
+Jalālābād,AF,34.43,70.45,Afghanistan
+Kabul,AF,34.53,69.17,Afghanistan
+Kandahār,AF,31.61,65.71,Afghanistan
+Kunduz,AF,36.73,68.86,Afghanistan
+Mazār-e Sharīf,AF,36.71,67.11,Afghanistan
+Durrës,AL,41.32,19.45,Albanie
+Elbasan,AL,41.11,20.08,Albanie
+Tirana,AL,41.33,19.82,Albanie
+Vlorë,AL,40.47,19.48,Albanie
+Gyumri,AM,40.79,43.85,Arménie
+Yerevan,AM,40.18,44.51,Arménie
+Balombo,AO,-12.35,14.77,Angola
+Baía Farta,AO,-12.60,13.20,Angola
+Benfica,AO,-8.94,13.16,Angola
+Benguela,AO,-12.58,13.40,Angola
+Bocoio,AO,-12.47,14.14,Angola
+Cabinda,AO,-5.56,12.19,Angola
+Cacuaco,AO,-8.78,13.37,Angola
+Calumbo,AO,-9.15,13.42,Angola
+Camama,AO,-8.94,13.27,Angola
+Catchiungo,AO,-12.57,16.23,Angola
+Cazenga,AO,-8.84,13.28,Angola
+Caála,AO,-12.85,15.56,Angola
+Chitato,AO,-7.30,20.73,Angola
+Cuíto,AO,-12.38,16.93,Angola
+Dundo,AO,-7.37,20.82,Angola
+Gabela,AO,-10.85,14.38,Angola
+Golfe,AO,-8.87,13.26,Angola
+Hoji ya Henda,AO,-8.81,13.29,Angola
+Huambo,AO,-12.78,15.74,Angola
+Ingombota,AO,-8.82,13.23,Angola
+Kikolo,AO,-8.78,13.33,Angola
+Kilamba,AO,-8.85,13.28,Angola
+Kima Kieza,AO,-8.83,13.30,Angola
+Lobito,AO,-12.36,13.54,Angola
+Luanda,AO,-8.84,13.23,Angola
+Lubango,AO,-14.92,13.49,Angola
+Lucapa,AO,-8.42,20.74,Angola
+Luena,AO,-11.78,19.92,Angola
+Maianga,AO,-8.85,13.24,Angola
+Malanje,AO,-9.54,16.34,Angola
+Mbanza Kongo,AO,-6.27,14.24,Angola
+Menongue,AO,-14.66,17.69,Angola
+Mossamedes,AO,-15.20,12.15,Angola
+Mulenvos,AO,-8.87,13.33,Angola
+N'dalatando,AO,-9.30,14.91,Angola
+Navegantes,AO,-12.59,13.39,Angola
+Nova Vida,AO,-8.91,13.22,Angola
+Ondjiva,AO,-17.07,15.73,Angola
+Panguíla,AO,-8.69,13.45,Angola
+Ramiros,AO,-9.06,13.05,Angola
+Rangel,AO,-8.83,13.26,Angola
+Samba,AO,-8.88,13.20,Angola
+Sambizanga,AO,-8.79,13.28,Angola
+Saurimo,AO,-9.66,20.39,Angola
+Soyo,AO,-6.13,12.37,Angola
+Sumbe,AO,-11.21,13.84,Angola
+Talatona,AO,-8.92,13.19,Angola
+Uíge,AO,-7.61,15.06,Angola
+Viana,AO,-8.91,13.37,Angola
+Vila Flor,AO,-8.98,13.31,Angola
+Zango,AO,-9.01,13.38,Angola
+Avellaneda,AR,-34.66,-58.37,Argentine
+Bahía Blanca,AR,-38.72,-62.27,Argentine
+Berazategui,AR,-34.77,-58.21,Argentine
+Buenos Aires,AR,-34.61,-58.38,Argentine
+Castelar,AR,-34.65,-58.64,Argentine
+Catamarca,AR,-28.47,-65.79,Argentine
+Comodoro Rivadavia,AR,-45.86,-67.49,Argentine
+Concordia,AR,-31.39,-58.02,Argentine
+Corrientes,AR,-27.47,-58.83,Argentine
+Córdoba,AR,-31.41,-64.19,Argentine
+Ezeiza,AR,-34.85,-58.52,Argentine
+Formosa,AR,-26.18,-58.17,Argentine
+Isidro Casanova,AR,-34.70,-58.59,Argentine
+Ituzaingó,AR,-27.59,-56.69,Argentine
+José C. Paz,AR,-34.52,-58.77,Argentine
+La Plata,AR,-34.92,-57.95,Argentine
+La Rioja,AR,-29.41,-66.86,Argentine
+Laferrere,AR,-34.75,-58.58,Argentine
+Lanús,AR,-34.71,-58.39,Argentine
+Lomas de Zamora,AR,-34.76,-58.40,Argentine
+Mar del Plata,AR,-38.00,-57.56,Argentine
+Mendoza,AR,-32.89,-68.85,Argentine
+Merlo,AR,-34.67,-58.73,Argentine
+Moreno,AR,-34.63,-58.79,Argentine
+Neuquén,AR,-38.95,-68.06,Argentine
+Paraná,AR,-31.73,-60.53,Argentine
+Posadas,AR,-27.39,-55.92,Argentine
+Quilmes,AR,-34.72,-58.25,Argentine
+Rawson,AR,-31.58,-68.54,Argentine
+Resistencia,AR,-27.46,-58.99,Argentine
+Rosario,AR,-32.95,-60.64,Argentine
+Río Cuarto,AR,-33.13,-64.35,Argentine
+Salta,AR,-24.81,-65.42,Argentine
+San Juan,AR,-31.54,-68.53,Argentine
+San Justo,AR,-34.68,-58.56,Argentine
+San Luis,AR,-33.29,-66.32,Argentine
+San Miguel,AR,-34.54,-58.71,Argentine
+San Miguel de Tucumán,AR,-26.82,-65.21,Argentine
+San Nicolás de los Arroyos,AR,-33.33,-60.21,Argentine
+San Rafael,AR,-34.62,-68.33,Argentine
+San Salvador de Jujuy,AR,-24.19,-65.29,Argentine
+Santa Fe,AR,-31.65,-60.71,Argentine
+Santa Rosa,AR,-36.62,-64.29,Argentine
+Santiago del Estero,AR,-27.80,-64.26,Argentine
+Tandil,AR,-37.33,-59.14,Argentine
+Graz,AT,47.07,15.44,Autriche
+Innsbruck,AT,47.26,11.39,Autriche
+Klagenfurt am Wörthersee,AT,46.62,14.31,Autriche
+Linz,AT,48.31,14.29,Autriche
+Salzburg,AT,47.80,13.04,Autriche
+Vienne,AT,48.21,16.37,Autriche
+Adelaide,AU,-34.93,138.60,Australie
+Ballarat,AU,-37.57,143.85,Australie
+Bendigo,AU,-36.76,144.28,Australie
+Brisbane,AU,-27.47,153.03,Australie
+Cairns,AU,-16.92,145.77,Australie
+Canberra,AU,-35.28,149.13,Australie
+Central Coast,AU,-33.43,151.37,Australie
+Darwin,AU,-12.46,130.84,Australie
+Geelong,AU,-38.15,144.36,Australie
+Gold Coast,AU,-28.00,153.43,Australie
+Hobart,AU,-42.88,147.33,Australie
+Logan City,AU,-27.64,153.11,Australie
+Mandurah,AU,-32.53,115.72,Australie
+Melbourne,AU,-37.81,144.96,Australie
+Newcastle,AU,-32.93,151.78,Australie
+Perth,AU,-31.95,115.86,Australie
+Sunshine Coast,AU,-26.66,153.08,Australie
+Sydney,AU,-33.87,151.21,Australie
+Toowoomba,AU,-27.56,151.95,Australie
+Townsville,AU,-19.27,146.81,Australie
+Wollongong,AU,-34.42,150.89,Australie
+Baku,AZ,40.38,49.89,Azerbaïdjan
+Ganja,AZ,40.68,46.36,Azerbaïdjan
+Khirdalan,AZ,40.45,49.76,Azerbaïdjan
+Mingachevir,AZ,40.76,47.06,Azerbaïdjan
+Sumgayit,AZ,40.59,49.67,Azerbaïdjan
+Yevlakh,AZ,40.62,47.15,Azerbaïdjan
+Banja Luka,BA,44.78,17.21,Bosnie-Herzégovine
+Mostar,BA,43.34,17.81,Bosnie-Herzégovine
+Sarajevo,BA,43.85,18.36,Bosnie-Herzégovine
+Tuzla,BA,44.54,18.67,Bosnie-Herzégovine
+Zenica,BA,44.20,17.90,Bosnie-Herzégovine
+Ashuganj City,BD,24.04,91.01,Bangladesh
+Bagerhat,BD,22.66,89.79,Bangladesh
+Barishal,BD,22.70,90.37,Bangladesh
+Bhairab Bāzār,BD,24.05,90.98,Bangladesh
+Bhatara,BD,23.80,90.45,Bangladesh
+Bogura,BD,24.85,89.37,Bangladesh
+Brāhmanbāria,BD,23.97,91.11,Bangladesh
+Chattogram,BD,22.34,91.83,Bangladesh
+Chāndpur,BD,23.23,90.65,Bangladesh
+Comilla,BD,23.46,91.19,Bangladesh
+Cox’s Bāzār,BD,21.44,92.01,Bangladesh
+Dhaka,BD,23.71,90.41,Bangladesh
+Dinajpur,BD,25.63,88.64,Bangladesh
+Farīdpur,BD,23.61,89.84,Bangladesh
+Gazipur,BD,24.00,90.42,Bangladesh
+Gulshan,BD,23.79,90.41,Bangladesh
+Hāthazāri,BD,22.51,91.81,Bangladesh
+Jamālpur,BD,24.92,89.95,Bangladesh
+Jessore,BD,23.17,89.21,Bangladesh
+Kafrul,BD,23.79,90.37,Bangladesh
+Kaliakair,BD,24.07,90.22,Bangladesh
+Karnaphuli,BD,22.69,92.23,Bangladesh
+Khulna,BD,22.81,89.56,Bangladesh
+Kushtia,BD,23.90,89.12,Bangladesh
+Kāsipur,BD,23.61,90.48,Bangladesh
+Maijdi,BD,22.87,91.10,Bangladesh
+Mohammadpur,BD,24.90,88.53,Bangladesh
+Motijheel,BD,23.73,90.42,Bangladesh
+Mymensingh,BD,24.76,90.41,Bangladesh
+Nagar Naluākot,BD,24.16,90.77,Bangladesh
+Narayanganj,BD,23.61,90.50,Bangladesh
+Narsingdi,BD,23.92,90.72,Bangladesh
+Natore,BD,24.41,88.99,Bangladesh
+Nawābganj,BD,24.59,88.27,Bangladesh
+Nāgarpur,BD,24.06,89.88,Bangladesh
+Paltan,BD,23.74,90.41,Bangladesh
+Puthia,BD,24.37,88.83,Bangladesh
+Pābna,BD,24.01,89.24,Bangladesh
+Pār Naogaon,BD,24.80,88.95,Bangladesh
+Rajshahi,BD,24.37,88.60,Bangladesh
+Rangamati,BD,22.64,92.19,Bangladesh
+Rangpur,BD,25.75,89.25,Bangladesh
+Saidpur,BD,25.78,88.89,Bangladesh
+Savar,BD,23.85,90.25,Bangladesh
+Sherpur,BD,25.02,90.02,Bangladesh
+Shibganj,BD,25.00,89.32,Bangladesh
+Shāhzādpur,BD,24.18,89.60,Bangladesh
+Sirajganj,BD,24.46,89.71,Bangladesh
+Sonārgaon,BD,23.65,90.62,Bangladesh
+Sylhet,BD,24.90,91.87,Bangladesh
+Sātkhira,BD,22.71,89.07,Bangladesh
+Tangail,BD,24.25,89.92,Bangladesh
+Thākurgaon,BD,26.03,88.47,Bangladesh
+Tungi,BD,23.89,90.40,Bangladesh
+Tungipara,BD,22.90,89.90,Bangladesh
+Anderlecht,BE,50.84,4.31,Belgique
+Antwerp,BE,51.22,4.40,Belgique
+Brugge,BE,51.21,3.22,Belgique
+Bruxelles,BE,50.85,4.35,Belgique
+Charleroi,BE,50.41,4.44,Belgique
+Gent,BE,51.05,3.72,Belgique
+Leuven,BE,50.88,4.70,Belgique
+Liège,BE,50.63,5.57,Belgique
+Namur,BE,50.47,4.87,Belgique
+Schaerbeek,BE,50.87,4.38,Belgique
+Banfora,BF,10.64,-4.75,Burkina Faso
+Bobo-Dioulasso,BF,11.18,-4.29,Burkina Faso
+Kaya,BF,13.09,-1.08,Burkina Faso
+Koudougou,BF,12.25,-2.37,Burkina Faso
+Ouagadougou,BF,12.37,-1.53,Burkina Faso
+Ouahigouya,BF,13.58,-2.42,Burkina Faso
+Saaba,BF,12.37,-1.41,Burkina Faso
+Burgas,BG,42.51,27.47,Bulgarie
+Plovdiv,BG,42.15,24.75,Bulgarie
+Ruse,BG,43.85,25.95,Bulgarie
+Sofia,BG,42.70,23.32,Bulgarie
+Stara Zagora,BG,42.43,25.64,Bulgarie
+Varna,BG,43.22,27.91,Bulgarie
+Al Muharraq,BH,26.26,50.61,Bahreïn
+Ar Rifā‘,BH,26.13,50.55,Bahreïn
+Madīnat Ḩamad,BH,26.12,50.51,Bahreïn
+Manama,BH,26.23,50.59,Bahreïn
+Bujumbura,BI,-3.38,29.36,Burundi
+Abomey,BJ,7.18,1.99,Bénin
+Abomey-Calavi,BJ,6.45,2.36,Bénin
+Cotonou,BJ,6.37,2.42,Bénin
+Godomè,BJ,6.39,2.35,Bénin
+Parakou,BJ,9.34,2.63,Bénin
+Porto-Novo,BJ,6.50,2.60,Bénin
+Cochabamba,BO,-17.38,-66.16,Bolivie
+La Paz,BO,-16.50,-68.15,Bolivie
+Oruro,BO,-17.97,-67.09,Bolivie
+Potosí,BO,-19.58,-65.75,Bolivie
+Quillacollo,BO,-17.39,-66.28,Bolivie
+Sacaba,BO,-17.40,-66.04,Bolivie
+Santa Cruz de la Sierra,BO,-17.79,-63.18,Bolivie
+Sucre,BO,-19.03,-65.26,Bolivie
+Tarija,BO,-21.54,-64.73,Bolivie
+Abaetetuba,BR,-1.72,-48.88,Brésil
+Abreu e Lima,BR,-7.91,-34.90,Brésil
+Alagoinhas,BR,-12.14,-38.42,Brésil
+Almirante Tamandaré,BR,-25.32,-49.31,Brésil
+Altamira,BR,-3.20,-52.21,Brésil
+Alvorada,BR,-30.00,-51.08,Brésil
+Americana,BR,-22.74,-47.33,Brésil
+Ananindeua,BR,-1.37,-48.37,Brésil
+Angra dos Reis,BR,-23.01,-44.32,Brésil
+Anápolis,BR,-16.33,-48.95,Brésil
+Aparecida de Goiânia,BR,-16.82,-49.24,Brésil
+Apucarana,BR,-23.55,-51.46,Brésil
+Aracaju,BR,-10.91,-37.07,Brésil
+Araguari,BR,-18.65,-48.19,Brésil
+Araguaína,BR,-7.19,-48.21,Brésil
+Arapiraca,BR,-9.75,-36.66,Brésil
+Arapongas,BR,-23.42,-51.42,Brésil
+Araraquara,BR,-21.79,-48.18,Brésil
+Araras,BR,-22.36,-47.38,Brésil
+Araruama,BR,-22.87,-42.34,Brésil
+Araucária,BR,-25.59,-49.41,Brésil
+Araxá,BR,-19.59,-46.94,Brésil
+Araçatuba,BR,-21.21,-50.43,Brésil
+Assis,BR,-22.66,-50.41,Brésil
+Atibaia,BR,-23.12,-46.55,Brésil
+Açailândia,BR,-4.95,-47.50,Brésil
+Bacabal,BR,-4.23,-44.78,Brésil
+Bagé,BR,-31.33,-54.11,Brésil
+Balneário Camboriú,BR,-26.99,-48.63,Brésil
+Balsas,BR,-7.53,-46.04,Brésil
+Barbacena,BR,-21.23,-43.77,Brésil
+Barcarena,BR,-1.51,-48.63,Brésil
+Barra Mansa,BR,-22.54,-44.17,Brésil
+Barra da Tijuca,BR,-23.00,-43.37,Brésil
+Barra do Piraí,BR,-22.47,-43.83,Brésil
+Barreiras,BR,-12.15,-44.99,Brésil
+Barretos,BR,-20.56,-48.57,Brésil
+Barueri,BR,-23.51,-46.88,Brésil
+Bauru,BR,-22.31,-49.06,Brésil
+Belford Roxo,BR,-22.76,-43.40,Brésil
+Belo Horizonte,BR,-19.92,-43.94,Brésil
+Belém,BR,-1.46,-48.50,Brésil
+Bento Gonçalves,BR,-29.17,-51.52,Brésil
+Betim,BR,-19.97,-44.20,Brésil
+Birigui,BR,-21.29,-50.34,Brésil
+Blumenau,BR,-26.92,-49.07,Brésil
+Boa Vista,BR,2.82,-60.67,Brésil
+Botucatu,BR,-22.89,-48.45,Brésil
+Bragança,BR,-1.05,-46.77,Brésil
+Bragança Paulista,BR,-22.95,-46.54,Brésil
+Brasília,BR,-15.78,-47.93,Brésil
+Breves,BR,-1.68,-50.48,Brésil
+Brusque,BR,-27.10,-48.91,Brésil
+Cabo Frio,BR,-22.89,-42.03,Brésil
+Cabo de Santo Agostinho,BR,-8.29,-35.03,Brésil
+Cachoeirinha,BR,-29.95,-51.09,Brésil
+Cachoeiro de Itapemirim,BR,-20.85,-41.11,Brésil
+Caieiras,BR,-23.36,-46.74,Brésil
+Camaragibe,BR,-8.02,-34.98,Brésil
+Camaçari,BR,-12.70,-38.32,Brésil
+Camboriú,BR,-27.03,-48.65,Brésil
+Cambé,BR,-23.28,-51.28,Brésil
+Cametá,BR,-2.24,-49.50,Brésil
+Campina Grande,BR,-7.23,-35.88,Brésil
+Campinas,BR,-22.91,-47.06,Brésil
+Campo Grande,BR,-20.44,-54.65,Brésil
+Campo Largo,BR,-25.46,-49.53,Brésil
+Campo Mourão,BR,-24.04,-52.38,Brésil
+Campos dos Goytacazes,BR,-21.75,-41.33,Brésil
+Canoas,BR,-29.92,-51.18,Brésil
+Caraguatatuba,BR,-23.62,-45.41,Brésil
+Carapicuíba,BR,-23.52,-46.84,Brésil
+Cariacica,BR,-20.26,-40.42,Brésil
+Caruaru,BR,-8.28,-35.98,Brésil
+Cascavel,BR,-24.96,-53.46,Brésil
+Castanhal,BR,-1.29,-47.93,Brésil
+Catalão,BR,-18.17,-47.95,Brésil
+Catanduva,BR,-21.14,-48.97,Brésil
+Caucaia,BR,-3.74,-38.65,Brésil
+Caxias,BR,-4.86,-43.36,Brésil
+Caxias do Sul,BR,-29.17,-51.18,Brésil
+Caçapava,BR,-23.10,-45.71,Brésil
+Ceilândia,BR,-15.81,-48.13,Brésil
+Chapecó,BR,-27.10,-52.62,Brésil
+Codó,BR,-4.46,-43.89,Brésil
+Colatina,BR,-19.54,-40.63,Brésil
+Colombo,BR,-25.29,-49.22,Brésil
+Conselheiro Lafaiete,BR,-20.66,-43.79,Brésil
+Contagem,BR,-19.93,-44.05,Brésil
+Coronel Fabriciano,BR,-19.52,-42.63,Brésil
+Cotia,BR,-23.60,-46.92,Brésil
+Crato,BR,-7.23,-39.41,Brésil
+Criciúma,BR,-28.68,-49.37,Brésil
+Cubatão,BR,-23.89,-46.43,Brésil
+Cuiabá,BR,-15.60,-56.10,Brésil
+Curitiba,BR,-25.43,-49.27,Brésil
+Diadema,BR,-23.69,-46.62,Brésil
+Divinópolis,BR,-20.14,-44.89,Brésil
+Dourados,BR,-22.22,-54.81,Brésil
+Duque de Caxias,BR,-22.79,-43.31,Brésil
+Embu das Artes,BR,-23.65,-46.85,Brésil
+Eunápolis,BR,-16.38,-39.58,Brésil
+Fazenda Rio Grande,BR,-25.66,-49.31,Brésil
+Feira de Santana,BR,-12.27,-38.97,Brésil
+Ferraz de Vasconcelos,BR,-23.54,-46.37,Brésil
+Florianópolis,BR,-27.60,-48.55,Brésil
+Formosa,BR,-15.54,-47.33,Brésil
+Fortaleza,BR,-3.72,-38.54,Brésil
+Foz do Iguaçu,BR,-25.55,-54.59,Brésil
+Franca,BR,-20.54,-47.40,Brésil
+Francisco Beltrão,BR,-26.08,-53.05,Brésil
+Francisco Morato,BR,-23.28,-46.75,Brésil
+Franco da Rocha,BR,-23.32,-46.73,Brésil
+Gama,BR,-16.03,-48.07,Brésil
+Garanhuns,BR,-8.88,-36.50,Brésil
+Goiânia,BR,-16.68,-49.25,Brésil
+Governador Valadares,BR,-18.85,-41.95,Brésil
+Gravataí,BR,-29.94,-50.99,Brésil
+Guarapari,BR,-20.67,-40.50,Brésil
+Guarapuava,BR,-25.39,-51.47,Brésil
+Guaratinguetá,BR,-22.82,-45.19,Brésil
+Guarujá,BR,-23.99,-46.26,Brésil
+Guarulhos,BR,-23.46,-46.53,Brésil
+Guará,BR,-15.81,-47.97,Brésil
+Hortolândia,BR,-22.86,-47.22,Brésil
+Ibirité,BR,-20.02,-44.06,Brésil
+Igarassu,BR,-7.83,-34.91,Brésil
+Ilhéus,BR,-14.80,-39.03,Brésil
+Imperatriz,BR,-5.53,-47.49,Brésil
+Indaiatuba,BR,-23.09,-47.21,Brésil
+Ipatinga,BR,-19.47,-42.54,Brésil
+Ipojuca,BR,-8.40,-35.06,Brésil
+Itabaiana,BR,-10.69,-37.43,Brésil
+Itabira,BR,-19.62,-43.23,Brésil
+Itaboraí,BR,-22.74,-42.86,Brésil
+Itabuna,BR,-14.79,-39.28,Brésil
+Itacoatiara,BR,-3.14,-58.44,Brésil
+Itaguaí,BR,-22.85,-43.78,Brésil
+Itaituba,BR,-4.28,-55.98,Brésil
+Itajaí,BR,-26.91,-48.66,Brésil
+Itanhaém,BR,-24.18,-46.79,Brésil
+Itapecerica da Serra,BR,-23.72,-46.85,Brésil
+Itaperuna,BR,-21.20,-41.89,Brésil
+Itapetininga,BR,-23.59,-48.05,Brésil
+Itapevi,BR,-23.55,-46.93,Brésil
+Itapipoca,BR,-3.49,-39.58,Brésil
+Itaquaquecetuba,BR,-23.49,-46.35,Brésil
+Itatiba,BR,-23.01,-46.84,Brésil
+Itu,BR,-23.26,-47.30,Brésil
+Ituiutaba,BR,-18.97,-49.46,Brésil
+Itumbiara,BR,-18.42,-49.22,Brésil
+Jaboatão dos Guararapes,BR,-8.11,-35.01,Brésil
+Jacareí,BR,-23.31,-45.97,Brésil
+Jandira,BR,-23.53,-46.90,Brésil
+Japeri,BR,-22.64,-43.65,Brésil
+Jaraguá do Sul,BR,-26.49,-49.07,Brésil
+Jardim Presidente Dutra,BR,-23.43,-46.43,Brésil
+Jataí,BR,-17.88,-51.72,Brésil
+Jaú,BR,-22.30,-48.56,Brésil
+Jequié,BR,-13.86,-40.09,Brésil
+Ji Paraná,BR,-10.89,-61.95,Brésil
+Joinville,BR,-26.30,-48.85,Brésil
+João Pessoa,BR,-7.12,-34.86,Brésil
+Juazeiro,BR,-9.41,-40.50,Brésil
+Juazeiro do Norte,BR,-7.21,-39.32,Brésil
+Juiz de Fora,BR,-21.76,-43.35,Brésil
+Jundiaí,BR,-23.19,-46.88,Brésil
+Lagarto,BR,-10.92,-37.65,Brésil
+Lages,BR,-27.82,-50.33,Brésil
+Lauro de Freitas,BR,-12.89,-38.33,Brésil
+Lavras,BR,-21.25,-45.00,Brésil
+Leme,BR,-22.19,-47.39,Brésil
+Limeira,BR,-22.56,-47.40,Brésil
+Linhares,BR,-19.39,-40.07,Brésil
+Londrina,BR,-23.31,-51.16,Brésil
+Luis Eduardo Magalhães,BR,-12.09,-45.79,Brésil
+Luziânia,BR,-16.25,-47.95,Brésil
+Macapá,BR,0.04,-51.07,Brésil
+Macaé,BR,-22.38,-41.78,Brésil
+Maceió,BR,-9.67,-35.74,Brésil
+Magé,BR,-22.65,-43.04,Brésil
+Mairiporã,BR,-23.32,-46.59,Brésil
+Manacapuru,BR,-3.30,-60.62,Brésil
+Manaus,BR,-3.10,-60.02,Brésil
+Marabá,BR,-5.38,-49.13,Brésil
+Maracanaú,BR,-3.88,-38.63,Brésil
+Maranguape,BR,-3.89,-38.69,Brésil
+Maricá,BR,-22.92,-42.82,Brésil
+Maringá,BR,-23.43,-51.94,Brésil
+Marituba,BR,-1.36,-48.34,Brésil
+Marília,BR,-22.21,-49.95,Brésil
+Mauá,BR,-23.67,-46.46,Brésil
+Mogi Guaçu,BR,-22.37,-46.95,Brésil
+Mogi das Cruzes,BR,-23.52,-46.19,Brésil
+Montes Claros,BR,-16.73,-43.86,Brésil
+Mossoró,BR,-5.19,-37.34,Brésil
+Muriaé,BR,-21.13,-42.37,Brésil
+Natal,BR,-5.79,-35.21,Brésil
+Nilópolis,BR,-22.81,-43.41,Brésil
+Niterói,BR,-22.88,-43.10,Brésil
+Nossa Senhora do Socorro,BR,-10.86,-37.13,Brésil
+Nova Friburgo,BR,-22.28,-42.53,Brésil
+Nova Iguaçu,BR,-22.76,-43.45,Brésil
+Nova Lima,BR,-19.99,-43.85,Brésil
+Nova Serrana,BR,-19.88,-44.98,Brésil
+Novo Gama,BR,-16.06,-48.04,Brésil
+Novo Hamburgo,BR,-29.68,-51.13,Brésil
+Olinda,BR,-8.01,-34.86,Brésil
+Osasco,BR,-23.53,-46.79,Brésil
+Ourinhos,BR,-22.98,-49.87,Brésil
+Palhoça,BR,-27.65,-48.67,Brésil
+Palmas,BR,-10.17,-48.33,Brésil
+Paragominas,BR,-3.00,-47.35,Brésil
+Paranaguá,BR,-25.52,-48.53,Brésil
+Parauapebas,BR,-6.07,-49.90,Brésil
+Parintins,BR,-2.63,-56.74,Brésil
+Parnamirim,BR,-5.92,-35.26,Brésil
+Parnaíba,BR,-2.90,-41.78,Brésil
+Passo Fundo,BR,-28.26,-52.41,Brésil
+Passos,BR,-20.72,-46.61,Brésil
+Patos de Minas,BR,-18.58,-46.52,Brésil
+Paulista,BR,-7.94,-34.87,Brésil
+Paulo Afonso,BR,-9.41,-38.21,Brésil
+Paulínia,BR,-22.76,-47.15,Brésil
+Paço do Lumiar,BR,-2.53,-44.11,Brésil
+Pelotas,BR,-31.77,-52.34,Brésil
+Petrolina,BR,-9.40,-40.50,Brésil
+Petrópolis,BR,-22.50,-43.18,Brésil
+Pindamonhangaba,BR,-22.92,-45.46,Brésil
+Pinhais,BR,-25.44,-49.19,Brésil
+Piracicaba,BR,-22.73,-47.65,Brésil
+Piraquara,BR,-25.44,-49.07,Brésil
+Planaltina,BR,-15.45,-47.61,Brésil
+Planaltina,BR,-15.62,-47.65,Brésil
+Plano Piloto,BR,-15.79,-47.88,Brésil
+Ponta Grossa,BR,-25.09,-50.16,Brésil
+Porto Alegre,BR,-30.03,-51.23,Brésil
+Porto Seguro,BR,-16.45,-39.06,Brésil
+Porto Velho,BR,-8.76,-63.90,Brésil
+Pouso Alegre,BR,-22.23,-45.94,Brésil
+Poá,BR,-23.53,-46.34,Brésil
+Poços de Caldas,BR,-21.79,-46.56,Brésil
+Praia Grande,BR,-24.01,-46.40,Brésil
+Presidente Prudente,BR,-22.13,-51.39,Brésil
+Queimados,BR,-22.72,-43.56,Brésil
+Recanto das Emas,BR,-15.91,-48.06,Brésil
+Recife,BR,-8.05,-34.88,Brésil
+Resende,BR,-22.47,-44.45,Brésil
+Riacho Fundo II,BR,-15.90,-48.05,Brésil
+Ribeirão Pires,BR,-23.71,-46.41,Brésil
+Ribeirão Preto,BR,-21.18,-47.81,Brésil
+Ribeirão das Neves,BR,-19.77,-44.09,Brésil
+Rio Branco,BR,-9.97,-67.81,Brésil
+Rio Claro,BR,-22.41,-47.56,Brésil
+Rio Grande,BR,-32.03,-52.10,Brésil
+Rio Verde,BR,-17.80,-50.93,Brésil
+Rio das Ostras,BR,-22.53,-41.95,Brésil
+Rio de Janeiro,BR,-22.91,-43.18,Brésil
+Rondonópolis,BR,-16.47,-54.64,Brésil
+Sabará,BR,-19.89,-43.81,Brésil
+Salto,BR,-23.20,-47.29,Brésil
+Salvador,BR,-12.98,-38.49,Brésil
+Samambaia,BR,-15.88,-48.10,Brésil
+Santa Bárbara d'Oeste,BR,-22.75,-47.41,Brésil
+Santa Cruz do Capibaribe,BR,-7.96,-36.20,Brésil
+Santa Cruz do Sul,BR,-29.72,-52.43,Brésil
+Santa Luzia,BR,-19.77,-43.85,Brésil
+Santa Maria,BR,-16.03,-48.03,Brésil
+Santa Maria,BR,-29.68,-53.81,Brésil
+Santa Rita,BR,-7.11,-34.98,Brésil
+Santana,BR,-0.04,-51.17,Brésil
+Santana de Parnaíba,BR,-23.44,-46.92,Brésil
+Santarém,BR,-2.44,-54.71,Brésil
+Santo André,BR,-23.66,-46.54,Brésil
+Santo Antônio de Jesus,BR,-12.97,-39.26,Brésil
+Santos,BR,-23.96,-46.33,Brésil
+Sapucaia do Sul,BR,-29.82,-51.15,Brésil
+Sarandi,BR,-23.44,-51.87,Brésil
+Senador Canedo,BR,-16.71,-49.09,Brésil
+Serra,BR,-20.13,-40.31,Brésil
+Sertãozinho,BR,-21.14,-47.99,Brésil
+Sete Lagoas,BR,-19.47,-44.25,Brésil
+Simões Filho,BR,-12.78,-38.40,Brésil
+Sinop,BR,-11.86,-55.50,Brésil
+Sobral,BR,-3.69,-40.35,Brésil
+Sorocaba,BR,-23.50,-47.46,Brésil
+Sorriso,BR,-12.55,-55.71,Brésil
+Sumaré,BR,-22.82,-47.27,Brésil
+Suzano,BR,-23.54,-46.31,Brésil
+São Bernardo do Campo,BR,-23.69,-46.56,Brésil
+São Caetano do Sul,BR,-23.62,-46.55,Brésil
+São Carlos,BR,-22.02,-47.89,Brésil
+São Cristóvão,BR,-11.01,-37.21,Brésil
+São Félix do Xingu,BR,-6.64,-51.99,Brésil
+São Gonçalo,BR,-22.83,-43.05,Brésil
+São Gonçalo do Amarante,BR,-5.79,-35.33,Brésil
+São José,BR,-27.62,-48.63,Brésil
+São José,BR,-28.21,-49.16,Brésil
+São José de Ribamar,BR,-2.56,-44.06,Brésil
+São José do Rio Preto,BR,-20.82,-49.38,Brésil
+São José dos Campos,BR,-23.18,-45.89,Brésil
+São José dos Pinhais,BR,-25.53,-49.21,Brésil
+São João de Meriti,BR,-22.80,-43.37,Brésil
+São Leopoldo,BR,-29.76,-51.15,Brésil
+São Lourenço da Mata,BR,-8.00,-35.02,Brésil
+São Luís,BR,-2.53,-44.30,Brésil
+São Mateus,BR,-18.72,-39.86,Brésil
+São Paulo,BR,-23.55,-46.64,Brésil
+São Pedro da Aldeia,BR,-22.84,-42.10,Brésil
+São Vicente,BR,-23.96,-46.39,Brésil
+Taboão da Serra,BR,-23.63,-46.79,Brésil
+Tangará da Serra,BR,-14.62,-57.49,Brésil
+Tatuí,BR,-23.36,-47.86,Brésil
+Taubaté,BR,-23.03,-45.56,Brésil
+Teixeira de Freitas,BR,-17.54,-39.74,Brésil
+Teresina,BR,-5.09,-42.80,Brésil
+Teresópolis,BR,-22.42,-42.98,Brésil
+Teófilo Otoni,BR,-17.86,-41.51,Brésil
+Timon,BR,-5.09,-42.84,Brésil
+Toledo,BR,-24.71,-53.74,Brésil
+Trindade,BR,-16.65,-49.49,Brésil
+Três Lagoas,BR,-20.79,-51.70,Brésil
+Tubarão,BR,-28.47,-49.01,Brésil
+Tucuruí,BR,-3.77,-49.68,Brésil
+Uberaba,BR,-19.75,-47.93,Brésil
+Uberlândia,BR,-18.92,-48.28,Brésil
+Ubá,BR,-21.12,-42.94,Brésil
+Umuarama,BR,-23.77,-53.33,Brésil
+Uruguaiana,BR,-29.75,-57.09,Brésil
+Valinhos,BR,-22.97,-47.00,Brésil
+Valparaíso de Goiás,BR,-16.07,-47.98,Brésil
+Varginha,BR,-21.55,-45.43,Brésil
+Vespasiano,BR,-19.69,-43.92,Brésil
+Viamão,BR,-30.08,-51.02,Brésil
+Vila Velha,BR,-20.33,-40.29,Brésil
+Vilhena,BR,-12.74,-60.15,Brésil
+Vitória,BR,-20.32,-40.34,Brésil
+Vitória da Conquista,BR,-14.87,-40.84,Brésil
+Vitória de Santo Antão,BR,-8.12,-35.29,Brésil
+Volta Redonda,BR,-22.52,-44.10,Brésil
+Votorantim,BR,-23.55,-47.44,Brésil
+Votuporanga,BR,-20.42,-49.97,Brésil
+Várzea Grande,BR,-15.65,-56.13,Brésil
+Várzea Paulista,BR,-23.21,-46.83,Brésil
+Águas Claras,BR,-15.84,-48.03,Brésil
+Águas Lindas de Goiás,BR,-15.76,-48.28,Brésil
+Nassau,BS,25.06,-77.34,Bahamas
+Francistown,BW,-21.17,27.51,Botswana
+Gaborone,BW,-24.65,25.91,Botswana
+Baranovichi,BY,53.13,26.01,Biélorussie
+Barysaw,BY,54.23,28.50,Biélorussie
+Bobruysk,BY,53.15,29.21,Biélorussie
+Brest,BY,52.11,23.72,Biélorussie
+Homyel',BY,52.43,30.98,Biélorussie
+Hrodna,BY,53.68,23.83,Biélorussie
+Lida,BY,53.88,25.30,Biélorussie
+Mahilioŭ,BY,53.91,30.34,Biélorussie
+Mazyr,BY,52.04,29.22,Biélorussie
+Minsk,BY,53.90,27.57,Biélorussie
+Orsha,BY,54.51,30.40,Biélorussie
+Pinsk,BY,52.12,26.07,Biélorussie
+Viciebsk,BY,55.19,30.20,Biélorussie
+Abbotsford,CA,49.06,-122.25,Canada
+Ajax,CA,43.85,-79.03,Canada
+Barrie,CA,44.40,-79.67,Canada
+Brampton,CA,43.68,-79.77,Canada
+Brantford,CA,43.13,-80.27,Canada
+Burlington,CA,43.39,-79.84,Canada
+Burnaby,CA,49.27,-122.95,Canada
+Calgary,CA,51.05,-114.09,Canada
+Cambridge,CA,43.36,-80.31,Canada
+Chilliwack,CA,49.17,-121.95,Canada
+Coquitlam,CA,49.28,-122.78,Canada
+Dartmouth,CA,44.67,-63.58,Canada
+Delta,CA,49.09,-123.05,Canada
+Edmonton,CA,53.55,-113.47,Canada
+Etobicoke,CA,43.64,-79.57,Canada
+Gatineau,CA,45.48,-75.70,Canada
+Gloucester,CA,45.35,-75.63,Canada
+Greater Sudbury,CA,46.49,-80.99,Canada
+Guelph,CA,43.55,-80.26,Canada
+Halifax,CA,44.64,-63.58,Canada
+Hamilton,CA,43.25,-79.85,Canada
+Kamloops,CA,50.67,-120.32,Canada
+Kelowna,CA,49.88,-119.49,Canada
+Kingston,CA,44.23,-76.48,Canada
+Kitchener,CA,43.43,-80.51,Canada
+Langley,CA,49.10,-122.66,Canada
+Laval,CA,45.57,-73.69,Canada
+Le Plateau-Mont-Royal,CA,45.53,-73.58,Canada
+Lethbridge,CA,49.70,-112.82,Canada
+Londres,CA,42.98,-81.23,Canada
+Longueuil,CA,45.52,-73.47,Canada
+Lévis,CA,46.80,-71.18,Canada
+Markham,CA,43.87,-79.27,Canada
+Mercier–Hochelaga-Maisonneuve,CA,45.57,-73.55,Canada
+Milton,CA,43.52,-79.88,Canada
+Mississauga,CA,43.58,-79.66,Canada
+Montréal,CA,45.51,-73.59,Canada
+Nepean,CA,45.34,-75.72,Canada
+Oakville,CA,43.45,-79.68,Canada
+Orléans,CA,45.46,-75.50,Canada
+Oshawa,CA,43.90,-78.85,Canada
+Ottawa,CA,45.41,-75.70,Canada
+Ottawa South,CA,45.39,-75.69,Canada
+Québec,CA,46.81,-71.21,Canada
+Red Deer,CA,52.27,-113.80,Canada
+Regina,CA,50.45,-104.62,Canada
+Richmond,CA,49.17,-123.14,Canada
+Richmond Hill,CA,43.87,-79.44,Canada
+Rivière-des-Prairies–Pointe-aux-Trembles,CA,45.64,-73.58,Canada
+Rosemont–La Petite-Patrie,CA,45.54,-73.61,Canada
+Saanich,CA,48.55,-123.37,Canada
+Saguenay,CA,48.42,-71.07,Canada
+Saint-Louis-de-Terrebonne,CA,45.70,-73.79,Canada
+Saskatoon,CA,52.13,-106.67,Canada
+Sherbrooke,CA,45.40,-71.90,Canada
+St. Catharines,CA,43.17,-79.24,Canada
+St. John's,CA,47.56,-52.71,Canada
+Surrey,CA,49.11,-122.83,Canada
+Sydney,CA,46.14,-60.18,Canada
+Terrebonne,CA,45.70,-73.65,Canada
+Thornhill,CA,43.81,-79.42,Canada
+Thunder Bay,CA,48.38,-89.25,Canada
+Toronto,CA,43.65,-79.38,Canada
+Trois-Rivières,CA,46.35,-72.55,Canada
+Vancouver,CA,49.25,-123.12,Canada
+Vaughan,CA,43.84,-79.50,Canada
+Victoria,CA,48.44,-123.35,Canada
+Ville-Marie,CA,45.50,-73.57,Canada
+Villeray–Saint-Michel–Parc-Extension,CA,45.56,-73.61,Canada
+Waterloo,CA,43.47,-80.52,Canada
+Whitby,CA,43.88,-78.93,Canada
+Windsor,CA,42.30,-83.02,Canada
+Winnipeg,CA,49.88,-97.15,Canada
+Bakwa,CD,4.13,27.40,République démocratique du Congo
+Bandundu Province,CD,-3.32,17.38,République démocratique du Congo
+Beni,CD,0.49,29.47,République démocratique du Congo
+Boma,CD,-5.85,13.05,République démocratique du Congo
+Bukama,CD,-9.20,25.85,République démocratique du Congo
+Bukavu,CD,-2.49,28.84,République démocratique du Congo
+Bumba,CD,2.19,22.47,République démocratique du Congo
+Bunia,CD,1.56,30.25,République démocratique du Congo
+Butembo,CD,0.14,29.29,République démocratique du Congo
+Gandajika,CD,-6.75,23.95,République démocratique du Congo
+Gemena,CD,3.26,19.77,République démocratique du Congo
+Ilebo,CD,-4.33,20.59,République démocratique du Congo
+Inkisi,CD,-5.13,15.05,République démocratique du Congo
+Isiro,CD,2.77,27.62,République démocratique du Congo
+Kabinda,CD,-6.14,24.48,République démocratique du Congo
+Kalemie,CD,-5.95,29.19,République démocratique du Congo
+Kamina,CD,-8.74,25.00,République démocratique du Congo
+Kananga,CD,-5.90,22.42,République démocratique du Congo
+Kikwit,CD,-5.04,18.82,République démocratique du Congo
+Kindu,CD,-2.94,25.92,République démocratique du Congo
+Kinshasa,CD,-4.33,15.31,République démocratique du Congo
+Kipushi,CD,-11.76,27.25,République démocratique du Congo
+Kisangani,CD,0.52,25.19,République démocratique du Congo
+Kolwezi,CD,-10.71,25.47,République démocratique du Congo
+Likasi,CD,-10.98,26.74,République démocratique du Congo
+Lisala,CD,2.15,21.52,République démocratique du Congo
+Lubumbashi,CD,-11.66,27.48,République démocratique du Congo
+Masina,CD,-4.38,15.39,République démocratique du Congo
+Matadi,CD,-5.84,13.46,République démocratique du Congo
+Mbandaka,CD,0.05,18.26,République démocratique du Congo
+Mbanza-Ngungu,CD,-5.26,14.86,République démocratique du Congo
+Mbuji-Mayi,CD,-6.14,23.59,République démocratique du Congo
+Moanda,CD,-5.93,12.37,République démocratique du Congo
+Mwene,CD,-9.82,22.87,République démocratique du Congo
+Mwene-Ditu,CD,-7.01,23.45,République démocratique du Congo
+Tshikapa,CD,-6.42,20.80,République démocratique du Congo
+Tshilenge,CD,-10.97,22.90,République démocratique du Congo
+Uvira,CD,-3.40,29.14,République démocratique du Congo
+Bangui,CF,4.36,18.55,République centrafricaine
+Berbérati,CF,4.26,15.79,République centrafricaine
+Bimbo,CF,4.26,18.42,République centrafricaine
+Bégoua,CF,4.45,18.53,République centrafricaine
+Carnot,CF,4.94,15.88,République centrafricaine
+Brazzaville,CG,-4.27,15.28,Congo
+Dolisie,CG,-4.20,12.67,Congo
+Nkayi,CG,-4.18,13.29,Congo
+Pointe-Noire,CG,-4.78,11.86,Congo
+Basel,CH,47.56,7.57,Suisse
+Bern,CH,46.95,7.45,Suisse
+Geneva,CH,46.20,6.15,Suisse
+Lausanne,CH,46.52,6.63,Suisse
+Winterthur,CH,47.51,8.72,Suisse
+Zürich,CH,47.37,8.55,Suisse
+Abengourou,CI,6.73,-3.50,Côte d’Ivoire
+Abidjan,CI,5.35,-4.00,Côte d’Ivoire
+Abobo,CI,5.42,-4.02,Côte d’Ivoire
+Anyama,CI,5.49,-4.05,Côte d’Ivoire
+Bondoukou,CI,8.04,-2.80,Côte d’Ivoire
+Bonon,CI,6.93,-6.05,Côte d’Ivoire
+Bouaflé,CI,6.99,-5.74,Côte d’Ivoire
+Bouaké,CI,7.69,-5.03,Côte d’Ivoire
+Dabou,CI,5.33,-4.38,Côte d’Ivoire
+Daloa,CI,6.88,-6.45,Côte d’Ivoire
+Daoukro,CI,7.06,-3.96,Côte d’Ivoire
+Divo,CI,5.84,-5.36,Côte d’Ivoire
+Duekoué,CI,6.74,-7.35,Côte d’Ivoire
+Gagnoa,CI,6.13,-5.95,Côte d’Ivoire
+Korhogo,CI,9.46,-5.63,Côte d’Ivoire
+Koumassi,CI,5.30,-3.97,Côte d’Ivoire
+Man,CI,7.41,-7.55,Côte d’Ivoire
+Marcory,CI,5.31,-3.99,Côte d’Ivoire
+San-Pédro,CI,4.75,-6.64,Côte d’Ivoire
+Sinfra,CI,6.62,-5.91,Côte d’Ivoire
+Soubré,CI,5.78,-6.59,Côte d’Ivoire
+Séguéla,CI,7.96,-6.67,Côte d’Ivoire
+Yamoussoukro,CI,6.82,-5.28,Côte d’Ivoire
+Alto Hospicio,CL,-20.27,-70.10,Chili
+Antofagasta,CL,-23.65,-70.40,Chili
+Arica,CL,-18.48,-70.30,Chili
+Calama,CL,-22.46,-68.92,Chili
+Chillán,CL,-36.61,-72.10,Chili
+Colina,CL,-33.20,-70.67,Chili
+Concepción,CL,-36.83,-73.05,Chili
+Copiapó,CL,-27.37,-70.33,Chili
+Coquimbo,CL,-29.95,-71.34,Chili
+Coronel,CL,-37.03,-73.14,Chili
+Curicó,CL,-34.98,-71.24,Chili
+Iquique,CL,-20.21,-70.15,Chili
+La Pintana,CL,-33.58,-70.63,Chili
+La Serena,CL,-29.91,-71.25,Chili
+Lampa,CL,-33.29,-70.88,Chili
+Lo Prado,CL,-33.44,-70.73,Chili
+Los Ángeles,CL,-37.47,-72.35,Chili
+Maipú,CL,-33.51,-70.77,Chili
+Osorno,CL,-40.57,-73.13,Chili
+Peñalolén,CL,-33.47,-70.53,Chili
+Puente Alto,CL,-33.61,-70.58,Chili
+Puerto Montt,CL,-41.47,-72.94,Chili
+Punta Arenas,CL,-53.16,-70.91,Chili
+Quilicura,CL,-33.37,-70.71,Chili
+Quilpué,CL,-33.05,-71.44,Chili
+Rancagua,CL,-34.17,-70.74,Chili
+Renca,CL,-33.40,-70.71,Chili
+San Bernardo,CL,-33.59,-70.70,Chili
+San Pedro de la Paz,CL,-36.84,-73.10,Chili
+Santiago,CL,-33.46,-70.65,Chili
+Talca,CL,-35.42,-71.65,Chili
+Talcahuano,CL,-36.72,-73.12,Chili
+Temuco,CL,-38.74,-72.60,Chili
+Valdivia,CL,-39.81,-73.25,Chili
+Valparaíso,CL,-33.04,-71.63,Chili
+Villa Mercedes,CL,-37.40,-71.98,Chili
+Viña del Mar,CL,-33.02,-71.55,Chili
+Bafoussam,CM,5.48,10.42,Cameroun
+Bamenda,CM,5.96,10.15,Cameroun
+Bertoua,CM,4.58,13.68,Cameroun
+Buea,CM,4.15,9.24,Cameroun
+Douala,CM,4.05,9.70,Cameroun
+Edéa,CM,3.80,10.13,Cameroun
+Foumban,CM,5.73,10.90,Cameroun
+Kousséri,CM,12.08,15.03,Cameroun
+Kumba,CM,4.64,9.45,Cameroun
+Kumbo,CM,6.20,10.67,Cameroun
+Limbe,CM,4.02,9.21,Cameroun
+Maroua,CM,10.59,14.32,Cameroun
+Ngaoundéré,CM,7.33,13.58,Cameroun
+Nkongsamba,CM,4.95,9.94,Cameroun
+Yaoundé,CM,3.87,11.52,Cameroun
+Ébolowa,CM,2.90,11.15,Cameroun
+Acheng,CN,45.55,126.95,Chine
+Aihui,CN,49.98,127.48,Chine
+Anbu,CN,23.45,116.68,Chine
+Anda,CN,46.45,125.30,Chine
+Ankang,CN,32.68,109.02,Chine
+Anliu,CN,23.70,115.68,Chine
+Anning,CN,24.92,102.48,Chine
+Anqing,CN,30.51,117.05,Chine
+Anqiu,CN,36.43,119.19,Chine
+Anshan,CN,41.12,122.99,Chine
+Anshun,CN,26.25,105.93,Chine
+Anyang,CN,36.10,114.38,Chine
+Aqsu,CN,41.18,80.28,Chine
+Artux,CN,39.71,76.18,Chine
+Bachuan,CN,29.85,106.05,Chine
+Baicheng,CN,45.62,122.83,Chine
+Baise,CN,23.89,106.63,Chine
+Baisha,CN,29.06,106.12,Chine
+Baishan,CN,41.94,126.42,Chine
+Baiyin,CN,36.55,104.17,Chine
+Banan,CN,29.38,106.54,Chine
+Bao'an,CN,22.55,113.88,Chine
+Bao'an Centre,CN,22.58,113.92,Chine
+Baoding,CN,38.87,115.46,Chine
+Baoji,CN,34.37,107.24,Chine
+Baoshan,CN,25.12,99.16,Chine
+Baoshan,CN,31.41,121.49,Chine
+Baoshan,CN,46.57,131.39,Chine
+Baotou,CN,40.65,109.84,Chine
+Bashan,CN,27.77,116.05,Chine
+Basuo,CN,19.10,108.67,Chine
+Bayan Nur,CN,40.74,107.39,Chine
+Bazhong,CN,31.87,106.74,Chine
+Beibei,CN,29.83,106.44,Chine
+Beihai,CN,21.48,109.12,Chine
+Beiliu,CN,22.71,110.35,Chine
+Beining,CN,41.60,121.79,Chine
+Beipiao,CN,41.79,120.78,Chine
+Bei’an,CN,48.27,126.60,Chine
+Bengbu,CN,32.94,117.36,Chine
+Benxi,CN,41.29,123.77,Chine
+Bijie,CN,27.30,105.29,Chine
+Binzhou,CN,37.37,118.02,Chine
+Bishan,CN,29.59,106.22,Chine
+Bole,CN,44.89,82.07,Chine
+Boshan,CN,36.48,117.83,Chine
+Bozhou,CN,33.88,115.77,Chine
+Buhe,CN,30.29,112.23,Chine
+Cangzhou,CN,38.31,116.85,Chine
+Changchun,CN,43.88,125.32,Chine
+Changde,CN,29.03,111.70,Chine
+Changji,CN,44.01,87.30,Chine
+Changle,CN,36.71,118.83,Chine
+Changning,CN,31.22,121.42,Chine
+Changsha,CN,22.38,112.68,Chine
+Changsha,CN,28.20,112.97,Chine
+Changshu,CN,31.65,120.74,Chine
+Changyi,CN,36.85,119.39,Chine
+Changyuan,CN,29.40,105.59,Chine
+Changzheng,CN,31.24,121.37,Chine
+Changzhi,CN,35.21,111.74,Chine
+Changzhi,CN,36.18,113.11,Chine
+Changzhou,CN,31.77,119.95,Chine
+Chaohu,CN,31.60,117.87,Chine
+Chaoyang,CN,41.57,120.46,Chine
+Chaozhou,CN,23.65,116.62,Chine
+Chengde,CN,40.95,117.96,Chine
+Chengdu,CN,30.67,104.07,Chine
+Chenggu,CN,33.15,107.33,Chine
+Chenghua,CN,23.46,116.77,Chine
+Chengqiao,CN,31.63,121.39,Chine
+Chengtangcun,CN,35.08,117.19,Chine
+Chengzhong,CN,30.94,113.55,Chine
+Chenzhou,CN,25.80,113.03,Chine
+Chifeng,CN,42.27,118.96,Chine
+Chizhou,CN,30.66,117.48,Chine
+Chongming,CN,31.62,121.70,Chine
+Chongqing,CN,29.56,106.56,Chine
+Chongzuo,CN,22.38,107.37,Chine
+Chuxiong,CN,25.04,101.55,Chine
+Chuzhou,CN,32.32,118.30,Chine
+Chéngguān Qū,CN,29.64,91.04,Chine
+Chóngfú,CN,30.53,120.43,Chine
+Cixi,CN,30.18,121.25,Chine
+Dachang,CN,31.31,121.42,Chine
+Dali,CN,25.58,100.21,Chine
+Dalian,CN,38.91,121.60,Chine
+Daliang,CN,22.84,113.25,Chine
+Dandong,CN,40.13,124.39,Chine
+Danshui,CN,22.80,114.47,Chine
+Daqing,CN,46.58,125.00,Chine
+Dasha,CN,23.11,113.44,Chine
+Datong,CN,40.09,113.29,Chine
+Datun,CN,34.81,116.90,Chine
+Dawukou,CN,39.04,106.40,Chine
+Daxing,CN,39.74,116.33,Chine
+Daxing’anling,CN,52.33,124.71,Chine
+Daye,CN,30.08,114.95,Chine
+Dazhou,CN,31.21,107.46,Chine
+Dehui,CN,44.54,125.69,Chine
+Dengzhou,CN,32.68,112.09,Chine
+Deyang,CN,31.13,104.38,Chine
+Dezhou,CN,37.45,116.37,Chine
+Didao,CN,45.35,130.84,Chine
+Dingxi,CN,35.57,104.62,Chine
+Dingzhou,CN,38.51,114.99,Chine
+Doilungdêqên,CN,29.66,90.99,Chine
+Dongcun,CN,36.78,121.16,Chine
+Dongguan,CN,23.02,113.75,Chine
+Donghai,CN,22.95,115.64,Chine
+Dongling,CN,41.81,123.58,Chine
+Dongsheng,CN,39.82,109.98,Chine
+Dongtai,CN,32.85,120.31,Chine
+Dongxing,CN,21.55,107.97,Chine
+Dongyang,CN,29.27,120.23,Chine
+Dongying,CN,37.46,118.49,Chine
+Dunhua,CN,43.37,128.23,Chine
+Dunhuang,CN,40.17,94.68,Chine
+Duyun,CN,26.27,107.52,Chine
+Encheng,CN,22.19,112.30,Chine
+Enshi,CN,30.30,109.48,Chine
+Ezhou,CN,30.40,114.83,Chine
+E’zhou,CN,30.40,114.89,Chine
+Fangchenggang,CN,21.77,108.36,Chine
+Feicheng,CN,36.25,116.77,Chine
+Fengcheng,CN,29.83,107.06,Chine
+Fengcheng,CN,34.70,116.59,Chine
+Fengcheng,CN,40.45,124.07,Chine
+Fenghuang,CN,27.94,109.60,Chine
+Fengxiang,CN,30.86,121.47,Chine
+Foshan,CN,23.03,113.13,Chine
+Fuding,CN,27.33,120.21,Chine
+Fuji,CN,29.15,105.37,Chine
+Fuling,CN,29.71,107.39,Chine
+Fushun,CN,41.89,123.94,Chine
+Fuxin,CN,42.02,121.66,Chine
+Fuyang,CN,32.90,115.82,Chine
+Fuyu,CN,45.18,124.82,Chine
+Fuzhou,CN,26.06,119.31,Chine
+Fuzhou,CN,27.96,116.33,Chine
+Fu’an,CN,27.09,119.64,Chine
+Gangu Chengguanzhen,CN,34.74,105.33,Chine
+Ganzhou,CN,25.85,114.93,Chine
+Gaojing,CN,31.32,121.48,Chine
+Gaomi,CN,36.38,119.75,Chine
+Gaoping,CN,30.78,106.10,Chine
+Gaozhou,CN,21.92,110.86,Chine
+Gejiu,CN,23.36,103.15,Chine
+Ghulja,CN,43.92,81.32,Chine
+Gongheyong,CN,22.76,113.79,Chine
+Gongzhuling,CN,43.50,124.82,Chine
+Guangshui,CN,31.62,114.00,Chine
+Guangyuan,CN,32.44,105.82,Chine
+Guangzhou,CN,23.12,113.25,Chine
+Guang’an,CN,30.47,106.64,Chine
+Guankou,CN,28.16,113.63,Chine
+Gucun,CN,31.35,121.39,Chine
+Guigang,CN,23.12,109.59,Chine
+Guilin,CN,25.28,110.30,Chine
+Guixi,CN,30.33,107.35,Chine
+Guiyang,CN,26.58,106.72,Chine
+Gujangbagh,CN,37.11,79.93,Chine
+Guli,CN,28.88,120.03,Chine
+Gulin,CN,28.04,105.81,Chine
+Gunan,CN,29.02,106.65,Chine
+Guyuan,CN,36.01,106.28,Chine
+Haicheng,CN,40.85,122.75,Chine
+Haikou,CN,20.03,110.35,Chine
+Haikou,CN,24.78,102.58,Chine
+Hailar,CN,49.20,119.70,Chine
+Hailin,CN,44.57,129.39,Chine
+Hailun,CN,47.45,126.92,Chine
+Haimen,CN,23.19,116.61,Chine
+Hami,CN,42.83,93.51,Chine
+Hancheng,CN,35.46,110.43,Chine
+Handan,CN,36.61,114.49,Chine
+Hanfeng,CN,31.17,108.40,Chine
+Hangu,CN,39.25,117.79,Chine
+Hangzhou,CN,30.29,120.16,Chine
+Hanjia,CN,29.30,108.16,Chine
+Hanzhong,CN,33.08,107.02,Chine
+Harbin,CN,45.75,126.65,Chine
+Hebi,CN,35.73,114.29,Chine
+Hechi,CN,24.69,108.08,Chine
+Hechuan,CN,29.99,106.26,Chine
+Hecun,CN,36.53,114.11,Chine
+Hedong,CN,23.92,115.78,Chine
+Hefei,CN,31.86,117.28,Chine
+Hegang,CN,47.35,130.29,Chine
+Heihe,CN,50.24,127.49,Chine
+Hejiang,CN,28.81,105.83,Chine
+Hengshan,CN,45.21,130.90,Chine
+Hengshui,CN,37.74,115.68,Chine
+Hengyang,CN,26.89,112.62,Chine
+Hepo,CN,23.43,115.83,Chine
+Hepu,CN,21.66,109.20,Chine
+Heshan,CN,28.57,112.35,Chine
+Heyuan,CN,23.73,114.68,Chine
+Heze,CN,35.24,115.47,Chine
+Hezhou,CN,24.40,111.57,Chine
+Hohhot,CN,40.81,111.65,Chine
+Honggang,CN,46.40,124.88,Chine
+Hongjiang,CN,27.11,110.00,Chine
+Hongkou,CN,31.25,121.49,Chine
+Huacheng,CN,24.07,115.61,Chine
+Huadian,CN,42.97,126.74,Chine
+Huai'an,CN,33.59,119.02,Chine
+Huaibei,CN,33.97,116.79,Chine
+Huaihua,CN,27.56,110.00,Chine
+Huainan,CN,32.63,117.00,Chine
+Huanggang,CN,23.68,117.00,Chine
+Huanggang,CN,30.45,114.87,Chine
+Huangpu,CN,31.24,121.48,Chine
+Huangshan,CN,29.71,118.31,Chine
+Huangshi,CN,30.25,115.05,Chine
+Huangzhou,CN,30.45,114.80,Chine
+Huanren,CN,41.26,125.37,Chine
+Huayin,CN,34.57,110.07,Chine
+Huicheng,CN,23.04,116.29,Chine
+Huinong,CN,39.23,106.77,Chine
+Huixing,CN,29.68,106.61,Chine
+Huizhou,CN,23.11,114.42,Chine
+Hulan,CN,45.89,126.58,Chine
+Hulan Ergi,CN,47.20,123.63,Chine
+Huludao,CN,40.75,120.84,Chine
+Hulunbuir,CN,49.21,119.76,Chine
+Humen,CN,22.82,113.67,Chine
+Huocheng,CN,44.05,80.87,Chine
+Huzhou,CN,30.87,120.09,Chine
+Jalai Nur,CN,49.45,117.70,Chine
+Jiading,CN,31.39,121.24,Chine
+Jiagedaqi,CN,50.42,124.12,Chine
+Jiamusi,CN,46.80,130.31,Chine
+Jianchang,CN,27.56,116.64,Chine
+Jiangmen,CN,22.58,113.08,Chine
+Jiangyin,CN,31.91,120.26,Chine
+Jiangyou,CN,31.77,104.72,Chine
+Jianshui,CN,24.28,101.22,Chine
+Jiaohe,CN,43.72,127.33,Chine
+Jiaozhou,CN,36.28,120.00,Chine
+Jiaozuo,CN,35.24,113.24,Chine
+Jiawang,CN,34.43,117.44,Chine
+Jiaxing,CN,30.75,120.75,Chine
+Jiayuguan,CN,39.81,98.29,Chine
+Jiazi,CN,22.88,116.07,Chine
+Jieshi,CN,22.81,115.83,Chine
+Jieshou,CN,33.26,115.36,Chine
+Jiexiu,CN,37.02,111.91,Chine
+Jieyang,CN,23.54,116.37,Chine
+Jijiang,CN,29.29,106.25,Chine
+Jilin,CN,43.85,126.56,Chine
+Jinan,CN,36.67,117.00,Chine
+Jinchang,CN,38.50,102.19,Chine
+Jincheng,CN,35.50,112.83,Chine
+Jinfeng,CN,28.24,116.60,Chine
+Jingdezhen,CN,29.29,117.21,Chine
+Jingling,CN,30.65,113.10,Chine
+Jingmen,CN,31.03,112.20,Chine
+Jingzhi,CN,36.31,119.39,Chine
+Jingzhou,CN,30.35,112.19,Chine
+Jing’an,CN,22.21,113.29,Chine
+Jinhua,CN,29.11,119.64,Chine
+Jining,CN,35.41,116.58,Chine
+Jining,CN,41.03,113.11,Chine
+Jinjiang,CN,24.82,118.57,Chine
+Jinshan,CN,30.84,121.29,Chine
+Jinshanlu,CN,47.85,88.13,Chine
+Jinzhong,CN,37.68,112.75,Chine
+Jinzhou,CN,39.10,121.72,Chine
+Jinzhou,CN,41.11,121.14,Chine
+Jishou,CN,28.32,109.73,Chine
+Jishu,CN,44.32,126.80,Chine
+Jiujiang,CN,29.70,116.00,Chine
+Jiupu,CN,41.07,122.95,Chine
+Jiuquan,CN,39.74,98.52,Chine
+Jiutai,CN,44.15,125.83,Chine
+Jixi,CN,45.29,130.96,Chine
+Jiyuan,CN,35.09,112.59,Chine
+Jizhou,CN,37.55,115.57,Chine
+Ji’an,CN,27.12,114.98,Chine
+Kaifeng,CN,34.80,114.31,Chine
+Kaili,CN,26.59,107.98,Chine
+Kaiyuan,CN,23.70,103.30,Chine
+Kaiyuan,CN,42.53,124.04,Chine
+Karamay,CN,45.58,84.89,Chine
+Kashgar,CN,39.47,75.99,Chine
+Korla,CN,41.76,86.15,Chine
+Kunming,CN,25.04,102.72,Chine
+Kunshan,CN,31.38,120.95,Chine
+Laibin,CN,23.75,109.22,Chine
+Laiwu,CN,36.19,117.66,Chine
+Laixi,CN,36.86,120.53,Chine
+Laiyang,CN,36.98,120.71,Chine
+Laizhou,CN,37.18,119.94,Chine
+Langfang,CN,39.52,116.71,Chine
+Lanzhou,CN,36.06,103.84,Chine
+Laohekou,CN,32.39,111.67,Chine
+Lecheng,CN,25.13,113.35,Chine
+Leiyang,CN,26.40,112.86,Chine
+Lengshuijiang,CN,27.69,111.43,Chine
+Leshan,CN,29.56,103.76,Chine
+Lhasa,CN,29.65,91.10,Chine
+Lhoka,CN,29.24,91.77,Chine
+Lianghu,CN,29.99,120.90,Chine
+Liangping,CN,30.66,107.77,Chine
+Lianhe,CN,47.13,129.27,Chine
+Lianjiang,CN,21.65,110.28,Chine
+Lianshan,CN,40.76,120.85,Chine
+Lianyungang,CN,34.60,119.22,Chine
+Liaocheng,CN,36.45,116.00,Chine
+Liaoyang,CN,41.27,123.17,Chine
+Liaozhong,CN,41.51,122.72,Chine
+Licheng,CN,23.30,113.82,Chine
+Lichuan,CN,30.30,108.85,Chine
+Lijiang,CN,26.87,100.22,Chine
+Lincang,CN,23.88,100.09,Chine
+Linfen,CN,36.09,111.52,Chine
+Lingyuan,CN,41.24,119.40,Chine
+Linqu,CN,36.52,118.54,Chine
+Linshui,CN,36.42,114.20,Chine
+Linxi,CN,39.71,118.45,Chine
+Linxia Chengguanzhen,CN,35.60,103.21,Chine
+Linyi,CN,35.06,118.34,Chine
+Lishui,CN,28.46,119.91,Chine
+Liupanshui,CN,26.59,104.83,Chine
+Liuzhi,CN,26.23,105.43,Chine
+Liuzhou,CN,24.32,109.41,Chine
+Lizhi,CN,29.70,107.40,Chine
+Longfeng,CN,46.53,125.10,Chine
+Longgang,CN,22.72,114.26,Chine
+Longjiang,CN,47.34,123.20,Chine
+Longjing,CN,42.77,129.42,Chine
+Longling County,CN,24.59,98.69,Chine
+Longshan,CN,42.89,125.14,Chine
+Longshui,CN,29.57,105.76,Chine
+Longyan,CN,25.07,117.02,Chine
+Loudi,CN,27.73,111.99,Chine
+Luancheng,CN,37.88,114.65,Chine
+Luodian,CN,31.42,121.33,Chine
+Luohe,CN,33.57,114.03,Chine
+Luojiang,CN,31.30,104.50,Chine
+Luoyang,CN,23.16,114.27,Chine
+Luoyang,CN,34.67,112.44,Chine
+Lushui,CN,25.82,98.86,Chine
+Luzhou,CN,28.89,105.43,Chine
+Lu’an,CN,31.74,116.52,Chine
+Lüliang,CN,37.52,111.14,Chine
+Maba,CN,24.68,113.60,Chine
+Macheng,CN,31.18,115.02,Chine
+Majie,CN,25.03,102.64,Chine
+Maoming,CN,21.67,110.91,Chine
+Ma’anshan,CN,31.69,118.51,Chine
+Meishan,CN,30.04,103.84,Chine
+Meizhou,CN,24.29,116.12,Chine
+Mengmao,CN,24.00,97.86,Chine
+Mengzi,CN,23.37,103.38,Chine
+Mentougou,CN,39.94,116.09,Chine
+Mianyang,CN,31.47,104.68,Chine
+"Mianzhu, Deyang, Sichuan",CN,31.34,104.22,Chine
+Mingguang,CN,32.78,117.96,Chine
+Mingshui,CN,36.72,117.50,Chine
+Minhang,CN,31.11,121.37,Chine
+Mudanjiang,CN,44.55,129.63,Chine
+Nada,CN,19.52,109.58,Chine
+Nanbin,CN,30.00,108.11,Chine
+Nanchang,CN,28.68,115.85,Chine
+Nanchong,CN,30.80,106.08,Chine
+Nanchuan,CN,29.15,107.10,Chine
+Nancun,CN,36.53,120.13,Chine
+Nanjin,CN,29.98,106.27,Chine
+Nanjing,CN,32.06,118.78,Chine
+Nanning,CN,22.82,108.32,Chine
+Nanpiao,CN,41.10,120.75,Chine
+Nanping,CN,26.64,118.17,Chine
+Nanqiao,CN,30.92,121.45,Chine
+Nantong,CN,32.03,120.87,Chine
+Nantou,CN,22.72,113.29,Chine
+Nanyang,CN,33.01,112.55,Chine
+Nehe,CN,48.48,124.87,Chine
+Neijiang,CN,29.58,105.06,Chine
+Nianbo,CN,36.48,102.42,Chine
+Ningbo,CN,29.88,121.55,Chine
+Ningde,CN,26.66,119.52,Chine
+Ning’er,CN,23.04,101.04,Chine
+Nossa Senhora de Fátima,CN,22.21,113.55,Chine
+Nyingchi,CN,29.65,94.36,Chine
+Ordos,CN,39.61,109.78,Chine
+Pailou,CN,30.80,108.39,Chine
+Panjin,CN,41.12,122.07,Chine
+Panshan,CN,41.19,122.05,Chine
+Panzhihua,CN,26.59,101.71,Chine
+Peicheng,CN,34.74,116.92,Chine
+Pengpu,CN,31.29,121.44,Chine
+Pengze,CN,29.90,116.55,Chine
+Pingdingshan,CN,33.73,113.32,Chine
+Pingdu,CN,36.78,119.95,Chine
+Pingliang,CN,35.54,106.69,Chine
+Pingshan,CN,22.99,114.71,Chine
+Pingwu County,CN,32.41,104.53,Chine
+Pingxiang,CN,22.10,106.76,Chine
+Pingxiang,CN,27.62,113.85,Chine
+Pingyin,CN,36.28,116.45,Chine
+Pizhou,CN,34.31,117.95,Chine
+Pu'er,CN,22.79,100.97,Chine
+Pudong,CN,31.24,121.50,Chine
+Pulandian,CN,39.40,121.97,Chine
+Puning,CN,23.31,116.17,Chine
+Puqi,CN,29.72,113.88,Chine
+Putian,CN,25.44,119.01,Chine
+Putuo,CN,31.25,121.39,Chine
+Puyang,CN,29.46,119.89,Chine
+Puyang,CN,35.76,115.04,Chine
+Puyang Chengguanzhen,CN,35.71,115.03,Chine
+Pékin,CN,39.91,116.40,Chine
+Qianjiang,CN,29.53,108.77,Chine
+Qianjiang,CN,30.42,112.89,Chine
+Qiaotou,CN,36.94,101.67,Chine
+Qibao,CN,31.15,121.36,Chine
+Qingdao,CN,36.06,120.38,Chine
+Qingnian,CN,36.84,115.71,Chine
+Qingpu,CN,31.15,121.11,Chine
+Qingyang,CN,35.71,107.64,Chine
+Qingyuan,CN,23.70,113.03,Chine
+Qingzhou,CN,36.70,118.48,Chine
+Qinhuangdao,CN,39.94,119.59,Chine
+Qinzhou,CN,21.98,108.65,Chine
+Qionghai,CN,19.24,110.46,Chine
+Qiqihar,CN,47.34,123.96,Chine
+Qitaihe,CN,45.77,131.00,Chine
+Quanzhou,CN,24.91,118.59,Chine
+Qujing,CN,25.48,103.78,Chine
+Quzhou,CN,28.96,118.87,Chine
+Rizhao,CN,35.41,119.53,Chine
+Rugao,CN,32.37,120.58,Chine
+Rui’an,CN,27.78,120.66,Chine
+Salaqi,CN,40.54,110.51,Chine
+Sanhe,CN,29.87,107.73,Chine
+Sanhe,CN,39.98,117.07,Chine
+Sanmenxia,CN,34.78,111.19,Chine
+Sanming,CN,26.25,117.62,Chine
+Sanshui,CN,23.15,112.89,Chine
+Santo António,CN,22.20,113.54,Chine
+Sanya,CN,18.25,109.51,Chine
+Shache,CN,38.42,77.24,Chine
+Shahecheng,CN,36.94,114.51,Chine
+Shajing,CN,22.75,113.82,Chine
+Shanghai,CN,31.22,121.46,Chine
+Shangluo,CN,33.87,109.93,Chine
+Shangqiu,CN,34.41,115.66,Chine
+Shangrao,CN,28.45,117.94,Chine
+Shangri-La,CN,27.83,99.71,Chine
+Shangyu,CN,30.02,120.87,Chine
+Shangzhi,CN,45.21,128.00,Chine
+Shanhaiguan,CN,40.00,119.75,Chine
+Shantou,CN,23.35,116.68,Chine
+Shanwei,CN,22.78,115.35,Chine
+Shaoguan,CN,24.80,113.58,Chine
+Shaoshan,CN,27.92,112.52,Chine
+Shaowu,CN,27.34,117.48,Chine
+Shaoxing,CN,30.00,120.58,Chine
+Shaoyang,CN,27.24,111.46,Chine
+Shaping,CN,22.77,112.96,Chine
+Shenglilu,CN,29.35,105.88,Chine
+Shenyang,CN,41.79,123.43,Chine
+Shenzhen,CN,22.55,114.07,Chine
+Shihezi,CN,44.30,86.04,Chine
+Shijiazhuang,CN,38.04,114.48,Chine
+Shijie,CN,23.10,113.79,Chine
+Shilong,CN,23.11,113.85,Chine
+Shiqiao,CN,22.95,113.36,Chine
+Shiyan,CN,32.65,110.78,Chine
+Shizuishan,CN,38.98,106.39,Chine
+Shouguang,CN,36.88,118.74,Chine
+Shuangcheng,CN,45.38,126.31,Chine
+Shuanglonghu,CN,29.72,106.61,Chine
+Shuangyashan,CN,46.68,131.13,Chine
+Shuifu,CN,28.63,104.41,Chine
+Shuizhai,CN,23.93,115.76,Chine
+Shunyi,CN,40.12,116.65,Chine
+Shuozhou,CN,39.32,112.42,Chine
+Siping,CN,43.16,124.38,Chine
+Sishui,CN,35.65,117.28,Chine
+Songcheng,CN,26.88,120.00,Chine
+Songjiang,CN,31.03,121.22,Chine
+Songnan,CN,31.35,121.48,Chine
+Songyuan,CN,45.13,124.83,Chine
+Suicheng,CN,33.90,117.93,Chine
+Suihua,CN,46.65,126.97,Chine
+Suining,CN,30.51,105.57,Chine
+Suizhou,CN,31.71,113.36,Chine
+Sujiatun,CN,41.66,123.34,Chine
+Suqian,CN,33.95,118.30,Chine
+Suzhou,CN,31.30,120.60,Chine
+Suzhou,CN,33.64,116.98,Chine
+Tacheng,CN,46.75,82.96,Chine
+Taibai,CN,30.82,108.36,Chine
+Taicang,CN,31.45,121.09,Chine
+Taishan,CN,22.25,112.78,Chine
+Taiyuan,CN,37.87,112.56,Chine
+Taizhou,CN,28.66,121.43,Chine
+Taizhou,CN,32.49,119.91,Chine
+Tai’an,CN,36.19,117.12,Chine
+Tanggu,CN,39.02,117.65,Chine
+Tanghe,CN,32.69,112.83,Chine
+Tangshan,CN,39.64,118.18,Chine
+Tantou,CN,22.75,113.83,Chine
+Tanzhou,CN,22.26,113.47,Chine
+Taonan,CN,45.33,122.78,Chine
+Taozhou,CN,30.91,119.41,Chine
+Tengyue,CN,24.99,98.51,Chine
+Tianfu,CN,37.26,122.05,Chine
+Tianjin,CN,39.14,117.18,Chine
+Tianshui,CN,34.58,105.74,Chine
+Tieli,CN,46.98,128.05,Chine
+Tieling,CN,42.29,123.84,Chine
+Tongchuan,CN,34.90,108.95,Chine
+Tongchuanshi,CN,35.07,109.08,Chine
+Tonghua,CN,41.72,125.93,Chine
+Tongliao,CN,43.61,122.27,Chine
+Tongling,CN,30.95,117.78,Chine
+Tongren,CN,35.51,102.02,Chine
+Tongshan,CN,34.18,117.16,Chine
+Tongzhou,CN,39.90,116.66,Chine
+Tumxuk,CN,39.87,79.06,Chine
+Turpan,CN,42.95,89.18,Chine
+Ulanhot,CN,46.08,122.08,Chine
+Ulanqab,CN,40.99,113.13,Chine
+Wafangdian,CN,39.62,122.01,Chine
+Wanning,CN,18.80,110.38,Chine
+Wansheng,CN,28.96,106.93,Chine
+Wanxian,CN,30.82,108.37,Chine
+Wanzhou,CN,30.76,108.40,Chine
+Wayaobu,CN,37.14,109.66,Chine
+Weifang,CN,36.71,119.10,Chine
+Weihai,CN,37.51,122.11,Chine
+Weinan,CN,34.50,109.51,Chine
+Wenchang,CN,19.55,110.80,Chine
+Wenshan City,CN,23.36,104.25,Chine
+Wenzhou,CN,28.00,120.67,Chine
+Wuchuan,CN,21.46,110.77,Chine
+Wuda,CN,39.50,106.71,Chine
+Wugang,CN,26.73,110.63,Chine
+Wuhai,CN,39.68,106.82,Chine
+Wuhan,CN,30.58,114.27,Chine
+Wuhu,CN,31.35,118.43,Chine
+Wujiaqu,CN,44.16,87.52,Chine
+Wushan,CN,31.08,109.88,Chine
+Wuwei,CN,37.93,102.63,Chine
+Wuxi,CN,31.57,120.29,Chine
+Wuxue,CN,29.85,115.55,Chine
+Wuyishan,CN,27.76,118.03,Chine
+Wuzhishan,CN,18.78,109.50,Chine
+Wuzhong,CN,37.99,106.20,Chine
+Wuzhou,CN,23.48,111.29,Chine
+Wūdān,CN,42.93,119.02,Chine
+Xiamen,CN,24.48,118.08,Chine
+Xiangcheng,CN,25.47,100.56,Chine
+Xiangtan,CN,27.85,112.90,Chine
+Xiangxiang,CN,27.73,112.53,Chine
+Xiangyang,CN,32.04,112.14,Chine
+Xianning,CN,29.84,114.32,Chine
+Xiantao,CN,30.37,113.44,Chine
+Xianyang,CN,34.34,108.70,Chine
+Xiaogan,CN,30.93,113.92,Chine
+Xiayang,CN,31.15,121.12,Chine
+Xiazhen,CN,34.80,117.11,Chine
+Xichang,CN,27.90,102.26,Chine
+Xigang,CN,38.55,106.35,Chine
+Xilin Hot,CN,43.97,116.03,Chine
+Xilinhot,CN,43.94,116.07,Chine
+Xincheng,CN,41.71,82.93,Chine
+Xindi,CN,29.82,113.47,Chine
+Xinghua,CN,32.94,119.83,Chine
+Xingning,CN,24.15,115.72,Chine
+Xingtai,CN,37.06,114.49,Chine
+Xingyi,CN,25.10,104.91,Chine
+Xining,CN,36.63,101.76,Chine
+Xinji,CN,37.93,115.22,Chine
+Xinmin,CN,41.99,122.83,Chine
+Xinqiao,CN,31.07,121.31,Chine
+Xintai,CN,35.90,117.75,Chine
+Xinxiang,CN,35.19,113.80,Chine
+Xinyang,CN,32.12,114.07,Chine
+Xinyi,CN,22.37,110.95,Chine
+Xinyi,CN,34.38,118.35,Chine
+Xinyu,CN,27.80,114.93,Chine
+Xinyuan,CN,43.43,83.25,Chine
+Xinzhai,CN,36.40,118.62,Chine
+Xinzhou,CN,38.41,112.73,Chine
+Xiulin,CN,29.72,112.40,Chine
+Xiuying,CN,20.00,110.29,Chine
+Xi’an,CN,34.26,108.93,Chine
+Xuancheng,CN,30.95,118.76,Chine
+Xuanhua,CN,40.61,115.06,Chine
+Xuchang,CN,34.03,113.86,Chine
+Xuhui,CN,31.20,121.45,Chine
+Xunchang,CN,28.45,104.71,Chine
+Xuyong,CN,28.17,105.43,Chine
+Xuzhou,CN,34.20,117.28,Chine
+Ya'an,CN,29.99,103.00,Chine
+Yakeshi,CN,49.28,120.73,Chine
+Yancheng,CN,33.36,120.16,Chine
+Yangcheng,CN,30.00,106.26,Chine
+Yangchun,CN,22.17,111.78,Chine
+Yanghang,CN,31.37,121.44,Chine
+Yangjiang,CN,21.86,111.96,Chine
+Yangpu,CN,31.26,121.52,Chine
+Yangquan,CN,37.86,113.56,Chine
+Yangshuo,CN,24.78,110.49,Chine
+Yangzhou,CN,32.40,119.44,Chine
+Yanji,CN,42.89,129.50,Chine
+Yantai,CN,37.48,121.44,Chine
+Yanzhou,CN,35.55,116.83,Chine
+Yan’an,CN,36.60,109.49,Chine
+Yezhou,CN,30.60,109.72,Chine
+Yibin,CN,28.76,104.64,Chine
+Yichang,CN,30.71,111.28,Chine
+Yichun,CN,27.83,114.40,Chine
+Yichun,CN,47.72,128.88,Chine
+Yidu,CN,36.77,118.42,Chine
+Yima,CN,34.74,111.88,Chine
+Yinchuan,CN,38.47,106.27,Chine
+Yingkou,CN,40.66,122.23,Chine
+Yingtan,CN,28.23,117.00,Chine
+Yintai,CN,35.12,109.10,Chine
+Yishui,CN,35.78,118.63,Chine
+Yiwu,CN,29.32,120.08,Chine
+Yixing,CN,31.36,119.82,Chine
+Yizhou,CN,24.50,108.67,Chine
+Yongchuan,CN,29.35,105.89,Chine
+Yongji,CN,34.87,110.44,Chine
+Yongzhou,CN,26.42,111.61,Chine
+Yong’an,CN,31.02,109.46,Chine
+Yuanping,CN,38.72,112.76,Chine
+Yuepu,CN,31.43,121.42,Chine
+Yueyang,CN,29.37,113.09,Chine
+Yulin,CN,22.63,110.15,Chine
+Yuncheng,CN,35.02,110.99,Chine
+Yunfu,CN,22.93,112.04,Chine
+Yunjinghong,CN,22.01,100.80,Chine
+Yunlong,CN,34.25,117.25,Chine
+Yushu,CN,33.00,97.01,Chine
+Yushu,CN,44.83,126.54,Chine
+Yuxi,CN,24.36,102.54,Chine
+Yuyao,CN,30.05,121.15,Chine
+Zaoyang,CN,32.13,112.75,Chine
+Zaozhuang,CN,34.86,117.55,Chine
+Zhalantun,CN,48.01,122.74,Chine
+Zhangjiagang,CN,31.86,120.54,Chine
+Zhangjiajie,CN,29.13,110.48,Chine
+Zhangjiakou,CN,40.78,114.87,Chine
+Zhangye,CN,38.93,100.45,Chine
+Zhangzhou,CN,24.51,117.66,Chine
+Zhanjiang,CN,21.23,110.39,Chine
+Zhaodong,CN,46.05,125.96,Chine
+Zhaoqing,CN,23.05,112.46,Chine
+Zhaotong,CN,27.32,103.72,Chine
+Zhaoyuan,CN,37.36,120.41,Chine
+Zhaozhou,CN,45.71,125.27,Chine
+Zhengding,CN,38.15,114.57,Chine
+Zhengzhou,CN,34.76,113.65,Chine
+Zhenjiang,CN,32.21,119.46,Chine
+Zhenping,CN,33.03,112.23,Chine
+Zhenzhou,CN,32.28,119.17,Chine
+Zhicheng,CN,30.30,111.50,Chine
+Zhijiang,CN,30.42,111.75,Chine
+Zhonghe,CN,28.45,108.99,Chine
+Zhongshan,CN,22.52,113.38,Chine
+Zhongwei,CN,37.51,105.19,Chine
+Zhongxiang,CN,31.17,112.58,Chine
+Zhoucun,CN,36.82,117.82,Chine
+Zhoukou,CN,33.61,114.65,Chine
+Zhoushan,CN,29.99,122.20,Chine
+Zhu Cheng City,CN,36.00,119.40,Chine
+Zhuanghe,CN,39.70,122.99,Chine
+Zhucheng,CN,35.99,119.40,Chine
+Zhuhai,CN,22.28,113.57,Chine
+Zhuji,CN,29.72,120.24,Chine
+Zhujing,CN,30.90,121.16,Chine
+Zhumadian,CN,32.98,114.03,Chine
+Zhuzhou,CN,27.83,113.15,Chine
+Zibo,CN,36.79,118.06,Chine
+Zigong,CN,29.34,104.78,Chine
+Zitong,CN,30.18,105.83,Chine
+Ziyang,CN,30.12,104.65,Chine
+Zoucheng,CN,35.40,116.97,Chine
+Zunyi,CN,27.69,106.91,Chine
+Ürümqi,CN,43.80,87.60,Chine
+Ālā'ĕr,CN,40.54,81.27,Chine
+Armenia,CO,4.54,-75.67,Colombie
+Barrancabermeja,CO,7.07,-73.85,Colombie
+Barranquilla,CO,10.97,-74.78,Colombie
+Bello,CO,6.34,-75.56,Colombie
+Bogotá,CO,4.61,-74.08,Colombie
+Bucaramanga,CO,7.12,-73.12,Colombie
+Buenaventura,CO,3.58,-77.00,Colombie
+Buenaventura,CO,3.88,-77.03,Colombie
+Cali,CO,3.43,-76.52,Colombie
+Cartagena,CO,10.40,-75.49,Colombie
+Cartago,CO,4.75,-75.91,Colombie
+Chía,CO,4.86,-74.06,Colombie
+Cúcuta,CO,7.91,-72.50,Colombie
+Dosquebradas,CO,4.84,-75.67,Colombie
+Envigado,CO,6.18,-75.59,Colombie
+Facatativá,CO,4.81,-74.35,Colombie
+Florencia,CO,1.62,-75.60,Colombie
+Floridablanca,CO,7.06,-73.09,Colombie
+Funza,CO,4.72,-74.21,Colombie
+Girardot City,CO,4.30,-74.81,Colombie
+Girón,CO,7.07,-73.17,Colombie
+Guadalajara de Buga,CO,3.90,-76.30,Colombie
+Ibagué,CO,4.44,-75.20,Colombie
+Itagüí,CO,6.18,-75.60,Colombie
+Madrid,CO,4.73,-74.26,Colombie
+Magangué,CO,9.24,-74.75,Colombie
+Maicao,CO,11.38,-72.24,Colombie
+Malambo,CO,10.86,-74.77,Colombie
+Manizales,CO,5.07,-75.51,Colombie
+Medellín,CO,6.25,-75.57,Colombie
+Montería,CO,8.75,-75.88,Colombie
+Mosquera,CO,4.71,-74.23,Colombie
+Neiva,CO,2.93,-75.28,Colombie
+Ocaña,CO,8.24,-73.36,Colombie
+Palmira,CO,3.53,-76.30,Colombie
+Pasto,CO,1.21,-77.28,Colombie
+Pereira,CO,4.81,-75.69,Colombie
+Piedecuesta,CO,6.99,-73.05,Colombie
+Pitalito,CO,1.85,-76.05,Colombie
+Popayán,CO,2.44,-76.61,Colombie
+Quibdó,CO,5.69,-76.66,Colombie
+Riohacha,CO,11.54,-72.91,Colombie
+Rionegro,CO,6.16,-75.37,Colombie
+Sabanalarga,CO,10.63,-74.92,Colombie
+Santa Marta,CO,11.24,-74.19,Colombie
+Sincelejo,CO,9.30,-75.39,Colombie
+Soacha,CO,4.58,-74.22,Colombie
+Sogamoso,CO,5.71,-72.93,Colombie
+Soledad,CO,10.92,-74.76,Colombie
+Tuluá,CO,4.08,-76.20,Colombie
+Tunja,CO,5.54,-73.36,Colombie
+Valledupar,CO,10.47,-73.25,Colombie
+Villavicencio,CO,4.13,-73.63,Colombie
+Yopal,CO,5.34,-72.39,Colombie
+Zipaquirá,CO,5.02,-74.00,Colombie
+San José,CR,9.93,-84.08,Costa Rica
+Arroyo Naranjo,CU,23.04,-82.38,Cuba
+Bayamo,CU,20.37,-76.64,Cuba
+Camagüey,CU,21.38,-77.92,Cuba
+Ciego de Ávila,CU,21.84,-78.76,Cuba
+Cienfuegos,CU,22.15,-80.45,Cuba
+Fontanar,CU,23.02,-82.41,Cuba
+Guanabacoa,CU,23.13,-82.30,Cuba
+Guantánamo,CU,20.14,-75.21,Cuba
+Havana,CU,23.13,-82.38,Cuba
+Holguín,CU,20.89,-76.26,Cuba
+Las Tunas,CU,20.96,-76.95,Cuba
+Manzanillo,CU,20.34,-77.12,Cuba
+Matanzas,CU,23.04,-81.58,Cuba
+Palma Soriano,CU,20.21,-75.99,Cuba
+Pinar del Río,CU,22.42,-83.70,Cuba
+San Miguel del Padrón,CU,23.10,-82.33,Cuba
+Sancti Spíritus,CU,21.93,-79.44,Cuba
+Santa Clara,CU,22.41,-79.97,Cuba
+Santiago de Cuba,CU,20.02,-75.82,Cuba
+Praia,CV,14.93,-23.51,Cap-Vert
+Willemstad,CW,12.12,-68.89,Curaçao
+Limassol,CY,34.68,33.04,Chypre
+Nicosia,CY,35.17,33.35,Chypre
+Brno,CZ,49.20,16.61,Tchéquie
+Liberec,CZ,50.77,15.06,Tchéquie
+Ostrava,CZ,49.83,18.28,Tchéquie
+Pilsen,CZ,49.75,13.38,Tchéquie
+Prague,CZ,50.09,14.42,Tchéquie
+Aachen,DE,50.78,6.08,Allemagne
+Augsburg,DE,48.37,10.90,Allemagne
+Bergisch Gladbach,DE,50.99,7.13,Allemagne
+Berlin,DE,52.52,13.41,Allemagne
+Bielefeld,DE,52.03,8.53,Allemagne
+Bochum,DE,51.48,7.22,Allemagne
+Bonn,DE,50.73,7.10,Allemagne
+Bottrop,DE,51.52,6.93,Allemagne
+Braunschweig,DE,52.27,10.53,Allemagne
+Bremen,DE,53.08,8.81,Allemagne
+Bremerhaven,DE,53.55,8.58,Allemagne
+Chemnitz,DE,50.84,12.93,Allemagne
+Darmstadt,DE,49.87,8.65,Allemagne
+Dortmund,DE,51.51,7.47,Allemagne
+Dresden,DE,51.05,13.74,Allemagne
+Duisburg,DE,51.43,6.77,Allemagne
+Düsseldorf,DE,51.22,6.78,Allemagne
+Erfurt,DE,50.98,11.04,Allemagne
+Erlangen,DE,49.59,11.01,Allemagne
+Essen,DE,51.46,7.01,Allemagne
+Frankfurt am Main,DE,50.12,8.68,Allemagne
+Freiburg,DE,48.00,7.85,Allemagne
+Fürth,DE,49.48,10.99,Allemagne
+Gelsenkirchen,DE,51.51,7.10,Allemagne
+Gera,DE,50.88,12.08,Allemagne
+Göttingen,DE,51.53,9.93,Allemagne
+Hagen,DE,51.36,7.47,Allemagne
+Halle (Saale),DE,51.48,11.98,Allemagne
+Hamburg,DE,53.55,9.99,Allemagne
+Hamm,DE,51.68,7.82,Allemagne
+Hannover,DE,52.37,9.73,Allemagne
+Heidelberg,DE,49.41,8.69,Allemagne
+Heilbronn,DE,49.14,9.22,Allemagne
+Herne,DE,51.54,7.23,Allemagne
+Hildesheim,DE,52.15,9.95,Allemagne
+Ingolstadt,DE,48.77,11.42,Allemagne
+Jena,DE,50.93,11.59,Allemagne
+Karlsruhe,DE,49.01,8.40,Allemagne
+Kassel,DE,51.32,9.50,Allemagne
+Kiel,DE,54.32,10.13,Allemagne
+Koblenz,DE,50.35,7.58,Allemagne
+Krefeld,DE,51.34,6.55,Allemagne
+Köln,DE,50.93,6.95,Allemagne
+Leipzig,DE,51.34,12.37,Allemagne
+Leverkusen,DE,51.03,6.98,Allemagne
+Ludwigshafen am Rhein,DE,49.48,8.45,Allemagne
+Lübeck,DE,53.87,10.69,Allemagne
+Magdeburg,DE,52.13,11.63,Allemagne
+Mainz,DE,49.98,8.28,Allemagne
+Mannheim,DE,49.49,8.47,Allemagne
+Moers,DE,51.45,6.63,Allemagne
+Munich,DE,48.14,11.58,Allemagne
+Mönchengladbach,DE,51.19,6.44,Allemagne
+Mülheim,DE,51.43,6.88,Allemagne
+Münster,DE,51.96,7.63,Allemagne
+Neuss,DE,51.20,6.69,Allemagne
+Nuremberg,DE,49.45,11.08,Allemagne
+Oberhausen,DE,51.48,6.86,Allemagne
+Offenbach,DE,50.10,8.77,Allemagne
+Oldenburg,DE,53.14,8.21,Allemagne
+Osnabrück,DE,52.27,8.05,Allemagne
+Paderborn,DE,51.72,8.75,Allemagne
+Pforzheim,DE,48.88,8.70,Allemagne
+Potsdam,DE,52.40,13.07,Allemagne
+Recklinghausen,DE,51.61,7.20,Allemagne
+Regensburg,DE,49.02,12.10,Allemagne
+Remscheid,DE,51.18,7.19,Allemagne
+Reutlingen,DE,48.49,9.20,Allemagne
+Rostock,DE,54.09,12.14,Allemagne
+Saarbrücken,DE,49.23,7.01,Allemagne
+Salzgitter,DE,52.16,10.42,Allemagne
+Siegen,DE,50.87,8.02,Allemagne
+Solingen,DE,51.17,7.08,Allemagne
+Stuttgart,DE,48.78,9.18,Allemagne
+Trier,DE,49.76,6.64,Allemagne
+Ulm,DE,48.40,9.99,Allemagne
+Wiesbaden,DE,50.09,8.24,Allemagne
+Wolfsburg,DE,52.42,10.78,Allemagne
+Wuppertal,DE,51.26,7.15,Allemagne
+Würzburg,DE,49.79,9.95,Allemagne
+Balbala,DJ,11.56,43.11,Djibouti
+Djibouti,DJ,11.59,43.15,Djibouti
+Aalborg,DK,57.05,9.92,Danemark
+Copenhague,DK,55.68,12.57,Danemark
+Odense,DK,55.40,10.39,Danemark
+Århus,DK,56.16,10.21,Danemark
+La Romana,DO,18.42,-68.97,République dominicaine
+La Vega,DO,19.22,-70.53,République dominicaine
+Puerto Plata,DO,19.79,-70.69,République dominicaine
+Punta Cana,DO,18.58,-68.40,République dominicaine
+Salvaleón de Higüey,DO,18.62,-68.71,République dominicaine
+San Cristóbal,DO,18.42,-70.11,République dominicaine
+San Francisco de Macorís,DO,19.29,-70.25,République dominicaine
+San Pedro de Macorís,DO,18.45,-69.31,République dominicaine
+Santiago de los Caballeros,DO,19.45,-70.69,République dominicaine
+Santo Domingo,DO,18.47,-69.89,République dominicaine
+Santo Domingo Este,DO,18.49,-69.85,République dominicaine
+Santo Domingo Oeste,DO,18.50,-70.00,République dominicaine
+Alger,DZ,36.73,3.09,Algérie
+Annaba,DZ,36.90,7.77,Algérie
+Aïn Beïda,DZ,35.80,7.39,Algérie
+Bab Ezzouar,DZ,36.73,3.18,Algérie
+Baraki,DZ,36.67,3.10,Algérie
+Batna,DZ,35.56,6.17,Algérie
+Biskra,DZ,34.85,5.73,Algérie
+Blida,DZ,36.47,2.83,Algérie
+Bordj Bou Arreridj,DZ,36.07,4.76,Algérie
+Bordj el Kiffan,DZ,36.75,3.19,Algérie
+Bou Saâda,DZ,35.21,4.17,Algérie
+Béchar,DZ,31.62,-2.22,Algérie
+Béjaïa,DZ,36.76,5.08,Algérie
+Chlef,DZ,36.17,1.33,Algérie
+Constantine,DZ,36.37,6.61,Algérie
+Djelfa,DZ,34.67,3.26,Algérie
+El Achir,DZ,36.06,4.63,Algérie
+El Eulma,DZ,36.15,5.69,Algérie
+El Oued,DZ,33.36,6.86,Algérie
+Ghardaïa,DZ,32.49,3.67,Algérie
+Guelma,DZ,36.46,7.43,Algérie
+Jijel,DZ,36.82,5.76,Algérie
+Khenchela,DZ,35.44,7.14,Algérie
+Laghouat,DZ,33.80,2.87,Algérie
+M'Sila,DZ,35.71,4.54,Algérie
+Mascara,DZ,35.40,0.14,Algérie
+Mostaganem,DZ,35.93,0.09,Algérie
+Médéa,DZ,36.26,2.75,Algérie
+Oran,DZ,35.70,-0.64,Algérie
+Ouargla,DZ,31.95,5.33,Algérie
+Relizane,DZ,35.74,0.56,Algérie
+Rouiba,DZ,36.74,3.28,Algérie
+Saïda,DZ,34.83,0.15,Algérie
+Sidi Bel Abbes,DZ,35.19,-0.63,Algérie
+Skikda,DZ,36.88,6.91,Algérie
+Souk Ahras,DZ,36.29,7.95,Algérie
+Sétif,DZ,36.19,5.41,Algérie
+Tiaret,DZ,35.37,1.32,Algérie
+Tizi Ouzou,DZ,36.71,4.05,Algérie
+Tlemcen,DZ,34.88,-1.31,Algérie
+Touggourt,DZ,33.11,6.07,Algérie
+Tébessa,DZ,35.40,8.12,Algérie
+Ambato,EC,-1.25,-78.62,Équateur
+Cuenca,EC,-2.90,-79.00,Équateur
+Daule,EC,-1.86,-79.98,Équateur
+Eloy Alfaro,EC,-2.17,-79.84,Équateur
+Esmeraldas,EC,0.96,-79.65,Équateur
+Guayaquil,EC,-2.20,-79.89,Équateur
+Ibarra,EC,0.35,-78.12,Équateur
+Latacunga,EC,-0.93,-78.62,Équateur
+Loja,EC,-3.99,-79.20,Équateur
+Machala,EC,-3.26,-79.96,Équateur
+Manta,EC,-0.95,-80.73,Équateur
+Milagro,EC,-2.13,-79.59,Équateur
+Portoviejo,EC,-1.06,-80.45,Équateur
+Quevedo,EC,-1.03,-79.46,Équateur
+Quito,EC,-0.23,-78.52,Équateur
+Riobamba,EC,-1.67,-78.66,Équateur
+Santo Domingo de los Colorados,EC,-0.25,-79.18,Équateur
+Tallinn,EE,59.44,24.75,Estonie
+6th of October City,EG,29.82,31.05,Égypte
+Abnūb,EG,27.27,31.15,Égypte
+Abū Kabīr,EG,30.73,31.67,Égypte
+Abū Tīj,EG,27.05,31.32,Égypte
+Akhmīm,EG,26.56,31.75,Égypte
+Al Fashn,EG,28.82,30.90,Égypte
+Al Fayyum,EG,29.31,30.84,Égypte
+Al Khuşūş,EG,30.15,31.32,Égypte
+Al Mansurah,EG,31.04,31.38,Égypte
+Al Manzalah,EG,31.16,31.94,Égypte
+Al Maţarīyah,EG,31.18,32.03,Égypte
+Al Maḩallah al Kubrá,EG,30.97,31.17,Égypte
+Al Ḩawāmidīyah,EG,29.90,31.25,Égypte
+Al ‘Āshir min Ramaḑān,EG,30.30,31.75,Égypte
+Al-'Ubūr,EG,30.23,31.48,Égypte
+Alexandria,EG,31.20,29.92,Égypte
+Arīsh,EG,31.13,33.80,Égypte
+As Sinbillāwayn,EG,30.88,31.46,Égypte
+Ashmūn,EG,30.30,30.98,Égypte
+Assiut,EG,27.18,31.18,Égypte
+Aswān,EG,24.09,32.90,Égypte
+Az-Zuhūr,EG,31.27,32.26,Égypte
+Aḍ-Ḍawāḥy,EG,31.24,32.28,Égypte
+Banhā,EG,30.46,31.18,Égypte
+Banī Mazār,EG,28.49,30.81,Égypte
+Banī Suwayf,EG,29.07,31.10,Égypte
+Bilbeis,EG,30.42,31.56,Égypte
+Bilqās,EG,31.21,31.36,Égypte
+Būsh,EG,29.15,31.13,Égypte
+Damanhur,EG,31.03,30.47,Égypte
+Damietta,EG,31.42,31.81,Égypte
+Dayrūţ,EG,27.56,30.81,Égypte
+Dikirnis,EG,31.09,31.59,Égypte
+Disūq,EG,31.13,30.65,Égypte
+Esna,EG,25.29,32.55,Égypte
+Fāqūs,EG,30.73,31.80,Égypte
+Girga,EG,26.34,31.89,Égypte
+Giza,EG,30.01,31.21,Égypte
+Hurghada,EG,27.26,33.81,Égypte
+Idkū,EG,31.31,30.30,Égypte
+Ismailia,EG,30.60,32.27,Égypte
+Kafr ad Dawwār,EG,31.13,30.13,Égypte
+Kafr ash Shaykh,EG,31.11,30.94,Égypte
+Kirdāsah,EG,30.03,31.11,Égypte
+Kom Ombo,EG,24.48,32.95,Égypte
+Le Caire,EG,30.06,31.25,Égypte
+Luxor,EG,25.70,32.64,Égypte
+Maghāghah,EG,28.65,30.84,Égypte
+Mallawī,EG,27.73,30.84,Égypte
+Manfalūţ,EG,27.31,30.97,Égypte
+Marsá Maţrūḩ,EG,31.35,27.24,Égypte
+Minya,EG,28.09,30.76,Égypte
+Munūf,EG,30.47,30.93,Égypte
+Mīt Ghamr,EG,30.72,31.26,Égypte
+New Cairo,EG,30.03,31.47,Égypte
+Port Said,EG,31.27,32.30,Égypte
+Qalyub,EG,30.18,31.21,Égypte
+Qina,EG,26.16,32.73,Égypte
+Rosetta,EG,31.40,30.42,Égypte
+Samālūţ,EG,28.31,30.71,Égypte
+Shibīn al Kawm,EG,30.55,31.01,Égypte
+Shubrā al Khaymah,EG,30.13,31.25,Égypte
+Sinnūris,EG,29.41,30.87,Égypte
+Sohag,EG,26.56,31.69,Égypte
+Suez,EG,29.97,32.53,Égypte
+Tanta,EG,30.79,31.00,Égypte
+Zagazig,EG,30.59,31.50,Égypte
+Zefta,EG,30.71,31.24,Égypte
+Ţahţā,EG,26.77,31.50,Égypte
+Ţalkhā,EG,31.05,31.38,Égypte
+Ţimā,EG,26.91,31.43,Égypte
+Ḩalwān,EG,29.84,31.30,Égypte
+Dakhla,EH,23.68,-15.96,Sahara occidental
+Laayoune,EH,27.14,-13.19,Sahara occidental
+Asmara,ER,15.34,38.93,Érythrée
+A Coruña,ES,43.37,-8.40,Espagne
+Albacete,ES,38.99,-1.86,Espagne
+Alcalá de Henares,ES,40.48,-3.36,Espagne
+Alcobendas,ES,40.55,-3.64,Espagne
+Alcorcón,ES,40.35,-3.82,Espagne
+Algeciras,ES,36.13,-5.45,Espagne
+Alicante,ES,38.35,-0.48,Espagne
+Almería,ES,36.84,-2.46,Espagne
+Badajoz,ES,38.88,-6.97,Espagne
+Badalona,ES,41.45,2.25,Espagne
+Barakaldo,ES,43.30,-2.99,Espagne
+Barcelone,ES,41.39,2.16,Espagne
+Bilbao,ES,43.26,-2.93,Espagne
+Burgos,ES,42.34,-3.70,Espagne
+Cadiz,ES,36.53,-6.29,Espagne
+Cartagena,ES,37.60,-0.98,Espagne
+Castelló de la Plana,ES,39.99,-0.05,Espagne
+Chamartín,ES,40.46,-3.68,Espagne
+Ciudad Lineal,ES,40.45,-3.65,Espagne
+Córdoba,ES,37.89,-4.77,Espagne
+Donostia / San Sebastián,ES,43.31,-1.97,Espagne
+Dos Hermanas,ES,37.28,-5.92,Espagne
+Elche,ES,38.26,-0.70,Espagne
+Fuenlabrada,ES,40.28,-3.79,Espagne
+Gasteiz / Vitoria,ES,42.85,-2.67,Espagne
+Getafe,ES,40.31,-3.73,Espagne
+Gijón,ES,43.54,-5.66,Espagne
+Girona,ES,41.98,2.82,Espagne
+Granada,ES,37.19,-3.61,Espagne
+Huelva,ES,37.27,-6.94,Espagne
+Jaén,ES,37.77,-3.79,Espagne
+Jerez de la Frontera,ES,36.69,-6.14,Espagne
+L'Hospitalet de Llobregat,ES,41.36,2.10,Espagne
+La Laguna,ES,28.49,-16.32,Espagne
+Las Palmas de Gran Canaria,ES,28.10,-15.42,Espagne
+Leganés,ES,40.33,-3.76,Espagne
+León,ES,42.60,-5.57,Espagne
+Lleida,ES,41.62,0.62,Espagne
+Logroño,ES,42.47,-2.45,Espagne
+Madrid,ES,40.42,-3.70,Espagne
+Marbella,ES,36.52,-4.89,Espagne
+Mataró,ES,41.54,2.44,Espagne
+Murcia,ES,37.99,-1.13,Espagne
+Málaga,ES,36.72,-4.42,Espagne
+Móstoles,ES,40.32,-3.86,Espagne
+Orihuela,ES,38.08,-0.94,Espagne
+Ourense,ES,42.34,-7.86,Espagne
+Oviedo,ES,43.36,-5.84,Espagne
+Palma,ES,39.57,2.65,Espagne
+Pamplona,ES,42.82,-1.64,Espagne
+Parla,ES,40.24,-3.77,Espagne
+Reus,ES,41.16,1.11,Espagne
+Sabadell,ES,41.54,2.11,Espagne
+Salamanca,ES,40.97,-5.66,Espagne
+Sant Martí,ES,41.42,2.20,Espagne
+Santa Coloma de Gramenet,ES,41.45,2.21,Espagne
+Santa Cruz de Tenerife,ES,28.47,-16.25,Espagne
+Santander,ES,43.47,-3.80,Espagne
+Sevilla,ES,37.38,-5.97,Espagne
+Tarragona,ES,41.12,1.25,Espagne
+Telde,ES,27.99,-15.42,Espagne
+Terrassa,ES,41.57,2.02,Espagne
+Torrejón de Ardoz,ES,40.46,-3.47,Espagne
+Valencia,ES,39.47,-0.38,Espagne
+Valladolid,ES,41.66,-4.72,Espagne
+Vigo,ES,42.23,-8.72,Espagne
+Zaragoza,ES,41.66,-0.88,Espagne
+Addis Ababa,ET,9.02,38.75,Éthiopie
+Arba Minch,ET,6.03,37.55,Éthiopie
+Awasa,ET,7.06,38.48,Éthiopie
+Bahir Dar,ET,11.59,37.39,Éthiopie
+Bishoftu,ET,8.75,38.98,Éthiopie
+Burayu,ET,9.04,38.66,Éthiopie
+Debre Birhan,ET,9.68,39.53,Éthiopie
+Debre Mark’os,ET,10.35,37.73,Éthiopie
+Debre Tabor,ET,11.85,38.02,Éthiopie
+Dessie,ET,11.13,39.63,Éthiopie
+Dire Dawa,ET,9.59,41.87,Éthiopie
+Dīla,ET,6.42,38.32,Éthiopie
+Gonder,ET,12.60,37.47,Éthiopie
+Harar,ET,9.31,42.12,Éthiopie
+Hosa’ina,ET,7.55,37.85,Éthiopie
+Inda Silasē,ET,14.10,38.28,Éthiopie
+Jijiga,ET,9.35,42.80,Éthiopie
+Jimma,ET,7.67,36.83,Éthiopie
+Kombolcha,ET,11.08,39.74,Éthiopie
+Mek'ele,ET,13.50,39.48,Éthiopie
+Nazrēt,ET,8.55,39.27,Éthiopie
+Nek’emtē,ET,9.08,36.55,Éthiopie
+Sebeta,ET,8.92,38.62,Éthiopie
+Shashamane,ET,7.20,38.60,Éthiopie
+Sodo,ET,6.86,37.76,Éthiopie
+Warder,ET,6.97,45.34,Éthiopie
+Weldiya,ET,11.83,39.59,Éthiopie
+Ādīgrat,ET,14.28,39.46,Éthiopie
+Ārabī,ET,9.96,42.49,Éthiopie
+Āsela,ET,7.95,39.13,Éthiopie
+Espoo,FI,60.21,24.65,Finlande
+Helsinki,FI,60.17,24.94,Finlande
+Jyväskylä,FI,62.24,25.72,Finlande
+Kuopio,FI,62.89,27.68,Finlande
+Lahti,FI,60.98,25.66,Finlande
+Oulu,FI,65.01,25.47,Finlande
+Tampere,FI,61.50,23.79,Finlande
+Turku,FI,60.45,22.27,Finlande
+Vantaa,FI,60.29,25.04,Finlande
+Aix-en-Provence,FR,43.53,5.45,France
+Amiens,FR,49.90,2.30,France
+Angers,FR,47.47,-0.55,France
+Argenteuil,FR,48.95,2.25,France
+Besançon,FR,47.25,6.02,France
+Bordeaux,FR,44.84,-0.58,France
+Boulogne-Billancourt,FR,48.84,2.24,France
+Brest,FR,48.39,-4.49,France
+Caen,FR,49.19,-0.36,France
+Cergy-Pontoise,FR,49.04,2.08,France
+Clermont-Ferrand,FR,45.78,3.09,France
+Dijon,FR,47.31,5.01,France
+Grenoble,FR,45.18,5.71,France
+Le Havre,FR,49.49,0.11,France
+Le Mans,FR,48.00,0.20,France
+Lille,FR,50.63,3.06,France
+Limoges,FR,45.83,1.25,France
+Lyon,FR,45.75,4.85,France
+Marne La Vallée,FR,48.84,2.64,France
+Marseille,FR,43.30,5.38,France
+Metz,FR,49.12,6.17,France
+Montpellier,FR,43.61,3.88,France
+Montreuil,FR,48.86,2.44,France
+Mulhouse,FR,47.75,7.33,France
+Nancy,FR,48.68,6.18,France
+Nantes,FR,47.22,-1.55,France
+Nice,FR,43.70,7.27,France
+Nîmes,FR,43.84,4.36,France
+Orléans,FR,47.90,1.90,France
+Paris,FR,48.85,2.35,France
+Perpignan,FR,42.70,2.90,France
+Reims,FR,49.27,4.03,France
+Rennes,FR,48.11,-1.67,France
+Rouen,FR,49.44,1.10,France
+Saint-Quentin-en-Yvelines,FR,48.77,2.02,France
+Saint-Étienne,FR,45.43,4.39,France
+Strasbourg,FR,48.58,7.75,France
+Toulon,FR,43.12,5.93,France
+Toulouse,FR,43.60,1.44,France
+Tours,FR,47.39,0.70,France
+Villeurbanne,FR,45.77,4.88,France
+Franceville,GA,-1.63,13.58,Gabon
+Libreville,GA,0.39,9.45,Gabon
+Port-Gentil,GA,-0.72,8.78,Gabon
+Aberdeen,GB,57.14,-2.10,Royaume-Uni
+Archway,GB,51.57,-0.13,Royaume-Uni
+Barking,GB,51.53,0.08,Royaume-Uni
+Basildon,GB,51.57,0.46,Royaume-Uni
+Basingstoke,GB,51.26,-1.09,Royaume-Uni
+Bath,GB,51.38,-2.36,Royaume-Uni
+Bedford,GB,52.13,-0.47,Royaume-Uni
+Belfast,GB,54.60,-5.93,Royaume-Uni
+Bexley,GB,51.44,0.15,Royaume-Uni
+Birkenhead,GB,53.39,-3.01,Royaume-Uni
+Birmingham,GB,52.48,-1.90,Royaume-Uni
+Blackburn,GB,53.75,-2.48,Royaume-Uni
+Blackpool,GB,53.82,-3.05,Royaume-Uni
+Bolton,GB,53.58,-2.43,Royaume-Uni
+Bournemouth,GB,50.72,-1.88,Royaume-Uni
+Bradford,GB,53.79,-1.75,Royaume-Uni
+Brighton,GB,50.83,-0.14,Royaume-Uni
+Bristol,GB,51.46,-2.60,Royaume-Uni
+Burnley,GB,53.80,-2.23,Royaume-Uni
+Burton upon Trent,GB,52.81,-1.64,Royaume-Uni
+Cambridge,GB,52.20,0.12,Royaume-Uni
+Cardiff,GB,51.48,-3.18,Royaume-Uni
+Chelmsford,GB,51.74,0.47,Royaume-Uni
+Cheltenham,GB,51.90,-2.08,Royaume-Uni
+Chesterfield,GB,53.25,-1.42,Royaume-Uni
+City of Westminster,GB,51.50,-0.14,Royaume-Uni
+Colchester,GB,51.89,0.90,Royaume-Uni
+Coventry,GB,52.41,-1.51,Royaume-Uni
+Crawley,GB,51.11,-0.18,Royaume-Uni
+Croydon,GB,51.38,-0.10,Royaume-Uni
+Dagenham,GB,51.55,0.17,Royaume-Uni
+Derby,GB,52.92,-1.48,Royaume-Uni
+Doncaster,GB,53.52,-1.13,Royaume-Uni
+Dudley,GB,52.50,-2.08,Royaume-Uni
+Dundee,GB,56.47,-2.97,Royaume-Uni
+Eastbourne,GB,50.77,0.28,Royaume-Uni
+Edinburgh,GB,55.95,-3.20,Royaume-Uni
+Enfield Town,GB,51.65,-0.08,Royaume-Uni
+Exeter,GB,50.72,-3.53,Royaume-Uni
+Gillingham,GB,51.39,0.55,Royaume-Uni
+Glasgow,GB,55.87,-4.26,Royaume-Uni
+Gloucester,GB,51.87,-2.24,Royaume-Uni
+Harrow,GB,51.58,-0.33,Royaume-Uni
+High Wycombe,GB,51.63,-0.75,Royaume-Uni
+Huddersfield,GB,53.65,-1.78,Royaume-Uni
+Ilford,GB,51.56,0.07,Royaume-Uni
+Ipswich,GB,52.06,1.16,Royaume-Uni
+Islington,GB,51.54,-0.10,Royaume-Uni
+Kingston upon Hull,GB,53.74,-0.34,Royaume-Uni
+Leeds,GB,53.80,-1.55,Royaume-Uni
+Leicester,GB,52.64,-1.13,Royaume-Uni
+Lincoln,GB,53.23,-0.54,Royaume-Uni
+Liverpool,GB,53.41,-2.98,Royaume-Uni
+Londres,GB,51.51,-0.13,Royaume-Uni
+Luton,GB,51.88,-0.42,Royaume-Uni
+Maidstone,GB,51.27,0.52,Royaume-Uni
+Manchester,GB,53.48,-2.24,Royaume-Uni
+Mansfield,GB,53.13,-1.20,Royaume-Uni
+Middlesbrough,GB,54.58,-1.23,Royaume-Uni
+Milton Keynes,GB,52.04,-0.76,Royaume-Uni
+Newcastle under Lyme,GB,53.00,-2.23,Royaume-Uni
+Newcastle upon Tyne,GB,54.97,-1.61,Royaume-Uni
+Newport,GB,51.59,-3.00,Royaume-Uni
+Northampton,GB,52.25,-0.88,Royaume-Uni
+Norwich,GB,52.63,1.30,Royaume-Uni
+Nottingham,GB,52.95,-1.15,Royaume-Uni
+Oldham,GB,53.54,-2.12,Royaume-Uni
+Oxford,GB,51.75,-1.26,Royaume-Uni
+Peterborough,GB,52.57,-0.25,Royaume-Uni
+Plymouth,GB,50.37,-4.14,Royaume-Uni
+Poole,GB,50.71,-1.98,Royaume-Uni
+Portsmouth,GB,50.80,-1.09,Royaume-Uni
+Preston,GB,53.76,-2.70,Royaume-Uni
+Reading,GB,51.46,-0.97,Royaume-Uni
+Rotherham,GB,53.43,-1.36,Royaume-Uni
+Saint Peters,GB,51.37,1.42,Royaume-Uni
+Salford,GB,53.49,-2.29,Royaume-Uni
+Sheffield,GB,53.38,-1.47,Royaume-Uni
+Slough,GB,51.51,-0.60,Royaume-Uni
+Solihull,GB,52.41,-1.78,Royaume-Uni
+Southampton,GB,50.90,-1.40,Royaume-Uni
+Southend-on-Sea,GB,51.54,0.71,Royaume-Uni
+St Helens,GB,53.45,-2.73,Royaume-Uni
+Stockport,GB,53.41,-2.16,Royaume-Uni
+Stoke-on-Trent,GB,53.00,-2.19,Royaume-Uni
+Sunderland,GB,54.90,-1.38,Royaume-Uni
+Sutton,GB,51.35,-0.20,Royaume-Uni
+Sutton Coldfield,GB,52.57,-1.82,Royaume-Uni
+Swansea,GB,51.62,-3.94,Royaume-Uni
+Swindon,GB,51.56,-1.78,Royaume-Uni
+Telford,GB,52.68,-2.45,Royaume-Uni
+Tottenham,GB,51.60,-0.07,Royaume-Uni
+Wakefield,GB,53.68,-1.50,Royaume-Uni
+Walsall,GB,52.59,-1.98,Royaume-Uni
+Walthamstow,GB,51.59,-0.02,Royaume-Uni
+Warrington,GB,53.39,-2.58,Royaume-Uni
+Watford,GB,51.66,-0.40,Royaume-Uni
+West Bromwich,GB,52.52,-1.99,Royaume-Uni
+Wigan,GB,53.54,-2.64,Royaume-Uni
+Woking,GB,51.32,-0.56,Royaume-Uni
+Wolverhampton,GB,52.59,-2.12,Royaume-Uni
+Worcester,GB,52.19,-2.22,Royaume-Uni
+Worthing,GB,50.82,-0.38,Royaume-Uni
+York,GB,53.96,-1.08,Royaume-Uni
+Batumi,GE,41.64,41.63,Géorgie
+Kutaisi,GE,42.27,42.69,Géorgie
+Rustavi,GE,41.56,44.98,Géorgie
+Tbilisi,GE,41.69,44.83,Géorgie
+Accra,GH,5.56,-0.20,Ghana
+Amanfrom,GH,5.54,-0.40,Ghana
+Ashaiman,GH,5.70,-0.03,Ghana
+Atsiaman,GH,5.70,-0.33,Ghana
+Cape Coast,GH,5.11,-1.25,Ghana
+Ho,GH,6.60,0.47,Ghana
+Koforidua,GH,6.09,-0.26,Ghana
+Kumasi,GH,6.69,-1.62,Ghana
+Medina Estates,GH,5.67,-0.16,Ghana
+Obuase,GH,6.20,-1.67,Ghana
+Sekondi,GH,4.93,-1.71,Ghana
+Sekondi-Takoradi,GH,4.93,-1.76,Ghana
+Takoradi,GH,4.90,-1.76,Ghana
+Tamale,GH,9.40,-0.84,Ghana
+Tema,GH,5.67,-0.02,Ghana
+Twifu Praso,GH,5.61,-1.55,Ghana
+Serekunda,GM,13.44,-16.68,Gambie
+Camayenne,GN,9.54,-13.69,Guinée
+Conakry,GN,9.54,-13.68,Guinée
+Dixinn,GN,9.55,-13.67,Guinée
+Dubréka,GN,9.79,-13.52,Guinée
+Kamsar,GN,10.65,-14.62,Guinée
+Kankan,GN,10.39,-9.31,Guinée
+Kindia,GN,10.06,-12.87,Guinée
+Kissidougou,GN,9.18,-10.10,Guinée
+Labé,GN,11.32,-12.28,Guinée
+Manéah,GN,9.73,-13.42,Guinée
+Nzérékoré,GN,7.76,-8.82,Guinée
+Siguiri,GN,11.42,-9.17,Guinée
+Bata,GQ,1.86,9.77,Guinée équatoriale
+Malabo,GQ,3.76,8.78,Guinée équatoriale
+Athènes,GR,37.98,23.73,Grèce
+Irákleion,GR,35.33,25.14,Grèce
+Kallithéa,GR,37.95,23.70,Grèce
+Lárisa,GR,39.63,22.42,Grèce
+Peristéri,GR,38.02,23.69,Grèce
+Piraeus,GR,37.94,23.65,Grèce
+Pátra,GR,38.25,21.74,Grèce
+Thessaloníki,GR,40.64,22.93,Grèce
+Chichicastenango,GT,14.94,-91.11,Guatemala
+Chinautla,GT,14.70,-90.50,Guatemala
+Chiquimula,GT,14.80,-89.55,Guatemala
+Coatepeque,GT,14.70,-91.86,Guatemala
+Cobán,GT,15.47,-90.37,Guatemala
+Escuintla,GT,14.30,-90.79,Guatemala
+Guatemala City,GT,14.64,-90.51,Guatemala
+Jalapa,GT,14.64,-89.99,Guatemala
+Jutiapa,GT,14.28,-89.89,Guatemala
+Mixco,GT,14.63,-90.61,Guatemala
+Petapa,GT,14.50,-90.56,Guatemala
+Puerto Barrios,GT,15.73,-88.60,Guatemala
+Quetzaltenango,GT,14.84,-91.52,Guatemala
+San Juan Sacatepéquez,GT,14.72,-90.64,Guatemala
+Santa Lucía Cotzumalguapa,GT,14.34,-91.02,Guatemala
+Totonicapán,GT,14.91,-91.36,Guatemala
+Villa Canales,GT,14.48,-90.53,Guatemala
+Villa Nueva,GT,14.53,-90.59,Guatemala
+Bissau,GW,11.86,-15.60,Guinée-Bissau
+Georgetown,GY,6.80,-58.16,Guyana
+Aberdeen,HK,22.25,114.15,Hong Kong
+Fanling,HK,22.49,114.14,Hong Kong
+Hong Kong,HK,22.28,114.17,Hong Kong
+Kowloon City,HK,22.33,114.19,Hong Kong
+Kwai Chung,HK,22.37,114.14,Hong Kong
+Ma On Shan,HK,22.41,114.24,Hong Kong
+San Tung Chung Hang,HK,22.28,113.94,Hong Kong
+Sha Tin,HK,22.38,114.18,Hong Kong
+Sham Shui Po,HK,22.33,114.16,Hong Kong
+Tai Po,HK,22.45,114.17,Hong Kong
+Tin Shui Wai,HK,22.46,114.00,Hong Kong
+Tseung Kwan O,HK,22.33,114.25,Hong Kong
+Tsing Yi Town,HK,22.35,114.10,Hong Kong
+Tsuen Wan,HK,22.37,114.11,Hong Kong
+Tuen Mun,HK,22.39,113.97,Hong Kong
+Tung Chung,HK,22.29,113.94,Hong Kong
+Victoria,HK,22.29,114.14,Hong Kong
+Wan Chai,HK,22.28,114.17,Hong Kong
+Wong Tai Sin,HK,22.35,114.18,Hong Kong
+Yuen Long,HK,22.45,114.03,Hong Kong
+Yuen Long Kau Hui,HK,22.45,114.03,Hong Kong
+Yuen Long San Hui,HK,22.43,114.03,Hong Kong
+Catacamas,HN,14.85,-85.89,Honduras
+Choloma,HN,15.61,-87.95,Honduras
+Danlí,HN,14.03,-86.58,Honduras
+El Progreso,HN,15.40,-87.80,Honduras
+La Ceiba,HN,15.76,-86.78,Honduras
+La Ceiba,HN,15.77,-86.83,Honduras
+Olanchito,HN,15.48,-86.57,Honduras
+Puerto Cortez,HN,15.83,-87.93,Honduras
+San Pedro Sula,HN,15.51,-88.03,Honduras
+Siguatepeque,HN,14.60,-87.83,Honduras
+Tegucigalpa,HN,14.08,-87.21,Honduras
+Tocoa,HN,15.68,-86.00,Honduras
+Rijeka,HR,45.33,14.44,Croatie
+Split,HR,43.51,16.44,Croatie
+Zagreb,HR,45.81,15.98,Croatie
+Arcahaie,HT,18.77,-72.51,Haïti
+Cap-Haïtien,HT,19.76,-72.20,Haïti
+Carrefour,HT,18.53,-72.40,Haïti
+Cité Soleil,HT,18.58,-72.34,Haïti
+Croix-des-Bouquets,HT,18.58,-72.23,Haïti
+Delmas,HT,18.54,-72.30,Haïti
+Dessalines,HT,19.26,-72.52,Haïti
+Jacmel,HT,18.24,-72.54,Haïti
+Les Cayes,HT,18.19,-73.75,Haïti
+Léogâne,HT,18.51,-72.63,Haïti
+Port-au-Prince,HT,18.54,-72.34,Haïti
+Port-de-Paix,HT,19.94,-72.83,Haïti
+Pétionville,HT,18.51,-72.29,Haïti
+Saint-Marc,HT,19.11,-72.70,Haïti
+Tigwav,HT,18.43,-72.87,Haïti
+Budapest,HU,47.50,19.04,Hongrie
+Debrecen,HU,47.53,21.62,Hongrie
+Győr,HU,47.68,17.64,Hongrie
+Kecskemét,HU,46.91,19.69,Hongrie
+Miskolc,HU,48.10,20.78,Hongrie
+Nyíregyháza,HU,47.96,21.72,Hongrie
+Pécs,HU,46.08,18.23,Hongrie
+Szeged,HU,46.25,20.15,Hongrie
+Székesfehérvár,HU,47.19,18.41,Hongrie
+Adiwerna,ID,-6.94,109.13,Indonésie
+Ambon,ID,-3.70,128.18,Indonésie
+Arjawinangun,ID,-6.65,108.41,Indonésie
+Astanajapura,ID,-6.80,108.63,Indonésie
+Balikpapan,ID,-1.27,116.83,Indonésie
+Banda Aceh,ID,5.54,95.33,Indonésie
+Bandar Lampung,ID,-5.43,105.26,Indonésie
+Bandung,ID,-6.92,107.61,Indonésie
+Banjar,ID,-7.20,107.43,Indonésie
+Banjaran,ID,-7.05,107.59,Indonésie
+Banjarbaru,ID,-3.44,114.84,Indonésie
+Banjarmasin,ID,-3.32,114.59,Indonésie
+Banyuwangi,ID,-8.23,114.36,Indonésie
+Batam,ID,1.15,104.02,Indonésie
+Batang,ID,-6.48,110.71,Indonésie
+Batu,ID,-7.87,112.53,Indonésie
+Baturaja,ID,-4.13,104.17,Indonésie
+Baubau,ID,-5.46,122.60,Indonésie
+Bekasi,ID,-6.23,106.99,Indonésie
+Belawan,ID,3.78,98.68,Indonésie
+Bengkulu,ID,-3.80,102.27,Indonésie
+Bima,ID,-8.46,118.73,Indonésie
+Binjai,ID,3.60,98.49,Indonésie
+Bitung,ID,1.44,125.13,Indonésie
+Blitar,ID,-8.10,112.17,Indonésie
+Bogor,ID,-6.59,106.79,Indonésie
+Bontang,ID,0.13,117.49,Indonésie
+Bukittinggi,ID,-0.31,100.37,Indonésie
+Ciamis,ID,-7.33,108.35,Indonésie
+Ciampea,ID,-6.55,106.70,Indonésie
+Cianjur,ID,-6.82,107.14,Indonésie
+Cibinong,ID,-6.48,106.85,Indonésie
+Cikampek,ID,-6.42,107.46,Indonésie
+Cikarang,ID,-6.26,107.15,Indonésie
+Cikupa,ID,-6.24,106.51,Indonésie
+Cilacap,ID,-7.73,109.01,Indonésie
+Cilegon,ID,-6.01,106.05,Indonésie
+Cileungsir,ID,-6.39,106.96,Indonésie
+Cileunyi,ID,-6.94,107.75,Indonésie
+Cimahi,ID,-6.87,107.54,Indonésie
+Ciputat,ID,-6.24,106.70,Indonésie
+Cirebon,ID,-6.71,108.56,Indonésie
+Citeureup,ID,-6.49,106.88,Indonésie
+Curug,ID,-6.27,106.56,Indonésie
+Denpasar,ID,-8.65,115.22,Indonésie
+Depok,ID,-6.40,106.82,Indonésie
+Depok,ID,-7.76,110.43,Indonésie
+Dumai,ID,1.67,101.44,Indonésie
+Garut,ID,-7.25,107.92,Indonésie
+Gorontalo,ID,0.54,123.06,Indonésie
+Grogol,ID,-7.60,110.82,Indonésie
+Gunungsitoli,ID,1.29,97.61,Indonésie
+Indramayu,ID,-6.33,108.32,Indonésie
+Jakarta,ID,-6.21,106.85,Indonésie
+Jambi City,ID,-1.60,103.62,Indonésie
+Jayapura,ID,-2.53,140.72,Indonésie
+Jember,ID,-8.17,113.70,Indonésie
+Jepara,ID,-6.59,110.67,Indonésie
+Jombang,ID,-7.55,112.23,Indonésie
+Karawang,ID,-6.31,107.32,Indonésie
+Kediri,ID,-7.82,112.02,Indonésie
+Kedungwuni,ID,-6.97,109.65,Indonésie
+Kendari,ID,-3.98,122.52,Indonésie
+Kisaran,ID,2.98,99.62,Indonésie
+Klaten,ID,-7.71,110.61,Indonésie
+Klungkung,ID,-8.53,115.40,Indonésie
+Kotamobagu,ID,0.74,124.31,Indonésie
+Kresek,ID,-6.13,106.38,Indonésie
+Kuningan,ID,-6.98,108.48,Indonésie
+Kupang,ID,-10.17,123.61,Indonésie
+Labuan Bajo,ID,-8.50,119.89,Indonésie
+Langsa,ID,4.47,97.97,Indonésie
+Lawang,ID,-7.84,112.69,Indonésie
+Lembang,ID,-6.81,107.62,Indonésie
+Lhokseumawe,ID,5.18,97.15,Indonésie
+Loa Janan,ID,-0.58,117.10,Indonésie
+Lubuklinggau,ID,-3.29,102.86,Indonésie
+Lumajang,ID,-8.13,113.22,Indonésie
+Madiun,ID,-7.63,111.52,Indonésie
+Magelang,ID,-7.47,110.22,Indonésie
+Makassar,ID,-5.15,119.43,Indonésie
+Malang,ID,-7.98,112.63,Indonésie
+Manado,ID,1.48,124.85,Indonésie
+Manokwari,ID,-0.86,134.06,Indonésie
+Martapura,ID,-3.41,114.86,Indonésie
+Mataram,ID,-8.58,116.12,Indonésie
+Medan,ID,3.58,98.67,Indonésie
+Merauke,ID,-8.50,140.41,Indonésie
+Metro,ID,-5.11,105.31,Indonésie
+Mojokerto,ID,-7.47,112.43,Indonésie
+Negara,ID,-8.36,114.62,Indonésie
+Nusantara,ID,-0.97,116.71,Indonésie
+Padalarang,ID,-6.84,107.47,Indonésie
+Padang,ID,-0.95,100.35,Indonésie
+Padangsidempuan,ID,1.38,99.27,Indonésie
+Palangkaraya,ID,-2.21,113.92,Indonésie
+Palembang,ID,-2.92,104.75,Indonésie
+Palopo,ID,-2.99,120.20,Indonésie
+Palu,ID,-0.91,119.87,Indonésie
+Pamanukan,ID,-6.28,107.81,Indonésie
+Pamulang,ID,-6.34,106.74,Indonésie
+Pangkalanbuun,ID,-2.68,111.63,Indonésie
+Pangkalpinang,ID,-2.13,106.11,Indonésie
+Pare,ID,-7.77,112.20,Indonésie
+Parepare,ID,-4.01,119.63,Indonésie
+Parung,ID,-6.42,106.73,Indonésie
+Pasarkemis,ID,-6.17,106.53,Indonésie
+Paseh,ID,-7.07,107.79,Indonésie
+Pasuruan,ID,-7.65,112.91,Indonésie
+Pati,ID,-6.76,111.04,Indonésie
+Payakumbuh,ID,-0.22,100.63,Indonésie
+Pekalongan,ID,-6.89,109.68,Indonésie
+Pekanbaru,ID,0.52,101.44,Indonésie
+Pelabuhanratu,ID,-6.99,106.55,Indonésie
+Pemalang,ID,-6.89,109.38,Indonésie
+Pematangsiantar,ID,2.96,99.07,Indonésie
+Perbaungan,ID,3.57,98.96,Indonésie
+Percut,ID,3.63,98.86,Indonésie
+Plumbon,ID,-6.71,108.47,Indonésie
+Pontianak,ID,-0.03,109.33,Indonésie
+Prabumulih,ID,-3.43,104.23,Indonésie
+Probolinggo,ID,-7.75,113.22,Indonésie
+Purwakarta,ID,-6.56,107.44,Indonésie
+Purwodadi,ID,-7.09,110.92,Indonésie
+Purwokerto,ID,-7.42,109.23,Indonésie
+Rangkasbitung,ID,-6.36,106.25,Indonésie
+Rantauprapat,ID,2.10,99.83,Indonésie
+Rengasdengklok,ID,-6.16,107.30,Indonésie
+Salatiga,ID,-7.33,110.49,Indonésie
+Samarinda,ID,-0.49,117.15,Indonésie
+Sampit,ID,-2.53,112.95,Indonésie
+Sawangan,ID,-6.40,106.77,Indonésie
+Semarang,ID,-6.99,110.42,Indonésie
+Sepatan,ID,-6.12,106.58,Indonésie
+Serang,ID,-6.12,106.15,Indonésie
+Sidoarjo,ID,-7.45,112.72,Indonésie
+Singaraja,ID,-8.11,115.09,Indonésie
+Singkawang,ID,0.91,108.98,Indonésie
+Singosari,ID,-7.89,112.67,Indonésie
+Situbondo,ID,-7.71,114.01,Indonésie
+Soreang,ID,-7.03,107.52,Indonésie
+Sorong,ID,-0.88,131.26,Indonésie
+South Tangerang,ID,-6.29,106.72,Indonésie
+Subang,ID,-6.57,107.76,Indonésie
+Subulussalam,ID,2.66,97.88,Indonésie
+Sukabumi,ID,-6.92,106.93,Indonésie
+Sukawati,ID,-8.49,115.05,Indonésie
+Sumedang,ID,-6.86,107.92,Indonésie
+Sungai Penuh,ID,-2.06,101.39,Indonésie
+Sungailiat,ID,-1.85,106.12,Indonésie
+Sunggal,ID,3.58,98.62,Indonésie
+Surabaya,ID,-7.25,112.75,Indonésie
+Surakarta,ID,-7.56,110.83,Indonésie
+Tangerang,ID,-6.18,106.63,Indonésie
+Tanjung Pandan,ID,-2.73,107.63,Indonésie
+Tanjung Pinang,ID,0.92,104.46,Indonésie
+Tanjungbalai,ID,2.97,99.80,Indonésie
+Tarakan,ID,3.31,117.59,Indonésie
+Tasikmalaya,ID,-7.33,108.22,Indonésie
+Tebingtinggi,ID,3.33,99.16,Indonésie
+Tegal,ID,-6.87,109.14,Indonésie
+Teluknaga,ID,-6.10,106.64,Indonésie
+Ternate,ID,0.79,127.38,Indonésie
+Timika,ID,-4.61,136.68,Indonésie
+Toli-Toli,ID,1.04,120.82,Indonésie
+Ungaran,ID,-7.14,110.41,Indonésie
+Watampone,ID,-4.54,120.33,Indonésie
+Weru,ID,-6.71,108.50,Indonésie
+Yogyakarta,ID,-7.80,110.36,Indonésie
+Cork,IE,51.90,-8.47,Irlande
+Dublin,IE,53.33,-6.25,Irlande
+Limerick,IE,52.66,-8.62,Irlande
+Ashdod,IL,31.79,34.65,Israël
+Ashkelon,IL,31.67,34.57,Israël
+Bat Yam,IL,32.02,34.75,Israël
+Beersheba,IL,31.25,34.79,Israël
+Bet Shemesh,IL,31.73,34.99,Israël
+Bnei Brak,IL,32.08,34.83,Israël
+Hadera,IL,32.44,34.90,Israël
+Haifa,IL,32.81,35.00,Israël
+Herzliya,IL,32.17,34.83,Israël
+H̱olon,IL,32.01,34.78,Israël
+Jerusalem,IL,31.77,35.22,Israël
+Netanya,IL,32.33,34.86,Israël
+Petaẖ Tiqva,IL,32.09,34.89,Israël
+Ramat Gan,IL,32.08,34.81,Israël
+Reẖovot,IL,31.89,34.81,Israël
+Rishon LeTsiyyon,IL,31.97,34.79,Israël
+Tel Aviv,IL,32.08,34.78,Israël
+Abohar,IN,30.14,74.20,Inde
+Achalpur,IN,21.26,77.51,Inde
+Adoni,IN,15.63,77.27,Inde
+Agartala,IN,23.84,91.28,Inde
+Agra,IN,27.18,78.02,Inde
+Ahilyanagar,IN,19.09,74.74,Inde
+Ahmedabad,IN,23.03,72.59,Inde
+Aizawl,IN,23.73,92.72,Inde
+Ajmer,IN,26.45,74.64,Inde
+Akola,IN,20.71,77.00,Inde
+Alappuzha,IN,9.49,76.33,Inde
+Alwar,IN,27.56,76.62,Inde
+Alīgarh,IN,27.88,78.07,Inde
+Amaravati,IN,16.51,80.52,Inde
+Ambala Sadar,IN,30.34,76.86,Inde
+Ambarnath,IN,19.20,73.17,Inde
+Ambattur,IN,13.10,80.16,Inde
+Ambikāpur,IN,23.12,83.20,Inde
+Ambur,IN,12.79,78.72,Inde
+Ambāla,IN,30.36,76.80,Inde
+Amravati,IN,20.93,77.75,Inde
+Amreli,IN,21.60,71.21,Inde
+Amritsar,IN,31.62,74.88,Inde
+Amroha,IN,28.90,78.47,Inde
+Anand,IN,22.55,72.96,Inde
+Anantapur,IN,14.68,77.61,Inde
+Anantnag,IN,33.73,75.15,Inde
+Arrah,IN,25.56,84.66,Inde
+Ashoknagar Kalyangarh,IN,22.86,88.64,Inde
+Aurangabad,IN,19.88,75.34,Inde
+Aurangābād,IN,24.75,84.37,Inde
+Avadi,IN,13.11,80.11,Inde
+Azamgarh,IN,26.07,83.18,Inde
+Badlapur,IN,19.16,73.27,Inde
+Bagaha,IN,27.10,84.09,Inde
+Bagalkot,IN,16.19,75.70,Inde
+Bahadurgarh,IN,28.69,76.94,Inde
+Baharampur,IN,24.10,88.25,Inde
+Bahraigh,IN,27.57,81.59,Inde
+Baidyabāti,IN,22.78,88.33,Inde
+Balasore,IN,21.49,86.93,Inde
+Ballari,IN,15.14,76.92,Inde
+Bangaon,IN,23.05,88.83,Inde
+Barddhamān,IN,23.26,87.86,Inde
+Bareilly,IN,28.37,79.43,Inde
+Baripāda,IN,21.93,86.73,Inde
+Barnāla,IN,30.37,75.55,Inde
+Barshi,IN,18.23,75.69,Inde
+Basirhat City,IN,22.66,88.85,Inde
+Bastī,IN,26.79,82.72,Inde
+Bathinda,IN,30.21,74.94,Inde
+Batāla,IN,31.81,75.20,Inde
+Beed,IN,18.99,75.76,Inde
+Begusarai,IN,25.42,86.13,Inde
+Belagavi,IN,15.85,74.50,Inde
+Bengaluru,IN,12.97,77.59,Inde
+Bettiah,IN,26.80,84.50,Inde
+Betūl,IN,21.90,77.90,Inde
+Beāwar,IN,26.10,74.32,Inde
+Bhadrak,IN,21.05,86.52,Inde
+Bhadreswar,IN,22.82,88.34,Inde
+Bhadrāvati,IN,13.85,75.71,Inde
+Bharatpur,IN,27.22,77.49,Inde
+Bharūch,IN,21.69,72.98,Inde
+Bhavnagar,IN,21.76,72.15,Inde
+Bhayandar,IN,19.30,72.85,Inde
+Bhetia,IN,22.79,86.14,Inde
+Bhilai,IN,21.21,81.43,Inde
+Bhilwara,IN,25.35,74.64,Inde
+Bhimavaram,IN,16.54,81.52,Inde
+Bhind,IN,26.57,78.79,Inde
+Bhiwadi,IN,28.21,76.86,Inde
+Bhiwandi,IN,19.30,73.06,Inde
+Bhiwāni,IN,28.79,76.14,Inde
+Bhopal,IN,23.25,77.40,Inde
+Bhubaneswar,IN,20.27,85.83,Inde
+Bhuj,IN,23.25,69.67,Inde
+Bhusawal,IN,21.04,75.79,Inde
+Bhāgalpur,IN,25.24,86.97,Inde
+Bhālswa Jahangirpur,IN,28.74,77.17,Inde
+Bhātpāra,IN,22.87,88.40,Inde
+Bidar,IN,17.91,77.52,Inde
+Bihār Sharīf,IN,25.20,85.52,Inde
+Bikaner,IN,28.02,73.31,Inde
+Bilimora,IN,20.77,72.96,Inde
+Bilāspur,IN,22.08,82.16,Inde
+Bokāro,IN,23.67,86.15,Inde
+Borivli,IN,19.23,72.86,Inde
+Botad,IN,22.17,71.67,Inde
+Brahmapur,IN,19.31,84.79,Inde
+Budaun,IN,28.04,79.13,Inde
+Bulandshahr,IN,28.40,77.86,Inde
+Burhānpur,IN,21.31,76.23,Inde
+Burāri,IN,28.76,77.20,Inde
+Buxar,IN,25.58,83.98,Inde
+Bāli,IN,22.65,88.34,Inde
+Bālurghāt,IN,25.22,88.78,Inde
+Bānda,IN,25.48,80.33,Inde
+Bānkura,IN,23.23,87.07,Inde
+Bānsbāria,IN,22.95,88.40,Inde
+Bānswāra,IN,23.54,74.44,Inde
+Bārākpur,IN,22.77,88.36,Inde
+Bārān,IN,25.10,76.52,Inde
+Bārāsat,IN,22.72,88.48,Inde
+Būndi,IN,25.44,75.64,Inde
+Chandannagar,IN,22.86,88.37,Inde
+Chandigarh,IN,30.74,76.79,Inde
+Chanduasi,IN,28.45,78.78,Inde
+Chas,IN,23.64,86.17,Inde
+Chennai,IN,13.09,80.28,Inde
+Chhatarpur,IN,24.92,79.59,Inde
+Chhindwāra,IN,22.06,78.94,Inde
+Chikmagalūr,IN,13.32,75.77,Inde
+Chilakalūrupet,IN,16.09,80.17,Inde
+Chirmiri,IN,23.19,82.35,Inde
+Chitradurga,IN,14.22,76.40,Inde
+Chittoor,IN,13.21,79.10,Inde
+Chittorgarh,IN,24.89,74.62,Inde
+Chānda,IN,19.95,79.30,Inde
+Chāpra,IN,25.78,84.75,Inde
+Chūru,IN,28.30,74.97,Inde
+Coimbatore,IN,11.01,76.97,Inde
+Cuddalore,IN,11.76,79.77,Inde
+Cuttack,IN,20.46,85.88,Inde
+Dalūpura,IN,28.61,77.32,Inde
+Dam Dam,IN,22.63,88.42,Inde
+Damoh,IN,23.83,79.44,Inde
+Darbhanga,IN,26.15,85.90,Inde
+Datia,IN,25.67,78.46,Inde
+Davangere,IN,14.47,75.93,Inde
+Deesa,IN,24.26,72.18,Inde
+Dehradun,IN,30.32,78.03,Inde
+Delhi,IN,28.65,77.23,Inde
+Delhi Cantonment,IN,28.60,77.13,Inde
+Deoghar,IN,24.49,86.70,Inde
+Deoli,IN,28.50,77.23,Inde
+Deoria,IN,26.50,83.78,Inde
+Dewas,IN,22.97,76.06,Inde
+Dhamtari,IN,20.71,81.55,Inde
+Dhanbad,IN,23.80,86.43,Inde
+Dharashiv,IN,18.18,76.04,Inde
+Dharmavaram,IN,14.41,77.72,Inde
+Dhaulpur,IN,26.69,77.88,Inde
+Dhule,IN,20.90,74.78,Inde
+Dibrugarh,IN,27.48,94.91,Inde
+Dimāpur,IN,25.91,93.72,Inde
+Dinapore,IN,25.64,85.05,Inde
+Dinapur Nizamat,IN,25.64,85.05,Inde
+Dindigul,IN,10.37,77.98,Inde
+Dohad,IN,22.83,74.26,Inde
+Dombivali,IN,19.22,73.08,Inde
+Durg,IN,21.19,81.28,Inde
+Durgapur,IN,23.52,87.31,Inde
+Dārjiling,IN,27.03,88.27,Inde
+Eluru,IN,16.71,81.10,Inde
+Erode,IN,11.34,77.73,Inde
+Etah,IN,27.56,78.66,Inde
+Etāwah,IN,26.78,79.02,Inde
+Faridabad,IN,28.41,77.31,Inde
+Farrukhābād,IN,27.39,79.58,Inde
+Fatehpur,IN,25.93,80.81,Inde
+Firozpur,IN,30.93,74.61,Inde
+Fyzābād,IN,26.78,82.15,Inde
+Fīrozābād,IN,27.15,78.40,Inde
+Gadag,IN,15.43,75.63,Inde
+Gadag-Betageri,IN,15.42,75.62,Inde
+Gajuwaka,IN,17.70,83.22,Inde
+Gandhinagar,IN,23.22,72.68,Inde
+Gangavati,IN,15.43,76.53,Inde
+Gangtok,IN,27.33,88.61,Inde
+Gangāpur,IN,26.47,76.72,Inde
+Gauriganj,IN,26.21,81.69,Inde
+Gaya,IN,24.80,85.00,Inde
+Ghazīpur,IN,25.58,83.59,Inde
+Ghāziābād,IN,28.67,77.44,Inde
+Giridih,IN,24.19,86.31,Inde
+Godhra,IN,22.78,73.61,Inde
+Gondal,IN,21.96,70.80,Inde
+Gondiā,IN,21.46,80.19,Inde
+Gondā City,IN,27.13,81.95,Inde
+Gorakhpur,IN,26.77,83.37,Inde
+Greater Noida,IN,28.50,77.54,Inde
+Gudivāda,IN,16.44,81.00,Inde
+Guna,IN,24.65,77.31,Inde
+Gundupālaiyam,IN,11.94,79.80,Inde
+Guntakal,IN,15.17,77.36,Inde
+Guntur,IN,16.30,80.46,Inde
+Gurugram,IN,28.46,77.03,Inde
+Guwahati,IN,26.18,91.75,Inde
+Gwalior,IN,26.23,78.17,Inde
+Gyānpur,IN,25.33,82.47,Inde
+Gāndhīdhām,IN,23.08,70.13,Inde
+Haldia,IN,22.06,88.11,Inde
+Haldwani,IN,29.22,79.53,Inde
+Hanumāngarh,IN,29.58,74.33,Inde
+Hardoī,IN,27.39,80.13,Inde
+Haridwar,IN,29.95,78.16,Inde
+Hashtsāl,IN,28.63,77.06,Inde
+Hassan,IN,13.01,76.10,Inde
+Hazāribāgh,IN,23.99,85.36,Inde
+Hindaun,IN,26.73,77.04,Inde
+Hindupur,IN,13.83,77.49,Inde
+Hinganghāt,IN,20.55,78.84,Inde
+Hisar,IN,29.15,75.72,Inde
+Hosapete,IN,15.27,76.39,Inde
+Hoshiārpur,IN,31.54,75.91,Inde
+Hosūr,IN,12.74,77.83,Inde
+Howrah,IN,22.58,88.32,Inde
+Hubballi,IN,15.35,75.13,Inde
+Hugli,IN,22.91,88.40,Inde
+Hyderabad,IN,17.38,78.46,Inde
+Hābra,IN,22.84,88.66,Inde
+Hājīpur,IN,25.69,85.21,Inde
+Hālīsahar,IN,22.93,88.42,Inde
+Hāpur,IN,28.73,77.78,Inde
+Hāthras,IN,27.60,78.05,Inde
+Ichalkaranji,IN,16.69,74.46,Inde
+Imphal,IN,24.81,93.94,Inde
+Indore,IN,22.72,75.83,Inde
+Itārsi,IN,22.61,77.76,Inde
+Jabalpur,IN,23.17,79.95,Inde
+Jagdalpur,IN,19.08,82.02,Inde
+Jagtiāl,IN,18.79,78.92,Inde
+Jagādhri,IN,30.17,77.30,Inde
+Jahānābād,IN,25.21,84.99,Inde
+Jaigaon,IN,26.85,89.38,Inde
+Jaipur,IN,26.92,75.79,Inde
+Jalandhar,IN,31.33,75.58,Inde
+Jalgaon,IN,21.00,75.57,Inde
+Jalpāiguri,IN,26.52,88.73,Inde
+Jammu,IN,32.74,74.86,Inde
+Jamnagar,IN,22.47,70.07,Inde
+Jamshedpur,IN,22.80,86.19,Inde
+Jamālpur,IN,25.31,86.49,Inde
+Jaunpur,IN,25.75,82.69,Inde
+Jetpur,IN,21.75,70.62,Inde
+Jhunjhunūn,IN,28.13,75.40,Inde
+Jhānsi,IN,25.46,78.58,Inde
+Jodhpur,IN,26.27,73.01,Inde
+Jorhat,IN,26.76,94.20,Inde
+Jālna,IN,19.84,75.89,Inde
+Jāmuria,IN,23.70,87.08,Inde
+Jīnd,IN,29.32,76.32,Inde
+Jūnāgadh,IN,21.52,70.46,Inde
+Kadapa,IN,14.48,78.82,Inde
+Kaithal,IN,29.80,76.40,Inde
+Kalaburagi,IN,17.34,76.84,Inde
+Kallakurichi,IN,11.73,78.96,Inde
+Kalol,IN,23.25,72.50,Inde
+Kalyān,IN,19.24,73.14,Inde
+Kanayannur,IN,9.97,76.27,Inde
+Kanchipuram,IN,12.84,79.70,Inde
+Kanhangad,IN,12.31,75.11,Inde
+Kanpur,IN,26.47,80.35,Inde
+Kanpur Cantonment,IN,26.46,80.38,Inde
+Karnāl,IN,29.69,76.98,Inde
+Karur,IN,10.96,78.08,Inde
+Karīmnagar,IN,18.44,79.13,Inde
+Kashipur,IN,29.21,78.96,Inde
+Katihar,IN,25.54,87.57,Inde
+Khammam,IN,17.25,80.14,Inde
+Khandwa,IN,21.82,76.35,Inde
+Khanna,IN,30.71,76.22,Inde
+Kharagpur,IN,22.34,87.33,Inde
+Khardah,IN,22.72,88.38,Inde
+Khargone,IN,21.82,75.61,Inde
+Khurja,IN,28.25,77.86,Inde
+Kirāri Sulemānnagar,IN,28.70,77.06,Inde
+Kishanganj,IN,26.10,87.96,Inde
+Kishangarh,IN,26.59,74.85,Inde
+Kochi,IN,9.94,76.26,Inde
+Kolhāpur,IN,16.70,74.23,Inde
+Kolkata,IN,22.56,88.36,Inde
+Kollam,IN,8.88,76.58,Inde
+Kolār,IN,13.14,78.13,Inde
+Korba,IN,22.35,82.70,Inde
+Kota,IN,25.18,75.84,Inde
+Kozhikode,IN,11.25,75.78,Inde
+Krishnanagar,IN,23.41,88.49,Inde
+Kukatpally,IN,17.48,78.41,Inde
+Kulti,IN,23.73,86.84,Inde
+Kumarapalayam,IN,11.44,77.71,Inde
+Kumbakonam,IN,10.96,79.39,Inde
+Kurichchi,IN,10.96,76.97,Inde
+Kurnool,IN,15.83,78.04,Inde
+Kushinagar,IN,26.74,83.89,Inde
+Kākināda,IN,16.96,82.24,Inde
+Kāmārhāti,IN,22.67,88.37,Inde
+Kānchrāpāra,IN,22.96,88.43,Inde
+Kāraikkudi,IN,10.07,78.77,Inde
+Lakhīmpur,IN,27.95,80.78,Inde
+Lal Bahadur Nagar,IN,17.35,78.56,Inde
+Lalitpur,IN,24.69,78.42,Inde
+Latur,IN,18.40,76.57,Inde
+Loni,IN,28.75,77.29,Inde
+Lucknow,IN,26.84,80.92,Inde
+Ludhiana,IN,30.91,75.85,Inde
+Machilīpatnam,IN,16.19,81.14,Inde
+Madanapalle,IN,13.55,78.50,Inde
+Madhavaram,IN,13.15,80.23,Inde
+Madhurampur Dehri,IN,24.97,84.20,Inde
+Madhyamgram,IN,22.69,88.45,Inde
+Madurai,IN,9.92,78.12,Inde
+Mahbūbnagar,IN,16.74,77.99,Inde
+Maheshtala,IN,22.51,88.25,Inde
+Mahesāna,IN,23.60,72.38,Inde
+Malappuram,IN,11.04,76.08,Inde
+Malda,IN,25.00,88.15,Inde
+Malegaon,IN,20.55,74.53,Inde
+Malkajgiri,IN,17.45,78.53,Inde
+Mandoli,IN,28.70,77.31,Inde
+Mandsaur,IN,24.07,75.07,Inde
+Mandya,IN,12.52,76.90,Inde
+Mangalagiri,IN,16.43,80.57,Inde
+Mangaluru,IN,12.92,74.86,Inde
+Mango,IN,22.83,86.22,Inde
+Mathura,IN,27.50,77.67,Inde
+Mau,IN,25.94,83.56,Inde
+Medinīpur,IN,22.42,87.32,Inde
+Meerut,IN,28.98,77.71,Inde
+Miryalaguda,IN,16.87,79.56,Inde
+Mirzāpur,IN,25.14,82.57,Inde
+Modīnagar,IN,28.83,77.57,Inde
+Moga,IN,30.81,75.17,Inde
+Mohali,IN,30.68,76.72,Inde
+Morena,IN,26.50,78.00,Inde
+Mormugao,IN,15.39,73.81,Inde
+Morvi,IN,22.82,70.84,Inde
+Morādābād,IN,28.84,78.78,Inde
+Mothīhāri,IN,26.65,84.92,Inde
+Muktsar,IN,30.47,74.52,Inde
+Mulugu,IN,18.19,79.94,Inde
+Mumbai,IN,19.07,72.88,Inde
+Munger,IN,25.37,86.47,Inde
+Murwāra,IN,23.84,80.39,Inde
+Muzaffarnagar,IN,29.47,77.70,Inde
+Muzaffarpur,IN,26.12,85.39,Inde
+Mysuru,IN,12.30,76.64,Inde
+Māler Kotla,IN,30.53,75.88,Inde
+Nadiād,IN,22.69,72.86,Inde
+Nagaon,IN,26.35,92.67,Inde
+Nagapattinam,IN,10.76,79.84,Inde
+Nagda,IN,23.46,75.42,Inde
+Nagpur,IN,21.15,79.08,Inde
+Naihāti,IN,22.89,88.42,Inde
+Najafgarh,IN,28.61,76.98,Inde
+Nalgonda,IN,17.05,79.27,Inde
+Nanded,IN,19.16,77.31,Inde
+Nandurbar,IN,21.37,74.24,Inde
+Nandyāl,IN,15.48,78.48,Inde
+Narasaraopet,IN,16.23,80.05,Inde
+Narela,IN,28.85,77.09,Inde
+Narmadapuram,IN,22.75,77.73,Inde
+Nashik,IN,20.00,73.79,Inde
+Navadwīp,IN,23.41,88.37,Inde
+Navsari,IN,20.94,72.92,Inde
+Nellore,IN,14.45,79.99,Inde
+New Delhi,IN,28.62,77.21,Inde
+Neyveli,IN,11.61,79.50,Inde
+Nimach,IN,24.46,74.87,Inde
+Nizāmābād,IN,18.67,78.10,Inde
+Noida,IN,28.58,77.33,Inde
+Nowrangapur,IN,19.23,82.55,Inde
+Nāgaur,IN,27.20,73.73,Inde
+Nāgercoil,IN,8.18,77.43,Inde
+Nāngloi Jāt,IN,28.68,77.07,Inde
+Ongole,IN,15.50,80.04,Inde
+Ooty,IN,11.41,76.70,Inde
+Orai,IN,25.99,79.45,Inde
+Palakkad,IN,10.77,76.65,Inde
+Pallāvaram,IN,12.97,80.15,Inde
+Palwal,IN,28.14,77.33,Inde
+Panchkula,IN,30.69,76.85,Inde
+Pandit Deen Dayal Upadhyaya Nagar,IN,25.28,83.12,Inde
+Panipat,IN,29.39,76.97,Inde
+Panvel,IN,18.99,73.11,Inde
+Parbhani,IN,19.27,76.77,Inde
+Pathānkot,IN,32.27,75.65,Inde
+Patiāla,IN,30.34,76.39,Inde
+Patna,IN,25.59,85.14,Inde
+Phagwāra,IN,31.22,75.77,Inde
+Phusro,IN,23.76,86.01,Inde
+Pimpri,IN,18.62,73.81,Inde
+Pimpri-Chinchwad,IN,18.62,73.80,Inde
+Pithampur,IN,22.60,75.70,Inde
+Ponnāni,IN,10.77,75.93,Inde
+Porbandar,IN,21.64,69.61,Inde
+Port Blair,IN,11.67,92.75,Inde
+Prayagraj,IN,25.44,81.84,Inde
+Proddatūr,IN,14.75,78.55,Inde
+Puducherry,IN,11.93,79.83,Inde
+Pudukkottai,IN,10.38,78.82,Inde
+Pune,IN,18.52,73.86,Inde
+Punāsa,IN,22.24,76.39,Inde
+Puri,IN,19.80,85.82,Inde
+Purnia,IN,25.78,87.47,Inde
+Puruliya,IN,23.33,86.36,Inde
+Pālanpur,IN,24.17,72.44,Inde
+Pāli,IN,25.77,73.32,Inde
+Pānihāti,IN,22.69,88.37,Inde
+Pātan,IN,23.85,72.13,Inde
+Pīlibhīt,IN,28.63,79.80,Inde
+Quthbullapur,IN,17.50,78.46,Inde
+Raebareli,IN,26.23,81.23,Inde
+Raigarh,IN,21.90,83.40,Inde
+Raipur,IN,21.23,81.63,Inde
+Rajamahendravaram,IN,17.01,81.78,Inde
+Rajapalayam,IN,9.45,77.55,Inde
+Rajpur Sonarpur,IN,22.44,88.43,Inde
+Ramagundam,IN,18.75,79.47,Inde
+Ranchi,IN,23.34,85.31,Inde
+Ranebennur,IN,14.62,75.63,Inde
+Rasapūdipalem,IN,17.73,83.32,Inde
+Ratlām,IN,23.33,75.04,Inde
+Raurkela Industrial Township,IN,22.20,84.86,Inde
+Rewa,IN,24.53,81.29,Inde
+Rewāri,IN,28.20,76.62,Inde
+Rishra,IN,22.72,88.35,Inde
+Robertsonpet,IN,12.96,78.28,Inde
+Rohtak,IN,28.89,76.59,Inde
+Roorkee,IN,29.87,77.89,Inde
+Rourkela,IN,22.22,84.86,Inde
+Rudrapur,IN,28.98,79.40,Inde
+Rāichūr,IN,16.21,77.36,Inde
+Rāiganj,IN,25.61,88.12,Inde
+Rāj-Nāndgaon,IN,21.10,81.03,Inde
+Rājkot,IN,22.29,70.79,Inde
+Rāmgundam,IN,18.80,79.45,Inde
+Rāmpur,IN,28.81,79.03,Inde
+Rānipet,IN,12.92,79.33,Inde
+Rānīganj,IN,23.62,87.13,Inde
+Saharsa,IN,25.87,86.60,Inde
+Sahāranpur,IN,29.97,77.55,Inde
+Salem,IN,11.65,78.16,Inde
+Sambalpur,IN,21.47,83.98,Inde
+Sambhal,IN,28.58,78.57,Inde
+Sasarām,IN,24.95,84.02,Inde
+Satara,IN,17.69,73.99,Inde
+Satna,IN,24.58,80.83,Inde
+Saugor,IN,23.84,78.74,Inde
+Sawai Madhopur,IN,26.02,76.34,Inde
+Secunderabad,IN,17.50,78.54,Inde
+Sehore,IN,23.20,77.08,Inde
+Seoni,IN,22.09,79.55,Inde
+Serilingampalle,IN,17.49,78.30,Inde
+Shahuwadi,IN,16.91,73.95,Inde
+Shillong,IN,25.57,91.88,Inde
+Shimla,IN,31.10,77.17,Inde
+Shivamogga,IN,13.93,75.57,Inde
+Shivpuri,IN,25.42,77.66,Inde
+Sholapur,IN,17.67,75.91,Inde
+Shrīrāmpur,IN,22.75,88.34,Inde
+Shyamnagar,IN,22.83,88.37,Inde
+Shāhjānpur,IN,27.88,79.91,Inde
+Shāntipur,IN,23.25,88.43,Inde
+Silchar,IN,24.83,92.80,Inde
+Siliguri,IN,26.71,88.43,Inde
+Singrauli,IN,24.20,82.68,Inde
+Sirsa,IN,29.53,75.03,Inde
+Sivakasi,IN,9.45,77.80,Inde
+Siwān,IN,26.22,84.36,Inde
+Sonīpat,IN,28.99,77.02,Inde
+Sopāra,IN,19.42,72.80,Inde
+Soyībug,IN,34.08,74.71,Inde
+Sri Ganganagar,IN,29.92,73.87,Inde
+Srikakulam,IN,18.30,83.90,Inde
+Srinagar,IN,34.09,74.81,Inde
+Sultan Pur Majra,IN,28.69,77.08,Inde
+Sultānpur,IN,26.26,82.07,Inde
+Surat,IN,21.20,72.83,Inde
+Surendranagar,IN,22.73,71.65,Inde
+Suriāpet,IN,17.14,79.62,Inde
+Sāngli,IN,16.85,74.56,Inde
+Sīkar,IN,27.61,75.14,Inde
+Sītāpur,IN,27.56,80.68,Inde
+Sūjāngarh,IN,27.70,74.47,Inde
+Tadepalligudem,IN,16.81,81.53,Inde
+Tadpatri,IN,14.91,78.01,Inde
+Tambaram,IN,12.92,80.13,Inde
+Thanjavur,IN,10.79,79.14,Inde
+Thenali,IN,16.24,80.64,Inde
+Thiruvananthapuram,IN,8.49,76.95,Inde
+Thoothukudi,IN,8.77,78.13,Inde
+Thrissur,IN,10.52,76.22,Inde
+Thāne,IN,19.20,72.96,Inde
+Thānesar,IN,29.97,76.83,Inde
+Tinsukia,IN,27.49,95.36,Inde
+Tiruchirappalli,IN,10.82,78.70,Inde
+Tirunelveli,IN,8.73,77.68,Inde
+Tirupati,IN,13.64,79.42,Inde
+Tiruppur,IN,11.12,77.35,Inde
+Tiruvannamalai,IN,12.23,79.07,Inde
+Tiruvottiyūr,IN,13.16,80.30,Inde
+Titāgarh,IN,22.74,88.37,Inde
+Tonk,IN,26.17,75.79,Inde
+Tumkūr,IN,13.34,77.10,Inde
+Udaipur,IN,24.59,73.71,Inde
+Udgīr,IN,18.39,77.12,Inde
+Udupi,IN,13.33,74.75,Inde
+Ujjain,IN,23.18,75.78,Inde
+Ulhasnagar,IN,19.22,73.15,Inde
+Uluberiya,IN,22.48,88.10,Inde
+Unnāo,IN,26.55,80.49,Inde
+Uppal Kalan,IN,17.41,78.56,Inde
+Vadodara,IN,22.30,73.21,Inde
+Valsād,IN,20.61,72.93,Inde
+Vapi,IN,20.37,72.90,Inde
+Varanasi,IN,25.32,83.01,Inde
+Vasco da Gama,IN,15.40,73.82,Inde
+Vejalpur,IN,22.69,73.56,Inde
+Vellore,IN,12.92,79.13,Inde
+Verāval,IN,20.91,70.37,Inde
+Vidisha,IN,23.53,77.81,Inde
+Vijayapura,IN,16.82,75.72,Inde
+Vijayawada,IN,16.51,80.65,Inde
+Virār,IN,19.46,72.81,Inde
+Visakhapatnam,IN,17.68,83.20,Inde
+Vizianagaram,IN,18.12,83.41,Inde
+Warangal,IN,18.00,79.58,Inde
+Wardha,IN,20.74,78.60,Inde
+Yamuna Nagar,IN,30.13,77.28,Inde
+Yavatmāl,IN,20.39,78.13,Inde
+Yelahanka,IN,13.10,77.60,Inde
+Ādilābād,IN,19.67,78.54,Inde
+Āsansol,IN,23.68,86.98,Inde
+'Ākra,IQ,36.73,43.88,Irak
+Abu Gharaq,IQ,32.53,44.34,Irak
+Abū Ghurayb,IQ,33.31,44.18,Irak
+Abū al-Kahṣīb,IQ,30.44,47.88,Irak
+Al Diwaniyah,IQ,31.99,44.93,Irak
+Al Fallūjah,IQ,33.35,43.79,Irak
+Al Fāw,IQ,29.97,48.47,Irak
+Al Hillah,IQ,32.46,44.42,Irak
+Al Hindīyah,IQ,32.54,44.22,Irak
+Al Madīnah,IQ,30.96,47.27,Irak
+Al Maḩmūdīyah,IQ,33.06,44.37,Irak
+Al Miqdādīyah,IQ,33.98,44.94,Irak
+Al Qurnah,IQ,31.02,47.43,Irak
+Al ‘Amārah,IQ,31.84,47.14,Irak
+Al-Kut,IQ,32.51,45.82,Irak
+Al-Musayab,IQ,32.78,44.29,Irak
+An Nu‘mānīyah,IQ,32.56,45.41,Irak
+As Samawah,IQ,31.33,45.29,Irak
+Ash Sharqāt,IQ,35.52,43.23,Irak
+Ash Shaţrah,IQ,31.41,46.17,Irak
+Az Zubayr,IQ,30.39,47.70,Irak
+Baghdad,IQ,33.34,44.40,Irak
+Baqubah,IQ,33.75,44.61,Irak
+Basrah,IQ,30.51,47.78,Irak
+Bayjī,IQ,34.93,43.49,Irak
+Baḥarkah,IQ,36.32,44.04,Irak
+Dihok,IQ,36.87,42.99,Irak
+Erbil,IQ,36.19,44.01,Irak
+Karbala,IQ,32.62,44.02,Irak
+Kelar,IQ,34.63,45.32,Irak
+Khasnahzān,IQ,36.20,44.14,Irak
+Khānaqīn,IQ,34.35,45.39,Irak
+Kirkuk,IQ,35.47,44.39,Irak
+Kufa,IQ,32.05,44.44,Irak
+Mosul,IQ,36.34,43.12,Irak
+Najaf,IQ,32.03,44.35,Irak
+Nasiriyah,IQ,31.06,46.26,Irak
+Nāḩiyat al Iskandarīyah,IQ,32.89,44.35,Irak
+Qal‘at Sukkar,IQ,31.86,46.07,Irak
+Qeładizê,IQ,36.18,45.13,Irak
+Ramadi,IQ,33.42,43.31,Irak
+Rānyah,IQ,36.26,44.88,Irak
+Sadr City,IQ,33.39,44.46,Irak
+Simele,IQ,36.86,42.85,Irak
+Sulaymaniyah,IQ,35.56,45.43,Irak
+Sumayl,IQ,36.86,42.85,Irak
+Sāmarrā’,IQ,34.20,43.89,Irak
+Sīnah,IQ,36.81,43.04,Irak
+Umm Qaşr,IQ,30.04,47.92,Irak
+Zaxo,IQ,37.15,42.69,Irak
+Ţūz Khūrmātū,IQ,34.89,44.63,Irak
+Abadan,IR,30.34,48.30,Iran
+Ahar,IR,38.48,47.07,Iran
+Ahvaz,IR,31.32,48.68,Iran
+Andīmeshk,IR,32.46,48.35,Iran
+Ardabīl,IR,38.25,48.29,Iran
+Arāk,IR,34.09,49.70,Iran
+Bahārestān,IR,32.49,51.77,Iran
+Bandar Abbas,IR,27.19,56.28,Iran
+Bandar-e Anzalī,IR,37.47,49.46,Iran
+Bandar-e Māhshahr,IR,30.56,49.19,Iran
+Behbahān,IR,30.60,50.24,Iran
+Bojnūrd,IR,37.47,57.33,Iran
+Borāzjān,IR,29.27,51.22,Iran
+Borūjerd,IR,33.90,48.75,Iran
+Bushehr,IR,28.97,50.84,Iran
+Bābol,IR,36.55,52.68,Iran
+Bāneh,IR,36.00,45.89,Iran
+Bīrjand,IR,32.87,59.22,Iran
+Būkān,IR,36.52,46.21,Iran
+Chālūs,IR,36.66,51.42,Iran
+Dezful,IR,32.38,48.41,Iran
+Dorūd,IR,33.49,49.06,Iran
+Eslamshahr,IR,35.55,51.24,Iran
+Fardīs,IR,35.76,51.00,Iran
+Golestān,IR,35.52,51.18,Iran
+Gonbad-e Kāvūs,IR,37.25,55.17,Iran
+Gorgān,IR,36.84,54.44,Iran
+Hamadān,IR,34.80,48.51,Iran
+Iranshahr,IR,27.20,60.68,Iran
+Isfahan,IR,32.65,51.67,Iran
+Jahrom,IR,28.50,53.56,Iran
+Jīroft,IR,28.68,57.74,Iran
+Kamālshahr,IR,35.86,50.87,Iran
+Karaj,IR,35.83,50.99,Iran
+Kashan,IR,33.98,51.43,Iran
+Kerman,IR,30.28,57.08,Iran
+Kermanshah,IR,34.31,47.06,Iran
+Khomeynī Shahr,IR,32.69,51.54,Iran
+Khorramabad,IR,33.49,48.36,Iran
+Khorramshahr,IR,30.44,48.18,Iran
+Khūy,IR,38.55,44.95,Iran
+Kāshmar,IR,35.24,58.47,Iran
+Kāshān,IR,34.00,51.44,Iran
+Kāzerūn,IR,29.62,51.65,Iran
+Lāhījān,IR,37.20,50.01,Iran
+Mahābād,IR,36.76,45.72,Iran
+Malāyer,IR,34.30,48.82,Iran
+Marand,IR,38.43,45.77,Iran
+Marvdasht,IR,29.87,52.80,Iran
+Marāgheh,IR,35.83,59.63,Iran
+Marāgheh,IR,37.39,46.24,Iran
+Marīvān,IR,35.52,46.18,Iran
+Mashhad,IR,36.30,59.61,Iran
+Masjed Soleymān,IR,31.94,49.30,Iran
+Moḩammad Shahr,IR,35.76,50.92,Iran
+Mīāndoāb,IR,36.97,46.11,Iran
+Mīāneh,IR,37.42,47.72,Iran
+Najafābād,IR,32.63,51.37,Iran
+Nasimshahr,IR,35.57,51.16,Iran
+Naz̧arābād,IR,35.95,50.61,Iran
+Neyshābūr,IR,36.21,58.80,Iran
+Orūmīyeh,IR,37.55,45.08,Iran
+Pardīs,IR,35.75,51.81,Iran
+Piranshahr,IR,36.70,45.14,Iran
+Pākdasht,IR,35.48,51.68,Iran
+Pārsābād,IR,39.65,47.92,Iran
+Qarchak,IR,35.43,51.58,Iran
+Qazvin,IR,36.27,50.00,Iran
+Qods,IR,35.72,51.11,Iran
+Qom,IR,34.64,50.88,Iran
+Qā’em Shahr,IR,36.47,52.87,Iran
+Qūchān,IR,37.11,58.51,Iran
+Rafsanjān,IR,30.41,55.99,Iran
+Rasht,IR,37.28,49.59,Iran
+Robāţ Karīm,IR,35.48,51.08,Iran
+Sabzevar,IR,36.21,57.68,Iran
+Sanandaj,IR,35.31,47.00,Iran
+Saqqez,IR,36.25,46.27,Iran
+Sari,IR,36.56,53.06,Iran
+Semnan,IR,35.58,53.39,Iran
+Shahr-e Kord,IR,32.33,50.86,Iran
+Shahr-e Ṣadrā,IR,29.80,52.50,Iran
+Shahre Jadide Andisheh,IR,35.68,51.02,Iran
+Shahreẕā,IR,32.01,51.86,Iran
+Shahrud,IR,36.42,54.98,Iran
+Shahrīār,IR,35.66,51.06,Iran
+Shiraz,IR,29.61,52.53,Iran
+Shāhīn Shahr,IR,32.86,51.55,Iran
+Shūshtar,IR,32.05,48.85,Iran
+Sirjan,IR,29.45,55.68,Iran
+Sāveh,IR,35.02,50.36,Iran
+Tabriz,IR,38.08,46.29,Iran
+Tehran,IR,35.69,51.42,Iran
+Torbat-e Jām,IR,35.24,60.62,Iran
+Torbat-e Ḩeydarīyeh,IR,35.27,59.22,Iran
+Varāmīn,IR,35.32,51.65,Iran
+Yazd,IR,31.90,54.37,Iran
+Zahedan,IR,29.50,60.86,Iran
+Zanjan,IR,36.68,48.50,Iran
+Zābol,IR,31.03,61.49,Iran
+Āmol,IR,36.47,52.35,Iran
+Īlām,IR,33.64,46.42,Iran
+Īẕeh,IR,31.83,49.87,Iran
+Reykjavík,IS,64.14,-21.90,Islande
+Acilia-Castel Fusano-Ostia Antica,IT,41.76,12.33,Italie
+Arezzo,IT,43.46,11.88,Italie
+Bari,IT,41.12,16.87,Italie
+Bergamo,IT,45.70,9.67,Italie
+Bologna,IT,44.49,11.34,Italie
+Bolzano,IT,46.49,11.34,Italie
+Brescia,IT,45.54,10.21,Italie
+Cagliari,IT,39.23,9.12,Italie
+Catania,IT,37.49,15.07,Italie
+Ferrara,IT,44.84,11.62,Italie
+Florence,IT,43.78,11.25,Italie
+Foggia,IT,41.46,15.55,Italie
+Forlì,IT,44.22,12.04,Italie
+Genoa,IT,44.40,8.94,Italie
+Livorno,IT,43.54,10.33,Italie
+Messina,IT,38.19,15.55,Italie
+Mestre,IT,45.49,12.25,Italie
+Milan,IT,45.46,9.19,Italie
+Modena,IT,44.65,10.93,Italie
+Monza,IT,45.58,9.27,Italie
+Naples,IT,40.85,14.27,Italie
+Novara,IT,45.45,8.62,Italie
+Padua,IT,45.41,11.89,Italie
+Palermo,IT,38.12,13.36,Italie
+Parma,IT,44.80,10.33,Italie
+Perugia,IT,43.11,12.39,Italie
+Pescara,IT,42.46,14.20,Italie
+Piacenza,IT,45.05,9.69,Italie
+Pisa,IT,43.71,10.40,Italie
+Prato,IT,43.88,11.10,Italie
+Reggio Calabria,IT,38.11,15.66,Italie
+Reggio nell'Emilia,IT,44.70,10.63,Italie
+Rimini,IT,44.06,12.57,Italie
+Rome,IT,41.89,12.51,Italie
+Salerno,IT,40.68,14.79,Italie
+Siracusa,IT,37.08,15.29,Italie
+Taranto,IT,40.46,17.25,Italie
+Terni,IT,42.56,12.64,Italie
+Trento,IT,46.07,11.12,Italie
+Trieste,IT,45.65,13.78,Italie
+Turin,IT,45.07,7.69,Italie
+Udine,IT,46.07,13.24,Italie
+Verona,IT,45.44,10.99,Italie
+Vicenza,IT,45.55,11.55,Italie
+Kingston,JM,18.00,-76.79,Jamaïque
+Portmore,JM,17.97,-76.89,Jamaïque
+Spanish Town,JM,17.99,-76.96,Jamaïque
+Amman,JO,31.96,35.95,Jordanie
+Ar Ramthā,JO,32.56,36.01,Jordanie
+As Salţ,JO,32.04,35.73,Jordanie
+Irbid,JO,32.56,35.85,Jordanie
+Khuraybat as Sūq,JO,31.88,35.92,Jordanie
+Russeifa,JO,32.02,36.05,Jordanie
+Wādī as Sīr,JO,31.95,35.82,Jordanie
+Zarqa,JO,32.07,36.09,Jordanie
+Ṣuwayliḥ,JO,32.02,35.84,Jordanie
+‘Ajlūn,JO,32.33,35.75,Jordanie
+Abiko,JP,35.87,140.02,Japon
+Ageo,JP,35.97,139.61,Japon
+Aihara,JP,35.60,139.32,Japon
+Aizu-Wakamatsu,JP,37.49,139.95,Japon
+Akashi,JP,34.66,135.01,Japon
+Akishima,JP,35.72,139.38,Japon
+Akita,JP,39.72,140.12,Japon
+Amagasaki,JP,34.72,135.42,Japon
+Anjō,JP,34.96,137.08,Japon
+Aomori,JP,40.82,140.73,Japon
+Asahikawa,JP,43.77,142.36,Japon
+Asaka,JP,35.80,139.60,Japon
+Ashikaga,JP,36.33,139.45,Japon
+Atsugi,JP,35.44,139.37,Japon
+Beppu,JP,33.28,131.50,Japon
+Chiba,JP,35.60,140.12,Japon
+Chigasaki,JP,35.34,139.40,Japon
+Chikusei,JP,36.32,139.98,Japon
+Chikushino-shi,JP,33.50,130.52,Japon
+Chōfu,JP,35.66,139.55,Japon
+Chūō,JP,35.67,139.78,Japon
+Daitō,JP,34.71,135.62,Japon
+Ebetsu,JP,43.11,141.55,Japon
+Ebina,JP,35.38,139.40,Japon
+Fuchū,JP,35.67,139.48,Japon
+Fuji,JP,35.17,138.68,Japon
+Fujieda,JP,34.87,138.27,Japon
+Fujimino,JP,35.90,139.52,Japon
+Fujinomiya,JP,35.22,138.62,Japon
+Fujisawa,JP,35.35,139.48,Japon
+Fukayachō,JP,36.20,139.28,Japon
+Fukui-shi,JP,36.06,136.22,Japon
+Fukuoka,JP,33.60,130.42,Japon
+Fukushima,JP,37.75,140.47,Japon
+Fukuyama,JP,34.48,133.37,Japon
+Gifu,JP,35.42,136.76,Japon
+Ginowan,JP,26.26,127.76,Japon
+Habikino,JP,34.55,135.59,Japon
+Hachinohe,JP,40.50,141.50,Japon
+Hachiōji,JP,35.66,139.32,Japon
+Hadano,JP,35.37,139.22,Japon
+Hakodate,JP,41.78,140.74,Japon
+Hamamatsu,JP,34.70,137.73,Japon
+Handa,JP,34.88,136.93,Japon
+Hatsukaichi,JP,34.35,132.33,Japon
+Higashihiroshima,JP,34.41,132.74,Japon
+Higashikurume,JP,35.75,139.51,Japon
+Higashimurayama,JP,35.75,139.47,Japon
+Higashiosaka,JP,34.67,135.58,Japon
+Hikone,JP,35.25,136.25,Japon
+Himeji,JP,34.82,134.70,Japon
+Hino,JP,35.67,139.40,Japon
+Hirakata,JP,34.81,135.65,Japon
+Hiratsuka,JP,35.33,139.34,Japon
+Hirosaki,JP,40.59,140.47,Japon
+Hiroshima,JP,34.40,132.45,Japon
+Hitachi,JP,36.60,140.65,Japon
+Hitachi-Naka,JP,36.40,140.53,Japon
+Honmachi,JP,32.50,130.60,Japon
+Hōfu,JP,34.05,131.57,Japon
+Ibaraki,JP,34.82,135.57,Japon
+Ichihara,JP,35.52,140.08,Japon
+Ichinomiya,JP,35.30,136.80,Japon
+Ichinoseki,JP,38.92,141.13,Japon
+Iida,JP,35.52,137.82,Japon
+Iizuka,JP,33.64,130.69,Japon
+Ikeda,JP,34.82,135.43,Japon
+Ikoma,JP,34.68,135.70,Japon
+Imabari,JP,34.07,133.00,Japon
+Inazawa,JP,35.25,136.78,Japon
+Inzai,JP,35.83,140.16,Japon
+Iruma,JP,35.82,139.37,Japon
+Isahaya,JP,32.84,130.04,Japon
+Ise,JP,34.48,136.70,Japon
+Isehara,JP,35.40,139.31,Japon
+Isesaki,JP,36.32,139.20,Japon
+Ishinomaki,JP,38.42,141.30,Japon
+Itami,JP,34.78,135.40,Japon
+Iwaki,JP,37.05,140.88,Japon
+Iwakuni,JP,34.16,132.22,Japon
+Iwata,JP,34.70,137.85,Japon
+Iwatsuki,JP,35.96,139.70,Japon
+Izumi,JP,34.48,135.43,Japon
+Izumisano,JP,34.42,135.32,Japon
+Izumo,JP,35.37,132.77,Japon
+Jōetsu,JP,37.15,138.24,Japon
+Kadoma,JP,34.74,135.57,Japon
+Kagoshima,JP,31.57,130.55,Japon
+Kakamigahara,JP,35.42,136.87,Japon
+Kakegawa,JP,34.77,138.02,Japon
+Kakogawachō-honmachi,JP,34.77,134.83,Japon
+Kamagaya,JP,35.77,140.00,Japon
+Kamakura,JP,35.31,139.55,Japon
+Kanazawa,JP,36.60,136.62,Japon
+Kani,JP,35.40,137.06,Japon
+Kanoya,JP,31.38,130.85,Japon
+Karatsu,JP,33.44,129.97,Japon
+Kariya,JP,34.98,136.98,Japon
+Kashihara-shi,JP,34.51,135.79,Japon
+Kashiwa,JP,35.86,139.98,Japon
+Kashiwara,JP,34.45,135.77,Japon
+Kasuga,JP,33.53,130.46,Japon
+Kasugai,JP,35.25,136.97,Japon
+Kasukabe,JP,35.98,139.75,Japon
+Katsushika,JP,35.73,139.85,Japon
+Katsuta,JP,36.38,140.53,Japon
+Kawachi-Nagano,JP,34.44,135.58,Japon
+Kawagoe,JP,35.91,139.49,Japon
+Kawaguchi,JP,35.81,139.71,Japon
+Kawanishi,JP,34.82,135.42,Japon
+Kawasaki,JP,35.52,139.72,Japon
+Kazo,JP,36.12,139.60,Japon
+Kirishima,JP,31.74,130.76,Japon
+Kiryū,JP,36.40,139.33,Japon
+Kisarazu,JP,35.38,139.93,Japon
+Kishiwada,JP,34.47,135.37,Japon
+Kita,JP,35.75,139.73,Japon
+Kitakyushu,JP,33.85,130.85,Japon
+Kitami,JP,43.80,143.89,Japon
+Kobe,JP,34.69,135.18,Japon
+Kochi,JP,33.55,133.53,Japon
+Kodaira,JP,35.73,139.49,Japon
+Kofu,JP,35.67,138.57,Japon
+Koga,JP,36.18,139.72,Japon
+Koganei,JP,35.70,139.51,Japon
+Kokubunji,JP,35.70,139.48,Japon
+Komaki,JP,35.28,136.92,Japon
+Komatsu,JP,36.40,136.45,Japon
+Koshigaya,JP,35.89,139.79,Japon
+Kotō,JP,32.78,130.75,Japon
+Kukichūō,JP,36.07,139.67,Japon
+Kumagaya,JP,36.13,139.39,Japon
+Kumamoto,JP,32.81,130.69,Japon
+Kurashiki,JP,34.58,133.77,Japon
+Kure,JP,34.23,132.57,Japon
+Kurume,JP,33.32,130.52,Japon
+Kusatsu,JP,35.02,135.97,Japon
+Kushiro,JP,42.98,144.37,Japon
+Kuwana,JP,35.05,136.67,Japon
+Kyoto,JP,35.02,135.75,Japon
+Kōnosu,JP,36.07,139.52,Japon
+Kōriyama,JP,37.40,140.38,Japon
+Machida,JP,35.54,139.45,Japon
+Maebashi,JP,36.40,139.08,Japon
+Marugame,JP,34.28,133.78,Japon
+Matsubara,JP,34.57,135.55,Japon
+Matsudo,JP,35.78,139.90,Japon
+Matsue,JP,35.48,133.05,Japon
+Matsumoto,JP,36.23,137.97,Japon
+Matsusaka,JP,34.58,136.54,Japon
+Matsutō,JP,36.52,136.57,Japon
+Matsuyama,JP,33.84,132.77,Japon
+Minamirinkan,JP,35.50,139.44,Japon
+Minato,JP,34.22,135.15,Japon
+Minato City,JP,35.66,139.75,Japon
+Minoh,JP,34.83,135.47,Japon
+"Misato, Saitama",JP,35.84,139.88,Japon
+Mishima,JP,35.12,138.92,Japon
+Mito,JP,36.35,140.45,Japon
+Miyakonojō,JP,31.73,131.07,Japon
+Miyazaki,JP,31.92,131.42,Japon
+Moriguchi,JP,34.73,135.57,Japon
+Morioka,JP,39.70,141.15,Japon
+Musashino,JP,35.71,139.56,Japon
+Nagahama,JP,35.38,136.27,Japon
+Nagano,JP,36.65,138.18,Japon
+Nagaoka,JP,37.45,138.85,Japon
+Nagareyama,JP,35.86,139.90,Japon
+Nagasaki,JP,32.75,129.88,Japon
+Nagoya,JP,35.18,136.91,Japon
+Naha,JP,26.21,127.68,Japon
+Nakano,JP,35.70,139.67,Japon
+Nara-shi,JP,34.69,135.80,Japon
+Narashino,JP,35.68,140.04,Japon
+Narita,JP,35.78,140.32,Japon
+Nasushiobara,JP,36.98,140.07,Japon
+Neyagawa,JP,34.77,135.63,Japon
+Niigata,JP,37.92,139.04,Japon
+Niihama,JP,33.96,133.31,Japon
+Niiza,JP,35.82,139.56,Japon
+Nishi-Tokyo-shi,JP,35.73,139.54,Japon
+Nishinomiya,JP,34.72,135.33,Japon
+Nishio,JP,34.87,137.05,Japon
+Nobeoka,JP,32.58,131.67,Japon
+Noda,JP,35.95,139.87,Japon
+Numazu,JP,35.10,138.87,Japon
+Obihiro,JP,42.92,143.20,Japon
+Odawara,JP,35.26,139.16,Japon
+Okayama,JP,34.65,133.93,Japon
+Okazaki,JP,34.95,137.17,Japon
+Okinawa,JP,26.34,127.80,Japon
+Onomichi,JP,34.42,133.20,Japon
+Osaka,JP,34.69,135.50,Japon
+Otaru,JP,43.19,141.00,Japon
+Oyama,JP,36.30,139.80,Japon
+Saga,JP,33.23,130.30,Japon
+Sagamihara,JP,35.57,139.24,Japon
+Saijō,JP,33.92,133.18,Japon
+Saitama,JP,35.91,139.66,Japon
+Sakado,JP,35.96,139.39,Japon
+Sakai,JP,34.58,135.47,Japon
+Sakata,JP,38.92,139.85,Japon
+Sakura,JP,35.72,140.23,Japon
+Sandachō,JP,34.88,135.23,Japon
+Sano,JP,36.32,139.58,Japon
+Sapporo,JP,43.07,141.35,Japon
+Sasebo,JP,33.17,129.73,Japon
+Sayama,JP,35.85,139.41,Japon
+Sendai,JP,38.27,140.87,Japon
+Seto,JP,35.23,137.10,Japon
+Shimonoseki,JP,33.96,130.94,Japon
+Shimotoda,JP,35.81,139.69,Japon
+Shinagawa,JP,33.64,133.01,Japon
+Shizuoka,JP,34.98,138.38,Japon
+Shūnan,JP,34.08,131.83,Japon
+Suita,JP,34.76,135.52,Japon
+Suzuka,JP,34.88,136.58,Japon
+Sōka,JP,35.84,139.80,Japon
+Tachikawa,JP,35.71,139.42,Japon
+Tajimi,JP,35.32,137.13,Japon
+Takamatsu,JP,34.33,134.05,Japon
+Takaoka,JP,36.75,137.02,Japon
+Takarazuka,JP,34.80,135.36,Japon
+Takasaki,JP,36.33,139.02,Japon
+Takatsuki,JP,34.85,135.62,Japon
+Tama,JP,35.64,139.47,Japon
+Tochigi,JP,36.38,139.73,Japon
+Tokorozawa,JP,35.80,139.47,Japon
+Tokushima,JP,34.07,134.57,Japon
+Tokuyama,JP,34.05,131.82,Japon
+Tokyo,JP,35.69,139.69,Japon
+Tomakomai,JP,42.64,141.60,Japon
+Tondabayashichō,JP,34.50,135.60,Japon
+Toride,JP,35.90,140.08,Japon
+Tottori-shi,JP,35.50,134.23,Japon
+Toyama,JP,36.70,137.22,Japon
+Toyohashi,JP,34.77,137.38,Japon
+Toyokawa,JP,34.82,137.40,Japon
+Toyonaka,JP,34.78,135.47,Japon
+Toyota,JP,35.08,137.15,Japon
+Tsu,JP,34.73,136.52,Japon
+Tsuchiura,JP,36.09,140.21,Japon
+Tsukuba,JP,36.08,140.12,Japon
+Tsuruoka,JP,38.72,139.82,Japon
+Tsuyama,JP,35.05,134.00,Japon
+Tōkai,JP,35.02,136.91,Japon
+Ube,JP,33.94,131.25,Japon
+Ueda,JP,36.40,138.28,Japon
+Uji,JP,34.89,135.80,Japon
+Urasoe,JP,26.26,127.73,Japon
+Urayasu,JP,35.66,139.90,Japon
+Uruma,JP,26.38,127.86,Japon
+Utsunomiya,JP,36.57,139.88,Japon
+Wakayama,JP,34.23,135.17,Japon
+Yachiyo,JP,35.74,140.12,Japon
+Yaizu,JP,34.87,138.32,Japon
+Yamagata,JP,38.23,140.37,Japon
+Yamaguchi,JP,34.18,131.47,Japon
+Yamato,JP,35.47,139.45,Japon
+Yao,JP,34.62,135.60,Japon
+Yokkaichi,JP,34.97,136.62,Japon
+Yokohama,JP,35.43,139.65,Japon
+Yokosuka,JP,35.28,139.67,Japon
+Yonago,JP,35.43,133.33,Japon
+Yono,JP,35.88,139.63,Japon
+Youkaichi,JP,35.12,136.20,Japon
+Zama,JP,35.49,139.39,Japon
+Ōgaki,JP,35.35,136.62,Japon
+Ōita,JP,33.23,131.60,Japon
+Ōme,JP,35.78,139.24,Japon
+Ōmuta,JP,33.03,130.45,Japon
+Ōnojō,JP,33.54,130.48,Japon
+Ōsaki,JP,38.59,140.97,Japon
+Ōshū,JP,39.14,141.17,Japon
+Ōta,JP,35.56,139.72,Japon
+Ōta,JP,36.30,139.37,Japon
+Ōtsu,JP,35.00,135.87,Japon
+Eldoret,KE,0.52,35.27,Kenya
+Garissa,KE,-0.45,39.65,Kenya
+Jomvu,KE,-3.99,39.61,Kenya
+Juja,KE,-1.10,37.01,Kenya
+Kakamega,KE,0.28,34.75,Kenya
+Karuri,KE,-0.70,37.18,Kenya
+Karuri,KE,-1.18,36.76,Kenya
+Khwisero,KE,0.17,34.59,Kenya
+Kiambu,KE,-1.17,36.84,Kenya
+Kikuyu,KE,-1.25,36.66,Kenya
+Kisii,KE,-0.68,34.77,Kenya
+Kisumu,KE,-0.10,34.76,Kenya
+Kitale,KE,1.02,35.01,Kenya
+Kitengela,KE,-1.48,36.96,Kenya
+Limuru,KE,-1.11,36.64,Kenya
+Malindi,KE,-3.22,40.12,Kenya
+Mandera,KE,3.94,41.86,Kenya
+Matuga,KE,-4.17,39.57,Kenya
+Mlolongo,KE,-1.40,36.94,Kenya
+Mombasa,KE,-4.05,39.66,Kenya
+Mwala,KE,-1.35,37.45,Kenya
+Nairobi,KE,-1.28,36.82,Kenya
+Naivasha,KE,-0.71,36.43,Kenya
+Nakuru,KE,-0.31,36.07,Kenya
+Ngong,KE,-1.35,36.67,Kenya
+Ongata Rongai,KE,-1.40,36.76,Kenya
+Ruiru,KE,-1.15,36.96,Kenya
+Thika,KE,-1.03,37.07,Kenya
+Bishkek,KG,42.87,74.59,Kirghizistan
+Manas,KG,40.94,72.99,Kirghizistan
+Osh,KG,40.53,72.80,Kirghizistan
+Battambang,KH,13.10,103.20,Cambodge
+Phnom Penh,KH,11.56,104.92,Cambodge
+Siem Reap,KH,13.36,103.86,Cambodge
+Takeo,KH,10.99,104.78,Cambodge
+Chaeryŏng-ni,KP,38.74,125.23,Corée du Nord
+Changam-ch’on,KP,40.61,128.78,Corée du Nord
+Chongjin,KP,41.80,129.78,Corée du Nord
+Ch’ŏngdan-ŭp,KP,37.97,125.94,Corée du Nord
+Haeju,KP,38.04,125.71,Corée du Nord
+Hamhŭng,KP,39.92,127.54,Corée du Nord
+Hyesan,KP,41.40,128.18,Corée du Nord
+Hŭngnam,KP,39.84,127.63,Corée du Nord
+Kaech’ŏn,KP,39.70,125.89,Corée du Nord
+Kaesŏng,KP,37.97,126.55,Corée du Nord
+Kanggye,KP,40.97,126.59,Corée du Nord
+Kangnyŏng,KP,37.91,125.51,Corée du Nord
+Kangsŏn,KP,38.94,125.58,Corée du Nord
+Manp’o,KP,41.15,126.29,Corée du Nord
+Man’gyŏngdae-ri,KP,38.99,125.66,Corée du Nord
+Namp’o,KP,38.74,125.41,Corée du Nord
+Paech’ŏn-ŭp,KP,37.99,126.30,Corée du Nord
+Paek'ak,KP,39.46,125.61,Corée du Nord
+Pyongyang,KP,39.03,125.75,Corée du Nord
+Sariwŏn-si,KP,38.51,125.76,Corée du Nord
+Sinch’ŏn-ŭp,KP,38.35,125.48,Corée du Nord
+Sinp’o,KP,40.04,128.19,Corée du Nord
+Sinŭiju,KP,40.10,124.40,Corée du Nord
+Songnim-ni,KP,38.76,125.64,Corée du Nord
+Sunch’ŏn,KP,39.43,125.93,Corée du Nord
+Tŏkch’ŏn,KP,39.75,126.26,Corée du Nord
+Wŏnsan,KP,39.15,127.44,Corée du Nord
+Ŭllyul,KP,38.51,125.19,Corée du Nord
+Andong,KR,36.57,128.73,Corée du Sud
+Ansan-si,KR,37.32,126.82,Corée du Sud
+Anyang-si,KR,37.39,126.93,Corée du Sud
+Bucheon-si,KR,37.50,126.78,Corée du Sud
+Busan,KR,35.10,129.03,Corée du Sud
+Changwon,KR,35.23,128.68,Corée du Sud
+Cheonan,KR,36.81,127.15,Corée du Sud
+Cheongju-si,KR,36.64,127.49,Corée du Sud
+Chinju,KR,35.19,128.08,Corée du Sud
+Chuncheon,KR,37.88,127.73,Corée du Sud
+Chungju,KR,36.98,127.93,Corée du Sud
+Daegu,KR,35.87,128.60,Corée du Sud
+Daejeon,KR,36.35,127.38,Corée du Sud
+Donghae City,KR,37.54,129.11,Corée du Sud
+Gangneung,KR,37.75,128.87,Corée du Sud
+Geoje,KR,34.81,128.71,Corée du Sud
+Gijang,KR,35.24,129.21,Corée du Sud
+Gimcheon,KR,36.12,128.12,Corée du Sud
+Gimpo-si,KR,37.62,126.71,Corée du Sud
+Goyang-si,KR,37.66,126.83,Corée du Sud
+Gumi,KR,36.11,128.34,Corée du Sud
+Gunpo,KR,37.37,126.95,Corée du Sud
+Gunsan,KR,35.98,126.71,Corée du Sud
+Guri-si,KR,37.60,127.14,Corée du Sud
+Gwangju,KR,35.15,126.92,Corée du Sud
+Gwangmyeong,KR,37.48,126.87,Corée du Sud
+Gwangyang,KR,34.94,127.70,Corée du Sud
+Gyeongju,KR,35.84,129.21,Corée du Sud
+Gyeongsan-si,KR,35.82,128.74,Corée du Sud
+Hanam,KR,37.54,127.21,Corée du Sud
+Hwado,KR,37.65,127.31,Corée du Sud
+Hwaseong-si,KR,37.21,126.82,Corée du Sud
+Icheon-si,KR,37.28,127.44,Corée du Sud
+Iksan,KR,35.94,126.95,Corée du Sud
+Incheon,KR,37.46,126.71,Corée du Sud
+Jeju City,KR,33.51,126.52,Corée du Sud
+Jeongeup,KR,35.60,126.92,Corée du Sud
+Jeonju,KR,35.82,127.15,Corée du Sud
+Kimhae,KR,35.23,128.88,Corée du Sud
+Masan,KR,35.13,126.83,Corée du Sud
+Mokpo,KR,34.81,126.39,Corée du Sud
+Osan,KR,37.15,127.07,Corée du Sud
+Paju,KR,37.76,126.77,Corée du Sud
+Pohang,KR,36.03,129.36,Corée du Sud
+Pyeongtaek,KR,36.99,127.09,Corée du Sud
+Sangju,KR,36.42,128.16,Corée du Sud
+Sejong,KR,36.59,127.29,Corée du Sud
+Seogwipo,KR,33.25,126.56,Corée du Sud
+Seongnam-si,KR,37.44,127.14,Corée du Sud
+Seoul,KR,37.57,126.98,Corée du Sud
+Suncheon,KR,34.95,127.49,Corée du Sud
+Suwon,KR,37.28,127.03,Corée du Sud
+Uijeongbu-si,KR,37.74,127.05,Corée du Sud
+Ulsan,KR,35.54,129.31,Corée du Sud
+Wŏnju,KR,37.35,127.95,Corée du Sud
+Yangju,KR,37.83,127.06,Corée du Sud
+Yangsan,KR,35.34,129.03,Corée du Sud
+Yeoju,KR,37.30,127.63,Corée du Sud
+Yeosu,KR,34.76,127.66,Corée du Sud
+Al Aḩmadī,KW,29.08,48.08,Koweït
+Şabāḩ as Sālim,KW,29.26,48.06,Koweït
+Ḩawallī,KW,29.33,48.03,Koweït
+Aktau,KZ,43.66,51.17,Kazakhstan
+Aktobe,KZ,50.28,57.21,Kazakhstan
+Almaty,KZ,43.25,76.91,Kazakhstan
+Astana,KZ,51.18,71.45,Kazakhstan
+Atyrau,KZ,47.10,51.88,Kazakhstan
+Ekibastuz,KZ,51.72,75.32,Kazakhstan
+Karagandy,KZ,49.80,73.10,Kazakhstan
+Kokshetau,KZ,53.28,69.39,Kazakhstan
+Kostanay,KZ,53.21,63.62,Kazakhstan
+Kyzylorda,KZ,44.85,65.51,Kazakhstan
+Oral,KZ,51.25,51.43,Kazakhstan
+Pavlodar,KZ,52.28,76.97,Kazakhstan
+Petropavl,KZ,54.87,69.15,Kazakhstan
+Rudnyy,KZ,52.97,63.11,Kazakhstan
+Semey,KZ,50.42,80.25,Kazakhstan
+Shymkent,KZ,42.31,69.60,Kazakhstan
+Taldykorgan,KZ,45.02,78.37,Kazakhstan
+Taraz,KZ,42.90,71.37,Kazakhstan
+Temirtau,KZ,50.05,72.95,Kazakhstan
+Turkistan,KZ,43.29,68.26,Kazakhstan
+Zhanaozen,KZ,43.34,52.86,Kazakhstan
+Zhezqazghan,KZ,47.79,67.71,Kazakhstan
+Öskemen,KZ,49.97,82.61,Kazakhstan
+Savannakhet,LA,16.57,104.76,Laos
+Vientiane,LA,17.97,102.60,Laos
+Aley,LB,33.81,35.60,Liban
+Beirut,LB,33.89,35.50,Liban
+Nabatîyé et Tahta,LB,33.38,35.48,Liban
+Sidon,LB,33.56,35.37,Liban
+Tripoli,LB,34.43,35.84,Liban
+Tyre,LB,33.27,35.19,Liban
+Colombo,LK,6.94,79.85,Sri Lanka
+Dehiwala-Mount Lavinia,LK,6.84,79.87,Sri Lanka
+Jaffna,LK,9.67,80.01,Sri Lanka
+Kalmunai,LK,7.41,81.83,Sri Lanka
+Kandy,LK,7.29,80.63,Sri Lanka
+Maharagama,LK,6.85,79.93,Sri Lanka
+Moratuwa,LK,6.77,79.88,Sri Lanka
+Negombo,LK,7.21,79.84,Sri Lanka
+Pita Kotte,LK,6.89,79.90,Sri Lanka
+Sri Jayewardenepura Kotte,LK,6.88,79.91,Sri Lanka
+Trincomalee,LK,8.58,81.23,Sri Lanka
+Monrovia,LR,6.30,-10.80,Liberia
+Maseru,LS,-29.32,27.48,Lesotho
+Kaunas,LT,54.90,23.91,Lituanie
+Klaipėda,LT,55.71,21.14,Lituanie
+Vilnius,LT,54.69,25.28,Lituanie
+Riga,LV,56.95,24.11,Lettonie
+Ajdabiya,LY,30.76,20.23,Libye
+Al Ajaylat,LY,32.76,12.38,Libye
+Al Bayḑā’,LY,32.76,21.76,Libye
+Al Jadīd,LY,27.05,14.40,Libye
+Al Jumayl,LY,32.85,12.06,Libye
+Al Khums,LY,32.65,14.26,Libye
+Az Zāwīyah,LY,32.76,12.73,Libye
+Benghazi,LY,32.11,20.07,Libye
+Darnah,LY,32.77,22.64,Libye
+Janzūr,LY,32.82,13.02,Libye
+Misratah,LY,32.38,15.09,Libye
+Qaşr Bin Ghashīr,LY,32.68,13.18,Libye
+Sabha,LY,27.04,14.43,Libye
+Sirte,LY,31.21,16.59,Libye
+Tobruk,LY,32.09,23.95,Libye
+Tripoli,LY,32.89,13.19,Libye
+Zawiya,LY,32.75,12.73,Libye
+Zliten,LY,32.47,14.57,Libye
+Agadir,MA,30.42,-9.60,Maroc
+Ait Melloul,MA,30.34,-9.50,Maroc
+Al Fqih Ben Çalah,MA,32.50,-6.69,Maroc
+Al Hoceïma,MA,35.25,-3.94,Maroc
+Beni Mellal,MA,32.34,-6.35,Maroc
+Berkane,MA,34.92,-2.32,Maroc
+Berrechid,MA,33.27,-7.59,Maroc
+Bouskoura,MA,33.45,-7.65,Maroc
+Casablanca,MA,33.59,-7.61,Maroc
+Dar Bouazza,MA,33.52,-7.82,Maroc
+El Jadida,MA,33.26,-8.51,Maroc
+El Kelaa des Srarhna,MA,32.05,-7.41,Maroc
+Errachidia,MA,31.93,-4.43,Maroc
+Fes,MA,34.03,-5.00,Maroc
+Guelmim,MA,28.99,-10.06,Maroc
+Inezgane,MA,30.36,-9.54,Maroc
+Kenitra,MA,34.26,-6.58,Maroc
+Khemisset,MA,33.82,-6.07,Maroc
+Khenifra,MA,32.93,-5.66,Maroc
+Khouribga,MA,32.88,-6.91,Maroc
+Ksar El Kebir,MA,35.00,-5.90,Maroc
+Larache,MA,35.19,-6.16,Maroc
+Marrakech,MA,31.63,-8.00,Maroc
+Meknes,MA,33.89,-5.55,Maroc
+Mohammedia,MA,33.69,-7.38,Maroc
+Nador,MA,35.17,-2.93,Maroc
+Oued Zem,MA,32.86,-6.57,Maroc
+Oujda,MA,34.68,-1.91,Maroc
+Rabat,MA,34.01,-6.83,Maroc
+Safi,MA,32.30,-9.24,Maroc
+Salé,MA,34.05,-6.80,Maroc
+Salé Al Jadida,MA,34.00,-6.74,Maroc
+Settat,MA,33.00,-7.62,Maroc
+Sidi Slimane,MA,34.26,-5.93,Maroc
+Tanger,MA,35.77,-5.80,Maroc
+Taourirt,MA,34.41,-2.90,Maroc
+Taza,MA,34.21,-4.01,Maroc
+Temara,MA,33.93,-6.91,Maroc
+Tétouan,MA,35.58,-5.37,Maroc
+Bender,MD,46.83,29.48,Moldavie
+Bălţi,MD,47.76,27.93,Moldavie
+Chisinau,MD,47.01,28.86,Moldavie
+Tiraspol,MD,46.84,29.63,Moldavie
+Podgorica,ME,42.44,19.26,Monténégro
+Antananarivo,MG,-18.91,47.54,Madagascar
+Antsirabe,MG,-19.87,47.03,Madagascar
+Antsiranana,MG,-12.32,49.29,Madagascar
+Fianarantsoa,MG,-21.45,47.09,Madagascar
+Mahajanga,MG,-15.72,46.32,Madagascar
+Toamasina,MG,-18.15,49.40,Madagascar
+Toliara,MG,-23.35,43.67,Madagascar
+Skopje,MK,42.00,21.43,Macédoine du Nord
+Bamako,ML,12.61,-7.98,Mali
+Gao,ML,16.27,-0.04,Mali
+Kati,ML,12.74,-8.07,Mali
+Kayes,ML,14.45,-11.44,Mali
+Koutiala,ML,12.39,-5.47,Mali
+Mopti,ML,14.48,-4.18,Mali
+San,ML,13.30,-4.90,Mali
+Sikasso,ML,11.32,-5.67,Mali
+Ségou,ML,13.44,-6.26,Mali
+Amarapura,MM,21.91,96.05,Birmanie
+Ann,MM,19.80,94.05,Birmanie
+Bago,MM,17.34,96.48,Birmanie
+Dawei,MM,14.08,98.19,Birmanie
+Hinthada,MM,17.65,95.46,Birmanie
+Hlaingthaya,MM,16.85,96.07,Birmanie
+Insein,MM,16.89,96.10,Birmanie
+Kalemyo,MM,23.19,94.06,Birmanie
+Kyaukpyu,MM,19.43,93.55,Birmanie
+Kyauktan,MM,16.64,96.33,Birmanie
+Kēng Tung,MM,21.63,99.93,Birmanie
+Lashio,MM,22.94,97.75,Birmanie
+Mandalay,MM,21.97,96.08,Birmanie
+Mawlamyine,MM,16.49,97.63,Birmanie
+Meiktila,MM,20.88,95.86,Birmanie
+Mingala Tangnyunt,MM,16.79,96.17,Birmanie
+Mingaladon,MM,16.92,96.10,Birmanie
+Monywa,MM,22.11,95.14,Birmanie
+Mu-se,MM,24.00,97.90,Birmanie
+Myeik,MM,12.44,98.60,Birmanie
+Myingyan,MM,21.46,95.39,Birmanie
+Möng Yang,MM,21.85,99.68,Birmanie
+Nay Pyi Taw,MM,19.75,96.13,Birmanie
+Pakokku,MM,21.33,95.08,Birmanie
+Pathein,MM,16.78,94.73,Birmanie
+Pyay,MM,18.82,95.22,Birmanie
+Pyin Oo Lwin,MM,22.04,96.46,Birmanie
+Set Ka Lay,MM,16.81,96.11,Birmanie
+Sittwe,MM,20.15,92.90,Birmanie
+Taunggyi,MM,20.79,97.04,Birmanie
+Taungoo,MM,18.94,96.43,Birmanie
+Thandwe,MM,18.47,94.37,Birmanie
+Thaton,MM,16.92,97.37,Birmanie
+Yangon,MM,16.81,96.16,Birmanie
+Yawnghwe,MM,20.66,96.93,Birmanie
+Yenangyaung,MM,20.47,94.87,Birmanie
+Ulan Bator,MN,47.91,106.88,Mongolie
+Macau,MO,22.20,113.55,Macao
+Taipa,MO,22.16,113.56,Macao
+Nouadhibou,MR,20.94,-17.04,Mauritanie
+Nouakchott,MR,18.09,-15.98,Mauritanie
+Beau Bassin-Rose Hill,MU,-20.23,57.47,Maurice
+Port Louis,MU,-20.16,57.50,Maurice
+Vacoas,MU,-20.30,57.48,Maurice
+Male,MV,4.18,73.51,Maldives
+Blantyre,MW,-15.78,35.01,Malawi
+Lilongwe,MW,-13.97,33.79,Malawi
+Mzuzu,MW,-11.47,34.02,Malawi
+Zomba,MW,-15.39,35.32,Malawi
+Acapulco de Juárez,MX,16.85,-99.91,Mexique
+Aguascalientes,MX,21.88,-102.28,Mexique
+Apatzingán,MX,19.09,-102.36,Mexique
+Azcapotzalco,MX,19.49,-99.19,Mexique
+Benito Juarez,MX,19.40,-99.16,Mexique
+Buenavista,MX,19.61,-99.17,Mexique
+Cabo San Lucas,MX,22.89,-109.91,Mexique
+Campeche,MX,19.84,-90.52,Mexique
+Cancún,MX,21.17,-86.85,Mexique
+Celaya,MX,20.52,-100.81,Mexique
+Chalco de Díaz Covarrubias,MX,19.26,-98.90,Mexique
+Chetumal,MX,18.52,-88.30,Mexique
+Chicoloapan de Juárez,MX,19.42,-98.90,Mexique
+Chihuahua,MX,28.64,-106.09,Mexique
+Chilpancingo,MX,17.55,-99.50,Mexique
+Cholula,MX,19.06,-98.30,Mexique
+Ciudad Acuña,MX,29.32,-100.95,Mexique
+Ciudad Apodaca,MX,25.78,-100.19,Mexique
+Ciudad Benito Juárez,MX,25.65,-100.09,Mexique
+Ciudad Delicias,MX,28.19,-105.47,Mexique
+Ciudad General Escobedo,MX,25.80,-100.32,Mexique
+Ciudad Guzmán,MX,19.70,-103.46,Mexique
+Ciudad Juárez,MX,31.72,-106.46,Mexique
+Ciudad Lázaro Cárdenas,MX,17.96,-102.20,Mexique
+Ciudad López Mateos,MX,19.54,-99.23,Mexique
+Ciudad Madero,MX,22.25,-97.84,Mexique
+Ciudad Nezahualcoyotl,MX,19.40,-99.01,Mexique
+Ciudad Obregón,MX,27.49,-109.94,Mexique
+Ciudad Valles,MX,22.00,-99.01,Mexique
+Ciudad Victoria,MX,23.74,-99.14,Mexique
+Ciudad de Villa de Álvarez,MX,19.27,-103.74,Mexique
+Ciudad del Carmen,MX,18.65,-91.83,Mexique
+Coatzacoalcos,MX,18.15,-94.44,Mexique
+Colima,MX,19.24,-103.71,Mexique
+Comitán,MX,16.24,-92.14,Mexique
+Coyoacán,MX,19.35,-99.16,Mexique
+Cuauhtémoc,MX,19.45,-99.15,Mexique
+Cuauhtémoc,MX,28.41,-106.87,Mexique
+Cuautitlán,MX,19.67,-99.18,Mexique
+Cuautitlán Izcalli,MX,19.64,-99.22,Mexique
+Cuautla,MX,18.81,-98.96,Mexique
+Cuernavaca,MX,18.93,-99.23,Mexique
+Culiacán,MX,24.80,-107.39,Mexique
+Córdoba,MX,18.88,-96.93,Mexique
+Delegación Cuajimalpa de Morelos,MX,19.37,-99.29,Mexique
+Ecatepec de Morelos,MX,19.60,-99.05,Mexique
+Ensenada,MX,31.87,-116.60,Mexique
+Fresnillo,MX,23.17,-102.87,Mexique
+Guadalajara,MX,20.68,-103.35,Mexique
+Guadalupe,MX,22.75,-102.52,Mexique
+Guadalupe,MX,25.68,-100.26,Mexique
+Gustavo Adolfo Madero,MX,19.49,-99.11,Mexique
+Gómez Palacio,MX,25.57,-103.50,Mexique
+Hermosillo,MX,29.09,-110.97,Mexique
+Heroica Guaymas,MX,27.92,-110.90,Mexique
+Heroica Matamoros,MX,25.88,-97.50,Mexique
+Hidalgo del Parral,MX,26.93,-105.67,Mexique
+Huixquilucan,MX,19.36,-99.35,Mexique
+Iguala de la Independencia,MX,18.34,-99.54,Mexique
+Irapuato,MX,20.67,-101.36,Mexique
+Ixtapaluca,MX,19.31,-98.88,Mexique
+Iztacalco,MX,19.40,-99.10,Mexique
+Iztapalapa,MX,19.36,-99.06,Mexique
+Jiutepec,MX,18.88,-99.18,Mexique
+La Paz,MX,24.14,-110.31,Mexique
+León de los Aldama,MX,21.12,-101.68,Mexique
+Los Mochis,MX,25.79,-109.00,Mexique
+Magdalena Contreras,MX,19.33,-99.21,Mexique
+Manzanillo,MX,19.12,-104.34,Mexique
+Mazatlán,MX,23.22,-106.42,Mexique
+Mexicali,MX,32.63,-115.45,Mexique
+Mexico City,MX,19.43,-99.13,Mexique
+Miguel Hidalgo,MX,19.43,-99.20,Mexique
+Minatitlán,MX,18.00,-94.56,Mexique
+Miramar,MX,22.36,-97.90,Mexique
+Monclova,MX,26.91,-101.42,Mexique
+Monterrey,MX,25.68,-100.32,Mexique
+Morelia,MX,19.70,-101.18,Mexique
+Mérida,MX,20.97,-89.62,Mexique
+Naucalpan de Juárez,MX,19.48,-99.24,Mexique
+Navojoa,MX,27.07,-109.44,Mexique
+Nogales,MX,31.31,-110.94,Mexique
+Nuevo Laredo,MX,27.48,-99.52,Mexique
+Oaxaca,MX,17.06,-96.73,Mexique
+Ojo de Agua,MX,19.68,-99.01,Mexique
+Orizaba,MX,18.85,-97.10,Mexique
+Pachuca de Soto,MX,20.12,-98.73,Mexique
+Piedras Negras,MX,28.70,-100.52,Mexique
+Playa del Carmen,MX,20.63,-87.08,Mexique
+Poza Rica de Hidalgo,MX,20.53,-97.46,Mexique
+Puebla,MX,19.05,-98.21,Mexique
+Puerto Vallarta,MX,20.62,-105.23,Mexique
+Reynosa,MX,26.08,-98.28,Mexique
+Rosarito,MX,32.36,-117.05,Mexique
+Salamanca,MX,20.57,-101.20,Mexique
+Saltillo,MX,25.43,-100.98,Mexique
+San Cristóbal de las Casas,MX,16.73,-92.64,Mexique
+San Francisco Coacalco,MX,19.63,-99.10,Mexique
+San José del Cabo,MX,23.05,-109.70,Mexique
+San Juan del Río,MX,20.39,-100.00,Mexique
+San Luis Potosí,MX,22.15,-100.97,Mexique
+San Luis Río Colorado,MX,32.46,-114.77,Mexique
+San Martin Texmelucan de Labastida,MX,19.28,-98.44,Mexique
+San Miguel de Allende,MX,20.92,-100.74,Mexique
+San Nicolás de los Garza,MX,25.74,-100.30,Mexique
+San Pablo de las Salinas,MX,19.67,-99.09,Mexique
+San Pedro Garza García,MX,25.66,-100.40,Mexique
+Santa Catarina,MX,25.67,-100.46,Mexique
+Santiago de Querétaro,MX,20.59,-100.39,Mexique
+Soledad de Graciano Sánchez,MX,22.19,-100.94,Mexique
+Tampico,MX,22.29,-97.88,Mexique
+Tapachula de Córdova y Ordóñez,MX,14.91,-92.26,Mexique
+Tehuacán,MX,18.46,-97.40,Mexique
+Tepexpan,MX,19.61,-98.94,Mexique
+Tepic,MX,21.51,-104.89,Mexique
+Texcoco de Mora,MX,19.51,-98.88,Mexique
+Teziutlan,MX,19.82,-97.36,Mexique
+Tijuana,MX,32.50,-117.00,Mexique
+Tlalnepantla,MX,19.54,-99.20,Mexique
+Tlalpan,MX,19.30,-99.16,Mexique
+Tlaquepaque,MX,20.64,-103.29,Mexique
+Tláhuac,MX,19.29,-99.01,Mexique
+Toluca,MX,19.29,-99.65,Mexique
+Tonalá,MX,20.62,-103.24,Mexique
+Torreón,MX,25.54,-103.42,Mexique
+Tulancingo,MX,20.08,-98.37,Mexique
+Tuxtepec,MX,18.09,-96.13,Mexique
+Tuxtla,MX,16.75,-93.12,Mexique
+Uruapan,MX,19.42,-102.06,Mexique
+Veracruz,MX,19.18,-96.14,Mexique
+Victoria de Durango,MX,24.02,-104.66,Mexique
+Villa Nicolás Romero,MX,19.63,-99.32,Mexique
+Villahermosa,MX,17.99,-92.94,Mexique
+Xalapa de Enríquez,MX,19.53,-96.92,Mexique
+Xico,MX,19.28,-98.94,Mexique
+Xochimilco,MX,19.25,-99.10,Mexique
+Yautepec,MX,18.88,-99.07,Mexique
+Zacatecas,MX,22.77,-102.58,Mexique
+Zamora de Hidalgo,MX,19.98,-102.29,Mexique
+Zapopan,MX,20.72,-103.39,Mexique
+Zumpango,MX,19.80,-99.10,Mexique
+Alor Setar,MY,6.12,100.36,Malaisie
+Ampang,MY,3.15,101.77,Malaisie
+Bandar Bukit Raja,MY,3.09,101.43,Malaisie
+Bandar Seri Alam,MY,1.50,103.88,Malaisie
+Bandar Tasik Puteri,MY,3.29,101.47,Malaisie
+Bandar Utama,MY,3.15,101.61,Malaisie
+Batu Caves,MY,3.24,101.68,Malaisie
+Batu Pahat,MY,1.85,102.93,Malaisie
+Bayan Lepas,MY,5.30,100.26,Malaisie
+Bercham,MY,4.64,101.14,Malaisie
+Bintulu,MY,3.17,113.03,Malaisie
+Bukit Bintang,MY,3.15,101.71,Malaisie
+Bukit Jalil,MY,3.05,101.68,Malaisie
+Bukit Mertajam,MY,5.36,100.47,Malaisie
+Bukit Rahman Putra,MY,3.22,101.56,Malaisie
+Butterworth,MY,5.40,100.36,Malaisie
+Cheras,MY,3.11,101.73,Malaisie
+George Town,MY,5.41,100.34,Malaisie
+Ijok,MY,3.32,101.40,Malaisie
+Ipoh,MY,4.58,101.08,Malaisie
+Iskandar Puteri,MY,1.39,103.62,Malaisie
+Johor Bahru,MY,1.47,103.76,Malaisie
+Kajang,MY,2.99,101.79,Malaisie
+Kampung Baru Subang,MY,3.15,101.53,Malaisie
+Kampung Kangkar Teberau,MY,1.53,103.75,Malaisie
+Kampung Larkin Lama,MY,1.50,103.74,Malaisie
+Kampung Pasir Gudang Baru,MY,1.47,103.88,Malaisie
+Kampung Sungai Ara,MY,5.33,100.27,Malaisie
+Kampung Sungai Glugur,MY,5.37,100.31,Malaisie
+Kapar,MY,3.13,101.38,Malaisie
+Klang,MY,3.04,101.44,Malaisie
+Kluang,MY,2.03,103.32,Malaisie
+Kota Bharu,MY,6.12,102.24,Malaisie
+Kota Damansara,MY,3.15,101.58,Malaisie
+Kota Kinabalu,MY,5.97,116.07,Malaisie
+Kota Kuala Muda,MY,5.59,100.37,Malaisie
+Kuala Krai,MY,5.53,102.20,Malaisie
+Kuala Kubu Baharu,MY,3.56,101.66,Malaisie
+Kuala Lumpur,MY,3.14,101.69,Malaisie
+Kuala Terengganu,MY,5.33,103.14,Malaisie
+Kuantan,MY,3.81,103.33,Malaisie
+Kuching,MY,1.55,110.33,Malaisie
+Kulim,MY,5.36,100.56,Malaisie
+Lahad Datu,MY,5.02,118.33,Malaisie
+Malacca,MY,2.20,102.24,Malaisie
+Maran,MY,3.59,102.77,Malaisie
+Masai,MY,1.49,103.88,Malaisie
+Miri,MY,4.40,113.99,Malaisie
+Muar,MY,2.04,102.57,Malaisie
+Mukim Pulai,MY,1.53,103.67,Malaisie
+Pasir Gudang,MY,1.46,103.91,Malaisie
+Pasir Mas,MY,6.05,102.14,Malaisie
+Pasir Puteh,MY,5.83,102.40,Malaisie
+Paya Terubong,MY,5.37,100.28,Malaisie
+Pelentong,MY,1.52,103.82,Malaisie
+Perling,MY,1.48,103.68,Malaisie
+Petaling Jaya,MY,3.11,101.61,Malaisie
+Port Dickson,MY,2.52,101.80,Malaisie
+Puchong,MY,3.00,101.62,Malaisie
+Rawang,MY,3.32,101.58,Malaisie
+Sandakan,MY,5.84,118.12,Malaisie
+Selayang Baru Utara,MY,3.25,101.67,Malaisie
+Sepang,MY,2.69,101.75,Malaisie
+Seremban,MY,2.73,101.94,Malaisie
+Seri Kembangan,MY,3.03,101.72,Malaisie
+Setapak,MY,3.21,101.73,Malaisie
+Setia Alam,MY,3.10,101.46,Malaisie
+Shah Alam,MY,3.09,101.53,Malaisie
+Sibu,MY,2.30,111.82,Malaisie
+Sitiawan,MY,4.22,100.70,Malaisie
+Sungai Buloh,MY,3.21,101.56,Malaisie
+Sungai Petani,MY,5.65,100.49,Malaisie
+Taiping,MY,4.85,100.73,Malaisie
+Taman Petaling,MY,3.20,101.65,Malaisie
+Tasek Glugor,MY,5.48,100.50,Malaisie
+Tawau,MY,4.24,117.89,Malaisie
+Teluk Intan,MY,4.02,101.02,Malaisie
+Titiwangsa,MY,3.18,101.70,Malaisie
+Wangsa Maju,MY,3.20,101.74,Malaisie
+Angoche,MZ,-16.23,39.91,Mozambique
+Beira,MZ,-19.84,34.84,Mozambique
+Chimoio,MZ,-19.12,33.48,Mozambique
+Gurúè,MZ,-15.47,36.98,Mozambique
+Lichinga,MZ,-13.31,35.24,Mozambique
+Mandimba,MZ,-14.35,35.65,Mozambique
+Maputo,MZ,-25.97,32.58,Mozambique
+Matola,MZ,-25.96,32.46,Mozambique
+Maxixe,MZ,-23.86,35.35,Mozambique
+Mocuba,MZ,-16.84,36.99,Mozambique
+Nacala,MZ,-14.56,40.69,Mozambique
+Nampula,MZ,-15.12,39.27,Mozambique
+Pemba,MZ,-12.97,40.52,Mozambique
+Quelimane,MZ,-17.88,36.89,Mozambique
+Ressano Garcia,MZ,-25.44,32.00,Mozambique
+Tete,MZ,-16.16,33.59,Mozambique
+Xai-Xai,MZ,-25.05,33.64,Mozambique
+Windhoek,NA,-22.56,17.08,Namibie
+Agadez,NE,16.97,7.99,Niger
+Arlit,NE,18.74,7.39,Niger
+Maradi,NE,13.50,7.10,Niger
+Niamey,NE,13.51,2.11,Niger
+Tahoua,NE,14.89,5.27,Niger
+Zinder,NE,13.81,8.99,Niger
+Aba,NG,5.11,7.37,Nigeria
+Abakaliki,NG,6.32,8.11,Nigeria
+Abeokuta,NG,7.16,3.35,Nigeria
+Abuja,NG,9.06,7.50,Nigeria
+Ado-Ekiti,NG,7.62,5.22,Nigeria
+Agege,NG,6.62,3.33,Nigeria
+Ajegunle,NG,6.45,3.33,Nigeria
+Akowonjo,NG,6.61,3.31,Nigeria
+Akure,NG,7.25,5.19,Nigeria
+Aliayabiagba,NG,6.45,3.33,Nigeria
+Alimosho,NG,6.61,3.30,Nigeria
+Amaigbo,NG,5.79,7.84,Nigeria
+Atani,NG,6.01,6.75,Nigeria
+Awka,NG,6.21,7.07,Nigeria
+Azare,NG,11.67,10.19,Nigeria
+Bama,NG,11.52,13.69,Nigeria
+Bauchi,NG,10.31,9.84,Nigeria
+Benin City,NG,6.34,5.63,Nigeria
+Bida,NG,9.08,6.01,Nigeria
+Birnin Kebbi,NG,12.45,4.20,Nigeria
+Buguma,NG,4.74,6.86,Nigeria
+Calabar,NG,4.96,8.33,Nigeria
+Chakwama,NG,11.56,9.66,Nigeria
+Ebute Ikorodu,NG,6.60,3.49,Nigeria
+Ede,NG,7.74,4.44,Nigeria
+Efon-Alaaye,NG,7.66,4.92,Nigeria
+Ejigbo,NG,7.90,4.31,Nigeria
+Enugu,NG,6.44,7.50,Nigeria
+Esuk Oron,NG,4.80,8.25,Nigeria
+Funtua,NG,11.52,7.31,Nigeria
+Gashua,NG,12.87,11.04,Nigeria
+Gboko,NG,7.32,9.00,Nigeria
+Gbongan,NG,7.48,4.35,Nigeria
+Gombe,NG,10.29,11.17,Nigeria
+Gusau,NG,12.17,6.66,Nigeria
+Hadejia,NG,12.45,10.04,Nigeria
+Ibadan,NG,7.38,3.91,Nigeria
+Igboho,NG,8.84,3.76,Nigeria
+Ijebu Ode,NG,6.82,3.92,Nigeria
+Ijebu-Igbo,NG,6.97,4.00,Nigeria
+Ijero-Ekiti,NG,7.82,5.07,Nigeria
+Ikare,NG,7.53,5.75,Nigeria
+Ikeja,NG,6.60,3.34,Nigeria
+Ikere-Ekiti,NG,7.50,5.23,Nigeria
+Ikire,NG,7.37,4.19,Nigeria
+Ikirun,NG,7.91,4.67,Nigeria
+Ikot Ekpene,NG,5.18,7.71,Nigeria
+Ila Orangun,NG,8.02,4.90,Nigeria
+Ile-Ife,NG,7.48,4.56,Nigeria
+Ilesa,NG,7.63,4.74,Nigeria
+Ilobu,NG,7.84,4.49,Nigeria
+Ilorin,NG,8.50,4.54,Nigeria
+Inisa,NG,7.85,4.33,Nigeria
+Irewe,NG,6.42,3.14,Nigeria
+Ise-Ekiti,NG,7.46,5.42,Nigeria
+Iseyin,NG,7.97,3.60,Nigeria
+Iwo,NG,7.64,4.18,Nigeria
+Jalingo,NG,8.89,11.36,Nigeria
+Jimeta,NG,9.28,12.46,Nigeria
+Jos,NG,9.93,8.89,Nigeria
+Kaduna,NG,10.53,7.44,Nigeria
+Kano,NG,12.00,8.52,Nigeria
+Katsina,NG,12.99,7.60,Nigeria
+Kisi,NG,9.08,3.85,Nigeria
+Lafia,NG,8.49,8.52,Nigeria
+Lafiagi,NG,8.85,5.42,Nigeria
+Lagos,NG,6.45,3.39,Nigeria
+Lekki,NG,6.45,3.48,Nigeria
+Maiduguri,NG,11.85,13.16,Nigeria
+Makurdi,NG,7.73,8.52,Nigeria
+Minna,NG,9.62,6.55,Nigeria
+Modakeke,NG,7.38,4.26,Nigeria
+Mubi,NG,10.27,13.27,Nigeria
+Mushin,NG,6.53,3.35,Nigeria
+Nguru,NG,12.88,10.46,Nigeria
+Nkpor,NG,6.15,6.83,Nigeria
+Nnewi,NG,6.02,6.92,Nigeria
+Nsukka,NG,6.86,7.40,Nigeria
+Obalende,NG,6.45,3.42,Nigeria
+Offa,NG,8.15,4.72,Nigeria
+Ogbia,NG,4.69,6.32,Nigeria
+Ogbomoso,NG,8.13,4.24,Nigeria
+Okene,NG,7.55,6.24,Nigeria
+Okigwe,NG,5.83,7.35,Nigeria
+Okrika,NG,4.74,7.08,Nigeria
+Ondo,NG,7.09,4.84,Nigeria
+Onitsha,NG,6.15,6.79,Nigeria
+Oshodi,NG,6.56,3.34,Nigeria
+Osogbo,NG,7.77,4.56,Nigeria
+Ota,NG,6.69,3.23,Nigeria
+Owerri,NG,5.48,7.03,Nigeria
+Owo,NG,7.20,5.59,Nigeria
+Oyo,NG,7.85,3.93,Nigeria
+Pindiga,NG,9.98,10.95,Nigeria
+Port Harcourt,NG,4.78,7.01,Nigeria
+Saki,NG,8.67,3.39,Nigeria
+Sapele,NG,5.89,5.68,Nigeria
+Shagamu,NG,6.85,3.65,Nigeria
+Shomolu,NG,6.54,3.37,Nigeria
+Sokoto,NG,13.06,5.24,Nigeria
+Suleja,NG,9.18,7.18,Nigeria
+Surulere,NG,6.50,3.36,Nigeria
+Ugep,NG,5.81,8.08,Nigeria
+Umuahia,NG,5.52,7.49,Nigeria
+Uromi,NG,6.70,6.33,Nigeria
+Uyo,NG,5.05,7.93,Nigeria
+Warri,NG,5.52,5.75,Nigeria
+Yenagoa,NG,4.93,6.27,Nigeria
+Yola,NG,9.21,12.48,Nigeria
+Zaria,NG,11.11,7.72,Nigeria
+Chinandega,NI,12.63,-87.13,Nicaragua
+León,NI,12.44,-86.88,Nicaragua
+Managua,NI,12.13,-86.25,Nicaragua
+Masaya,NI,11.97,-86.10,Nicaragua
+Matagalpa,NI,12.93,-85.92,Nicaragua
+'s-Hertogenbosch,NL,51.70,5.30,Pays-Bas
+Almere Stad,NL,52.37,5.21,Pays-Bas
+Amersfoort,NL,52.16,5.39,Pays-Bas
+Amsterdam,NL,52.37,4.89,Pays-Bas
+Apeldoorn,NL,52.21,5.97,Pays-Bas
+Arnhem,NL,51.98,5.91,Pays-Bas
+Breda,NL,51.59,4.78,Pays-Bas
+Dordrecht,NL,51.81,4.67,Pays-Bas
+Eindhoven,NL,51.44,5.48,Pays-Bas
+Enschede,NL,52.22,6.90,Pays-Bas
+Groningen,NL,53.22,6.57,Pays-Bas
+Haarlem,NL,52.38,4.64,Pays-Bas
+Hoofddorp,NL,52.30,4.69,Pays-Bas
+Leeuwarden,NL,53.20,5.81,Pays-Bas
+Leiden,NL,52.16,4.49,Pays-Bas
+Maastricht,NL,50.85,5.69,Pays-Bas
+Nijmegen,NL,51.84,5.85,Pays-Bas
+Rotterdam,NL,51.92,4.48,Pays-Bas
+The Hague,NL,52.08,4.30,Pays-Bas
+Tilburg,NL,51.56,5.09,Pays-Bas
+Utrecht,NL,52.09,5.12,Pays-Bas
+Venlo,NL,51.37,6.17,Pays-Bas
+Zaanstad,NL,52.45,4.81,Pays-Bas
+Zoetermeer,NL,52.06,4.49,Pays-Bas
+Zwolle,NL,52.51,6.09,Pays-Bas
+Bergen,NO,60.39,5.32,Norvège
+Drammen,NO,59.74,10.20,Norvège
+Kristiansand,NO,58.15,8.00,Norvège
+Oslo,NO,59.91,10.75,Norvège
+Stavanger,NO,58.97,5.73,Norvège
+Trondheim,NO,63.43,10.40,Norvège
+Bharatpur,NP,27.68,84.44,Népal
+Biratnagar,NP,26.46,87.27,Népal
+Birendranagar,NP,28.60,81.62,Népal
+Birgañj,NP,27.02,84.88,Népal
+Butwāl,NP,27.69,83.45,Népal
+Dhangaḍhi̇̄,NP,28.70,80.59,Népal
+Dharān,NP,26.81,87.28,Népal
+Hetauda,NP,27.43,85.03,Népal
+Janakpur,NP,26.73,85.93,Népal
+Kathmandu,NP,27.70,85.32,Népal
+Lahān,NP,26.72,86.48,Népal
+Madhyapur Thimi,NP,27.68,85.39,Népal
+Nepalgunj,NP,28.05,81.62,Népal
+Pokhara,NP,28.27,83.97,Népal
+Pātan,NP,27.68,85.31,Népal
+Auckland,NZ,-36.85,174.76,Nouvelle-Zélande
+Christchurch,NZ,-43.53,172.63,Nouvelle-Zélande
+Dunedin,NZ,-45.87,170.50,Nouvelle-Zélande
+Hamilton,NZ,-37.78,175.28,Nouvelle-Zélande
+Lower Hutt,NZ,-41.22,174.92,Nouvelle-Zélande
+Manukau City,NZ,-36.99,174.88,Nouvelle-Zélande
+Tauranga,NZ,-37.69,176.17,Nouvelle-Zélande
+Wellington,NZ,-41.29,174.78,Nouvelle-Zélande
+As Suwayq,OM,23.85,57.44,Oman
+Bawshar,OM,23.58,58.40,Oman
+Muscat,OM,23.58,58.41,Oman
+Rustaq,OM,23.39,57.42,Oman
+Seeb,OM,23.67,58.19,Oman
+Sohar,OM,24.35,56.71,Oman
+Şalālah,OM,17.02,54.09,Oman
+Şaḩam,OM,24.17,56.89,Oman
+‘Ibrī,OM,23.23,56.52,Oman
+Juan Díaz,PA,9.04,-79.44,Panama
+Panama City,PA,8.99,-79.52,Panama
+San Miguelito,PA,9.05,-79.47,Panama
+Arequipa,PE,-16.40,-71.54,Pérou
+Ayacucho,PE,-13.16,-74.22,Pérou
+Cajamarca,PE,-7.16,-78.50,Pérou
+Callao,PE,-12.05,-77.13,Pérou
+Chiclayo,PE,-6.77,-79.85,Pérou
+Chimbote,PE,-9.08,-78.59,Pérou
+Chincha Alta,PE,-13.41,-76.13,Pérou
+Cusco,PE,-13.53,-71.97,Pérou
+Huancayo,PE,-12.07,-75.21,Pérou
+Huaraz,PE,-9.53,-77.53,Pérou
+Huánuco,PE,-9.93,-76.24,Pérou
+Ica,PE,-14.08,-75.73,Pérou
+Iquitos,PE,-3.75,-73.25,Pérou
+Juliaca,PE,-15.50,-70.13,Pérou
+Lima,PE,-12.04,-77.03,Pérou
+Piura,PE,-5.18,-80.66,Pérou
+Pucallpa,PE,-8.38,-74.55,Pérou
+Puno,PE,-15.84,-70.02,Pérou
+San Francisco De Borja,PE,-12.09,-77.00,Pérou
+San Martin,PE,-5.19,-80.67,Pérou
+Santa Anita - Los Ficus,PE,-12.05,-76.97,Pérou
+Sullana,PE,-4.90,-80.69,Pérou
+Tacna,PE,-18.01,-70.25,Pérou
+Trujillo,PE,-8.12,-79.03,Pérou
+Port Moresby,PG,-9.48,147.15,Papouasie-Nouvelle-Guinée
+Angeles City,PH,15.15,120.58,Philippines
+Angono,PH,14.53,121.15,Philippines
+Antipolo,PH,14.63,121.12,Philippines
+Apalit,PH,14.95,120.77,Philippines
+Bacolod City,PH,10.67,122.95,Philippines
+Bacoor,PH,14.46,120.94,Philippines
+Bago City,PH,10.53,122.83,Philippines
+Bagong Silang,PH,14.78,121.04,Philippines
+Bagong Silangan,PH,14.71,121.11,Philippines
+Baguio,PH,16.42,120.59,Philippines
+Baliuag,PH,14.95,120.90,Philippines
+Batangas,PH,13.76,121.06,Philippines
+Bayambang,PH,15.81,120.46,Philippines
+Bayawan,PH,9.36,122.80,Philippines
+Bayugan,PH,8.76,125.77,Philippines
+Binangonan,PH,14.46,121.19,Philippines
+Biñan,PH,14.34,121.08,Philippines
+Budta,PH,7.20,124.44,Philippines
+Bulaon,PH,15.08,120.66,Philippines
+Butuan,PH,8.95,125.54,Philippines
+Cabanatuan City,PH,15.49,120.97,Philippines
+Cabuyao,PH,14.27,121.13,Philippines
+Cadiz,PH,10.95,123.29,Philippines
+Cagayan de Oro,PH,8.48,124.65,Philippines
+Cainta,PH,14.58,121.12,Philippines
+Calamba,PH,14.21,121.17,Philippines
+Calasiao,PH,16.01,120.36,Philippines
+Caloocan,PH,14.65,120.97,Philippines
+Calumpit,PH,14.92,120.77,Philippines
+Candelaria,PH,13.93,121.42,Philippines
+Capas,PH,15.33,120.59,Philippines
+Carmona,PH,14.31,121.06,Philippines
+Catbalogan,PH,11.78,124.89,Philippines
+Cavite City,PH,14.48,120.90,Philippines
+Cebu City,PH,10.32,123.89,Philippines
+Commonwealth,PH,14.70,121.08,Philippines
+Concepcion,PH,15.33,120.66,Philippines
+Cotabato,PH,7.22,124.25,Philippines
+Dagupan,PH,16.04,120.33,Philippines
+Dasmariñas,PH,14.33,120.94,Philippines
+Davao,PH,7.07,125.61,Philippines
+Digos,PH,6.75,125.36,Philippines
+Dinaig,PH,7.17,124.21,Philippines
+Dumaguete,PH,9.31,123.31,Philippines
+Gapan,PH,15.31,120.95,Philippines
+General Santos,PH,6.11,125.17,Philippines
+Gingoog,PH,8.83,125.10,Philippines
+Guiguinto,PH,14.83,120.88,Philippines
+Guyong,PH,14.84,120.98,Philippines
+Hagonoy,PH,14.83,120.73,Philippines
+Himamaylan,PH,10.10,122.87,Philippines
+Ilagan,PH,17.15,121.89,Philippines
+Iligan,PH,8.23,124.24,Philippines
+Iligan City,PH,8.25,124.40,Philippines
+Iloilo,PH,10.70,122.56,Philippines
+Imus,PH,14.43,120.94,Philippines
+Iriga City,PH,13.43,123.41,Philippines
+Isulan,PH,6.63,124.61,Philippines
+Jolo,PH,6.05,121.00,Philippines
+Kabankalan,PH,9.98,122.81,Philippines
+Koronadal,PH,6.50,124.85,Philippines
+La Trinidad,PH,16.45,120.59,Philippines
+Laoag,PH,18.20,120.60,Philippines
+Lapu-Lapu City,PH,10.31,123.95,Philippines
+Las Piñas,PH,14.45,120.98,Philippines
+Legaspi,PH,13.14,123.74,Philippines
+Libertad,PH,8.94,125.50,Philippines
+Lipa City,PH,13.94,121.16,Philippines
+Los Baños,PH,14.17,121.24,Philippines
+Lucena,PH,13.93,121.62,Philippines
+Mabalacat City,PH,15.22,120.57,Philippines
+Magugpo Poblacion,PH,7.45,125.80,Philippines
+Makati City,PH,14.55,121.03,Philippines
+Malabon,PH,14.67,120.94,Philippines
+Malingao,PH,7.16,124.47,Philippines
+Malita,PH,6.42,125.61,Philippines
+Malolos,PH,14.84,120.81,Philippines
+Mandaluyong,PH,14.58,121.04,Philippines
+Mandaluyong City,PH,14.58,121.04,Philippines
+Mandaue City,PH,10.32,123.92,Philippines
+Manila,PH,14.60,120.98,Philippines
+Manolo Fortich,PH,8.37,124.86,Philippines
+Mansilingan,PH,10.63,122.98,Philippines
+Mantampay,PH,8.17,124.22,Philippines
+Maramag,PH,7.76,125.01,Philippines
+Marawi City,PH,8.00,124.28,Philippines
+Marikina City,PH,14.65,121.11,Philippines
+Mariveles,PH,14.43,120.49,Philippines
+Mati,PH,6.96,126.22,Philippines
+Meycauayan,PH,14.74,120.96,Philippines
+Midsayap,PH,7.19,124.53,Philippines
+Muntinlupa,PH,14.39,121.05,Philippines
+Muricay,PH,7.83,123.48,Philippines
+NIA Valencia,PH,7.91,125.09,Philippines
+Naga,PH,10.21,123.76,Philippines
+Naga,PH,13.62,123.18,Philippines
+Navotas,PH,14.67,120.95,Philippines
+Norzagaray,PH,14.91,121.05,Philippines
+Olongapo,PH,14.83,120.28,Philippines
+Ormoc,PH,11.01,124.61,Philippines
+Pagadian,PH,7.83,123.44,Philippines
+Panabo,PH,7.31,125.68,Philippines
+Panalanoy,PH,11.25,125.01,Philippines
+Pandi,PH,14.87,120.96,Philippines
+Paniqui,PH,15.67,120.58,Philippines
+Paranaque City,PH,14.48,121.02,Philippines
+Pasay,PH,14.54,121.00,Philippines
+Pasig City,PH,14.59,121.06,Philippines
+Plaridel,PH,14.89,120.86,Philippines
+Poblacion,PH,14.38,121.03,Philippines
+Puerto Princesa,PH,9.74,118.74,Philippines
+Pulilan,PH,14.90,120.85,Philippines
+Pulong Santa Cruz,PH,14.27,121.08,Philippines
+Quezon,PH,7.73,125.10,Philippines
+Quezon City,PH,14.65,121.05,Philippines
+Rodriguez,PH,14.76,121.20,Philippines
+Rosario,PH,13.63,121.22,Philippines
+Roxas City,PH,11.59,122.75,Philippines
+San Fernando,PH,15.03,120.68,Philippines
+San Jose,PH,12.35,121.07,Philippines
+San Jose del Monte,PH,14.81,121.05,Philippines
+San Juan,PH,14.60,121.03,Philippines
+San Mateo,PH,14.70,121.12,Philippines
+San Pablo,PH,14.07,121.33,Philippines
+San Pedro,PH,14.36,121.05,Philippines
+Santa Cruz,PH,14.28,121.42,Philippines
+Santa Rosa,PH,14.31,121.11,Philippines
+Santiago,PH,16.69,121.55,Philippines
+Santol,PH,15.16,120.57,Philippines
+Silang,PH,14.22,120.97,Philippines
+Sorsogon,PH,12.97,123.99,Philippines
+Sultan Kudarat,PH,7.23,124.26,Philippines
+Tabuk,PH,17.41,121.44,Philippines
+Tacloban,PH,11.24,125.00,Philippines
+Tacurong,PH,6.69,124.68,Philippines
+Taguig,PH,14.52,121.08,Philippines
+Talisay,PH,10.24,123.85,Philippines
+Talisay,PH,10.74,122.97,Philippines
+Tanza,PH,14.68,120.94,Philippines
+Tarlac City,PH,15.48,120.60,Philippines
+Tayabas,PH,14.03,121.59,Philippines
+Taytay,PH,14.56,121.13,Philippines
+Toledo,PH,10.38,123.64,Philippines
+Tuguegarao,PH,17.62,121.72,Philippines
+Urdaneta,PH,15.98,120.57,Philippines
+Valenzuela,PH,14.70,120.97,Philippines
+Zamboanga,PH,6.91,122.07,Philippines
+Abbottabad,PK,34.15,73.21,Pakistan
+Ahmadpur East,PK,29.14,71.26,Pakistan
+Arif Wala,PK,26.32,66.30,Pakistan
+Arifwala,PK,30.29,73.07,Pakistan
+Attock City,PK,33.77,72.36,Pakistan
+Badin,PK,24.66,68.84,Pakistan
+Bahawalnagar,PK,30.00,73.25,Pakistan
+Bahawalnagar,PK,30.55,73.39,Pakistan
+Bahawalpur,PK,29.40,71.68,Pakistan
+Bannu,PK,32.99,70.60,Pakistan
+Battagram,PK,34.68,73.02,Pakistan
+Bhakkar,PK,31.63,71.06,Pakistan
+Bhawana,PK,31.57,72.65,Pakistan
+Burewala,PK,30.17,72.65,Pakistan
+Chak Jhumra,PK,31.57,73.18,Pakistan
+Chakwal,PK,32.93,72.85,Pakistan
+Chaman,PK,30.92,66.45,Pakistan
+Charsadda,PK,34.15,71.74,Pakistan
+Chichawatni,PK,30.53,72.69,Pakistan
+Chiniot,PK,31.72,72.98,Pakistan
+Chishtian,PK,29.80,72.86,Pakistan
+Chunian,PK,30.97,73.98,Pakistan
+Dadu,PK,26.73,67.78,Pakistan
+Dajal,PK,29.56,70.38,Pakistan
+Daska,PK,32.32,74.35,Pakistan
+Daur,PK,26.46,68.32,Pakistan
+Dera Ghazi Khan,PK,30.05,70.64,Pakistan
+Dera Ismail Khan,PK,31.83,70.90,Pakistan
+Dera Murad Jamali,PK,28.55,68.22,Pakistan
+Dhirkot,PK,34.04,73.58,Pakistan
+Digri,PK,25.16,69.11,Pakistan
+Dokri,PK,27.37,68.10,Pakistan
+Eminabad,PK,32.04,74.26,Pakistan
+Faisalabad,PK,31.42,73.09,Pakistan
+Garhi Khairo,PK,28.06,67.98,Pakistan
+Ghotki,PK,28.00,69.32,Pakistan
+Gilgit,PK,35.92,74.31,Pakistan
+Gojra,PK,31.15,72.68,Pakistan
+Gujranwala,PK,32.16,74.19,Pakistan
+Gujrat,PK,32.57,74.08,Pakistan
+Hafizabad,PK,32.07,73.69,Pakistan
+Harunabad,PK,29.61,73.14,Pakistan
+Hasilpur,PK,29.69,72.55,Pakistan
+Haveli Lakha,PK,30.45,73.69,Pakistan
+Hub,PK,25.03,66.89,Pakistan
+Hyderabad,PK,25.40,68.38,Pakistan
+Islamabad,PK,33.72,73.04,Pakistan
+Jacobabad,PK,28.28,68.44,Pakistan
+Jalalpur Jattan,PK,32.64,74.21,Pakistan
+Jalalpur Pirwala,PK,29.51,71.22,Pakistan
+Jampur,PK,29.64,70.60,Pakistan
+Jaranwala,PK,31.33,73.42,Pakistan
+Jauharabad,PK,32.29,72.28,Pakistan
+Jhang Sadr,PK,31.27,72.32,Pakistan
+Jhelum,PK,32.93,73.73,Pakistan
+Kabal,PK,34.79,72.28,Pakistan
+Kamalia,PK,30.73,72.65,Pakistan
+Kamoke,PK,31.98,74.22,Pakistan
+Karachi,PK,24.86,67.01,Pakistan
+Kasur,PK,31.12,74.45,Pakistan
+Khairpur Mir’s,PK,27.53,68.76,Pakistan
+Khanpur,PK,28.65,70.66,Pakistan
+Kharian,PK,32.82,73.89,Pakistan
+Khushāb,PK,32.30,72.35,Pakistan
+Khuzdar,PK,27.81,66.61,Pakistan
+Kohat,PK,33.58,71.45,Pakistan
+Kot Addu,PK,30.47,70.97,Pakistan
+Kot Radha Kishan,PK,31.17,74.10,Pakistan
+Kotri,PK,25.37,68.31,Pakistan
+Kunri,PK,25.18,69.57,Pakistan
+Lahore,PK,31.56,74.35,Pakistan
+Larkana,PK,27.56,68.21,Pakistan
+Layyah,PK,30.96,70.94,Pakistan
+Lodhran,PK,29.53,71.63,Pakistan
+Mailsi,PK,29.80,72.17,Pakistan
+Mandi Bahauddin,PK,32.59,73.49,Pakistan
+Manjhand,PK,25.91,68.24,Pakistan
+Mardan,PK,34.20,72.05,Pakistan
+Mian Channun,PK,30.44,72.36,Pakistan
+Mianwali,PK,32.58,71.53,Pakistan
+Mingora,PK,34.78,72.36,Pakistan
+Mirpur Khas,PK,25.53,69.01,Pakistan
+Moro,PK,26.66,68.00,Pakistan
+Multan,PK,30.20,71.48,Pakistan
+Muridke,PK,31.80,74.26,Pakistan
+Muzaffargarh,PK,30.07,71.19,Pakistan
+Muzaffarābād,PK,34.37,73.47,Pakistan
+Nankana Sahib,PK,31.45,73.71,Pakistan
+Narowal,PK,32.10,74.87,Pakistan
+Nawabshah,PK,26.24,68.40,Pakistan
+New Mirpur City,PK,33.15,73.75,Pakistan
+Okara,PK,30.81,73.45,Pakistan
+Pakpattan,PK,30.34,73.39,Pakistan
+Pano Aqil,PK,27.86,69.11,Pakistan
+Pasrur,PK,32.26,74.66,Pakistan
+Pattoki,PK,31.02,73.85,Pakistan
+Peshawar,PK,34.01,71.58,Pakistan
+Phool Nagar,PK,31.20,73.95,Pakistan
+Pindi Bhattian,PK,31.90,73.27,Pakistan
+Qadirpur Ran,PK,30.29,71.67,Pakistan
+Quetta,PK,30.18,67.00,Pakistan
+Rahim Yar Khan,PK,28.42,70.30,Pakistan
+Rawalpindi,PK,33.60,73.05,Pakistan
+Renala Khurd,PK,30.88,73.60,Pakistan
+Saddiqabad,PK,28.31,70.13,Pakistan
+Sahiwal,PK,30.67,73.10,Pakistan
+Sahiwal,PK,31.97,72.33,Pakistan
+Sambrial,PK,32.48,74.35,Pakistan
+Sangla Hill,PK,31.72,73.38,Pakistan
+Sargodha,PK,32.09,72.67,Pakistan
+Shabqadar,PK,34.22,71.55,Pakistan
+Shahdad Kot,PK,27.85,67.91,Pakistan
+Shahdadpur,PK,25.93,68.62,Pakistan
+Shahkot,PK,31.57,73.49,Pakistan
+Shakargarh,PK,32.26,75.16,Pakistan
+Shekhupura,PK,31.71,73.99,Pakistan
+Shikarpur,PK,27.96,68.64,Pakistan
+Shujaabad,PK,29.88,71.29,Pakistan
+Sialkot,PK,32.49,74.53,Pakistan
+Sinjhoro,PK,26.03,68.81,Pakistan
+Skardu,PK,35.30,75.63,Pakistan
+Sukkur,PK,27.70,68.86,Pakistan
+Talhar,PK,24.88,68.81,Pakistan
+Tando Adam,PK,25.77,68.66,Pakistan
+Tando Allahyar,PK,25.46,68.72,Pakistan
+Tando Bago,PK,24.79,68.97,Pakistan
+Tando Muhammad Khan,PK,25.12,68.54,Pakistan
+Taunsa,PK,30.70,70.65,Pakistan
+Toba Tek Singh,PK,30.97,72.48,Pakistan
+Tordher,PK,33.99,72.29,Pakistan
+Umarkot,PK,25.36,69.74,Pakistan
+Vihari,PK,30.04,72.36,Pakistan
+Wazirabad,PK,32.44,74.12,Pakistan
+Bemowo,PL,52.25,20.91,Pologne
+Białołeka,PL,52.32,20.97,Pologne
+Białystok,PL,53.13,23.16,Pologne
+Bielany,PL,52.29,20.94,Pologne
+Bielsko-Biala,PL,49.82,19.05,Pologne
+Bydgoszcz,PL,53.12,18.01,Pologne
+Bytom,PL,50.35,18.93,Pologne
+Chorzów,PL,50.31,18.97,Pologne
+Częstochowa,PL,50.80,19.12,Pologne
+Dąbrowa Górnicza,PL,50.33,19.20,Pologne
+Elbląg,PL,54.15,19.41,Pologne
+Gdańsk,PL,54.35,18.65,Pologne
+Gdynia,PL,54.52,18.53,Pologne
+Gliwice,PL,50.30,18.68,Pologne
+Gorzów Wielkopolski,PL,52.73,15.23,Pologne
+Kalisz,PL,51.76,18.09,Pologne
+Katowice,PL,50.26,19.02,Pologne
+Kielce,PL,50.87,20.63,Pologne
+Koszalin,PL,54.19,16.17,Pologne
+Kraków,PL,50.06,19.94,Pologne
+Legnica,PL,51.21,16.16,Pologne
+Lublin,PL,51.25,22.57,Pologne
+Mokotów,PL,52.19,21.03,Pologne
+Olsztyn,PL,53.78,20.49,Pologne
+Opole,PL,50.67,17.93,Pologne
+Poznań,PL,52.41,16.93,Pologne
+Praga Południe,PL,52.24,21.09,Pologne
+Płock,PL,52.55,19.71,Pologne
+Radom,PL,51.40,21.15,Pologne
+Ruda Śląska,PL,50.26,18.86,Pologne
+Rybnik,PL,50.10,18.54,Pologne
+Rzeszów,PL,50.04,22.00,Pologne
+Sosnowiec,PL,50.29,19.10,Pologne
+Szczecin,PL,53.43,14.55,Pologne
+Targówek,PL,52.29,21.05,Pologne
+Tarnów,PL,50.01,20.99,Pologne
+Toruń,PL,53.01,18.60,Pologne
+Tychy,PL,50.14,18.97,Pologne
+Ursynów,PL,52.15,21.05,Pologne
+Varsovie,PL,52.23,21.01,Pologne
+Wałbrzych,PL,50.77,16.28,Pologne
+Wola,PL,52.23,20.96,Pologne
+Wrocław,PL,51.10,17.03,Pologne
+Włocławek,PL,52.65,19.07,Pologne
+Zabrze,PL,50.32,18.79,Pologne
+Zielona Góra,PL,51.94,15.51,Pologne
+Łódź,PL,51.77,19.47,Pologne
+Bayamón,PR,18.40,-66.16,Porto Rico
+Carolina,PR,18.38,-65.96,Porto Rico
+Ponce,PR,18.01,-66.62,Porto Rico
+San Juan,PR,18.47,-66.11,Porto Rico
+Gaza,PS,31.50,34.47,Palestine
+Hebron,PS,31.53,35.09,Palestine
+Jabālyā,PS,31.53,34.48,Palestine
+Khān Yūnis,PS,31.34,34.31,Palestine
+Nablus,PS,32.22,35.25,Palestine
+Rafaḩ,PS,31.30,34.24,Palestine
+Amadora,PT,38.75,-9.23,Portugal
+Braga,PT,41.55,-8.42,Portugal
+Coimbra,PT,40.21,-8.42,Portugal
+Funchal,PT,32.67,-16.93,Portugal
+Leiria,PT,39.74,-8.81,Portugal
+Lisbonne,PT,38.73,-9.15,Portugal
+Porto,PT,41.15,-8.61,Portugal
+Queluz,PT,38.76,-9.25,Portugal
+Setúbal,PT,38.52,-8.89,Portugal
+Viseu,PT,40.66,-7.91,Portugal
+Asunción,PY,-25.29,-57.65,Paraguay
+Capiatá,PY,-25.36,-57.45,Paraguay
+Ciudad del Este,PY,-25.50,-54.65,Paraguay
+Fernando de la Mora,PY,-25.34,-57.52,Paraguay
+Lambaré,PY,-25.35,-57.61,Paraguay
+San Lorenzo,PY,-25.34,-57.51,Paraguay
+Ar Rayyān,QA,25.29,51.42,Qatar
+Doha,QA,25.29,51.53,Qatar
+Lusail,QA,25.42,51.51,Qatar
+Saint-Denis,RE,-20.88,55.45,La Réunion
+Saint-Paul,RE,-21.01,55.27,La Réunion
+Arad,RO,46.18,21.32,Roumanie
+Bacău,RO,46.57,26.91,Roumanie
+Baia Mare,RO,47.66,23.57,Roumanie
+Braşov,RO,45.65,25.61,Roumanie
+Brăila,RO,45.27,27.97,Roumanie
+Bucharest,RO,44.43,26.11,Roumanie
+Buzău,RO,45.15,26.83,Roumanie
+Cluj-Napoca,RO,46.77,23.60,Roumanie
+Constanţa,RO,44.18,28.63,Roumanie
+Craiova,RO,44.32,23.80,Roumanie
+Galaţi,RO,45.44,28.05,Roumanie
+Iaşi,RO,47.17,27.60,Roumanie
+Oradea,RO,47.05,21.92,Roumanie
+Piatra Neamţ,RO,46.92,26.33,Roumanie
+Piteşti,RO,44.85,24.87,Roumanie
+Ploieşti,RO,44.95,26.02,Roumanie
+Satu Mare,RO,47.80,22.86,Roumanie
+Sibiu,RO,45.80,24.15,Roumanie
+Timişoara,RO,45.75,21.23,Roumanie
+Târgu Mureş,RO,46.54,24.56,Roumanie
+Belgrade,RS,44.80,20.47,Serbie
+Kragujevac,RS,44.02,20.92,Serbie
+Niš,RS,43.32,21.90,Serbie
+Novi Beograd,RS,44.81,20.42,Serbie
+Novi Sad,RS,45.25,19.84,Serbie
+Zemun,RS,44.85,20.40,Serbie
+Čačak,RS,43.89,20.35,Serbie
+Abakan,RU,53.72,91.43,Russie
+Achinsk,RU,56.27,90.50,Russie
+Al’met’yevsk,RU,54.90,52.32,Russie
+Angarsk,RU,52.56,103.91,Russie
+Arkhangel’sk,RU,64.55,40.55,Russie
+Armavir,RU,45.00,41.11,Russie
+Artëm,RU,43.36,132.19,Russie
+Arzamas,RU,55.40,43.84,Russie
+Astrakhan,RU,46.35,48.04,Russie
+Balakovo,RU,52.03,47.80,Russie
+Balashikha,RU,55.79,37.95,Russie
+Barnaul,RU,53.36,83.73,Russie
+Bataysk,RU,47.14,39.76,Russie
+Belgorod,RU,50.60,36.58,Russie
+Berezniki,RU,59.41,56.82,Russie
+Biysk,RU,52.53,85.20,Russie
+Blagoveshchensk,RU,50.28,127.53,Russie
+Bratsk,RU,56.13,101.61,Russie
+Bryansk,RU,53.27,34.32,Russie
+Cheboksary,RU,56.13,47.25,Russie
+Chelyabinsk,RU,55.16,61.43,Russie
+Cherepovets,RU,59.13,37.90,Russie
+Cherkessk,RU,44.22,42.05,Russie
+Cherëmushki,RU,55.66,37.56,Russie
+Chita,RU,52.04,113.49,Russie
+Derbent,RU,42.07,48.29,Russie
+Dimitrovgrad,RU,54.21,49.62,Russie
+Dzerzhinsk,RU,56.24,43.46,Russie
+Elektrostal’,RU,55.79,38.46,Russie
+Elista,RU,46.31,44.26,Russie
+Engels,RU,51.48,46.11,Russie
+Glazov,RU,58.14,52.66,Russie
+Grozny,RU,43.31,45.69,Russie
+Irkutsk,RU,52.30,104.29,Russie
+Ivanovo,RU,57.00,40.97,Russie
+Izhevsk,RU,56.85,53.20,Russie
+Kaliningrad,RU,54.71,20.51,Russie
+Kaluga,RU,54.53,36.27,Russie
+Kamensk-Ural’skiy,RU,56.41,61.93,Russie
+Kamyshin,RU,50.09,45.41,Russie
+Kansk,RU,56.20,95.72,Russie
+Kazan,RU,55.79,49.12,Russie
+Kemerovo,RU,55.35,86.10,Russie
+Khabarovsk,RU,48.46,135.10,Russie
+Khanty-Mansiysk,RU,61.00,69.03,Russie
+Khasavyurt,RU,43.25,46.59,Russie
+Khimki,RU,55.90,37.43,Russie
+Kirov,RU,58.60,49.66,Russie
+Kiselëvsk,RU,53.99,86.66,Russie
+Kislovodsk,RU,43.91,42.72,Russie
+Kolomna,RU,55.07,38.78,Russie
+Kolpino,RU,59.75,30.59,Russie
+Komsomolsk-on-Amur,RU,50.55,137.01,Russie
+Korolev,RU,55.91,37.83,Russie
+Kostroma,RU,57.77,40.93,Russie
+Kovrov,RU,56.36,41.32,Russie
+Krasnodar,RU,45.05,38.98,Russie
+Krasnoyarsk,RU,56.04,92.93,Russie
+Kurgan,RU,55.45,65.34,Russie
+Kursk,RU,51.73,36.18,Russie
+Kyzyl,RU,51.71,94.44,Russie
+Leninsk-Kuznetsky,RU,54.66,86.17,Russie
+Lipetsk,RU,52.59,39.55,Russie
+Lyubertsy,RU,55.68,37.89,Russie
+Magnitogorsk,RU,53.40,59.01,Russie
+Makhachkala,RU,42.98,47.50,Russie
+Maykop,RU,44.61,40.10,Russie
+Mezhdurechensk,RU,53.69,88.06,Russie
+Miass,RU,55.05,60.11,Russie
+Moscou,RU,55.75,37.62,Russie
+Murmansk,RU,68.97,33.10,Russie
+Murom,RU,55.57,42.02,Russie
+Mytishchi,RU,55.91,37.73,Russie
+Naberezhnyye Chelny,RU,55.74,52.42,Russie
+Nakhodka,RU,42.84,132.92,Russie
+Nalchik,RU,43.50,43.62,Russie
+Nazran,RU,43.23,44.77,Russie
+Neftekamsk,RU,56.09,54.26,Russie
+Nefteyugansk,RU,61.10,72.60,Russie
+Nevinnomyssk,RU,44.63,41.94,Russie
+Nizhnekamsk,RU,55.64,51.82,Russie
+Nizhnevartovsk,RU,60.93,76.55,Russie
+Nizhniy Novgorod,RU,56.33,44.00,Russie
+Nizhny Tagil,RU,57.92,59.97,Russie
+Noginsk,RU,55.86,38.45,Russie
+Norilsk,RU,69.35,88.20,Russie
+Novo-Peredelkino,RU,55.65,37.34,Russie
+Novocheboksarsk,RU,56.11,47.48,Russie
+Novocherkassk,RU,47.42,40.09,Russie
+Novokuybyshevsk,RU,53.10,49.94,Russie
+Novokuznetsk,RU,53.76,87.14,Russie
+Novomoskovsk,RU,54.01,38.29,Russie
+Novorossiysk,RU,44.73,37.76,Russie
+Novosibirsk,RU,55.02,82.93,Russie
+Novotroitsk,RU,51.20,58.31,Russie
+Noyabrsk,RU,63.19,75.44,Russie
+Obninsk,RU,55.11,36.61,Russie
+Odintsovo,RU,55.67,37.28,Russie
+Oktyabrsky,RU,54.48,53.47,Russie
+Omsk,RU,54.99,73.37,Russie
+Orekhovo-Zuyevo,RU,55.81,38.99,Russie
+Orenburg,RU,51.77,55.10,Russie
+Orsk,RU,51.23,58.49,Russie
+Orël,RU,52.97,36.08,Russie
+Penza,RU,53.20,45.01,Russie
+Perm,RU,58.01,56.25,Russie
+Pervouralsk,RU,56.91,59.94,Russie
+Petropavlovsk-Kamchatsky,RU,53.06,158.63,Russie
+Petrozavodsk,RU,61.78,34.35,Russie
+Podolsk,RU,55.42,37.55,Russie
+Prokop’yevsk,RU,53.92,86.72,Russie
+Pskov,RU,57.82,28.33,Russie
+Pushkino,RU,55.99,37.83,Russie
+Pyatigorsk,RU,44.05,43.05,Russie
+Rostov-on-Don,RU,47.22,39.71,Russie
+Rubtsovsk,RU,51.51,81.21,Russie
+Ryazan’,RU,54.63,39.70,Russie
+Rybinsk,RU,58.05,38.84,Russie
+Saint Petersburg,RU,59.94,30.31,Russie
+Salavat,RU,53.38,55.91,Russie
+Samara,RU,53.21,50.14,Russie
+Saransk,RU,54.18,45.17,Russie
+Saratov,RU,51.54,45.99,Russie
+Sergiyev Posad,RU,56.31,38.14,Russie
+Serpukhov,RU,54.92,37.42,Russie
+Severodvinsk,RU,64.56,39.83,Russie
+Seversk,RU,56.60,84.89,Russie
+Shakhty,RU,47.72,40.22,Russie
+Shchyolkovo,RU,55.92,37.97,Russie
+Smolensk,RU,54.78,32.05,Russie
+Sochi,RU,43.60,39.72,Russie
+Solikamsk,RU,59.67,56.74,Russie
+Staryy Oskol,RU,51.30,37.85,Russie
+Stavropol,RU,45.03,41.96,Russie
+Sterlitamak,RU,53.64,55.95,Russie
+Surgut,RU,61.26,73.42,Russie
+Syktyvkar,RU,61.66,50.82,Russie
+Syzran,RU,53.16,48.47,Russie
+Taganrog,RU,47.24,38.91,Russie
+Tambov,RU,52.74,41.44,Russie
+Tobolsk,RU,58.20,68.25,Russie
+Tolyatti,RU,53.53,49.35,Russie
+Tomsk,RU,56.50,84.98,Russie
+Troparëvo,RU,55.66,37.48,Russie
+Tula,RU,54.20,37.62,Russie
+Tver,RU,56.86,35.90,Russie
+Tyumen,RU,57.15,65.53,Russie
+Ufa,RU,54.74,55.97,Russie
+Ukhta,RU,63.57,53.69,Russie
+Ulan-Ude,RU,51.83,107.60,Russie
+Ulyanovsk,RU,54.33,48.39,Russie
+Ussuriysk,RU,43.80,131.96,Russie
+Ust’-Ilimsk,RU,58.00,102.66,Russie
+Velikiy Novgorod,RU,58.52,31.27,Russie
+Velikiye Luki,RU,56.34,30.54,Russie
+Vladikavkaz,RU,43.04,44.67,Russie
+Vladimir,RU,56.14,40.40,Russie
+Vladivostok,RU,43.11,131.87,Russie
+Volgodonsk,RU,47.51,42.15,Russie
+Volgograd,RU,48.71,44.50,Russie
+Vologda,RU,59.22,39.88,Russie
+Volzhsky,RU,48.79,44.78,Russie
+Voronezh,RU,51.67,39.19,Russie
+Yakutsk,RU,62.03,129.72,Russie
+Yaroslavl,RU,57.63,39.87,Russie
+Yekaterinburg,RU,56.86,60.62,Russie
+Yelets,RU,52.61,38.51,Russie
+Yoshkar-Ola,RU,56.64,47.89,Russie
+Yuzhno-Sakhalinsk,RU,46.95,142.74,Russie
+Zelenograd,RU,55.98,37.18,Russie
+Zheleznodorozhnyy,RU,55.74,38.02,Russie
+Zlatoust,RU,55.17,59.65,Russie
+Gisenyi,RW,-1.70,29.26,Rwanda
+Kigali,RW,-1.95,30.06,Rwanda
+Musanze,RW,-1.50,29.63,Rwanda
+Abha,SA,18.22,42.51,Arabie saoudite
+Al Hufūf,SA,25.36,49.59,Arabie saoudite
+Al Jubayl,SA,27.02,49.62,Arabie saoudite
+Al Kharj,SA,24.16,47.33,Arabie saoudite
+Al Mubarraz,SA,25.41,49.59,Arabie saoudite
+Arar,SA,30.98,41.04,Arabie saoudite
+Az Zulfī,SA,26.30,44.82,Arabie saoudite
+Buraydah,SA,26.33,43.97,Arabie saoudite
+Bīshah,SA,20.00,42.61,Arabie saoudite
+Dammam,SA,26.43,50.10,Arabie saoudite
+Ha'il,SA,27.52,41.69,Arabie saoudite
+Hafar Al-Batin,SA,28.43,45.97,Arabie saoudite
+Jeddah,SA,21.49,39.19,Arabie saoudite
+Jizan,SA,16.89,42.55,Arabie saoudite
+Khamis Mushait,SA,18.30,42.73,Arabie saoudite
+Khobar,SA,26.28,50.21,Arabie saoudite
+Madinah,SA,24.47,39.61,Arabie saoudite
+Makkah,SA,21.43,39.83,Arabie saoudite
+Najrān,SA,17.49,44.13,Arabie saoudite
+Qurayyat,SA,31.33,37.34,Arabie saoudite
+Riyadh,SA,24.69,46.72,Arabie saoudite
+Sakakah,SA,29.97,40.21,Arabie saoudite
+Sulţānah,SA,24.49,39.59,Arabie saoudite
+Tabuk,SA,28.40,36.57,Arabie saoudite
+Ta’if,SA,21.27,40.42,Arabie saoudite
+Unaizah,SA,26.10,44.00,Arabie saoudite
+Yanbu,SA,24.09,38.06,Arabie saoudite
+Şabyā,SA,17.15,42.63,Arabie saoudite
+Ad-Damazin,SD,11.79,34.36,Soudan
+Ad-Damir,SD,17.60,33.97,Soudan
+Al Manāqil,SD,14.25,32.99,Soudan
+Al Qadarif,SD,14.03,35.38,Soudan
+Al-Junaynah,SD,13.45,22.45,Soudan
+An Nuhūd,SD,12.70,28.43,Soudan
+Atbara,SD,17.70,33.99,Soudan
+El Daein,SD,11.46,26.13,Soudan
+El Fasher,SD,13.63,25.35,Soudan
+El Geneina Fort,SD,13.47,22.46,Soudan
+El Obeid,SD,13.18,30.22,Soudan
+Gereida,SD,11.28,25.14,Soudan
+Kassala,SD,15.45,36.40,Soudan
+Khartoum,SD,15.55,32.53,Soudan
+Khartoum North,SD,15.65,32.53,Soudan
+Kosti,SD,13.16,32.66,Soudan
+Nyala,SD,12.05,24.88,Soudan
+Omdurman,SD,15.64,32.48,Soudan
+Port Sudan,SD,19.62,37.22,Soudan
+Rabak,SD,13.18,32.74,Soudan
+Sennar,SD,13.57,33.57,Soudan
+Singa,SD,13.15,33.93,Soudan
+Wad Medani,SD,14.40,33.52,Soudan
+Gothenburg,SE,57.71,11.97,Suède
+Helsingborg,SE,56.05,12.69,Suède
+Jönköping,SE,57.78,14.16,Suède
+Linköping,SE,58.41,15.62,Suède
+Malmö,SE,55.61,13.00,Suède
+Sollentuna,SE,59.43,17.95,Suède
+Stockholm,SE,59.33,18.07,Suède
+Umeå,SE,63.83,20.26,Suède
+Uppsala,SE,59.86,17.64,Suède
+Västerås,SE,59.62,16.55,Suède
+Örebro,SE,59.27,15.21,Suède
+Ang Mo Kio New Town,SG,1.38,103.84,Singapour
+Bedok New Town,SG,1.33,103.94,Singapour
+Bukit Panjang New Town,SG,1.38,103.76,Singapour
+Choa Chu Kang New Town,SG,1.38,103.75,Singapour
+Jurong Town,SG,1.33,103.72,Singapour
+Jurong West,SG,1.35,103.72,Singapour
+Kampong Pasir Ris,SG,1.38,103.93,Singapour
+Punggol,SG,1.41,103.91,Singapour
+Queenstown Estate,SG,1.29,103.80,Singapour
+Sembawang Estate,SG,1.45,103.83,Singapour
+Sengkang New Town,SG,1.39,103.89,Singapour
+Singapore,SG,1.29,103.85,Singapour
+Ulu Bedok,SG,1.33,103.93,Singapour
+Woodlands,SG,1.44,103.79,Singapour
+Yishun New Town,SG,1.43,103.83,Singapour
+Ljubljana,SI,46.05,14.51,Slovénie
+Bratislava,SK,48.15,17.11,Slovaquie
+Košice,SK,48.71,21.26,Slovaquie
+Petržalka,SK,48.12,17.13,Slovaquie
+Bo,SL,7.96,-11.74,Sierra Leone
+Freetown,SL,8.49,-13.24,Sierra Leone
+Kenema,SL,7.88,-11.19,Sierra Leone
+Koidu,SL,8.64,-10.97,Sierra Leone
+Dakar,SN,14.69,-17.44,Sénégal
+Diourbel,SN,14.65,-16.24,Sénégal
+Guédiawaye,SN,14.77,-17.40,Sénégal
+Kaolack,SN,14.15,-16.07,Sénégal
+Kolda,SN,12.89,-14.94,Sénégal
+Louga,SN,15.62,-16.22,Sénégal
+Mbaké,SN,14.79,-15.91,Sénégal
+Mbour,SN,14.42,-16.96,Sénégal
+Pikine,SN,14.76,-17.39,Sénégal
+Rufisque,SN,14.72,-17.27,Sénégal
+Saint-Louis,SN,16.02,-16.49,Sénégal
+Tambacounda,SN,13.77,-13.67,Sénégal
+Thiès,SN,14.79,-16.93,Sénégal
+Thiès Nones,SN,14.78,-16.97,Sénégal
+Tivaouane,SN,14.95,-16.82,Sénégal
+Tiébo,SN,14.63,-16.23,Sénégal
+Touba,SN,14.86,-15.88,Sénégal
+Ziguinchor,SN,12.57,-16.27,Sénégal
+Baidoa,SO,3.11,43.65,Somalie
+Berbera,SO,10.44,45.01,Somalie
+Borama,SO,9.94,43.18,Somalie
+Cabudwaaq,SO,6.25,46.22,Somalie
+El Dibir,SO,11.77,51.22,Somalie
+Hargeysa,SO,9.56,44.06,Somalie
+Kismayo,SO,-0.36,42.55,Somalie
+Marka,SO,1.72,44.77,Somalie
+Mogadishu,SO,2.04,45.34,Somalie
+Ruqi,SO,9.97,43.43,Somalie
+Paramaribo,SR,5.87,-55.17,Suriname
+Juba,SS,4.85,31.58,Soudan du Sud
+Malakal,SS,9.53,31.66,Soudan du Sud
+Wau,SS,7.70,27.99,Soudan du Sud
+Winejok,SS,9.01,27.57,Soudan du Sud
+Yei,SS,4.09,30.68,Soudan du Sud
+Apopa,SV,13.81,-89.18,Salvador
+Mejicanos,SV,13.72,-89.19,Salvador
+San Miguel,SV,13.48,-88.18,Salvador
+San Salvador,SV,13.69,-89.19,Salvador
+Santa Ana,SV,13.99,-89.56,Salvador
+Santa Tecla,SV,13.68,-89.28,Salvador
+Soyapango,SV,13.71,-89.14,Salvador
+Al Bāb,SY,36.37,37.52,Syrie
+Al Qāmishlī,SY,37.05,41.23,Syrie
+Al Ḩasakah,SY,36.50,40.75,Syrie
+Aleppo,SY,36.20,37.16,Syrie
+Ar Raqqah,SY,35.95,39.01,Syrie
+Damascus,SY,33.51,36.29,Syrie
+Deir ez-Zor,SY,35.34,40.14,Syrie
+Dūmā,SY,33.57,36.40,Syrie
+Homs,SY,34.72,36.73,Syrie
+Idlib,SY,35.93,36.63,Syrie
+Latakia,SY,35.53,35.79,Syrie
+Ţarţūs,SY,34.89,35.89,Syrie
+Ḩamāh,SY,35.13,36.76,Syrie
+Manzini,SZ,-26.50,31.38,Eswatini
+Abéché,TD,13.83,20.83,Tchad
+Moundou,TD,8.57,16.08,Tchad
+N'Djamena,TD,12.11,15.04,Tchad
+Sarh,TD,9.15,18.38,Tchad
+Kara,TG,9.55,1.19,Togo
+Lomé,TG,6.13,1.22,Togo
+Sokodé,TG,8.98,1.13,Togo
+Ban I Chang,TH,13.71,99.90,Thaïlande
+Ban Khlong Prawet,TH,13.72,100.68,Thaïlande
+Ban Samae Dam,TH,13.59,100.39,Thaïlande
+Bang Bon,TH,13.66,100.40,Thaïlande
+Bang Kapi,TH,13.77,100.65,Thaïlande
+Bang Khae,TH,13.69,100.41,Thaïlande
+Bang Khun Thian,TH,13.66,100.43,Thaïlande
+Bang Sue,TH,13.81,100.53,Thaïlande
+Bangkok,TH,13.75,100.50,Thaïlande
+Bangkok Noi,TH,13.76,100.48,Thaïlande
+Bueng Kum,TH,13.79,100.67,Thaïlande
+Chatuchak,TH,13.83,100.56,Thaïlande
+Chiang Mai,TH,18.79,98.98,Thaïlande
+Chom Thong,TH,13.68,100.48,Thaïlande
+Chon Buri,TH,13.36,100.98,Thaïlande
+Din Daeng,TH,13.79,100.57,Thaïlande
+Dusit,TH,13.78,100.52,Thaïlande
+Hat Yai,TH,7.01,100.48,Thaïlande
+Hua Hin,TH,12.57,99.96,Thaïlande
+Kabin Buri,TH,13.95,101.72,Thaïlande
+Khlong Luang,TH,14.06,100.65,Thaïlande
+Khlong Sam Wa,TH,13.87,100.74,Thaïlande
+Khlong Toei,TH,13.71,100.58,Thaïlande
+Khon Kaen,TH,16.45,102.83,Thaïlande
+Lak Si,TH,13.89,100.58,Thaïlande
+Lampang,TH,18.29,99.49,Thaïlande
+Lat Krabang,TH,13.72,100.78,Thaïlande
+Lat Phrao,TH,13.80,100.61,Thaïlande
+Mueang Nonthaburi,TH,13.86,100.51,Thaïlande
+Nakhon Pathom,TH,13.82,100.04,Thaïlande
+Nakhon Ratchasima,TH,14.97,102.10,Thaïlande
+Nakhon Si Thammarat,TH,8.43,99.97,Thaïlande
+Nong Chok,TH,13.86,100.86,Thaïlande
+Nong Khaem,TH,13.71,100.35,Thaïlande
+Pak Kret,TH,13.91,100.50,Thaïlande
+Pattaya,TH,12.93,100.88,Thaïlande
+Phasi Charoen,TH,13.71,100.44,Thaïlande
+Phra Pradaeng,TH,13.66,100.53,Thaïlande
+Rayong,TH,12.68,101.26,Thaïlande
+Sai Mai,TH,13.92,100.65,Thaïlande
+Samut Prakan,TH,13.60,100.60,Thaïlande
+Si Maha Phot,TH,13.97,101.51,Thaïlande
+Si Racha,TH,13.17,100.93,Thaïlande
+Suan Luang,TH,13.73,100.65,Thaïlande
+Surat Thani,TH,9.14,99.33,Thaïlande
+Taling Chan,TH,13.78,100.46,Thaïlande
+Thon Buri,TH,13.72,100.49,Thaïlande
+Thung Khru,TH,13.63,100.51,Thaïlande
+Ubon Ratchathani,TH,15.24,104.85,Thaïlande
+Udon Thani,TH,17.42,102.79,Thaïlande
+Wang Thonglang,TH,13.79,100.61,Thaïlande
+Watthana,TH,13.73,100.59,Thaïlande
+Bokhtar,TJ,37.84,68.78,Tadjikistan
+Dushanbe,TJ,38.54,68.78,Tadjikistan
+Isfara,TJ,40.13,70.63,Tadjikistan
+Istaravshan,TJ,39.91,69.00,Tadjikistan
+Khujand,TJ,40.28,69.62,Tadjikistan
+Konibodom,TJ,40.29,70.43,Tadjikistan
+Kŭlob,TJ,37.91,69.78,Tadjikistan
+Dili,TL,-8.56,125.57,Timor oriental
+Ashgabat,TM,37.95,58.38,Turkménistan
+Daşoguz,TM,41.84,59.97,Turkménistan
+Mary,TM,37.59,61.83,Turkménistan
+Türkmenabat,TM,39.07,63.58,Turkménistan
+Aryanah,TN,36.86,10.19,Tunisie
+Bizerte,TN,37.27,9.87,Tunisie
+El Mourouj,TN,36.71,10.21,Tunisie
+Gabès,TN,33.88,10.10,Tunisie
+Hammamet,TN,36.40,10.62,Tunisie
+Kairouan,TN,35.68,10.10,Tunisie
+Sakiet ed Daier,TN,34.79,10.81,Tunisie
+Sfax,TN,34.74,10.76,Tunisie
+Sousse,TN,35.83,10.64,Tunisie
+Sukrah,TN,36.88,10.25,Tunisie
+Sīdī Ḥusayn,TN,36.76,10.12,Tunisie
+Tunis,TN,36.82,10.17,Tunisie
+Adana,TR,36.99,35.33,Turquie
+Adapazarı,TR,40.78,30.40,Turquie
+Adıyaman,TR,37.76,38.28,Turquie
+Afyonkarahisar,TR,38.76,30.54,Turquie
+Aksaray,TR,38.37,34.03,Turquie
+Alanya,TR,36.54,32.00,Turquie
+Amasya,TR,40.65,35.83,Turquie
+Ankara,TR,39.92,32.85,Turquie
+Antakya,TR,36.21,36.16,Turquie
+Antalya,TR,36.91,30.70,Turquie
+Arnavutköy,TR,41.18,28.74,Turquie
+Arsuz,TR,36.41,35.89,Turquie
+Ataşehir,TR,40.98,29.12,Turquie
+Aydın,TR,37.85,27.84,Turquie
+Ağrı,TR,39.71,43.04,Turquie
+Bahçelievler,TR,41.00,28.86,Turquie
+Balıkesir,TR,39.65,27.89,Turquie
+Bandırma,TR,40.35,27.98,Turquie
+Batman,TR,37.89,41.13,Turquie
+Bağcılar,TR,41.04,28.86,Turquie
+Başakşehir,TR,41.11,28.79,Turquie
+Beykoz,TR,41.14,29.09,Turquie
+Beylikdüzü,TR,40.98,28.64,Turquie
+Bingöl,TR,38.88,40.49,Turquie
+Bolu,TR,40.74,31.61,Turquie
+Bornova,TR,38.48,27.24,Turquie
+Bursa,TR,40.20,29.06,Turquie
+Büyükçekmece,TR,41.02,28.59,Turquie
+Cizre,TR,37.33,42.18,Turquie
+Denizli,TR,37.77,29.09,Turquie
+Derince,TR,40.76,29.81,Turquie
+Diyarbakır,TR,37.91,40.22,Turquie
+Düzce,TR,40.84,31.16,Turquie
+Edirne,TR,41.68,26.56,Turquie
+Elazığ,TR,38.67,39.22,Turquie
+Ereğli,TR,37.51,34.05,Turquie
+Erzincan,TR,39.74,39.49,Turquie
+Erzurum,TR,39.91,41.28,Turquie
+Esenler,TR,41.04,28.88,Turquie
+Esenyurt,TR,41.03,28.68,Turquie
+Eskişehir,TR,39.78,30.52,Turquie
+Fatih,TR,41.02,28.94,Turquie
+Gaziantep,TR,37.06,37.38,Turquie
+Gebze,TR,40.80,29.43,Turquie
+Giresun,TR,40.92,38.39,Turquie
+Gölbaşı,TR,39.79,32.81,Turquie
+Isparta,TR,37.76,30.55,Turquie
+Istanbul,TR,41.01,28.95,Turquie
+Iğdır,TR,39.92,44.05,Turquie
+Kahramanmaraş,TR,37.58,36.93,Turquie
+Karabağlar,TR,38.38,27.13,Turquie
+Karabük,TR,41.20,32.63,Turquie
+Karaman,TR,37.18,33.22,Turquie
+Karşıyaka,TR,38.46,27.11,Turquie
+Kastamonu,TR,41.38,33.78,Turquie
+Kayseri,TR,38.73,35.49,Turquie
+Kilis,TR,36.72,37.12,Turquie
+Konak,TR,38.40,27.10,Turquie
+Konya,TR,37.87,32.48,Turquie
+Kütahya,TR,39.42,29.98,Turquie
+Küçükçekmece,TR,40.99,28.77,Turquie
+Kırıkkale,TR,39.85,33.51,Turquie
+Kırşehir,TR,39.15,34.16,Turquie
+Kızıltepe,TR,37.19,40.58,Turquie
+Malatya,TR,38.35,38.32,Turquie
+Maltepe,TR,40.94,29.16,Turquie
+Manisa,TR,38.61,27.43,Turquie
+Mardin,TR,37.31,40.74,Turquie
+Merkezefendi,TR,37.81,29.04,Turquie
+Mersin,TR,36.81,34.64,Turquie
+Muratpaşa,TR,36.89,30.76,Turquie
+Mustafakemalpaşa,TR,40.04,28.41,Turquie
+Nazilli,TR,37.92,28.32,Turquie
+Nilüfer,TR,40.21,28.92,Turquie
+Ordu,TR,40.98,37.89,Turquie
+Osmaniye,TR,37.07,36.25,Turquie
+Rize,TR,41.02,40.52,Turquie
+Salihli,TR,38.48,28.15,Turquie
+Samandağ,TR,36.08,35.98,Turquie
+Samsun,TR,41.28,36.34,Turquie
+Sancaktepe,TR,41.00,29.23,Turquie
+Siirt,TR,37.93,41.94,Turquie
+Silifke,TR,36.38,33.93,Turquie
+Silopi,TR,37.24,42.46,Turquie
+Sivas,TR,39.75,37.02,Turquie
+Siverek,TR,37.76,39.32,Turquie
+Sultanbeyli,TR,40.96,29.27,Turquie
+Sultangazi,TR,41.11,28.87,Turquie
+Suruç,TR,36.98,38.43,Turquie
+Tarsus,TR,36.92,34.89,Turquie
+Tekirdağ,TR,40.98,27.51,Turquie
+Tokat,TR,40.31,36.55,Turquie
+Trabzon,TR,41.01,39.73,Turquie
+Turgutlu,TR,38.50,27.70,Turquie
+Turhal,TR,40.39,36.08,Turquie
+Uşak,TR,38.67,29.41,Turquie
+Van,TR,38.49,43.38,Turquie
+Viranşehir,TR,37.22,39.76,Turquie
+Zeytinburnu,TR,40.99,28.90,Turquie
+Zonguldak,TR,41.45,31.79,Turquie
+Çanakkale,TR,40.16,26.41,Turquie
+Çankaya,TR,39.92,32.86,Turquie
+Çiğli,TR,38.50,27.07,Turquie
+Çorlu,TR,41.16,27.80,Turquie
+Çorum,TR,40.55,34.95,Turquie
+Ümraniye,TR,41.02,29.12,Turquie
+Üsküdar,TR,41.02,29.01,Turquie
+İnegol,TR,40.08,29.51,Turquie
+İskenderun,TR,36.59,36.17,Turquie
+İzmir,TR,38.41,27.14,Turquie
+İzmit,TR,40.76,29.93,Turquie
+Şanlıurfa,TR,37.17,38.79,Turquie
+Şişli,TR,41.06,28.99,Turquie
+Bade,TW,24.93,121.28,Taïwan
+Banqiao,TW,25.01,121.47,Taïwan
+Chang-hua,TW,24.07,120.56,Taïwan
+Changhua,TW,24.07,120.55,Taïwan
+Chiayi City,TW,23.48,120.45,Taïwan
+Danshui,TW,25.17,121.44,Taïwan
+Douliu,TW,23.71,120.54,Taïwan
+Fengshan,TW,22.63,120.36,Taïwan
+Hsinchu,TW,24.80,120.97,Taïwan
+Kaohsiung,TW,22.62,120.31,Taïwan
+Keelung,TW,25.13,121.74,Taïwan
+Nantou,TW,23.92,120.66,Taïwan
+Neihu,TW,25.08,121.59,Taïwan
+Neili,TW,24.97,121.26,Taïwan
+New Taipei City,TW,25.06,121.46,Taïwan
+Sanxia,TW,24.93,121.37,Taïwan
+Shulin,TW,24.99,121.42,Taïwan
+Taichung,TW,24.15,120.68,Taïwan
+Tainan,TW,22.99,120.21,Taïwan
+Taipei,TW,25.05,121.53,Taïwan
+Taitung,TW,22.76,121.14,Taïwan
+Taoyuan,TW,24.99,121.30,Taïwan
+Toufen,TW,24.69,120.91,Taïwan
+Xizhi,TW,25.07,121.66,Taïwan
+Yongkang,TW,23.02,120.26,Taïwan
+Yuanlin,TW,23.96,120.58,Taïwan
+Zhubei,TW,24.84,121.01,Taïwan
+Arusha,TZ,-3.37,36.68,Tanzanie
+Bariadi,TZ,-2.80,33.98,Tanzanie
+Bukoba,TZ,-1.33,31.81,Tanzanie
+Bunda,TZ,-2.02,33.87,Tanzanie
+Dar es Salaam,TZ,-6.82,39.27,Tanzanie
+Dodoma,TZ,-6.17,35.74,Tanzanie
+Geita,TZ,-2.87,32.23,Tanzanie
+Handeni,TZ,-5.43,38.02,Tanzanie
+Ifakara,TZ,-8.13,36.68,Tanzanie
+Iringa,TZ,-7.77,35.70,Tanzanie
+Kahama,TZ,-3.83,32.60,Tanzanie
+Kasulu,TZ,-4.58,30.10,Tanzanie
+Katumba,TZ,-9.23,33.62,Tanzanie
+Kibaha,TZ,-6.77,38.92,Tanzanie
+Kigoma,TZ,-4.88,29.63,Tanzanie
+Makumbako,TZ,-8.85,34.83,Tanzanie
+Mbeya,TZ,-8.90,33.45,Tanzanie
+Morogoro,TZ,-6.82,37.66,Tanzanie
+Moshi,TZ,-3.35,37.33,Tanzanie
+Mpanda,TZ,-6.34,31.07,Tanzanie
+Mtwara,TZ,-10.27,40.18,Tanzanie
+Musoma,TZ,-1.50,33.80,Tanzanie
+Mwanza,TZ,-2.52,32.90,Tanzanie
+Nzega,TZ,-4.22,33.18,Tanzanie
+Sengerema,TZ,-2.67,32.65,Tanzanie
+Shinyanga,TZ,-3.66,33.42,Tanzanie
+Singida,TZ,-4.82,34.74,Tanzanie
+Songea,TZ,-10.68,35.65,Tanzanie
+Sumbawanga,TZ,-7.97,31.62,Tanzanie
+Tabora,TZ,-5.02,32.83,Tanzanie
+Tanga,TZ,-5.07,39.10,Tanzanie
+Tarime,TZ,-1.35,34.37,Tanzanie
+Tunduma,TZ,-9.30,32.77,Tanzanie
+Zanzibar,TZ,-6.16,39.20,Tanzanie
+Alchevsk,UA,48.47,38.80,Ukraine
+Berdyansk,UA,46.76,36.79,Ukraine
+Bila Tserkva,UA,49.80,30.12,Ukraine
+Brovary,UA,50.51,30.79,Ukraine
+Cheremushky,UA,46.43,30.71,Ukraine
+Cherkasy,UA,49.44,32.06,Ukraine
+Chernihiv,UA,51.51,31.29,Ukraine
+Chernivtsi,UA,48.29,25.93,Ukraine
+Dnipro,UA,48.47,35.04,Ukraine
+Donetsk,UA,48.02,37.80,Ukraine
+Horlivka,UA,48.30,38.02,Ukraine
+Ivano-Frankivsk,UA,48.92,24.71,Ukraine
+Kamyanets-Podilskyi,UA,48.68,26.59,Ukraine
+Kamyanske,UA,48.52,34.61,Ukraine
+Kerch,UA,45.36,36.48,Ukraine
+Kharkiv,UA,49.98,36.25,Ukraine
+Khmelnytskyi,UA,49.42,26.98,Ukraine
+Kremenchuk,UA,49.06,33.40,Ukraine
+Kropyvnytskyi,UA,48.51,32.27,Ukraine
+Kryvyy Rih,UA,47.91,33.39,Ukraine
+Kyiv,UA,50.45,30.52,Ukraine
+Luhansk,UA,48.57,39.31,Ukraine
+Lutsk,UA,50.76,25.35,Ukraine
+Lviv,UA,49.84,24.02,Ukraine
+Makiyivka,UA,48.05,37.93,Ukraine
+Mariupol,UA,47.10,37.54,Ukraine
+Melitopol,UA,46.85,35.38,Ukraine
+Mykolayiv,UA,46.98,31.99,Ukraine
+Nikopol,UA,47.57,34.39,Ukraine
+Odesa,UA,46.49,30.74,Ukraine
+Pavlohrad,UA,48.53,35.87,Ukraine
+Poltava,UA,49.59,34.55,Ukraine
+Rivne,UA,50.62,26.24,Ukraine
+Sevastopol,UA,44.61,33.52,Ukraine
+Simferopol,UA,44.96,34.11,Ukraine
+Sumy,UA,50.92,34.80,Ukraine
+Ternopil,UA,49.55,25.59,Ukraine
+Uzhhorod,UA,48.62,22.29,Ukraine
+Vinnytsya,UA,49.23,28.47,Ukraine
+Yevpatoriya,UA,45.20,33.37,Ukraine
+Zaporizhzhya,UA,47.85,35.12,Ukraine
+Zhytomyr,UA,50.26,28.68,Ukraine
+Bunamwaya,UG,0.25,32.56,Ouganda
+Entebbe,UG,0.06,32.48,Ouganda
+Gulu,UG,2.77,32.30,Ouganda
+Hoima,UG,1.43,31.35,Ouganda
+Ibanda,UG,-0.13,30.50,Ouganda
+Kajansi,UG,0.22,32.53,Ouganda
+Kampala,UG,0.32,32.58,Ouganda
+Kasangati,UG,0.44,32.60,Ouganda
+Kasese,UG,0.18,30.08,Ouganda
+Katabi,UG,0.08,32.47,Ouganda
+Kira,UG,0.40,32.63,Ouganda
+Kyengera,UG,0.30,32.50,Ouganda
+Lira,UG,2.25,32.90,Ouganda
+Lugazi,UG,0.37,32.94,Ouganda
+Masaka,UG,-0.33,31.73,Ouganda
+Masindi,UG,1.67,31.71,Ouganda
+Mbale,UG,1.08,34.18,Ouganda
+Mbarara,UG,-0.60,30.65,Ouganda
+Mityana,UG,0.42,32.02,Ouganda
+Mubende,UG,0.56,31.39,Ouganda
+Mukono,UG,0.35,32.76,Ouganda
+Nansana,UG,0.36,32.53,Ouganda
+Njeru,UG,0.44,33.18,Ouganda
+Abilene,US,32.45,-99.73,États-Unis
+Akron,US,41.08,-81.52,États-Unis
+Albany,US,42.65,-73.76,États-Unis
+Albuquerque,US,35.08,-106.65,États-Unis
+Alexandria,US,38.80,-77.05,États-Unis
+Allentown,US,40.61,-75.49,États-Unis
+Amarillo,US,35.22,-101.83,États-Unis
+Amherst,US,42.98,-78.80,États-Unis
+Anaheim,US,33.84,-117.91,États-Unis
+Anchorage,US,61.22,-149.90,États-Unis
+Ann Arbor,US,42.28,-83.74,États-Unis
+Antioch,US,38.00,-121.81,États-Unis
+Arlington,US,32.74,-97.11,États-Unis
+Arlington,US,38.88,-77.10,États-Unis
+Arvada,US,39.80,-105.09,États-Unis
+Athènes,US,33.96,-83.38,États-Unis
+Atlanta,US,33.75,-84.39,États-Unis
+Aurora,US,39.73,-104.83,États-Unis
+Aurora,US,41.76,-88.32,États-Unis
+Austin,US,30.27,-97.74,États-Unis
+Bakersfield,US,35.37,-119.02,États-Unis
+Baltimore,US,39.29,-76.61,États-Unis
+Baton Rouge,US,30.44,-91.19,États-Unis
+Beaumont,US,30.09,-94.10,États-Unis
+Bellevue,US,47.61,-122.20,États-Unis
+Berkeley,US,37.87,-122.27,États-Unis
+Billings,US,45.78,-108.50,États-Unis
+Birmingham,US,33.52,-86.80,États-Unis
+Boise,US,43.61,-116.20,États-Unis
+Boston,US,42.36,-71.06,États-Unis
+Boulder,US,40.01,-105.27,États-Unis
+Brandon,US,27.94,-82.29,États-Unis
+Bridgeport,US,41.18,-73.19,États-Unis
+Broken Arrow,US,36.05,-95.79,États-Unis
+Brooklyn,US,40.65,-73.95,États-Unis
+Brownsville,US,25.90,-97.50,États-Unis
+Buffalo,US,42.89,-78.88,États-Unis
+Burbank,US,34.18,-118.31,États-Unis
+Cambridge,US,42.38,-71.11,États-Unis
+Cape Coral,US,26.56,-81.95,États-Unis
+Carlsbad,US,33.16,-117.35,États-Unis
+Carrollton,US,32.95,-96.89,États-Unis
+Cary,US,35.79,-78.78,États-Unis
+Cedar Rapids,US,42.01,-91.64,États-Unis
+Centennial,US,39.58,-104.88,États-Unis
+Chandler,US,33.31,-111.84,États-Unis
+Charleston,US,32.78,-79.93,États-Unis
+Charlotte,US,35.23,-80.84,États-Unis
+Chattanooga,US,35.05,-85.31,États-Unis
+Chesapeake,US,36.82,-76.27,États-Unis
+Chicago,US,41.85,-87.65,États-Unis
+Chico,US,39.73,-121.84,États-Unis
+Chula Vista,US,32.64,-117.08,États-Unis
+Cincinnati,US,39.13,-84.51,États-Unis
+Clarksville,US,36.53,-87.36,États-Unis
+Clearwater,US,27.97,-82.80,États-Unis
+Cleveland,US,41.50,-81.70,États-Unis
+Clovis,US,36.83,-119.70,États-Unis
+College Station,US,30.63,-96.33,États-Unis
+Colorado Springs,US,38.83,-104.82,États-Unis
+Columbia,US,34.00,-81.03,États-Unis
+Columbia,US,38.95,-92.33,États-Unis
+Columbus,US,32.46,-84.99,États-Unis
+Columbus,US,39.96,-83.00,États-Unis
+Concord,US,37.98,-122.03,États-Unis
+Coral Springs,US,26.27,-80.27,États-Unis
+Corona,US,33.88,-117.57,États-Unis
+Corpus Christi,US,27.80,-97.40,États-Unis
+Costa Mesa,US,33.64,-117.92,États-Unis
+Cypress,US,29.97,-95.70,États-Unis
+Dallas,US,32.78,-96.81,États-Unis
+Daly City,US,37.71,-122.46,États-Unis
+Davenport,US,41.52,-90.58,États-Unis
+Davie,US,26.06,-80.23,États-Unis
+Dayton,US,39.76,-84.19,États-Unis
+Denton,US,33.21,-97.13,États-Unis
+Denver,US,39.74,-104.98,États-Unis
+Des Moines,US,41.60,-93.61,États-Unis
+Detroit,US,42.33,-83.05,États-Unis
+Downey,US,33.94,-118.13,États-Unis
+Durham,US,35.99,-78.90,États-Unis
+East Chattanooga,US,35.07,-85.25,États-Unis
+East Hampton,US,37.04,-76.33,États-Unis
+East Los Angeles,US,34.02,-118.17,États-Unis
+Edison,US,40.52,-74.41,États-Unis
+El Cajon,US,32.79,-116.96,États-Unis
+El Monte,US,34.07,-118.03,États-Unis
+El Paso,US,31.76,-106.49,États-Unis
+Elgin,US,42.04,-88.28,États-Unis
+Elizabeth,US,40.66,-74.21,États-Unis
+Elk Grove,US,38.41,-121.37,États-Unis
+Enterprise,US,36.03,-115.24,États-Unis
+Escondido,US,33.12,-117.09,États-Unis
+Eugene,US,44.05,-123.09,États-Unis
+Evansville,US,37.97,-87.56,États-Unis
+Everett,US,47.98,-122.20,États-Unis
+Fairfield,US,38.25,-122.04,États-Unis
+Fargo,US,46.88,-96.79,États-Unis
+Fayetteville,US,35.05,-78.88,États-Unis
+Fontana,US,34.09,-117.44,États-Unis
+Fort Collins,US,40.59,-105.08,États-Unis
+Fort Lauderdale,US,26.12,-80.14,États-Unis
+Fort Wayne,US,41.13,-85.13,États-Unis
+Fort Worth,US,32.73,-97.32,États-Unis
+Fremont,US,37.55,-121.99,États-Unis
+Fresno,US,36.75,-119.77,États-Unis
+Frisco,US,33.15,-96.82,États-Unis
+Fullerton,US,33.87,-117.93,États-Unis
+Gainesville,US,29.65,-82.32,États-Unis
+Garden Grove,US,33.77,-117.94,États-Unis
+Garland,US,32.91,-96.64,États-Unis
+Gilbert,US,33.35,-111.79,États-Unis
+Glendale,US,33.54,-112.19,États-Unis
+Glendale,US,34.14,-118.26,États-Unis
+Grand Prairie,US,32.75,-97.00,États-Unis
+Grand Rapids,US,42.96,-85.67,États-Unis
+Greeley,US,40.42,-104.71,États-Unis
+Green Bay,US,44.52,-88.02,États-Unis
+Greensboro,US,36.07,-79.79,États-Unis
+Gresham,US,45.50,-122.43,États-Unis
+Hampton,US,37.03,-76.35,États-Unis
+Hartford,US,41.76,-72.69,États-Unis
+Hayward,US,37.67,-122.08,États-Unis
+Henderson,US,36.04,-114.98,États-Unis
+Hialeah,US,25.86,-80.28,États-Unis
+High Point,US,35.96,-80.01,États-Unis
+Hillsboro,US,45.52,-122.99,États-Unis
+Hollywood,US,26.01,-80.15,États-Unis
+Honolulu,US,21.31,-157.86,États-Unis
+Houston,US,29.76,-95.36,États-Unis
+Huntington Beach,US,33.66,-118.00,États-Unis
+Huntsville,US,34.73,-86.59,États-Unis
+Independence,US,39.09,-94.42,États-Unis
+Indianapolis,US,39.77,-86.16,États-Unis
+Inglewood,US,33.96,-118.35,États-Unis
+Irvine,US,33.67,-117.82,États-Unis
+Irving,US,32.81,-96.95,États-Unis
+Jackson,US,32.30,-90.18,États-Unis
+Jacksonville,US,30.33,-81.66,États-Unis
+Jersey City,US,40.73,-74.08,États-Unis
+Joliet,US,41.53,-88.08,États-Unis
+Kansas City,US,39.10,-94.58,États-Unis
+Kansas City,US,39.11,-94.63,États-Unis
+Kent,US,47.38,-122.23,États-Unis
+Killeen,US,31.12,-97.73,États-Unis
+Knoxville,US,35.96,-83.92,États-Unis
+Lafayette,US,30.22,-92.02,États-Unis
+Lakeland,US,28.04,-81.95,États-Unis
+Lakewood,US,39.70,-105.08,États-Unis
+Lancaster,US,34.70,-118.14,États-Unis
+Lansing,US,42.73,-84.56,États-Unis
+Laredo,US,27.51,-99.51,États-Unis
+Las Cruces,US,32.31,-106.78,États-Unis
+Las Vegas,US,36.17,-115.14,États-Unis
+Lewisville,US,33.05,-96.99,États-Unis
+Lexington,US,37.99,-84.48,États-Unis
+Lexington-Fayette,US,38.05,-84.46,États-Unis
+Lincoln,US,40.80,-96.67,États-Unis
+Little Rock,US,34.75,-92.29,États-Unis
+Long Beach,US,33.77,-118.19,États-Unis
+Los Angeles,US,34.05,-118.24,États-Unis
+Louisville,US,38.25,-85.76,États-Unis
+Lowell,US,42.63,-71.32,États-Unis
+Lubbock,US,33.58,-101.86,États-Unis
+Madison,US,43.07,-89.40,États-Unis
+Manchester,US,43.00,-71.45,États-Unis
+Manhattan,US,40.78,-73.97,États-Unis
+McAllen,US,26.20,-98.23,États-Unis
+McKinney,US,33.20,-96.62,États-Unis
+Meads,US,38.41,-82.71,États-Unis
+Memphis,US,35.15,-90.05,États-Unis
+Mesa,US,33.42,-111.82,États-Unis
+Mesquite,US,32.77,-96.60,États-Unis
+Metairie,US,29.98,-90.15,États-Unis
+Miami,US,25.77,-80.19,États-Unis
+Miami Gardens,US,25.94,-80.25,États-Unis
+Midland,US,32.00,-102.08,États-Unis
+Milwaukee,US,43.04,-87.91,États-Unis
+Minneapolis,US,44.98,-93.26,États-Unis
+Miramar,US,25.99,-80.23,États-Unis
+Mobile,US,30.69,-88.04,États-Unis
+Modesto,US,37.64,-121.00,États-Unis
+Montgomery,US,32.37,-86.30,États-Unis
+Moreno Valley,US,33.94,-117.23,États-Unis
+Murfreesboro,US,35.85,-86.39,États-Unis
+Murrieta,US,33.55,-117.21,États-Unis
+Naperville,US,41.79,-88.15,États-Unis
+Nashville,US,36.17,-86.78,États-Unis
+New Bedford,US,41.64,-70.93,États-Unis
+New Haven,US,41.31,-72.93,États-Unis
+New Orleans,US,29.95,-90.08,États-Unis
+New York City,US,40.71,-74.01,États-Unis
+Newark,US,40.74,-74.17,États-Unis
+Newport News,US,36.98,-76.43,États-Unis
+Norfolk,US,36.85,-76.29,États-Unis
+Norman,US,35.22,-97.44,États-Unis
+North Charleston,US,32.85,-79.97,États-Unis
+North Las Vegas,US,36.20,-115.12,États-Unis
+North Peoria,US,40.72,-89.58,États-Unis
+North Stamford,US,41.14,-73.54,États-Unis
+Norwalk,US,33.90,-118.08,États-Unis
+Oakland,US,37.80,-122.27,États-Unis
+Oceanside,US,33.20,-117.38,États-Unis
+Odessa,US,31.85,-102.37,États-Unis
+Oklahoma City,US,35.47,-97.52,États-Unis
+Olathe,US,38.88,-94.82,États-Unis
+Omaha,US,41.26,-95.94,États-Unis
+Ontario,US,34.06,-117.65,États-Unis
+Orange,US,33.79,-117.85,États-Unis
+Orlando,US,28.54,-81.38,États-Unis
+Overland Park,US,38.98,-94.67,États-Unis
+Oxnard,US,34.20,-119.18,États-Unis
+Palm Bay,US,28.03,-80.59,États-Unis
+Palmdale,US,34.58,-118.12,États-Unis
+Paradise,US,36.10,-115.15,États-Unis
+Pasadena,US,29.69,-95.21,États-Unis
+Pasadena,US,34.15,-118.14,États-Unis
+Paterson,US,40.92,-74.17,États-Unis
+Pearland,US,29.56,-95.29,États-Unis
+Pembroke Pines,US,26.00,-80.22,États-Unis
+Peoria,US,33.58,-112.24,États-Unis
+Peoria,US,40.69,-89.59,États-Unis
+Philadelphia,US,39.95,-75.16,États-Unis
+Phoenix,US,33.45,-112.07,États-Unis
+Pittsburgh,US,40.44,-80.00,États-Unis
+Plano,US,33.02,-96.70,États-Unis
+Pomona,US,34.06,-117.75,États-Unis
+Pompano Beach,US,26.24,-80.12,États-Unis
+Port Saint Lucie,US,27.29,-80.35,États-Unis
+Portland,US,45.52,-122.68,États-Unis
+Providence,US,41.82,-71.41,États-Unis
+Provo,US,40.23,-111.66,États-Unis
+Pueblo,US,38.25,-104.61,États-Unis
+Queens,US,40.68,-73.84,États-Unis
+Raleigh,US,35.77,-78.64,États-Unis
+Rancho Cucamonga,US,34.11,-117.59,États-Unis
+Reno,US,39.53,-119.81,États-Unis
+Renton,US,47.48,-122.22,États-Unis
+Rialto,US,34.11,-117.37,États-Unis
+Richardson,US,32.95,-96.73,États-Unis
+Richmond,US,37.55,-77.46,États-Unis
+Richmond,US,37.94,-122.35,États-Unis
+Riverside,US,33.95,-117.40,États-Unis
+Roanoke,US,37.27,-79.94,États-Unis
+Rochester,US,43.15,-77.62,États-Unis
+Rochester,US,44.02,-92.47,États-Unis
+Rockford,US,42.27,-89.09,États-Unis
+Roseville,US,38.75,-121.29,États-Unis
+Round Rock,US,30.51,-97.68,États-Unis
+Sacramento,US,38.58,-121.49,États-Unis
+Saint Paul,US,44.94,-93.09,États-Unis
+Salem,US,44.94,-123.04,États-Unis
+Salinas,US,36.68,-121.66,États-Unis
+Salt Lake City,US,40.76,-111.89,États-Unis
+San Antonio,US,29.42,-98.49,États-Unis
+San Bernardino,US,34.11,-117.29,États-Unis
+San Diego,US,32.72,-117.16,États-Unis
+San Francisco,US,37.77,-122.42,États-Unis
+San Jose,US,37.34,-121.89,États-Unis
+San Mateo,US,37.56,-122.33,États-Unis
+Sandy Springs,US,33.92,-84.38,États-Unis
+Santa Ana,US,33.75,-117.87,États-Unis
+Santa Clara,US,37.35,-121.96,États-Unis
+Santa Clarita,US,34.39,-118.54,États-Unis
+Santa Maria,US,34.95,-120.44,États-Unis
+Santa Rosa,US,38.44,-122.71,États-Unis
+Savannah,US,32.08,-81.10,États-Unis
+Scottsdale,US,33.51,-111.90,États-Unis
+Seattle,US,47.61,-122.33,États-Unis
+Shreveport,US,32.53,-93.75,États-Unis
+Simi Valley,US,34.27,-118.78,États-Unis
+Sioux Falls,US,43.54,-96.73,États-Unis
+South Bend,US,41.68,-86.25,États-Unis
+South Fulton,US,33.59,-84.67,États-Unis
+Spokane,US,47.66,-117.43,États-Unis
+Spring Valley,US,36.11,-115.25,États-Unis
+Springfield,US,37.22,-93.30,États-Unis
+Springfield,US,39.80,-89.64,États-Unis
+Springfield,US,42.10,-72.59,États-Unis
+St. Louis,US,38.63,-90.20,États-Unis
+St. Petersburg,US,27.77,-82.68,États-Unis
+Stamford,US,41.05,-73.54,États-Unis
+Staten Island,US,40.56,-74.14,États-Unis
+Sterling Heights,US,42.58,-83.03,États-Unis
+Stockton,US,37.96,-121.29,États-Unis
+Sunnyvale,US,37.37,-122.04,États-Unis
+Sunrise Manor,US,36.21,-115.07,États-Unis
+Surprise,US,33.63,-112.33,États-Unis
+Syracuse,US,43.05,-76.15,États-Unis
+Tacoma,US,47.25,-122.44,États-Unis
+Tallahassee,US,30.44,-84.28,États-Unis
+Tampa,US,27.95,-82.46,États-Unis
+Temecula,US,33.49,-117.15,États-Unis
+Tempe,US,33.41,-111.91,États-Unis
+Tempe Junction,US,33.41,-111.94,États-Unis
+The Bronx,US,40.85,-73.87,États-Unis
+Thornton,US,39.87,-104.97,États-Unis
+Thousand Oaks,US,34.17,-118.84,États-Unis
+Toledo,US,41.66,-83.56,États-Unis
+Topeka,US,39.05,-95.68,États-Unis
+Torrance,US,33.84,-118.34,États-Unis
+Tri-Cities,US,46.25,-119.20,États-Unis
+Tucson,US,32.22,-110.93,États-Unis
+Tulsa,US,36.15,-95.99,États-Unis
+Tuscaloosa,US,33.21,-87.57,États-Unis
+Tyler,US,32.35,-95.30,États-Unis
+Valencia,US,34.44,-118.61,États-Unis
+Vallejo,US,38.10,-122.26,États-Unis
+Vancouver,US,45.64,-122.66,États-Unis
+Victorville,US,34.54,-117.29,États-Unis
+Virginia Beach,US,36.85,-75.98,États-Unis
+Visalia,US,36.33,-119.29,États-Unis
+Vista,US,33.20,-117.24,États-Unis
+Waco,US,31.55,-97.15,États-Unis
+Warren,US,42.49,-83.01,États-Unis
+Washington,US,38.90,-77.04,États-Unis
+Waterbury,US,41.56,-73.05,États-Unis
+West Covina,US,34.07,-117.94,États-Unis
+West Jordan,US,40.61,-111.94,États-Unis
+West Palm Beach,US,26.72,-80.05,États-Unis
+West Valley City,US,40.69,-112.00,États-Unis
+Westminster,US,39.84,-105.04,États-Unis
+Wichita,US,37.69,-97.34,États-Unis
+Wichita Falls,US,33.91,-98.49,États-Unis
+Wilmington,US,34.24,-77.95,États-Unis
+Winston-Salem,US,36.10,-80.24,États-Unis
+Worcester,US,42.26,-71.80,États-Unis
+Yonkers,US,40.93,-73.90,États-Unis
+Maldonado,UY,-34.90,-54.95,Uruguay
+Montevideo,UY,-34.90,-56.19,Uruguay
+Salto,UY,-31.39,-57.96,Uruguay
+Andijon,UZ,40.78,72.35,Ouzbékistan
+Angren,UZ,41.02,70.14,Ouzbékistan
+Bukhara,UZ,39.77,64.43,Ouzbékistan
+Chirchiq,UZ,41.47,69.58,Ouzbékistan
+Chust,UZ,41.00,71.24,Ouzbékistan
+Fergana,UZ,40.38,71.78,Ouzbékistan
+Jizzax,UZ,40.13,67.83,Ouzbékistan
+Marg‘ilon,UZ,40.47,71.72,Ouzbékistan
+Namangan,UZ,41.00,71.67,Ouzbékistan
+Navoiy,UZ,40.08,65.38,Ouzbékistan
+Nukus,UZ,42.46,59.61,Ouzbékistan
+Olmaliq,UZ,40.84,69.60,Ouzbékistan
+Qarshi,UZ,38.86,65.79,Ouzbékistan
+Qo‘qon,UZ,40.53,70.94,Ouzbékistan
+Samarkand,UZ,39.65,66.96,Ouzbékistan
+Shahrisabz,UZ,39.06,66.83,Ouzbékistan
+Tashkent,UZ,41.26,69.22,Ouzbékistan
+Tirmiz,UZ,37.22,67.28,Ouzbékistan
+Urganch,UZ,41.55,60.63,Ouzbékistan
+Xiva,UZ,41.39,60.36,Ouzbékistan
+Acarigua,VE,9.55,-69.20,Venezuela
+Alto Barinas,VE,8.59,-70.23,Venezuela
+Anaco,VE,9.43,-64.46,Venezuela
+Araure,VE,9.58,-69.24,Venezuela
+Barcelone,VE,10.14,-64.69,Venezuela
+Barinas,VE,8.62,-70.23,Venezuela
+Barquisimeto,VE,10.06,-69.36,Venezuela
+Baruta,VE,10.43,-66.88,Venezuela
+Cabimas,VE,10.40,-71.45,Venezuela
+Cabudare,VE,10.03,-69.26,Venezuela
+Cagua,VE,10.19,-67.46,Venezuela
+Calabozo,VE,8.92,-67.43,Venezuela
+Caracas,VE,10.49,-66.88,Venezuela
+Carora,VE,10.17,-70.08,Venezuela
+Carúpano,VE,10.67,-63.25,Venezuela
+Catia La Mar,VE,10.61,-67.03,Venezuela
+Charallave,VE,10.24,-66.86,Venezuela
+Ciudad Bolívar,VE,8.12,-63.55,Venezuela
+Ciudad Guayana,VE,8.35,-62.64,Venezuela
+Ciudad Ojeda,VE,10.20,-71.31,Venezuela
+Coro,VE,11.41,-69.68,Venezuela
+Cumaná,VE,10.46,-64.18,Venezuela
+Cúa,VE,10.16,-66.88,Venezuela
+Ejido,VE,8.55,-71.24,Venezuela
+El Limón,VE,10.31,-67.63,Venezuela
+El Tigre,VE,8.89,-64.25,Venezuela
+El Vigía,VE,8.61,-71.66,Venezuela
+Guacara,VE,10.23,-67.88,Venezuela
+Guanare,VE,9.04,-69.73,Venezuela
+Guarenas,VE,10.47,-66.62,Venezuela
+Guatire,VE,10.47,-66.54,Venezuela
+La Concepción,VE,10.62,-71.84,Venezuela
+La Victoria,VE,10.23,-67.33,Venezuela
+Lander,VE,10.18,-66.70,Venezuela
+Los Puertos de Altagracia,VE,10.71,-71.52,Venezuela
+Los Rastrojos,VE,10.03,-69.24,Venezuela
+Los Teques,VE,10.35,-67.04,Venezuela
+Machiques,VE,10.06,-72.55,Venezuela
+Maracaibo,VE,10.64,-71.61,Venezuela
+Maracay,VE,10.25,-67.59,Venezuela
+Mariara,VE,10.30,-67.72,Venezuela
+Maturín,VE,9.75,-63.18,Venezuela
+Mérida,VE,8.58,-71.17,Venezuela
+Ocumare del Tuy,VE,10.12,-66.78,Venezuela
+Palo Negro,VE,10.17,-67.54,Venezuela
+Petare,VE,10.48,-66.81,Venezuela
+Porlamar,VE,10.96,-63.87,Venezuela
+Puerto Ayacucho,VE,5.66,-67.58,Venezuela
+Puerto Cabello,VE,10.47,-68.01,Venezuela
+Puerto La Cruz,VE,10.21,-64.63,Venezuela
+Punta Cardón,VE,11.66,-70.22,Venezuela
+Punto Fijo,VE,11.69,-70.20,Venezuela
+San Carlos,VE,9.66,-68.59,Venezuela
+San Carlos del Zulia,VE,9.00,-71.93,Venezuela
+San Cristóbal,VE,7.77,-72.24,Venezuela
+San Felipe,VE,10.34,-68.74,Venezuela
+San Fernando de Apure,VE,7.89,-67.47,Venezuela
+San Juan de los Morros,VE,9.91,-67.35,Venezuela
+Santa Teresa del Tuy,VE,10.23,-66.66,Venezuela
+Tinaquillo,VE,9.92,-68.30,Venezuela
+Turmero,VE,10.23,-67.47,Venezuela
+Táriba,VE,7.82,-72.22,Venezuela
+Upata,VE,8.02,-62.41,Venezuela
+Valencia,VE,10.16,-68.00,Venezuela
+Valera,VE,9.32,-70.60,Venezuela
+Valle de La Pascua,VE,9.22,-66.01,Venezuela
+Yaritagua,VE,10.08,-69.12,Venezuela
+An Nhơn,VN,13.89,109.11,Viêt Nam
+Ba Dinh,VN,21.04,105.84,Viêt Nam
+Ba Vì,VN,21.08,105.38,Viêt Nam
+Ba Đồn,VN,17.75,106.42,Viêt Nam
+Biên Hòa,VN,10.94,106.82,Viêt Nam
+Buôn Hồ,VN,12.95,108.30,Viêt Nam
+Buôn Ma Thuột,VN,12.67,108.04,Viêt Nam
+Bình Thủy,VN,10.07,105.74,Viêt Nam
+Bạc Liêu,VN,9.29,105.73,Viêt Nam
+Bảo Lộc,VN,11.55,107.81,Viêt Nam
+Bắc Giang,VN,21.27,106.19,Viêt Nam
+Bắc Ninh,VN,21.19,106.08,Viêt Nam
+Bắc Quang,VN,22.48,104.87,Viêt Nam
+Bắc Từ Liêm,VN,21.07,105.75,Viêt Nam
+Bến Cát,VN,11.15,106.60,Viêt Nam
+Bến Tre,VN,10.24,106.38,Viêt Nam
+Cai Lậy,VN,10.40,106.12,Viêt Nam
+Cam Ranh,VN,11.92,109.16,Viêt Nam
+Cao Lãnh,VN,10.46,105.63,Viêt Nam
+Chí Linh,VN,21.07,106.32,Viêt Nam
+Chũ,VN,21.37,106.57,Viêt Nam
+Chơn Thành,VN,11.43,106.64,Viêt Nam
+Cà Mau,VN,9.18,105.15,Viêt Nam
+Cần Giuộc,VN,10.61,106.67,Viêt Nam
+Cần Thơ,VN,10.04,105.79,Viêt Nam
+Cầu Giấy,VN,21.03,105.80,Viêt Nam
+Cẩm Phả,VN,21.01,107.27,Viêt Nam
+Cẩm Phả Mines,VN,21.02,107.30,Viêt Nam
+Cờ Đỏ,VN,10.09,105.43,Viêt Nam
+Da Nang,VN,16.07,108.22,Viêt Nam
+Dĩ An,VN,10.91,106.77,Viêt Nam
+Gia Lâm,VN,21.02,105.94,Viêt Nam
+Giá Rai,VN,9.23,105.46,Viêt Nam
+Gò Vấp,VN,10.82,106.68,Viêt Nam
+Hai Bà Trưng,VN,21.01,105.85,Viêt Nam
+Haiphong,VN,20.86,106.68,Viêt Nam
+Hanoi,VN,21.02,105.84,Viêt Nam
+Ho Chi Minh City,VN,10.82,106.63,Viêt Nam
+Hoa Lư,VN,20.26,105.98,Viêt Nam
+Hoàn Kiếm,VN,21.03,105.85,Viêt Nam
+Hoàng Mai,VN,19.27,105.72,Viêt Nam
+Huyện Lâm Hà,VN,11.82,108.21,Viêt Nam
+Huế,VN,16.46,107.60,Viêt Nam
+Hà Tiên,VN,10.38,104.49,Viêt Nam
+Hà Tĩnh,VN,18.34,105.91,Viêt Nam
+Hòa Bình,VN,20.82,105.34,Viêt Nam
+Hòa Cường,VN,16.04,108.18,Viêt Nam
+Hòa Thành,VN,11.29,106.13,Viêt Nam
+Hưng Yên,VN,20.65,106.05,Viêt Nam
+Hạ Long,VN,20.95,107.07,Viêt Nam
+Hải Châu,VN,15.92,108.13,Viêt Nam
+Hải Dương,VN,20.94,106.33,Viêt Nam
+Hồng Ngự,VN,10.80,105.35,Viêt Nam
+Kiến An,VN,20.81,106.63,Viêt Nam
+Kon Tum,VN,14.35,108.01,Viêt Nam
+Kỳ Anh,VN,18.06,106.30,Viêt Nam
+La Gi,VN,10.66,107.77,Viêt Nam
+Long Bien,VN,21.03,105.90,Viêt Nam
+Long Khánh,VN,10.93,107.25,Viêt Nam
+Long Xuyên,VN,10.39,105.44,Viêt Nam
+Lào Cai,VN,22.49,103.97,Viêt Nam
+Lạng Sơn,VN,21.85,106.76,Viêt Nam
+Móng Cái,VN,21.52,107.97,Viêt Nam
+Mỹ Hào,VN,20.92,106.08,Viêt Nam
+Mỹ Tho,VN,10.36,106.36,Viêt Nam
+Nam Định,VN,20.43,106.18,Viêt Nam
+Nghi Sơn,VN,19.33,105.82,Viêt Nam
+Ngã Bảy,VN,9.81,105.82,Viêt Nam
+Nha Trang,VN,12.25,109.19,Viêt Nam
+Ninh Hòa,VN,12.49,109.12,Viêt Nam
+Phan Rang-Tháp Chàm,VN,11.56,108.99,Viêt Nam
+Phan Thiết,VN,10.93,108.10,Viêt Nam
+Phong Điền,VN,16.58,107.36,Viêt Nam
+Phu Quoc,VN,10.22,103.97,Viêt Nam
+Phú Mỹ,VN,10.63,107.07,Viêt Nam
+Phú Quốc,VN,10.29,104.01,Viêt Nam
+Phúc Yên,VN,21.24,105.70,Viêt Nam
+Phổ Yên,VN,21.42,105.89,Viêt Nam
+Phủ Lý,VN,20.55,105.91,Viêt Nam
+Pleiku,VN,13.98,108.00,Viêt Nam
+Qui Nhon,VN,13.78,109.22,Viêt Nam
+Quảng Ngãi,VN,15.12,108.79,Viêt Nam
+Quận Ba,VN,10.77,106.69,Viêt Nam
+Quận Bốn,VN,10.77,106.71,Viêt Nam
+Quận Mười,VN,10.77,106.67,Viêt Nam
+Quận Mười Một,VN,10.76,106.64,Viêt Nam
+Quận Năm,VN,10.76,106.67,Viêt Nam
+Quận Sáu,VN,10.75,106.65,Viêt Nam
+Quận Đức Thịnh,VN,10.31,105.74,Viêt Nam
+Rạch Giá,VN,10.01,105.08,Viêt Nam
+Sa Dec,VN,10.29,105.76,Viêt Nam
+Sóc Trăng,VN,9.60,105.97,Viêt Nam
+Sơn La,VN,21.33,103.92,Viêt Nam
+Sơn Tây,VN,21.14,105.51,Viêt Nam
+Sầm Sơn,VN,19.73,105.90,Viêt Nam
+Tam Kỳ,VN,15.57,108.47,Viêt Nam
+Thanh Hóa,VN,19.80,105.77,Viêt Nam
+Thanh Khê,VN,16.07,108.19,Viêt Nam
+Thanh Xuân,VN,20.99,105.80,Viêt Nam
+Thuận An,VN,10.92,106.71,Viêt Nam
+Thuận Thanh,VN,21.05,106.08,Viêt Nam
+Thành Phố Bà Rịa,VN,10.50,107.17,Viêt Nam
+Thành phố Sông Công,VN,21.48,105.84,Viêt Nam
+Thái Nguyên,VN,21.59,105.85,Viêt Nam
+Thị Trấn Thuận Châu,VN,21.44,103.69,Viêt Nam
+Thị Trấn Đông Triều,VN,21.08,106.51,Viêt Nam
+Thị Trấn Đại Từ,VN,21.63,105.64,Viêt Nam
+Thốt Nốt,VN,10.27,105.53,Viêt Nam
+Thới Lai,VN,10.07,105.56,Viêt Nam
+Thủ Dầu Một,VN,10.98,106.65,Viêt Nam
+Thủ Đức,VN,10.85,106.77,Viêt Nam
+Trà Vinh,VN,9.95,106.34,Viêt Nam
+Trảng Bàng,VN,11.03,106.36,Viêt Nam
+Tuy Hòa,VN,13.10,109.32,Viêt Nam
+Tuyên Quang,VN,21.82,105.21,Viêt Nam
+Tân An,VN,10.54,106.41,Viêt Nam
+Tân Châu,VN,10.80,105.24,Viêt Nam
+Tây Hồ,VN,21.07,105.81,Viêt Nam
+Tây Ninh,VN,11.31,106.10,Viêt Nam
+Tương Mai,VN,20.99,105.86,Viêt Nam
+Tịnh Biên,VN,10.60,104.94,Viêt Nam
+Vinh,VN,18.67,105.69,Viêt Nam
+Việt Trì,VN,21.32,105.40,Viêt Nam
+Việt Yên,VN,21.27,106.13,Viêt Nam
+Vĩnh Châu,VN,9.32,105.98,Viêt Nam
+Vĩnh Long,VN,10.25,105.97,Viêt Nam
+Vĩnh Yên,VN,21.31,105.60,Viêt Nam
+Vũng Tàu,VN,10.35,107.08,Viêt Nam
+Xuân Lộc,VN,10.93,107.23,Viêt Nam
+Yên Bái,VN,21.72,104.91,Viêt Nam
+Yên Vinh,VN,18.67,105.67,Viêt Nam
+Ðà Lạt,VN,11.95,108.44,Viêt Nam
+Ðông Hà,VN,16.82,107.10,Viêt Nam
+Ô Môn,VN,10.11,105.62,Viêt Nam
+Điện Bàn,VN,15.89,108.25,Viêt Nam
+Đưc Trọng,VN,11.74,108.37,Viêt Nam
+Đống Đa,VN,21.01,105.83,Viêt Nam
+Đồng Hới,VN,17.47,106.62,Viêt Nam
+Đồng Xoài,VN,11.53,106.88,Viêt Nam
+Đức Phổ,VN,14.81,108.96,Viêt Nam
+Mitrovicë,XK,42.88,20.87,Kosovo
+Pristina,XK,42.67,21.17,Kosovo
+Prizren,XK,42.21,20.74,Kosovo
+Aden,YE,12.78,45.04,Yémen
+Al Ḩudaydah,YE,14.80,42.95,Yémen
+Dhamār,YE,14.54,44.41,Yémen
+Ibb,YE,13.97,44.18,Yémen
+Mukalla,YE,14.54,49.12,Yémen
+Sanaa,YE,15.35,44.21,Yémen
+Taiz,YE,13.58,44.02,Yémen
+Alberton,ZA,-26.27,28.12,Afrique du Sud
+Benoni,ZA,-26.19,28.32,Afrique du Sud
+Bhisho,ZA,-32.85,27.44,Afrique du Sud
+Bloemfontein,ZA,-29.12,26.21,Afrique du Sud
+Boksburg,ZA,-26.21,28.26,Afrique du Sud
+Botshabelo,ZA,-29.27,26.73,Afrique du Sud
+Brakpan,ZA,-26.24,28.37,Afrique du Sud
+Brits,ZA,-25.63,27.78,Afrique du Sud
+Cape Town,ZA,-33.93,18.42,Afrique du Sud
+Carletonville,ZA,-26.36,27.40,Afrique du Sud
+Centurion,ZA,-25.86,28.19,Afrique du Sud
+Durban,ZA,-29.86,31.03,Afrique du Sud
+East London,ZA,-33.02,27.91,Afrique du Sud
+Emalahleni,ZA,-25.87,29.23,Afrique du Sud
+Ermelo,ZA,-26.53,29.98,Afrique du Sud
+Etwatwa,ZA,-26.13,28.45,Afrique du Sud
+Evaton,ZA,-26.53,27.85,Afrique du Sud
+George,ZA,-33.96,22.46,Afrique du Sud
+Germiston,ZA,-26.21,28.16,Afrique du Sud
+Gqeberha,ZA,-33.96,25.61,Afrique du Sud
+Hammanskraal,ZA,-25.41,28.29,Afrique du Sud
+Johannesburg,ZA,-26.20,28.04,Afrique du Sud
+Kariega,ZA,-33.76,25.40,Afrique du Sud
+Kimberley,ZA,-28.73,24.76,Afrique du Sud
+Klerksdorp,ZA,-26.85,26.67,Afrique du Sud
+Kroonstad,ZA,-27.65,27.23,Afrique du Sud
+Krugersdorp,ZA,-26.09,27.78,Afrique du Sud
+KwaDukuza,ZA,-29.33,31.29,Afrique du Sud
+Ladysmith,ZA,-28.56,29.78,Afrique du Sud
+Mabopane,ZA,-25.51,28.06,Afrique du Sud
+Mbombela,ZA,-25.48,30.97,Afrique du Sud
+Mdantsane,ZA,-32.93,27.78,Afrique du Sud
+Middelburg,ZA,-25.78,29.46,Afrique du Sud
+Mokopane,ZA,-24.19,29.01,Afrique du Sud
+Motherwell,ZA,-33.79,25.59,Afrique du Sud
+Mpumalanga,ZA,-29.81,30.64,Afrique du Sud
+Mthatha,ZA,-31.59,28.78,Afrique du Sud
+Newcastle,ZA,-27.76,29.93,Afrique du Sud
+Nigel,ZA,-26.43,28.48,Afrique du Sud
+Ntuzuma,ZA,-29.74,30.95,Afrique du Sud
+Orkney,ZA,-26.98,26.67,Afrique du Sud
+Paarl,ZA,-33.73,18.98,Afrique du Sud
+Phalaborwa,ZA,-23.94,31.14,Afrique du Sud
+Pietermaritzburg,ZA,-29.62,30.39,Afrique du Sud
+Pinetown,ZA,-29.82,30.89,Afrique du Sud
+Polokwane,ZA,-23.90,29.47,Afrique du Sud
+Potchefstroom,ZA,-26.72,27.10,Afrique du Sud
+Pretoria,ZA,-25.74,28.19,Afrique du Sud
+Queenstown,ZA,-31.90,26.88,Afrique du Sud
+Randburg,ZA,-26.09,28.00,Afrique du Sud
+Randfontein,ZA,-26.18,27.70,Afrique du Sud
+Richards Bay,ZA,-28.78,32.04,Afrique du Sud
+Roodepoort,ZA,-26.16,27.87,Afrique du Sud
+Rustenburg,ZA,-25.67,27.24,Afrique du Sud
+Sasolburg,ZA,-26.81,27.82,Afrique du Sud
+Somaroboro,ZA,-25.35,28.83,Afrique du Sud
+Somerset West,ZA,-34.08,18.82,Afrique du Sud
+Soshanguve,ZA,-25.47,28.10,Afrique du Sud
+Soweto,ZA,-26.27,27.86,Afrique du Sud
+Standerton,ZA,-26.93,29.24,Afrique du Sud
+Thembisa,ZA,-26.00,28.23,Afrique du Sud
+Thohoyandou,ZA,-22.95,30.48,Afrique du Sud
+Tokoza,ZA,-26.36,28.13,Afrique du Sud
+Vanderbijlpark,ZA,-26.71,27.84,Afrique du Sud
+Vereeniging,ZA,-26.67,27.93,Afrique du Sud
+Virginia,ZA,-28.10,26.87,Afrique du Sud
+Vryheid,ZA,-27.77,30.79,Afrique du Sud
+Welkom,ZA,-27.98,26.74,Afrique du Sud
+Westonaria,ZA,-26.32,27.65,Afrique du Sud
+Worcester,ZA,-33.65,19.45,Afrique du Sud
+eMbalenhle,ZA,-26.53,29.07,Afrique du Sud
+Chililabombwe,ZM,-12.36,27.82,Zambie
+Chingola,ZM,-12.53,27.88,Zambie
+Chipata,ZM,-13.63,32.65,Zambie
+Chunga,ZM,-15.32,28.27,Zambie
+Kabwe,ZM,-14.45,28.45,Zambie
+Kafue,ZM,-15.77,28.18,Zambie
+Kalulushi,ZM,-12.84,28.09,Zambie
+Kasama,ZM,-10.21,31.18,Zambie
+Kitwe,ZM,-12.80,28.21,Zambie
+Livingstone,ZM,-17.84,25.85,Zambie
+Luanshya,ZM,-13.14,28.42,Zambie
+Lusaka,ZM,-15.41,28.29,Zambie
+Mansa,ZM,-11.20,28.89,Zambie
+Mazabuka,ZM,-15.86,27.75,Zambie
+Mongu,ZM,-15.25,23.13,Zambie
+Mufulira,ZM,-12.55,28.24,Zambie
+Ndola,ZM,-12.96,28.64,Zambie
+Solwezi,ZM,-12.17,26.39,Zambie
+Bulawayo,ZW,-20.15,28.58,Zimbabwe
+Chitungwiza,ZW,-18.01,31.08,Zimbabwe
+Gweru,ZW,-19.45,29.82,Zimbabwe
+Harare,ZW,-17.83,31.05,Zimbabwe
+Kadoma,ZW,-18.33,29.92,Zimbabwe
+Kwekwe,ZW,-18.93,29.81,Zimbabwe
+Mutare,ZW,-18.97,32.67,Zimbabwe

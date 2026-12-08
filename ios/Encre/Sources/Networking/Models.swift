@@ -576,6 +576,123 @@ struct UserSettingsDTO: Codable {
     var quality: String
     var format: String
     var autoplay: Bool
+    /// Absents si le serveur n'a pas encore le sosie musical.
+    var sosieEnabled: Bool?
+    var sosieShowLocation: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case quality, format, autoplay
+        case sosieEnabled = "sosie_enabled"
+        case sosieShowLocation = "sosie_show_location"
+    }
+}
+
+/// `/stats/sonadump` : le récap de l'année est-il consultable ?
+struct SonadumpInfo: Codable, Hashable {
+    var available: Bool
+    var name: String
+    var year: Int
+    var offset: Int
+}
+
+/// Bloc `sonadump` du récap de l'année (serveur : `app/services/sonadump.py`, voir docs/SONADUMP.md).
+struct Sonadump: Codable, Hashable {
+    struct Step: Codable, Hashable {
+        var minutes: Int
+        var label: String
+        var phrase: String
+        var intensity: Double
+    }
+
+    struct DayMinutes: Codable, Hashable {
+        var date: String
+        var minutes: Int
+    }
+
+    struct Streak: Codable, Hashable {
+        var days: Int
+        var start: String?
+        var end: String?
+    }
+
+    struct Session: Codable, Hashable {
+        var minutes: Int
+        var date: String
+    }
+
+    struct Pioneer: Codable, Hashable {
+        var artist: String
+        var listenersNow: Int
+
+        enum CodingKeys: String, CodingKey {
+            case artist
+            case listenersNow = "listeners_now"
+        }
+    }
+
+    struct MonthTrack: Codable, Hashable {
+        var month: Int
+        var title: String
+        var artist: String
+    }
+
+    struct Sonotype: Codable, Hashable {
+        var name: String
+        var description: String
+        var tags: [String]
+    }
+
+    struct Twin: Codable, Hashable {
+        var percent: Int
+        var sharedArtists: [String]
+        var country: String?
+        var area: String?
+        var canSayHello: Bool
+        var state: String
+        var displayName: String?
+
+        enum CodingKeys: String, CodingKey {
+            case percent, country, area, state
+            case sharedArtists = "shared_artists"
+            case canSayHello = "can_say_hello"
+            case displayName = "display_name"
+        }
+    }
+
+    var name: String
+    var year: Int
+    var minutesLadder: [Step]
+    var minutesPerDay: Int
+    var listenersPercentile: Int?
+    var dailyMinutes: [DayMinutes]
+    var streak: Streak
+    var hourHistogram: [Int]
+    var topHour: Int?
+    var longestSession: Session?
+    var discoveredCount: Int
+    var pioneer: Pioneer?
+    var pioneerPercentile: Int?
+    var monthlyTracks: [MonthTrack]
+    var sonotype: Sonotype?
+    var sosie: Twin?
+    var sosieStatus: String
+    var sosieMessage: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, year, streak, pioneer, sonotype, sosie
+        case minutesLadder = "minutes_ladder"
+        case minutesPerDay = "minutes_per_day"
+        case listenersPercentile = "listeners_percentile"
+        case dailyMinutes = "daily_minutes"
+        case hourHistogram = "hour_histogram"
+        case topHour = "top_hour"
+        case longestSession = "longest_session"
+        case discoveredCount = "discovered_count"
+        case pioneerPercentile = "pioneer_percentile"
+        case monthlyTracks = "monthly_tracks"
+        case sosieStatus = "sosie_status"
+        case sosieMessage = "sosie_message"
+    }
 }
 
 // MARK: - Stats d'écoute (`/plays`, `/stats`)
@@ -697,9 +814,11 @@ struct Recap: Codable, Hashable {
     var favouriteTrack: Track?
     var personality: Personality?
     var friendsRank: Rank?
+    /// Présent seulement pour le récap de l'année d'une édition Sonadump.
+    var sonadump: Sonadump?
 
     enum CodingKeys: String, CodingKey {
-        case period, offset, label, plays, minutes, artists, tracks, discoveries, personality
+        case period, offset, label, plays, minutes, artists, tracks, discoveries, personality, sonadump
         case previousMinutes = "previous_minutes"
         case topArtists = "top_artists"
         case topTracks = "top_tracks"

@@ -20,6 +20,9 @@ _MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("invites", "uses", "INTEGER NOT NULL DEFAULT 0"),
     ("invites", "revoked", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "autoplay", "INTEGER NOT NULL DEFAULT 1"),
+    # Sosie musical : participation et affichage de la zone, désactivés tant qu'on ne les choisit pas.
+    ("users", "sosie_enabled", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "sosie_show_location", "INTEGER NOT NULL DEFAULT 0"),
     ("app_accounts", "share_listening", "INTEGER NOT NULL DEFAULT 1"),
     ("playlists", "visibility", "TEXT NOT NULL DEFAULT 'private'"),
     ("library", "data", "TEXT"),
@@ -33,6 +36,7 @@ _MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("playlists", "import_uncertain", "INTEGER NOT NULL DEFAULT 0"),
     ("playlists", "import_added", "INTEGER NOT NULL DEFAULT 0"),
     ("playlists", "synced_at", "TEXT"),
+    ("playlists", "custom_cover", "TEXT"),
     # Qualité du fichier d'un exclu (lue dans ses tags à l'ajout).
     ("exclusives", "codec", "TEXT"),
     ("exclusives", "lossless", "INTEGER NOT NULL DEFAULT 0"),

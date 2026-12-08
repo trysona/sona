@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import shutil
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -41,6 +42,8 @@ class Settings:
     # Identifiant utilisateur interne utilisé pour la bibliothèque, l'historique
     # et les réglages côté API (indépendant des `user_id` Telegram).
     api_user_id: int = 1
+    # À partir de cette date, le Sonadump de l'année en cours est consultable (les admins le voient avant).
+    sonadump_open_from: date = date(2026, 12, 1)
     stream_cache_dir: Path = field(default_factory=lambda: BASE_DIR / "data" / "stream_cache")
     # Dossier de musique lossless (FLAC, ALAC, WAV…) lu tel quel, sans
     # réencodage (services/local_library.py). None : fonction désactivée.
@@ -182,6 +185,7 @@ def load_settings() -> Settings:
         downloads_dir=downloads_dir,
         api_token=os.getenv("API_TOKEN", "").strip() or None,
         api_user_id=int(api_user_id_raw) if api_user_id_raw else 1,
+        sonadump_open_from=date.fromisoformat(os.getenv("SONADUMP_OPEN_FROM", "").strip() or "2026-12-01"),
         stream_cache_dir=stream_cache_dir,
         local_music_dir=(data_dir("LOCAL_MUSIC_DIR", "") if os.getenv("LOCAL_MUSIC_DIR", "").strip() else None),
         exclusives_webhook=os.getenv("DISCORD_STORAGE_WEBHOOK", "").strip() or None,

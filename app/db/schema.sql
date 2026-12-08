@@ -191,7 +191,8 @@ CREATE TABLE IF NOT EXISTS playlists (
     -- par la dernière resynchronisation ; date de celle-ci.
     import_uncertain INTEGER NOT NULL DEFAULT 0,
     import_added INTEGER NOT NULL DEFAULT 0,
-    synced_at TEXT
+    synced_at TEXT,
+    custom_cover TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_playlists_user ON playlists (user_id, updated_at DESC);
 
@@ -450,3 +451,13 @@ CREATE TABLE IF NOT EXISTS exclusive_versions (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_exclusive_versions ON exclusive_versions (exclusive_id);
+
+-- Sosie musical : résultat calculé en tâche de fond (services/sosie.py). `match_user_id` NULL : personne
+-- d'assez proche. `plays` : nombre d'écoutes au moment du calcul, pour savoir quand recommencer.
+CREATE TABLE IF NOT EXISTS sosie_matches (
+    user_id INTEGER PRIMARY KEY,
+    match_user_id INTEGER,
+    score REAL NOT NULL DEFAULT 0,
+    plays INTEGER NOT NULL DEFAULT 0,
+    computed_at TEXT NOT NULL
+);

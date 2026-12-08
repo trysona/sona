@@ -672,3 +672,10 @@ html.desktop .content .hero-glow, html.desktop .content .profile-head .hero-glow
 /* Nouvelle version disponible (app Windows). */
 .upd-pill { position: fixed; right: 18px; bottom: 18px; z-index: 60; padding: 11px 18px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .upd-pill:disabled { cursor: default; opacity: .85; }
+
+/* CD audio : pochette à côté du titre de la page. */
+.cd-head { display: flex; gap: 20px; align-items: flex-end; margin-bottom: 12px; }
+.cd-cover { width: 160px; height: 160px; border-radius: 10px; object-fit: cover; flex: none; }
+.cd-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cd-find { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.cd-find input { flex: 1; min-width: 180px; max-width: 360px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, .35); background: transparent; color: inherit; font: inherit; }

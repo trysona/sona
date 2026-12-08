@@ -1,0 +1,7 @@
+Sona
+
+Données tierces
+
+- app/data/cities_100k.csv : noms et positions des villes de plus de 100 000 habitants, tirés de GeoNames
+  (https://www.geonames.org/), fichier cities15000, licence Creative Commons Attribution 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Données filtrées et arrondies ; noms de pays traduits.
