@@ -141,23 +141,34 @@ private struct SonadumpAnnouncement: View {
 
     private var fan: some View {
         HStack(spacing: -34) {
-            ForEach(-2...2, id: \.self) { i in
-                Canvas { context, size in
-                    let cell = size.width / 6
-                    for n in 0..<36 {
-                        let shade = Double(40 + ((n + 3) * (i + 9) * 37) % 150) / 255
-                        let square = CGRect(x: CGFloat(n % 6) * cell, y: CGFloat(n / 6) * cell, width: cell + 0.5, height: cell + 0.5)
-                        context.fill(Path(square), with: .color(Color(white: shade)))
-                    }
-                }
-                .frame(width: 88, height: 88)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .rotationEffect(.degrees(Double(i) * 8))
-                .offset(y: arrived ? CGFloat(i * i) * 6 : -420)
-                .zIndex(Double(3 - abs(i)))
+            ForEach(-2...2, id: \.self) { (i: Int) in
+                let angle: Double = Double(i) * 8
+                let drop: CGFloat = arrived ? CGFloat(i * i) * 6 : -420
+                mosaic(seed: i)
+                    .frame(width: 88, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .rotationEffect(.degrees(angle))
+                    .offset(y: drop)
+                    .zIndex(Double(3 - abs(i)))
             }
         }
         .accessibilityHidden(true)
+    }
+
+    // Types écrits en entier : sans eux le compilateur Swift abandonne sur ces calculs.
+    private func mosaic(seed: Int) -> some View {
+        Canvas { (context: inout GraphicsContext, size: CGSize) in
+            let cell: CGFloat = size.width / 6
+            for n in 0..<36 {
+                let mix: Int = (n + 3) * (seed + 9) * 37
+                let shade: Double = Double(40 + mix % 150) / 255.0
+                let x: CGFloat = CGFloat(n % 6) * cell
+                let y: CGFloat = CGFloat(n / 6) * cell
+                let side: CGFloat = cell + 0.5
+                let square = CGRect(x: x, y: y, width: side, height: side)
+                context.fill(Path(square), with: .color(Color(white: shade)))
+            }
+        }
     }
 }
 
