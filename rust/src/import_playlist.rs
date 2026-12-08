@@ -399,10 +399,14 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
     if playlist.tracks.is_empty() {
         return Err(("Cette playlist est vide.".into(), true));
     }
-    let known: Vec<ImportItem> = if replace { repo::import_items(&s.db, playlist_id, None).await.map_err(db_err)? } else { Vec::new() };
+    let mut known: Vec<ImportItem> = if replace { repo::import_items(&s.db, playlist_id, None).await.map_err(db_err)? } else { Vec::new() };
     if replace && known.is_empty() {
-        // Importée avant le rapport titre par titre : on reprend tout.
-        repo::playlist_clear_tracks(&s.db, playlist_id).await.map_err(db_err)?;
+        // Importée avant le rapport titre par titre.
+        if link.is_none() {
+            known = adopt(s, playlist_id, &playlist.tracks).await.map_err(db_err)?;
+        } else {
+            repo::playlist_clear_tracks(&s.db, playlist_id).await.map_err(db_err)?; // on reprend tout
+        }
     }
     let incremental = !known.is_empty();
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -430,7 +434,11 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
     ];
     if !replace {
         details.push(("name", Val::Text(Some(playlist.name.chars().take(200).collect()))));
-    } else if repo::playlist_by_id(&s.db, playlist_id).await.map_err(db_err)?.is_some_and(|p| p.custom_cover.is_some()) {
+    }
+    if link.is_none() {
+        details.retain(|(_, value)| !matches!(value, Val::Text(None))); // envoyée par l'app : ce qu'elle ne sait pas ne s'efface pas
+    }
+    if replace && repo::playlist_by_id(&s.db, playlist_id).await.map_err(db_err)?.is_some_and(|p| p.custom_cover.is_some()) {
         details.retain(|(column, _)| *column != "cover_url"); // la personne a choisi la sienne
     }
     repo::playlist_update_fields(&s.db, playlist_id, details).await.map_err(db_err)?;
@@ -484,6 +492,20 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
     .map_err(db_err)?;
     tracing::info!("Playlist {} ({origin}) : « {} », {}/{total} morceaux retenus, {} à vérifier", if incremental { "resynchronisée" } else { "importée" }, playlist.name, kept.len(), count("uncertain"));
     Ok(())
+}
+
+/// Playlist de l'iPhone sans rapport : les titres déjà là y sont notés, pour n'ajouter que les autres. Rien n'est vidé.
+async fn adopt(s: &AppState, playlist_id: i64, tracks: &[TrackInfo]) -> sqlx::Result<Vec<ImportItem>> {
+    let mut free: Vec<(i64, TrackInfo)> = repo::playlist_tracks(&s.db, playlist_id).await?.into_iter().map(|e| (e.entry_id, e.track.into())).collect();
+    let mut items = Vec::new();
+    for (position, track) in tracks.iter().enumerate() {
+        let same_id = |(_, e): &(i64, TrackInfo)| !track.source_id.is_empty() && e.source == track.source && e.source_id == track.source_id;
+        let Some(found) = free.iter().position(same_id).or_else(|| free.iter().position(|(_, e)| is_same_track(track, e))) else { continue };
+        let (entry_id, matched) = free.remove(found);
+        items.push(ImportItem { id: None, playlist_id, position: position as i64, origin_key: origin_key(track), original: track.clone(), status: "found".into(), reason: None, entry_id: Some(entry_id), matched: Some(matched), fixed: false });
+    }
+    repo::import_items_add(&s.db, playlist_id, &items).await?;
+    Ok(items)
 }
 
 /// Corrige un titre du rapport : `accept` (c'est le bon), `remove` (le retirer), `replace` (mettre `track` à sa place).

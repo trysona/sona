@@ -228,7 +228,7 @@ pub fn parse_embed_playlist(page: &str) -> Result<crate::import_playlist::Extern
         description: None,
         cover_url: cover,
         tracks,
-        note: capped.then(|| format!("Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist : les suivants, s'il y en a, n'ont pas pu être importés.")),
+        note: capped.then(|| format!("Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist. Pour tout avoir : exporte-la en fichier sur exportify.app, puis choisis ce fichier dans « Importer une playlist ».")),
     })
 }
 

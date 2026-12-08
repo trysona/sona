@@ -2397,13 +2397,16 @@ async function newPlaylist(tracks = []) {
 }
 
 async function importPlaylist() {
-  const url = await askText({
+  const picked = await askText({
+    file: ".csv", fileLabel: "Choisir un fichier Exportify (.csv)",
     title: "Importer une playlist", placeholder: "Lien Spotify, Apple Music, Deezer, YouTube ou SoundCloud", confirm: "Importer",
-    hint: "Colle le lien de partage d'une playlist publique (ou des likes d'un profil SoundCloud) : Sona retrouve chaque titre, te dit ce qui est à vérifier, et la resynchronise chaque jour.",
+    hint: "Colle le lien de partage d'une playlist publique (ou des likes d'un profil SoundCloud) : Sona retrouve chaque titre, te dit ce qui est à vérifier, et la resynchronise chaque jour. Playlist Spotify de plus de 100 titres : exporte-la sur exportify.app et choisis le fichier.",
   });
-  if (!url) return;
+  if (!picked) return;
   try {
-    const created = await api("/me/playlists/import", { method: "POST", body: JSON.stringify({ url }) });
+    const body = typeof picked === "string" ? { url: picked }
+      : { url: await picked.text(), name: picked.name.replace(/\.csv$/i, "").replace(/_/g, " ") };
+    const created = await api("/me/playlists/import", { method: "POST", body: JSON.stringify(body) });
     toast("Import lancé");
     go(`#/playlist/${created.id}`);
   } catch (e) { toast(e.message); }
@@ -6202,18 +6205,21 @@ function actionSheet(title, items, { header = "", cls = "" } = {}) {
   return wrap;
 }
 
-function askText({ title, placeholder = "", value = "", confirm = "OK", hint = "" }) {
+/** `file` : propose aussi de choisir un fichier ; la promesse rend alors le `File`. */
+function askText({ title, placeholder = "", value = "", confirm = "OK", hint = "", file = "", fileLabel = "" }) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; resolve(v); wrap.close(); };
     const wrap = openSheet(`<h2 class="sheet-title">${esc(title)}</h2>
       ${hint ? `<p class="muted">${esc(hint)}</p>` : ""}
       <form class="ask"><input class="field" name="v" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off" required>
+      ${file ? `<label class="btn ghost">${esc(fileLabel)}<input type="file" accept="${esc(file)}" hidden></label>` : ""}
       <div class="pill-row"><button type="button" class="btn ghost" data-cancel>Annuler</button><button class="btn" type="submit">${esc(confirm)}</button></div></form>`,
       { onClose: () => { if (!done) { done = true; resolve(null); } } });
     const input = $("input", wrap);
     setTimeout(() => { input.focus(); input.select(); }, 250);
     $("form", wrap).onsubmit = (e) => { e.preventDefault(); finish(input.value.trim() || null); };
+    if (file) $("input[type=file]", wrap).onchange = (e) => finish(e.target.files[0] || null);
     $("[data-cancel]", wrap).onclick = () => finish(null);
   });
 }

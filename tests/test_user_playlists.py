@@ -479,6 +479,36 @@ def test_import_from_device_library(client, monkeypatch):
     assert detail["entries"][1]["track"]["source"] == "deezer"
     assert detail["entries"][2]["track"] == {**detail["entries"][2]["track"], "source": "apple", "source_id": "1002"}
 
+    # La bibliothèque a changé : l'app renvoie la liste, seul le nouveau titre s'ajoute, la pochette suit.
+    class FakeApple:
+        async def playlist_cover(self, playlist_id):
+            return "https://pochette" if playlist_id == "pl.u-abc" else None
+
+    deps.apple = FakeApple()
+
+    def resync(**extra):
+        more = tracks + [{"title": "Nouveau", "artist": "Artiste", "apple_id": "9999"}]
+        resp = client.post("/me/playlists/import-tracks", headers=AUTH,
+                           json={"name": "Renommée", "tracks": more, "playlist_id": pid, **extra})
+        assert resp.status_code == 202
+        for _ in range(300):
+            found = client.get(f"/me/playlists/{pid}", headers=AUTH).json()
+            if found["import_status"] != "importing":
+                return found
+            client.portal.call(asyncio.sleep, 0.05)
+
+    # Importée avant le rapport titre par titre : rien n'est vidé, seul le manquant s'ajoute.
+    client.portal.call(deps.repo._db.conn.execute, "DELETE FROM playlist_import_items WHERE playlist_id=?", (pid,))
+    synced = resync(apple_playlist_id="pl.u-abc")
+    assert [e["entry_id"] for e in synced["entries"][:550]] == [e["entry_id"] for e in detail["entries"]]
+    assert (synced["track_count"], synced["name"], synced["cover_url"]) == (551, "Nuance", "https://pochette")
+    assert resync()["cover_url"] == "https://pochette"  # sans identifiant, la pochette reste
+
+    manual = client.post("/me/playlists", headers=AUTH, json={"name": "À moi"}).json()["id"]
+    refused = client.post("/me/playlists/import-tracks", headers=AUTH,
+                          json={"name": "À moi", "tracks": tracks[:1], "playlist_id": manual})
+    assert refused.status_code == 400
+
 
 def test_apple_token_found_in_a_preloaded_chunk():
     """Le jeton n'est pas dans le script principal mais dans un morceau

@@ -385,3 +385,67 @@ def test_soundcloud_tracks_are_playable_sources():
 
     candidate = asyncio.run(first())
     assert (candidate.video_id, candidate.platform) == ("soundcloud:77", "soundcloud")
+
+
+def test_liens_spotify_colles():
+    """Ctrl+A, Ctrl+C dans Spotify : plus de 100 titres, sans l'API (retours à la ligne perdus ou non)."""
+    ids = [f"{i:022d}" for i in range(120)]
+    for separator in ("\n", ""):
+        link = run(detect_playlist_link(separator.join(f"https://open.spotify.com/track/{i}?si=x" for i in ids)))
+        assert (link.source, link.kind, link.url, link.ref.split(",")) == ("spotify", "titres", "", ids)
+
+
+def test_pochette_carree_apple():
+    from app.providers.apple import parse_playlist_page
+
+    page = (
+        '<head><meta property="og:image" content="https://a/1200x630wp-60.jpg"></head>'
+        '<script type="application/json" id="serialized-server-data">[{"itemKind":"containerDetailHeaderLockup",'
+        '"items":[{"artwork":{"dictionary":{"url":"https://a/{w}x{h}bb.{f}"}}}]}]</script>'
+    )
+    assert parse_playlist_page(page)[0].cover_url == "https://a/1000x1000bb.jpg"
+
+
+def test_titres_colles_attendent_quand_spotify_coupe(monkeypatch):
+    from app.providers import spotify
+
+    monkeypatch.setattr(spotify, "PASTED_INTERVAL_SECONDS", 0)
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"retry-after": "0"})
+        if request.url.path.endswith("coupe"):
+            return httpx.Response(429, headers={"retry-after": "0"})
+        artist = "" if request.url.path.endswith("muet") else '<meta name="music:musician_description" content="PNL">'
+        return httpx.Response(200, text=f'<head><meta property="og:title" content="Au DD">{artist}</head>')
+
+    client = spotify.SpotifyClient(None, None, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    found = run(client.get_pasted_tracks(["a", "muet", "b"]))
+    assert [(t.source_id, t.title, t.artist) for t in found.tracks] == [("a", "Au DD", "PNL"), ("b", "Au DD", "PNL")]
+    assert found.note.startswith("1 titre")
+    calls.clear()
+    stopped = run(client.get_pasted_tracks(["1coupe", "2coupe", "3coupe", "4"]))
+    assert stopped.tracks == [] and len(calls) == 9  # trois essais, trois titres, puis on arrête
+
+
+def test_fichier_exportify():
+    """En-têtes traduits, virgule dans un nom d'artiste, épisode ignoré : lu par position."""
+    from app.services.playlist_import import parse_exportify
+
+    def line(uri, name, artists, ms, isrc):
+        row = [uri, name, "u", artists, "a", "Album, vol. 2", "u", "x", "2024", "i", "1", "1", ms, "", "false", "5", isrc, "me", "now"]
+        return ",".join('"' + v.replace('"', '""') + '"' for v in row)
+
+    header = ",".join(f'"colonne {i}"' for i in range(19))
+    text = "\ufeff" + "\n".join([
+        header,
+        line("spotify:track:abc", 'Le "titre"', "Tyler\\, The Creator, SCH", "201500", "FR123"),
+        line("spotify:episode:zzz", "Podcast", "X", "1", ""),
+    ]) + "\n"
+    link = run(detect_playlist_link(text))
+    assert (link.source, link.kind, link.url) == ("spotify", "csv", "")
+    [track] = parse_exportify(text)
+    assert (track.source_id, track.title, track.artist, track.album, track.duration_seconds, track.isrc) == (
+        "abc", 'Le "titre"', "Tyler, The Creator, SCH", "Album, vol. 2", 201, "FR123")

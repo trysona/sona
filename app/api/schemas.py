@@ -378,7 +378,14 @@ class DeviceTrackIn(BaseModel):
 class PlaylistImportTracksRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     tracks: list[DeviceTrackIn] = Field(min_length=1, max_length=3000)
+    # Resynchroniser cette playlist au lieu d'en créer une.
+    playlist_id: int | None = None
+    # Identifiant public Apple Music (`pl.…`), pour la pochette.
+    apple_playlist_id: str | None = Field(default=None, max_length=200)
 
 
 class PlaylistImportRequest(BaseModel):
-    url: str = Field(min_length=1, max_length=2000)
+    # Large : le contenu d'un fichier Exportify, ou des liens de titres collés.
+    url: str = Field(min_length=1, max_length=3_000_000)
+    # Nom à donner (celui du fichier) quand la source n'en a pas.
+    name: str | None = Field(default=None, max_length=300)

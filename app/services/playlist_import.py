@@ -25,6 +25,7 @@ et l'ordre choisi dans Sona sont gardés.
 from __future__ import annotations
 
 import asyncio
+import csv
 import logging
 import re
 import time
@@ -42,7 +43,7 @@ from app.providers.base import ExternalPlaylist, TrackInfo
 from app.providers.deezer import DeezerError
 from app.providers.link_detect import resolve_link
 from app.providers.soundcloud import SoundcloudError, shared_client as soundcloud_client
-from app.providers.spotify import SpotifyError
+from app.providers.spotify import PLAYLIST_MAX_TRACKS, SpotifyError
 
 logger = logging.getLogger(__name__)
 
@@ -79,11 +80,52 @@ class PlaylistLink:
     source: str  # "deezer" | "spotify" | "apple" | "youtube" | "soundcloud"
     ref: str  # identifiant (Deezer, Spotify, YouTube) ou URL de la page (Apple, SoundCloud)
     url: str
-    kind: str = "playlist"  # ou « likes » (SoundCloud)
+    kind: str = "playlist"  # ou « likes » (SoundCloud), « titres » (liens Spotify collés), « csv » (fichier Exportify)
+    name: str | None = None  # nom du fichier importé
+
+
+EXPORTIFY_MAX_TRACKS = 3000
+_SPOTIFY_TRACK_RE = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z-]+/)?track/|spotify:track:)([A-Za-z0-9]{22})")
+
+
+def _is_exportify(text: str) -> bool:
+    """Fichier CSV d'exportify.app : une ligne d'en-têtes (traduits selon la
+    langue de la personne), puis une ligne par titre qui commence par son URI."""
+    lines = text.lstrip("\ufeff \r\n").split("\n", 2)
+    return len(lines) > 1 and lines[0].startswith('"') and lines[1].startswith('"spotify:')
+
+
+def parse_exportify(text: str) -> list[TrackInfo]:
+    """Titres d'un fichier Exportify, lus par position : 0 URI, 1 titre,
+    3 artistes (virgules d'un nom notées « \\, »), 5 album, 12 durée en ms,
+    16 ISRC."""
+    rows = csv.reader(text.lstrip("\ufeff \r\n").splitlines(keepends=True))
+    next(rows, None)  # en-têtes
+    tracks = []
+    for row in rows:
+        if len(row) < 17 or not row[0].startswith(("spotify:track:", "spotify:local:")) or not row[1]:
+            continue
+        artists = [a.replace("\\,", ",").strip() for a in re.split(r"(?<!\\),", row[3])]
+        artist = ", ".join(a for a in artists if a)
+        if not artist:
+            continue
+        duration = int(row[12]) if row[12].isdigit() else 0
+        tracks.append(TrackInfo(
+            source="spotify",
+            source_id=row[0].rsplit(":", 1)[-1] if row[0].startswith("spotify:track:") else "",
+            title=row[1], artist=artist, album=row[5] or None, year=None,
+            duration_seconds=duration // 1000 or None, cover_url=None, isrc=row[16] or None,
+        ))
+    return tracks
 
 
 async def detect_playlist_link(text: str) -> PlaylistLink:
     """Lien de playlist (ou de likes SoundCloud) dans un texte collé."""
+    if _is_exportify(text or ""):
+        return PlaylistLink("spotify", text, "", kind="csv")
+    pasted = _SPOTIFY_TRACK_RE.findall(text or "")
+    if len(pasted) >= 2:
+        return PlaylistLink("spotify", ",".join(pasted[:PLAYLIST_MAX_TRACKS]), "", kind="titres")
     match = _URL_RE.search(text or "")
     if not match:
         raise PlaylistImportError(
@@ -120,6 +162,13 @@ async def fetch_playlist(deps, link: PlaylistLink) -> ExternalPlaylist:
         if link.source == "deezer":
             return await deps.deezer.get_playlist_for_import(link.ref)
         if link.source == "spotify":
+            if link.kind == "csv":
+                return ExternalPlaylist(
+                    name=link.name or "Playlist Spotify", description=None, cover_url=None,
+                    tracks=parse_exportify(link.ref)[:EXPORTIFY_MAX_TRACKS],
+                )
+            if link.kind == "titres":
+                return await deps.spotify.get_pasted_tracks(link.ref.split(","))
             return await deps.spotify.get_playlist(link.ref)
         if link.source == "youtube":
             return await youtube.get_playlist_for_import(link.ref)
@@ -344,11 +393,12 @@ def _spawn(coro) -> None:
     task.add_done_callback(_running.discard)
 
 
-async def start_import(deps, user_id: int, text: str) -> int:
+async def start_import(deps, user_id: int, text: str, name: str | None = None) -> int:
     """Crée la playlist (import en cours) et lance l'import ; renvoie son id."""
     link = await detect_playlist_link(text)
+    link.name = (name or "").strip()[:200] or None
     playlist_id = await deps.repo.playlist_create(
-        user_id, "Import en cours…", origin=link.source, origin_url=link.url, import_status="importing"
+        user_id, "Import en cours…", origin=link.source, origin_url=link.url or None, import_status="importing"
     )
     _spawn(run_import(deps, playlist_id, link))
     return playlist_id
@@ -373,15 +423,65 @@ async def _prepare_sync(deps, playlist) -> PlaylistLink:
     return link
 
 
-async def start_import_from_tracks(deps, user_id: int, name: str, tracks: list[TrackInfo]) -> int:
+_APPLE_ID_RE = re.compile(r"pl\.[A-Za-z0-9._-]{1,100}")
+
+
+async def start_import_from_tracks(
+    deps, user_id: int, name: str, tracks: list[TrackInfo], *,
+    playlist_id: int | None = None, apple_playlist_id: str | None = None,
+) -> int:
     """Playlist envoyée par l'app elle-même (lue dans la bibliothèque Musique
-    de l'iPhone, liste complète) : seulement le rapprochement avec Deezer."""
+    de l'iPhone, liste complète) : seulement le rapprochement avec Deezer.
+    `playlist_id` : resynchronisation de celle-là. `apple_playlist_id` :
+    identifiant public (`pl.…`), pour reprendre sa pochette."""
     if not tracks:
         raise PlaylistImportError("Cette playlist est vide.")
-    playlist_id = await deps.repo.playlist_create(user_id, name[:200], origin="apple", import_status="importing")
-    playlist = ExternalPlaylist(name=name, description=None, cover_url=None, tracks=tracks)
-    _spawn(run_import(deps, playlist_id, None, playlist=playlist))
+    replace = playlist_id is not None
+    if replace:
+        target = await deps.repo.playlist_by_id(playlist_id)
+        if target is None or target.user_id != user_id or target.origin != "apple" or target.origin_url:
+            raise PlaylistImportError("Cette playlist ne vient pas de la bibliothèque de l'iPhone.")
+        if target.import_status == "importing":
+            raise PlaylistImportError("Import déjà en cours.")
+        await deps.repo.playlist_update(
+            playlist_id, import_status="importing", import_total=None, import_done=0, import_error=None,
+        )
+    else:
+        playlist_id = await deps.repo.playlist_create(user_id, name[:200], origin="apple", import_status="importing")
+
+    async def read_then_import() -> None:
+        cover = None
+        if apple_playlist_id and _APPLE_ID_RE.fullmatch(apple_playlist_id):
+            try:
+                cover = await deps.apple.playlist_cover(apple_playlist_id)
+            except Exception:  # noqa: BLE001 — sans pochette, l'import continue
+                logger.exception("Pochette de la playlist Apple %s illisible", apple_playlist_id)
+        playlist = ExternalPlaylist(name=name, description=None, cover_url=cover, tracks=tracks)
+        await run_import(deps, playlist_id, None, replace=replace, playlist=playlist)
+
+    _spawn(read_then_import())
     return playlist_id
+
+
+async def _adopt(repo, playlist_id: int, tracks: list[TrackInfo]) -> list[ImportItem]:
+    """Playlist de l'iPhone sans rapport : les titres déjà là y sont notés, pour
+    n'ajouter que les autres. Rien n'est vidé."""
+    free = await repo.playlist_tracks(playlist_id)
+    items = []
+    for position, track in enumerate(tracks):
+        entry = next(
+            (e for e in free if track.source_id and (e.track.source, e.track.source_id) == (track.source, track.source_id)),
+            None,
+        ) or next((e for e in free if is_same_track(track, e.track)), None)
+        if entry is None:
+            continue
+        free.remove(entry)
+        items.append(ImportItem(
+            id=None, playlist_id=playlist_id, position=position, origin_key=origin_key(track), original=track,
+            status="found", reason=None, matched=entry.track, entry_id=entry.entry_id,
+        ))
+    await repo.import_items_add(playlist_id, items)
+    return items
 
 
 def _now() -> str:
@@ -407,8 +507,11 @@ async def run_import(
 
         known: list[ImportItem] = await repo.import_items(playlist_id) if replace else []
         if replace and not known:
-            # Importée avant le rapport titre par titre : on reprend tout.
-            await repo.playlist_clear_tracks(playlist_id)
+            # Importée avant le rapport titre par titre.
+            if link is None:
+                known = await _adopt(repo, playlist_id, playlist.tracks)
+            else:
+                await repo.playlist_clear_tracks(playlist_id)  # on reprend tout
         incremental = bool(known)
         seen = Counter(item.origin_key for item in known)
         source_keys = Counter()
@@ -429,9 +532,11 @@ async def run_import(
         }
         if not replace:
             details["name"] = playlist.name[:200]
+        if link is None:  # envoyée par l'app : ce qu'elle ne sait pas ne s'efface pas
+            details = {key: value for key, value in details.items() if value is not None}
         current = await repo.playlist_by_id(playlist_id) if replace else None
         if current is not None and current.custom_cover:
-            del details["cover_url"]  # la personne a choisi la sienne
+            details.pop("cover_url", None)  # la personne a choisi la sienne
         await repo.playlist_update(playlist_id, **details)
 
         async def progress(done: int) -> None:

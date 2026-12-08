@@ -156,6 +156,24 @@ fn playlist_name(page: &str) -> String {
     if name.is_empty() { "Playlist Apple Music".into() } else { name }
 }
 
+/// Pochette carrée de la playlist (en-tête de la page) : `og:image` n'est que la bannière 1200×630 des aperçus de lien.
+fn header_cover(page: &str) -> Option<String> {
+    script_json(page, "serialized-server-data").iter().find_map(|document| {
+        let mut all = Vec::new();
+        walk(document, &mut all);
+        all.into_iter().filter(|d| d["itemKind"] == "containerDetailHeaderLockup").filter_map(|d| d["items"].as_array()).flatten().find_map(|i| artwork(&i["artwork"]))
+    })
+}
+
+/// Pochette d'une playlist publiée, d'après son identifiant (`pl.…`). Une playlist privée n'a pas de page : `None`.
+pub async fn playlist_cover(apple: &Apple, id: &str) -> Option<String> {
+    let resp = get(apple.http(), &format!("{WEB_ORIGIN}/fr/playlist/_/{id}"), None).await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    header_cover(&resp.text().await.ok()?)
+}
+
 /// La playlist telle que la page la décrit, et les identifiants cités quand ses lignes sont illisibles (à compléter par l'API iTunes).
 fn parse_page(page: &str) -> (ExternalPlaylist, Vec<String>) {
     let mut tracks: Vec<TrackInfo> = Vec::new();
@@ -195,7 +213,7 @@ fn parse_page(page: &str) -> (ExternalPlaylist, Vec<String>) {
     let playlist = ExternalPlaylist {
         name: playlist_name(page),
         description: meta_content(page, "og:description"),
-        cover_url: meta_content(page, "og:image"),
+        cover_url: header_cover(page).or_else(|| meta_content(page, "og:image")),
         tracks,
         note: None,
     };
@@ -326,6 +344,9 @@ mod tests {
         let t = &playlist.tracks[0];
         assert_eq!((playlist.tracks.len(), t.source_id.as_str(), t.artist.as_str(), t.album.as_deref(), t.duration_seconds), (1, "123456", "PNL", Some("Deux frères"), Some(201)));
         assert_eq!(t.cover_url.as_deref(), Some("https://a/1000x1000bb.jpg"));
+        // La pochette carrée de l'en-tête passe avant la bannière.
+        let header = r#"<script id="serialized-server-data">[{"itemKind":"containerDetailHeaderLockup","items":[{"artwork":{"dictionary":{"url":"https://a/{w}x{h}bb.{f}"}}}]}]</script>"#;
+        assert_eq!(parse_page(&format!("{page}{header}")).0.cover_url.as_deref(), Some("https://a/1000x1000bb.jpg"));
         // Page sans lignes lisibles : les identifiants cités.
         assert_eq!(parse_page(r#"<script type="application/ld+json">{"@type":"MusicRecording","url":"https://music.apple.com/fr/song/x/987654"}</script>"#).1, ["987654"]);
     }

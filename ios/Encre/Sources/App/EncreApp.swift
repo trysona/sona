@@ -94,12 +94,16 @@ struct AppGate: View {
             await auth.refresh()
             // La qualité audio du compte (Réglages) : le serveur en dépend pour choisir le fichier.
             await PlaybackQuality.refresh()
+            await DeviceLibrary.syncImported()
         }
         .onChange(of: scenePhase) { _, phase in
             // Au retour dans l'app : un accès accordé (ou révoqué) entre-temps
             // est pris en compte sans relancer l'app.
             if phase == .active {
-                Task { await auth.refresh() }
+                Task {
+                    await auth.refresh()
+                    await DeviceLibrary.syncImported()
+                }
                 SmartDownloads.shared.runIfDue()
                 ReleaseActivity.resume()
             }

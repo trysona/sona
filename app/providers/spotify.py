@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import time
@@ -22,6 +23,9 @@ EMBED_PLAYLIST_URL = "https://open.spotify.com/embed/playlist/{playlist_id}"
 PLAYLIST_MAX_TRACKS = 1000
 # Le lecteur intégrable public ne liste que les 100 premiers titres d'une playlist.
 EMBED_PLAYLIST_LIMIT = 100
+# Titres collés : écart entre deux pages lues, et pause après un 429 sans durée annoncée.
+PASTED_INTERVAL_SECONDS = 0.3
+PASTED_PAUSE_SECONDS = 20
 
 # Réponses qui disent « pas pour toi » plutôt qu'une panne : identifiants
 # rejetés à l'obtention du jeton, accès interdit, quota dépassé. Depuis 2026,
@@ -214,8 +218,8 @@ def parse_embed_playlist(page: str) -> ExternalPlaylist:
         cover_url=cover,
         tracks=tracks[:PLAYLIST_MAX_TRACKS],
         note=(
-            f"Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist : "
-            "les suivants, s'il y en a, n'ont pas pu être importés."
+            f"Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist. "
+            "Pour tout avoir : exporte-la en fichier sur exportify.app, puis choisis ce fichier dans « Importer une playlist »."
         ) if capped else None,
     )
 
@@ -383,6 +387,46 @@ class SpotifyClient:
             logger.info("Page publique Spotify indisponible (%s) : artiste et durée inconnus", exc)
             return {}
         return _preview_tags(resp.text)
+
+    async def get_pasted_tracks(self, track_ids: list[str]) -> ExternalPlaylist:
+        """Liens de titres collés d'un coup (Ctrl+A, Ctrl+C dans Spotify) : le
+        moyen d'avoir plus de 100 titres sans l'API. Chaque titre est lu à sa
+        page publique, un à la fois : Spotify coupe (429) au-delà de quelques
+        requêtes par seconde."""
+        tracks: list[TrackInfo] = []
+        cut = 0  # titres de suite abandonnés pour cause de 429
+        for track_id in track_ids:
+            await asyncio.sleep(PASTED_INTERVAL_SECONDS)
+            resp = None
+            for _ in range(3):
+                try:
+                    resp = await self._client.get(TRACK_PAGE_URL.format(track_id=track_id), follow_redirects=True)
+                except httpx.HTTPError:
+                    resp = None
+                if resp is None or resp.status_code != 429:
+                    break
+                wait = resp.headers.get("retry-after", "")
+                await asyncio.sleep(min(int(wait), 60) if wait.isdigit() else PASTED_PAUSE_SECONDS)
+            if resp is not None and resp.status_code == 429:
+                cut += 1
+                if cut >= 3:
+                    break
+                continue
+            cut = 0
+            if resp is None or resp.is_error:
+                continue
+            track = _track_from_public_data(track_id, {}, _preview_tags(resp.text))
+            # Sans artiste, le rapprochement prendrait n'importe quel homonyme.
+            if track.artist != "Artiste inconnu":
+                tracks.append(track)
+        lost = len(track_ids) - len(tracks)
+        return ExternalPlaylist(
+            name="Playlist Spotify",
+            description=None,
+            cover_url=None,
+            tracks=tracks,
+            note=f"{lost} titre(s) illisible(s) chez Spotify." if lost else None,
+        )
 
     async def get_playlist(self, playlist_id: str) -> ExternalPlaylist:
         """Playlist publique : par l'API quand elle répond (liste complète,
