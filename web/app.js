@@ -272,6 +272,7 @@ const icons = {
   left: ic("M15.2 5.3a1 1 0 0 1 0 1.4L10 12l5.2 5.3a1 1 0 1 1-1.4 1.4l-6-6a1 1 0 0 1 0-1.4l6-6a1 1 0 0 1 1.4 0z"),
   right: ic("M8.8 5.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 1 1-1.4-1.4L14 12 8.8 6.7a1 1 0 0 1 0-1.4z"),
   speaker: ic("M11 4.5v15c0 .8-.9 1.2-1.5.7L5.3 16.5H3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h2.3l4.2-3.7c.6-.5 1.5-.1 1.5.7zm4.6 2.8a1 1 0 0 1 1.4 0 6.6 6.6 0 0 1 0 9.4 1 1 0 1 1-1.4-1.4 4.6 4.6 0 0 0 0-6.6 1 1 0 0 1 0-1.4z"),
+  mute: ic("M11 4.5v15c0 .8-.9 1.2-1.5.7L5.3 16.5H3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h2.3l4.2-3.7c.6-.5 1.5-.1 1.5.7zm4.3 4.8a1 1 0 0 1 1.4 0l1.8 1.8 1.8-1.8a1 1 0 0 1 1.4 1.4L19.9 12.5l1.8 1.8a1 1 0 0 1-1.4 1.4l-1.8-1.8-1.8 1.8a1 1 0 0 1-1.4-1.4l1.8-1.8-1.8-1.8a1 1 0 0 1 0-1.4z"),
   sparkles: ic("M10 2c.4 0 .8.3.9.7l1 3.4a5 5 0 0 0 3.3 3.3l3.4 1a1 1 0 0 1 0 1.9l-3.4 1a5 5 0 0 0-3.3 3.3l-1 3.4a1 1 0 0 1-1.9 0l-1-3.4a5 5 0 0 0-3.3-3.3l-3.4-1a1 1 0 0 1 0-1.9l3.4-1A5 5 0 0 0 8.1 6.1l1-3.4c.1-.4.5-.7.9-.7zm8 12c.3 0 .5.2.6.4l.4 1.3c.2.6.6 1 1.2 1.2l1.3.4a.6.6 0 0 1 0 1.2l-1.3.4c-.6.2-1 .6-1.2 1.2l-.4 1.3a.6.6 0 0 1-1.2 0l-.4-1.3c-.2-.6-.6-1-1.2-1.2l-1.3-.4a.6.6 0 0 1 0-1.2l1.3-.4c.6-.2 1-.6 1.2-1.2l.4-1.3c.1-.2.3-.4.6-.4z"),
   plus: ic("M12 4a1 1 0 0 1 1 1v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6V5a1 1 0 0 1 1-1z"),
   nextUp: ic("M4 6h11a1 1 0 1 1 0 2H4a1 1 0 0 1 0-2zm0 5h11a1 1 0 1 1 0 2H4a1 1 0 1 1 0-2zm0 5h7a1 1 0 1 1 0 2H4a1 1 0 1 1 0-2zm13.5-1.5V12a1 1 0 1 1 2 0v2.5H22a1 1 0 1 1 0 2h-2.5V19a1 1 0 1 1-2 0v-2.5H15a1 1 0 1 1 0-2z"),
@@ -1107,13 +1108,14 @@ function tile({ href, icon, title, subtitle, tone = "", data = "" }) {
 
 async function viewHome() {
   $("#content").innerHTML = skeleton("Écouter");
-  const [mixes, recent, releases, playlists, liveParties, exclusivesAll] = await Promise.all([
+  const [mixes, recent, releases, playlists, liveParties, exclusivesAll, dump] = await Promise.all([
     api("/home/mixes").catch(() => []),
     api("/plays/recent?limit=80").catch(() => []),
     api("/releases").catch(() => []),
     api("/me/playlists").catch(() => state.playlists),
     api("/party/active").catch(() => []),
     api("/exclusives").then((r) => r.tracks).catch(() => []),
+    api(`/stats/sonadump?tz=${encodeURIComponent(tz())}`).catch(() => null),
   ]);
   const lists = { recent: playsToTracks(recent).slice(0, 20), excl: exclusivesAll.slice(0, 20) };
   const mine = playlists.filter((p) => p.import_status !== "importing").slice(0, 20);
@@ -1136,6 +1138,7 @@ async function viewHome() {
     shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
   ];
   setTimeout(() => {
+    $("[data-sonadump]")?.addEventListener("click", (e) => openRecap("year", Number(e.currentTarget.dataset.sonadump)));
     $("[data-install]")?.addEventListener("click", installApp);
     $("[data-install-close]")?.addEventListener("click", () => { store.set("sona.installDismissed", "1"); $("#install").replaceChildren(); });
     $("[data-recognize]")?.addEventListener("click", (e) => { e.preventDefault(); recognizeSheet(); });
@@ -1146,7 +1149,9 @@ async function viewHome() {
   });
   const lives = `${party.state ? `<a class="live-pill" href="#/party">${bars()} Écoute ensemble en cours · ${esc(party.state.code)}</a>` : ""}
     ${parties.map((p) => `<a class="live-pill" href="#/party/${esc(p.code)}">${icons.headphones} ${esc(p.host_name || "Un ami")} écoute en groupe — rejoindre</a>`).join("")}`;
-  const banners = `<div id="install">${installBanner()}</div><div id="resume">${resumeCard()}</div>${lives}`;
+  // La carte du Sonadump reste sur l'accueil en saison (décembre et janvier) ; le reste de l'année il vit dans Stats.
+  const season = dump?.available && (dump.offset === 0 || new Date().getMonth() === 0);
+  const banners = `<div id="install">${installBanner()}</div><div id="resume">${resumeCard()}</div>${lives}${season ? sdEntry(dump) : ""}`;
   // L'application Windows a l'accueil v3 (accueil.js) : ses mixes et ses écoutes, puis les mêmes autres rangées.
   if (desktop) return accueilV3({ name, mixes, recent: playsToTracks(recent, 36), top: banners, bottom: rows.slice(2).join("") });
   // Accueil « Classique » (v2.5) : des rangées, rien à apprendre.

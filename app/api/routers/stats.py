@@ -365,6 +365,17 @@ async def get_sonadump(tz: str | None = Query(None), deps: ApiDeps = Depends(req
     return {"available": available, "name": edition["name"], "year": edition["year"], "offset": min(offset, 0)}
 
 
+@router.get("/stats/preview")
+async def get_preview(
+    title: str = Query(..., max_length=300), artist: str = Query(..., max_length=300),
+    source: str = Query("", max_length=20), source_id: str = Query("", max_length=80),
+    deps: ApiDeps = Depends(require_token),
+) -> dict:
+    """Extrait officiel de 30 s d'un titre (la bande-son du Sonadump). Adresse Deezer signée et de
+    courte durée, jamais servie par Sona. Route Python seule : le serveur Rust la relaie."""
+    return {"url": await sonadump.preview(deps.deezer, title, artist, source, source_id)}
+
+
 @router.post("/stats/sosie/hello")
 async def sosie_hello(deps: ApiDeps = Depends(require_token)) -> dict:
     """« Lui dire coucou » : demande d'ami anonyme à mon sosie (le serveur seul sait qui c'est)."""

@@ -13,6 +13,7 @@ import pytest
 
 from app.db.database import Database
 from app.db.repository import Play, Repository
+from app.providers.base import TrackInfo
 from app.services import sonadump, sosie
 from tests.social_support import FakeAccounts
 from tests.test_stats import AUTH, client  # noqa: F401 (fixture réutilisée)
@@ -245,3 +246,31 @@ def test_sosie_privacy_and_threshold(tmp_path):
         await db.close()
 
     asyncio.run(run())
+
+
+def test_bande_son_extrait_de_la_fiche_puis_recherche():
+    """Fiche Deezer d'abord ; sinon le même titre du même artiste, jamais celui d'un autre."""
+
+    def track(artist, url, source_id="9"):
+        return TrackInfo(source="deezer", source_id=source_id, title="Minuit", artist=artist, album=None, year=None,
+                         duration_seconds=200, cover_url=None, preview_url=url)
+
+    class Fake:
+        async def get_track(self, track_id):
+            return track("Nova Kite", "https://ex/fiche.mp3" if track_id == "1" else None)
+
+        async def search_tracks(self, query, limit=10):
+            return [track("Quelqu'un d'autre", "https://ex/autre.mp3"), track("Nova Kite", "https://ex/cherche.mp3")], 2
+
+    def url(artist, source="", source_id=""):
+        return asyncio.run(sonadump.preview(Fake(), "Minuit", artist, source, source_id))
+
+    assert url("Nova Kite", "deezer", "1") == "https://ex/fiche.mp3"
+    assert url("Nova Kite", "deezer", "2") == "https://ex/cherche.mp3"
+    assert url("Nova Kite") == "https://ex/cherche.mp3"
+    assert url("Artiste inconnu") is None
+
+
+def test_bande_son_route(client):  # noqa: F811
+    assert client.get("/stats/preview?title=Minuit&artist=Artiste%20inconnu", headers=AUTH).json() == {"url": None}
+    assert client.get("/stats/preview?title=Minuit&artist=A").status_code == 401
