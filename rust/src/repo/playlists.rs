@@ -28,6 +28,8 @@ pub struct Playlist {
     pub import_uncertain: i64,
     pub import_added: i64,
     pub synced_at: Option<String>,
+    /// Image choisie par la personne : fiche JSON écrite par Python (`services/playlist_covers`).
+    pub custom_cover: Option<String>,
     #[sqlx(skip)]
     pub track_count: i64,
     #[sqlx(skip)]
@@ -38,7 +40,7 @@ pub struct Playlist {
 
 const COLUMNS: &str = "id, user_id, name, description, cover_url, origin, origin_url, import_status, \
     import_total, import_done, import_missing, import_error, visibility, updated_at, \
-    import_uncertain, import_added, synced_at";
+    import_uncertain, import_added, synced_at, custom_cover";
 
 /// Nombre, durée et pochettes (4 distinctes parmi les 12 premières) des morceaux.
 async fn extras(db: &SqlitePool, mut p: Playlist) -> Result<Playlist> {
@@ -143,6 +145,11 @@ pub async fn playlist_update(db: &SqlitePool, id: i64, patch: PlaylistPatch) -> 
     qb.push(" WHERE id = ").push_bind(id);
     qb.build().execute(db).await?;
     Ok(())
+}
+
+/// Fiches des images choisies par ce compte, à effacer avec lui.
+pub async fn custom_covers(db: &SqlitePool, user_id: i64) -> Result<Vec<String>> {
+    sqlx::query_scalar("SELECT custom_cover FROM playlists WHERE user_id=? AND custom_cover IS NOT NULL").bind(user_id).fetch_all(db).await
 }
 
 pub async fn playlist_delete(db: &SqlitePool, user_id: i64, id: i64) -> Result<()> {
