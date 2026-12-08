@@ -155,4 +155,7 @@ data class Recap(
     @SerialName("biggest_day") val biggestDay: RecapDay? = null,
     val personality: RecapPersonality? = null,
     @SerialName("friends_rank") val friendsRank: RecapRank? = null,
+    @SerialName("favourite_track") val favouriteTrack: Track? = null,
+    /** Seulement pour le récap de l'année d'une édition Sonadump. */
+    val sonadump: Sonadump? = null,
 )

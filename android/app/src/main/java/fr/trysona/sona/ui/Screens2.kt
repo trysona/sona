@@ -77,6 +77,8 @@ import fr.trysona.sona.net.removeFromPlaylist
 import fr.trysona.sona.net.stats
 import fr.trysona.sona.net.updateMe
 import fr.trysona.sona.net.updateSettings
+import fr.trysona.sona.net.updateSosie
+import fr.trysona.sona.net.sonadumpInfo
 import fr.trysona.sona.net.userPlaylist
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
@@ -157,9 +159,12 @@ fun StatsScreen(nav: Nav) {
     var period by rememberSaveable { mutableStateOf("week") }
     var offset by rememberSaveable { mutableStateOf(0) }
     val state by load(period to offset) { SonaApi.stats(period, offset) }
+    // Serveur pas à jour ou hors saison : pas de carte.
+    val dump by load(Unit) { runCatching { SonaApi.sonadumpInfo() }.getOrNull()?.takeIf { it.available } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenHeader("Stats") { CircleButton(Icons.Rounded.Map, "Carte d'écoute", { nav.open("map") }) }
         Pills(periods, period) { period = it; offset = 0 }
+        (dump as? Load.Done)?.value?.let { d -> SonadumpEntry(d) { nav.open("recap|year|${d.offset}") } }
         Loaded(state) { r ->
             LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
@@ -323,7 +328,14 @@ fun SettingsScreen(nav: Nav) {
     val version by load(Unit) { runCatching { SonaApi.health().version }.getOrNull() }
     val qualities = listOf("lossless" to ("Lossless" to "Le fichier sans perte quand il existe"), "best" to ("Meilleure disponible" to "La meilleure qualité trouvée"), "standard" to ("Standard" to "Débit réduit, pour économiser les données"))
     var server by remember { mutableStateOf(Prefs.baseUrl) }
-    LaunchedEffectOnce { runCatching { SonaApi.settings() }.getOrNull()?.let { quality = it.quality; PlayerManager.quality = it.quality } }
+    var sosie by remember { mutableStateOf<Boolean?>(null) }
+    var sosieLocation by remember { mutableStateOf(false) }
+    // L'interrupteur suit la réponse du serveur : un échec le remet en place.
+    fun saveSosie(enabled: Boolean? = null, showLocation: Boolean? = null) = scope.launch {
+        val saved = runCatching { SonaApi.updateSosie(enabled, showLocation) }.getOrNull() ?: runCatching { SonaApi.settings() }.getOrNull()
+        saved?.let { sosie = it.sosieEnabled; sosieLocation = it.sosieShowLocation == true }
+    }
+    LaunchedEffectOnce { runCatching { SonaApi.settings() }.getOrNull()?.let { quality = it.quality; PlayerManager.quality = it.quality; sosie = it.sosieEnabled; sosieLocation = it.sosieShowLocation == true } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { BackHeader("Réglages", nav.back) }
         item {
@@ -352,6 +364,10 @@ fun SettingsScreen(nav: Nav) {
         item { SettingsTitle("Compte") }
         item { ToggleRow("Partager mon écoute avec mes amis", "Tes amis voient ce que tu écoutes en direct.", share) { share = it; scope.launch { runCatching { SonaApi.updateMe(shareListening = it) }.getOrNull()?.let(AuthManager::update) } } }
         item { ToggleRow("Envoyer mes écoutes sur Last.fm", "Chaque morceau écouté au moins à moitié est ajouté à ton profil Last.fm.", scrobble) { scrobble = it; scope.launch { runCatching { SonaApi.updateMe(scrobble = it) }.getOrNull()?.let(AuthManager::update) } } }
+        sosie?.let { on ->
+            item { ToggleRow("Trouver mon sosie musical", "Ton pourcentage de goûts en commun est comparé à d’autres utilisateurs qui ont aussi activé l’option. Jamais d’adresse, jamais ton pseudo sans ton accord.", on) { sosie = it; saveSosie(enabled = it) } }
+            if (on) item { ToggleRow("Montrer ma ville approximative à mon sosie", "Seulement à ton sosie, et seulement s’il a activé l’option lui aussi.", sosieLocation) { sosieLocation = it; saveSosie(showLocation = it) } }
+        }
         item { SettingsTitle("Lecture") }
         items(qualities) { (id, label) ->
             Row(Modifier.fillMaxWidth().clickable { quality = id; PlayerManager.quality = id; scope.launch { runCatching { SonaApi.updateSettings(quality = id) } } }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

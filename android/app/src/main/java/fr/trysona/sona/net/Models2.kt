@@ -177,4 +177,9 @@ data class NowPlayingBody(
 data class SourceBody(val source: String, @SerialName("source_id") val sourceId: String)
 
 @Serializable
-data class UserSettings(val quality: String = "best", val format: String = "auto", val autoplay: Boolean = true)
+data class UserSettings(
+    val quality: String = "best", val format: String = "auto", val autoplay: Boolean = true,
+    /** Absents si le serveur n'a pas le sosie musical. */
+    @SerialName("sosie_enabled") val sosieEnabled: Boolean? = null,
+    @SerialName("sosie_show_location") val sosieShowLocation: Boolean? = null,
+)

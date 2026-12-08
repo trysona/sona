@@ -59,6 +59,10 @@ import java.util.Calendar
 @Composable
 fun RecapScreen(period: String, offset: Int, nav: Nav) {
     val state by load(period to offset) { SonaApi.recap(period, offset) }
+    (state as? Load.Done)?.value?.let { r ->
+        val sd = r.sonadump
+        if (sd != null && r.plays > 0) { SonadumpStory(r, sd, nav.back); return }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageTitleBar("Récap", nav)
         Loaded(state) { r ->
