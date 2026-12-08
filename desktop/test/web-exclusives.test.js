@@ -8,13 +8,16 @@ const path = require("node:path");
 
 const src = fs.readFileSync(path.join(__dirname, "../../web/app.js"), "utf8").replace(/\r\n/g, "\n");
 const take = (re) => { const m = src.match(re); assert.ok(m, `introuvable dans app.js : ${re}`); return m[0]; };
-const { splitFeat, exclusiveGroups } = new Function(`
+const { splitFeat, exclusiveGroups, pnlMember } = new Function(`
+  ${take(/^const words = .*$/m)}
+  ${take(/^const PNL_NAMES = .*$/m)}
+  ${take(/^function pnlMember[\s\S]*?\n}\n/m)}
   ${take(/^const fold = .*$/m)}
   ${take(/^const FEAT_RE = .*$/m)}
   ${take(/^function splitFeat[\s\S]*?\n}\n/m)}
   ${take(/^const ARCHIVE_NAME = .*$/m)}
   ${take(/^function exclusiveGroups[\s\S]*?\n}\n/m)}
-  return { splitFeat, exclusiveGroups };
+  return { splitFeat, exclusiveGroups, pnlMember };
 `)();
 
 test("le feat se lit à part du titre", () => {
@@ -34,4 +37,10 @@ test("les exclus sont rangés par artiste ; un artiste à identités devient FEM
   assert.equal(femto.name, "FEMTOGO"); // le nom le plus fréquent
   assert.deepEqual(femto.tracks.map((x) => x.title), ["C", "A", "B"]); // identité, puis album, numéro, titre
   assert.deepEqual([groups.find((g) => g.id === "strano").archive, groups.find((g) => g.id === "strano").label], [false, "Strano"]);
+});
+
+test("PNL, Ademo et N.O.S forment un seul groupe ; un titre de DTF avec Ademo reste à DTF", () => {
+  assert.deepEqual(["PNL", "Ademo", "N.O.S", "Ademo & N.O.S", "DTF, Ademo"].map(pnlMember), ["PNL", "Ademo", "N.O.S", "PNL", null]);
+  const groups = exclusiveGroups(["PNL", "Ademo", "N.O.S", "DTF, Ademo"].map((artist) => ({ title: artist, artist })));
+  assert.deepEqual(groups.map((g) => [g.label, g.tracks.length]), [["PNL", 3], ["DTF, Ademo", 1]]);
 });
