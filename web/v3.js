@@ -128,6 +128,17 @@ function coverMix(colors) {
   return [...spots, `linear-gradient(135deg, rgb(${color(0)}), rgb(${color(1)}))`].join(", ");
 }
 
+/** Les mêmes couleurs, pour le titre en cours : elles habillent le lecteur compact. */
+function barMix(bar, url = "") {
+  if (barMix.url === url) return;
+  barMix.url = url;
+  bar.style.removeProperty("--bar-mix");
+  if (!url) return;
+  livingBg.extract(big(url, 250)).then((colors) => {
+    if (colors && barMix.url === url) bar.style.setProperty("--bar-mix", coverMix(colors));
+  });
+}
+
 // ── Historique d'écoutes, à côté de la file ──────────────────────────────
 
 let playedCache = [];

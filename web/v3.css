@@ -227,10 +227,16 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
     animation: v3-rise 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
   }
   html.desktop[data-bar="compact"] .topbar {
-    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(700px, calc(100% - 200px)); height: 70px; border-radius: 999px; overflow: hidden;
+    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(700px, calc(100% - 200px)); height: 70px; border-radius: 18px; overflow: hidden;
     grid-template-columns: 46px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 0 16px 0 12px;
   }
-  html.desktop[data-bar="compact"] .topbar .lcd .art { border-radius: 50%; }
+  html.desktop[data-bar="compact"] .topbar .lcd .art { border-radius: 10px; }
+  html.desktop[data-bar="compact"] .topbar .lcd .meta { transform: none; translate: none; margin: 0; align-self: center; }
+  /* Les couleurs du titre en cours, comme le fond des fiches : elles dérivent d'un côté à l'autre. */
+  html.desktop[data-bar="compact"] .topbar::before {
+    content: ""; display: block; position: absolute; z-index: -1; inset: -20px -35%; background: var(--bar-mix, none); opacity: 0.85; pointer-events: none;
+  }
+  html.desktop[data-bar="compact"] .topbar { --text-2: rgb(255 255 255 / 0.8); --text-3: rgb(255 255 255 / 0.65); }
   html.desktop[data-bar="compact"] .topbar .transport { grid-area: 1 / 3; margin: 0; }
   html.desktop[data-bar="compact"] .topbar .right-tools { grid-area: 1 / 4; margin: 0; }
   html.desktop[data-bar="compact"] .topbar :is(.tm, .volume input, .vol-pct, [data-act="shuffle"], [data-act="repeat"], [data-act="lyrics"], [data-act="devices"], [data-act="mini"]) { display: none; }
@@ -266,14 +272,26 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   100% { transform: translate(-3%, 6%) rotate(13deg) scale(1.05); }
 }
 
-/* ══ Menu gardé ouvert : un voile sombre derrière lui (sous Sonami) et des noms clairs ══ */
+/* ══ Menu gardé ouvert : un panneau de verre posé sur la page (sous Sonami), des noms clairs ══ */
 
 @media (min-width: 761px) {
   html.desktop[data-menu="ouvert"] .app::after {
-    content: ""; position: fixed; z-index: 28; top: 0; left: 0; bottom: var(--bar-h); width: var(--sidebar-w);
-    background: rgb(8 8 8 / 0.72); border-right: 1px solid var(--hairline); pointer-events: none;
+    content: ""; position: fixed; z-index: 28; top: 8px; left: 8px; bottom: calc(var(--bar-h) + 8px); width: calc(var(--sidebar-w) - 14px);
+    border-radius: 18px; background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); pointer-events: none;
+  }
+  /* Sur les couleurs : un reflet en haut, à peine d'ombre en bas, et une ombre portée qui le détache. */
+  html.desktop[data-menu="ouvert"] .app.has-backdrop::after {
+    background: linear-gradient(165deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05) 40%, rgb(0 0 0 / 0.14));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.22), 0 18px 50px rgb(0 0 0 / 0.28);
   }
   html.desktop[data-menu="ouvert"] .app .sb .sb-link:not(.holds, .active) { color: #c4c4c4; }
+  html.desktop[data-menu="ouvert"] .app.has-backdrop .sb .sb-link:not(.holds, .active) { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
   html.desktop[data-menu="ouvert"] .app .sb .sb-link:is(:hover, .active) { color: #fff; }
   html.desktop[data-menu="ouvert"] .app .sb :is(.sb-title, .sb-name small) { color: #9a9a9a; }
+  html.desktop[data-menu="ouvert"] .app.has-backdrop .sb :is(.sb-title, .sb-name small) { color: rgb(255 255 255 / 0.7); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html.desktop[data-bar="compact"] .topbar::before { animation: v3-slide 18s ease-in-out infinite alternate; }
+}
+@keyframes v3-slide { from { transform: translateX(-18%); } to { transform: translateX(18%); } }
