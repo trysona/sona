@@ -337,7 +337,8 @@ hébergé sur Vercel). Même compte, mêmes playlists et mêmes stats que l'app 
 Fonctions reprises de l'app : mix, radios, radio DJ et lecture automatique,
 paroles synchronisées, karaoké, Sona Connect, diffusion TV/PS5, playlists
 (création, import, visibilité, collaboratives), bibliothèque (titres,
-albums, artistes), amis et Blend, stats, défis et badges (et classements de la semaine entre amis), récaps en story,
+albums, artistes), amis et Blend, stats, défis et badges (et classements de la semaine entre amis), récaps en story
+(et [Sonadump](SONADUMP.md), le récap de l'année, avec le sosie musical),
 écoute ensemble, moments, DJ vocal, minuteur de sommeil,
 réglages et administration. Restent propres à l'app iOS : les
 téléchargements hors ligne, les widgets, les notifications et les Live
