@@ -66,6 +66,8 @@ pub fn router(state: AppState) -> Router {
         .route("/internal/relations", post(internal::relations))
         .route("/internal/friends/{uid}", get(internal::friends))
         .route("/internal/profiles", post(internal::profiles))
+        .route("/internal/sosie/state", post(internal::sosie_state))
+        .route("/internal/sosie/hello", post(internal::sosie_hello))
         .route("/internal/notify/session-invite", post(internal::notify_session_invite))
         .route("/internal/text-check", post(internal::text_check))
         .route("/internal/scrobble", post(lastfm::enqueue))

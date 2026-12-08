@@ -44,6 +44,24 @@ pub async fn friends(State(s): State<AppState>, _i: Internal, Path(uid): Path<Uu
 }
 
 #[derive(Deserialize)]
+pub struct SosieIn {
+    pub from: Uuid,
+    pub to: Uuid,
+}
+
+/// Où en est la demande anonyme entre deux sosies : none, pending ou friends.
+pub async fn sosie_state(State(s): State<AppState>, _i: Internal, Json(b): Json<SosieIn>) -> Result<Json<Value>> {
+    let state: String = sqlx::query_scalar("select public.service_sosie_state($1, $2)").bind(b.from).bind(b.to).fetch_one(&s.pool).await?;
+    Ok(Json(json!({ "state": state })))
+}
+
+/// « Lui dire coucou » : demande d'ami anonyme (mêmes blocages et quotas que les autres demandes).
+pub async fn sosie_hello(State(s): State<AppState>, _i: Internal, Json(b): Json<SosieIn>) -> Result<Json<Value>> {
+    let state: String = sqlx::query_scalar("select public.service_sosie_hello($1, $2)").bind(b.from).bind(b.to).fetch_one(&s.pool).await?;
+    Ok(Json(json!({ "state": state })))
+}
+
+#[derive(Deserialize)]
 pub struct ProfilesIn {
     pub ids: Vec<Uuid>,
 }

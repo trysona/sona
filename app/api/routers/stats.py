@@ -5,6 +5,7 @@ import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
@@ -367,7 +368,11 @@ async def get_sonadump(tz: str | None = Query(None), deps: ApiDeps = Depends(req
 @router.post("/stats/sosie/hello")
 async def sosie_hello(deps: ApiDeps = Depends(require_token)) -> dict:
     """« Lui dire coucou » : demande d'ami anonyme à mon sosie (le serveur seul sait qui c'est)."""
-    state = await sosie.say_hello(deps)
+    try:
+        state = await sosie.say_hello(deps)
+    except httpx.HTTPError as exc:  # quota d'envoi atteint ou service de comptes injoignable
+        logger.info("Coucou au sosie non envoyé : %s", exc)
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Impossible pour l'instant, réessaie plus tard.") from exc
     if state is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de sosie pour l'instant.")
     return {"state": state}

@@ -27,10 +27,10 @@ const SonaSocial = (() => {
   function requestRows(reqs) {
     const inc = reqs.filter((r) => r.direction === "in");
     const out = reqs.filter((r) => r.direction === "out");
-    return `${inc.length ? `<section class="section"><div class="section-head"><h2>Demandes reçues (${inc.length})</h2></div><div class="set-group">${inc.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username)}
-        <span class="set-text"><b>${h(r.display_name || r.username)}</b><small>@${h(r.username)} · ${since(r.created_at)}</small></span>
+    return `${inc.length ? `<section class="section"><div class="section-head"><h2>Demandes reçues (${inc.length})</h2></div><div class="set-group">${inc.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username || r.display_name)}
+        <span class="set-text"><b>${h(r.display_name || r.username)}</b><small>${r.username ? `@${h(r.username)}` : "Demande anonyme : son nom apparaît si tu acceptes"} · ${since(r.created_at)}</small></span>
         <span class="pill-row tight"><button class="btn small" data-accept="${r.id}">Accepter</button><button class="btn small ghost" data-decline="${r.id}">Refuser</button><button class="btn small ghost" data-ignore="${r.id}" title="Ignorer sans répondre">Ignorer</button></span></div>`).join("")}</div></section>` : ""}
-      ${out.length ? `<section class="section"><div class="section-head"><h2>Demandes envoyées</h2></div><div class="set-group">${out.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username)}
+      ${out.length ? `<section class="section"><div class="section-head"><h2>Demandes envoyées</h2></div><div class="set-group">${out.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username || r.display_name)}
         <span class="set-text"><b>${h(r.display_name || r.username)}</b><small>En attente · ${since(r.created_at)}</small></span><button class="btn small ghost" data-cancel="${r.id}">Annuler</button></div>`).join("")}</div></section>` : ""}`;
   }
 

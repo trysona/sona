@@ -354,7 +354,9 @@ const SonaSettings = (() => {
   // ── Notifications ────────────────────────────────────────────────────────
 
   const KIND = {
-    friend_request: (n) => ["Demande d'ami", "Quelqu'un souhaite t'ajouter. Ouvre l'onglet Amis.", "#/friends"],
+    friend_request: (n) => n.payload?.sosie
+      ? ["Ton sosie musical", "Quelqu'un qui écoute comme toi te dit coucou. Ouvre l'onglet Amis.", "#/friends"]
+      : ["Demande d'ami", "Quelqu'un souhaite t'ajouter. Ouvre l'onglet Amis.", "#/friends"],
     friend_accepted: () => ["Demande acceptée", "Vous êtes maintenant amis.", "#/friends"],
     session_invite: (n) => ["Invitation à une session d'écoute", n.payload?.code ? `Code : ${n.payload.code}` : "Un ami t'invite à écouter ensemble.", n.payload?.code ? `#/party/${n.payload.code}` : "#/party"],
     warning: (n) => ["Avertissement", n.payload?.reason || "Un modérateur t'a envoyé un avertissement.", "#/settings/account"],
