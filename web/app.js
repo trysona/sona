@@ -69,6 +69,7 @@ function applyLook() {
   root.dataset.shape = look.shape;
   root.dataset.menu = look.menu || (innerWidth >= 1200 ? "ouvert" : "rail");
   root.dataset.bar = look.bar || "plein";
+  root.dataset.game = look.game && window.sonaDesktop ? "on" : "off";
   if (typeof Sidebar !== "undefined") Sidebar.applyMode?.();
 }
 function setLook(patch) {
@@ -309,6 +310,8 @@ const icons = {
   immersive: ic("M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9h16V6zM8 19h8a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2zm4-12.1l1.15 2.45 2.45 1.15-2.45 1.15L12 14.1l-1.15-2.45L8.4 10.5l2.45-1.15z"),
   image: ic("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.500l4-4 3.500 3.500 3-3 3.500 3.500V6zm10.500 1.500a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200z"),
   barShape: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm2 8h12v2H6z"),
+  tack: ic("M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"),
+  gamepad: ic("M7.5 6h9a5.5 5.5 0 0 1 5.4 6.5l-.9 4.6a2.4 2.4 0 0 1-4.1 1.2L14.6 16H9.4l-2.3 2.3A2.4 2.4 0 0 1 3 17.1l-.9-4.6A5.5 5.5 0 0 1 7.5 6zM7 9v2H5v2h2v2h2v-2h2v-2H9V9zm8.5 1a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm2.5 2.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"),
   miniPlayer: ic("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm8 6h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"),
   clock: ic("M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a1 1 0 0 1 1 1v4.6l3.2 1.9a1 1 0 1 1-1 1.7l-3.7-2.2A1 1 0 0 1 11 12V7a1 1 0 0 1 1-1z"),
   logo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10v4M9.5 6.5v11M13.5 9v6M17.5 11v2" stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none"/></svg>`,
@@ -3576,7 +3579,7 @@ const livingBg = (() => {
   function sync() {
     const bg = $("#np .np-bg");
     const t = state.queue[state.index];
-    if (!bg || !t || !state.npOpen) return stop();
+    if (!bg || !t || !state.npOpen || look.game) return stop();
     if (!gl && !init()) return;
     if (canvas.parentNode !== bg) bg.append(canvas);
     // Le fond choisi dans le menu « Style immersif » ; « none » : la pochette floue seule.
@@ -3807,7 +3810,7 @@ const npSpectrum = (() => {
   }
   function kick() {
     if (raf) return;
-    if (npStyle() === "spectrum" && state.npOpen) raf = requestAnimationFrame(frame);
+    if (npStyle() === "spectrum" && state.npOpen && !look.game) raf = requestAnimationFrame(frame);
   }
   audio.addEventListener("play", kick);
   return { sync: kick };

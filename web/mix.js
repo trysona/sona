@@ -109,7 +109,7 @@ function mixPoint(art, event) {
 /** Branche l'effet sur la grille (les mixes ajoutés plus tard en profitent aussi). */
 function mixEffects(grid) {
   if (!grid) return;
-  const card = (e) => e.target.closest(".v3-mix");
+  const card = (e) => !look.game && e.target.closest(".v3-mix"); // mode jeu : les carrés ne bougent plus
   const inside = (e, el) => e.relatedTarget && el.contains(e.relatedTarget);
   const enter = (e) => { const el = card(e); if (el && !inside(e, el)) mixPoint($(".v3-art", el), e); };
   const leave = (e) => { const el = card(e); if (el && !inside(e, el)) { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); mixPoint($(".v3-art", el), null); } };
@@ -132,7 +132,7 @@ function mixEffects(grid) {
 /** Les autres cartes (playlists, albums) s'inclinent aussi vers la souris ; v3.css lit --rx et --ry. */
 document.addEventListener("pointermove", (e) => {
   const art = e.target.closest?.(".card .art-wrap");
-  if (!art) return;
+  if (!art || look.game) return;
   const box = art.getBoundingClientRect();
   art.style.setProperty("--ry", `${(((e.clientX - box.left) / box.width - 0.5) * 12).toFixed(1)}deg`);
   art.style.setProperty("--rx", `${((0.5 - (e.clientY - box.top) / box.height) * 12).toFixed(1)}deg`);

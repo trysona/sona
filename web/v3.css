@@ -187,14 +187,11 @@ html.desktop .hero-art.pickable:hover { filter: brightness(0.7); }
 /* ══ Fond de fiche : les couleurs de la pochette, sur toute la page jusqu'en bas, sans s'éteindre ══ */
 
 html.desktop .app.has-backdrop { background: transparent; }
-html.desktop .app.has-backdrop::before {
-  content: ""; position: fixed; inset: -180px; z-index: -1; opacity: 0.5;
-  background: var(--page-cover) center / cover no-repeat; filter: blur(90px) saturate(1.5);
-}
-/* Couleurs lues : un mélange net de taches, plutôt que l'image floutée. */
-html.desktop .app.has-backdrop.has-mix::before { inset: 0; opacity: 0.8; background: var(--page-mix); filter: none; }
-/* La barre du bas laisse passer la couleur ; floutée, pour que les titres qui défilent dessous ne se lisent pas. */
-html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(0 0 0 / 0.3); border-top-color: transparent; backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); }
+html.desktop .v3-back { position: fixed; inset: -35%; z-index: -1; opacity: 0.8; pointer-events: none; will-change: transform; animation: v3-fade 0.6s ease both; }
+html.desktop .v3-back.blur { inset: -180px; opacity: 0.5; background-size: cover; background-position: center; filter: blur(90px) saturate(1.5); }
+@keyframes v3-fade { from { opacity: 0; } }
+/* La barre du bas laisse passer un peu de couleur. Sans flou : le refaire à chaque image du fond animé coûtait cher. */
+html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(8 8 8 / 0.78); border-top-color: transparent; }
 html.desktop .app.has-backdrop .hero-glow { display: none; }
 /* Sur la couleur, le gris du menu et de la barre ne se lit plus. */
 html.desktop .app.has-backdrop :is(.sb, .topbar) { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); }
@@ -269,7 +266,7 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
 /* ══ Le fond bouge, lentement : la couche déborde largement pour que ses bords ne se voient jamais ══ */
 
 @media (prefers-reduced-motion: no-preference) {
-  html.desktop .app.has-backdrop.has-mix::before { inset: -35%; animation: v3-drift 26s ease-in-out infinite alternate; }
+  html.desktop .v3-back:not(.blur) { animation: v3-fade 0.6s ease both, v3-drift 26s ease-in-out infinite alternate; }
 }
 @keyframes v3-drift {
   0% { transform: translate(-6%, -4%) rotate(-9deg) scale(1); }
@@ -301,3 +298,26 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
 }
 @keyframes v3-slide { from { transform: translateX(-18%); } to { transform: translateX(18%); } }
 @keyframes v3-pop { from { opacity: 0; scale: 0.4; } }
+
+/* ══ Menu replié : seulement les épingles, les playlists reviennent quand il s'ouvre ══ */
+
+@media (min-width: 761px) {
+  html.desktop .sb[data-open="false"] .sb-pl-wrap { display: none; }
+}
+
+/* ══ Une vraie punaise : penchée tant qu'on n'a pas épinglé, plantée droit ensuite ══ */
+
+.v3-tack { display: inline-grid; place-items: center; rotate: 45deg; transition: rotate 0.35s cubic-bezier(0.34, 1.6, 0.5, 1); }
+.btn[data-pin][aria-pressed="true"] .v3-tack { rotate: 0deg; }
+
+/* ══ Mode jeu : rien ne bouge, rien n'est flouté ══ */
+
+html.desktop[data-game="on"] *, html.desktop[data-game="on"] *::before, html.desktop[data-game="on"] *::after {
+  animation: none !important; transition: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+html.desktop[data-game="on"] :is(.v3-back, .v3-burst, .ambient, canvas.v3-sonami) { display: none !important; }
+html.desktop[data-game="on"] .topbar::before { display: none !important; }
+
+/* Le message ne tombe pas sur le lecteur compact. */
+@media (min-width: 761px) { html.desktop[data-bar="compact"] .toast { bottom: 100px; } }
+.v3-tack .icon { width: 18px; height: 18px; }

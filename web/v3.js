@@ -2,7 +2,7 @@
    onglets qui glissent et forme du lecteur. Utilise les fonctions d'app.js au moment de l'appel. */
 "use strict";
 
-const calmMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const calmMotion = () => !!look.game || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ── Épingles : jusqu'à 5 fiches gardées dans le menu (sur ce PC, par compte) ──
 
@@ -44,7 +44,7 @@ function pinButton(content) {
   const paint = () => {
     const on = pinList().some((p) => p.href === href);
     button.setAttribute("aria-pressed", String(on));
-    button.innerHTML = `${icons.pin} ${on ? "Épinglé" : "Épingler"}`;
+    button.innerHTML = `<span class="v3-tack">${icons.tack}</span> ${on ? "Épinglé" : "Épingler"}`;
   };
   button.onclick = () => {
     const next = pinsToggled(pinList(), pin);
@@ -97,19 +97,26 @@ async function removePlaylistCover(p) {
 function pageBackdrop(content) {
   const app = $(".app");
   if (!app || !desktop) return;
-  const art = /^#\/(album|dplaylist|playlist|artist|xrelease|mix|smart)\//.test(location.hash) && $(".hero-art", content);
+  const art = !look.game && /^#\/(album|dplaylist|playlist|artist|xrelease|mix|smart)\//.test(location.hash) && $(".hero-art", content);
   const src = art && (art.matches("img") ? art : $("img", art))?.getAttribute("src");
-  const shown = !!src && src !== BLANK;
-  app.classList.toggle("has-backdrop", shown);
-  app.classList.remove("has-mix");
-  if (!shown) return;
-  app.style.setProperty("--page-cover", `url(${JSON.stringify(big(src, 1000))})`);
-  const wanted = (pageBackdrop.src = src);
-  // Pochette illisible (pas de CORS) : on garde son flou.
+  if (!src || src === BLANK) {
+    pageBackdrop.src = "";
+    app.classList.remove("has-backdrop");
+    $$(".v3-back", app).forEach((l) => l.remove());
+    return;
+  }
+  if (pageBackdrop.src === src && $(".v3-back", app)) return;
+  pageBackdrop.src = src;
+  // La nouvelle couche n'arrive qu'une fois ses couleurs prêtes et se fond sur l'ancienne : aucun saut entre deux fiches.
   livingBg.extract(big(src, 250)).then((colors) => {
-    if (!colors || pageBackdrop.src !== wanted || !app.classList.contains("has-backdrop")) return;
-    app.style.setProperty("--page-mix", coverMix(colors));
-    app.classList.add("has-mix");
+    if (pageBackdrop.src !== src) return;
+    const layer = document.createElement("div");
+    layer.className = colors ? "v3-back" : "v3-back blur"; // pochette illisible (pas de CORS) : son image floutée
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.backgroundImage = colors ? coverMix(colors) : `url(${JSON.stringify(big(src, 250))})`;
+    app.append(layer);
+    app.classList.add("has-backdrop");
+    setTimeout(() => $$(".v3-back", app).slice(0, -1).forEach((l) => l.remove()), 700);
   });
 }
 
@@ -206,4 +213,13 @@ function barShapeSheet() {
     icon: icons.miniPlayer, label, sub, checked: (look.bar || "plein") === id,
     run: () => { setLook({ bar: id }); dispatchEvent(new Event("resize")); },
   })));
+}
+
+// ── Mode jeu : tout ce qui bouge ou se calcule en continu s'arrête ───────
+
+function toggleGameMode() {
+  setLook({ game: !look.game });
+  pageBackdrop($("#content"));
+  livingBg.sync();
+  toast(look.game ? "Mode jeu : animations coupées" : "Mode jeu désactivé");
 }

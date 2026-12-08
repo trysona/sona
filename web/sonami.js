@@ -271,6 +271,12 @@ function sonamiStart() {
   };
   const frame = (now) => {
     if (!canvas.isConnected) return hold(null);
+    // Mode jeu : plus aucun calcul ni dessin, on repasse voir deux fois par seconde.
+    if (look.game) {
+      canvas.hidden = true;
+      hold(null);
+      return setTimeout(() => requestAnimationFrame(frame), 500);
+    }
     requestAnimationFrame(frame);
     const dt = (now - last) / 1000;
     last = now;

@@ -365,6 +365,7 @@ const Sidebar = (() => {
 
   function moreMenu() {
     const items = [
+      desktop && { icon: icons.gamepad, label: "Mode jeu", sub: "Coupe les animations pour de meilleures performances", checked: !!look.game, run: toggleGameMode },
       { icon: icons.sparkles, label: "Exclus", run: () => go("#/exclusives") },
       { icon: icons.devices, label: "Appareils", sub: "Tes PC enregistrés", run: () => go("#/devices") },
       { icon: icons.clock, label: "Écoutes récentes", run: () => go("#/recent") },
