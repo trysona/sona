@@ -277,7 +277,7 @@ struct UserPlaylistView: View {
 
     private func syncLine(_ playlist: UserPlaylist, origin: String) -> String {
         // Le serveur date à la microseconde : `relative` ne lit que les secondes.
-        guard playlist.canSync, let raw = playlist.syncedAt else { return "Importée de \(origin)" }
+        guard playlist.canSync || playlist.origin == "apple", let raw = playlist.syncedAt else { return "Importée de \(origin)" }
         let ago = relative(raw.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
         return ago.isEmpty ? "Importée de \(origin)" : "Synchronisée avec \(origin) \(ago)"
     }

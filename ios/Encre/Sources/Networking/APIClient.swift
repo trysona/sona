@@ -533,9 +533,10 @@ final class APIClient {
 
     /// Lance l'import (en tâche de fond côté serveur) : la playlist revient
     /// tout de suite, `importStatus == "importing"`, à suivre jusqu'à la fin.
-    func importPlaylist(url: String) async throws -> UserPlaylist {
-        struct Body: Encodable { let url: String }
-        let data = try encode(Body(url: url))
+    /// `url` : un lien, ou le contenu d'un fichier Exportify (`name` : celui du fichier).
+    func importPlaylist(url: String, name: String? = nil) async throws -> UserPlaylist {
+        struct Body: Encodable { let url: String; let name: String? }
+        let data = try encode(Body(url: url, name: name))
         return try await send(try request("/me/playlists/import", method: "POST", bodyData: data))
     }
 
@@ -606,9 +607,10 @@ final class APIClient {
     }
 
     /// Playlist lue dans la bibliothèque Musique de l'iPhone (liste complète).
-    func importDevicePlaylist(name: String, tracks: [DeviceTrack]) async throws -> UserPlaylist {
-        struct Body: Encodable { let name: String; let tracks: [DeviceTrack] }
-        let data = try encode(Body(name: name, tracks: tracks))
+    /// `updating` : met à jour cette playlist Sona au lieu d'en créer une.
+    func importDevicePlaylist(name: String, tracks: [DeviceTrack], updating: Int? = nil, applePlaylistId: String? = nil) async throws -> UserPlaylist {
+        struct Body: Encodable { let name: String; let tracks: [DeviceTrack]; let playlist_id: Int?; let apple_playlist_id: String? }
+        let data = try encode(Body(name: name, tracks: tracks, playlist_id: updating, apple_playlist_id: applePlaylistId))
         return try await send(try request("/me/playlists/import-tracks", method: "POST", bodyData: data))
     }
 

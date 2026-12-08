@@ -3,21 +3,13 @@ import SwiftUI
 
 /// Import d'une playlist depuis la bibliothèque Musique de l'iPhone : la
 /// liste complète (la page web publique d'Apple Music s'arrête à 300
-/// titres), sans lien à partager. Il faut que la playlist soit dans la
+/// titres), sans lien à partager, et tenue à jour ensuite. Il faut que la playlist soit dans la
 /// bibliothèque (synchronisation de la bibliothèque activée dans Musique).
 struct DeviceLibraryImportView: View {
     var onStarted: (UserPlaylist) -> Void
 
-    private struct DevicePlaylist: Identifiable {
-        let id: UInt64
-        let name: String
-        let count: Int
-        let artwork: UIImage?
-        let tracks: [DeviceTrack]
-    }
-
     @State private var authorization = MPMediaLibrary.authorizationStatus()
-    @State private var playlists: [DevicePlaylist] = []
+    @State private var playlists: [DeviceLibrary.Playlist] = []
     @State private var isLoading = false
     @State private var sendingId: UInt64?
     @State private var errorMessage: String?
@@ -38,7 +30,7 @@ struct DeviceLibraryImportView: View {
                     Button { Task { await send(playlist) } } label: {
                         HStack(spacing: 14) {
                             Group {
-                                if let artwork = playlist.artwork {
+                                if let artwork = playlist.collection.items.first?.artwork?.image(at: CGSize(width: 104, height: 104)) {
                                     Image(uiImage: artwork).resizable().scaledToFill()
                                 } else {
                                     Image(systemName: "music.note.list")
@@ -52,13 +44,13 @@ struct DeviceLibraryImportView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                                Text("\(playlist.count) titres").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+                                Text("\(playlist.tracks.count) titres").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
                             }
                             Spacer()
                             if sendingId == playlist.id { ProgressView().tint(.white) }
                         }
                     }
-                    .disabled(sendingId != nil || playlist.tracks.isEmpty)
+                    .disabled(sendingId != nil)
                     .listRowBackground(Color.clear)
                 }
             case .notDetermined:
@@ -100,29 +92,17 @@ struct DeviceLibraryImportView: View {
     private func loadPlaylists() {
         isLoading = true
         defer { isLoading = false }
-        let collections = (MPMediaQuery.playlists().collections as? [MPMediaPlaylist]) ?? []
-        playlists = collections.compactMap { collection in
-            let tracks = collection.items.compactMap { item -> DeviceTrack? in
-                guard let title = item.title, !title.isEmpty, let artist = item.artist, !artist.isEmpty else { return nil }
-                let storeId = item.playbackStoreID
-                return DeviceTrack(
-                    title: title, artist: artist, album: item.albumTitle,
-                    durationSeconds: item.playbackDuration > 0 ? Int(item.playbackDuration) : nil,
-                    appleId: storeId.isEmpty || storeId == "0" ? nil : storeId
-                )
-            }
-            guard !tracks.isEmpty else { return nil }
-            let name = collection.name ?? "Playlist"
-            let artwork = collection.items.first?.artwork?.image(at: CGSize(width: 104, height: 104))
-            return DevicePlaylist(id: collection.persistentID, name: name, count: tracks.count, artwork: artwork, tracks: tracks)
-        }
+        playlists = DeviceLibrary.playlists()
     }
 
-    private func send(_ playlist: DevicePlaylist) async {
+    private func send(_ playlist: DeviceLibrary.Playlist) async {
         sendingId = playlist.id
         errorMessage = nil
         do {
-            let started = try await APIClient.shared.importDevicePlaylist(name: playlist.name, tracks: playlist.tracks)
+            let started = try await APIClient.shared.importDevicePlaylist(
+                name: playlist.name, tracks: playlist.tracks, applePlaylistId: playlist.collection.cloudGlobalID
+            )
+            DeviceLibrary.remember(playlist, as: started.id)
             onStarted(started)
         } catch {
             errorMessage = error.localizedDescription

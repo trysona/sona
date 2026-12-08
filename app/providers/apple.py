@@ -130,6 +130,19 @@ def _playlist_name(page: str) -> str:
     return name.strip() or "Playlist Apple Music"
 
 
+def _header_cover(page: str) -> str | None:
+    """Pochette carrée de la playlist (en-tête de la page) : `og:image` n'est
+    que la bannière 1200×630 des aperçus de lien."""
+    for document in script_json(page, script_id="serialized-server-data"):
+        for d in walk(document):
+            if d.get("itemKind") == "containerDetailHeaderLockup":
+                for item in d.get("items") or []:
+                    url = _artwork_template(item.get("artwork"))
+                    if url:
+                        return url
+    return None
+
+
 def parse_playlist_page(page: str) -> tuple[ExternalPlaylist, list[str]]:
     """Playlist lue dans la page publique d'Apple Music.
 
@@ -172,7 +185,7 @@ def parse_playlist_page(page: str) -> tuple[ExternalPlaylist, list[str]]:
     playlist = ExternalPlaylist(
         name=_playlist_name(page),
         description=meta_content(page, "og:description"),
-        cover_url=meta_content(page, "og:image"),
+        cover_url=_header_cover(page) or meta_content(page, "og:image"),
         tracks=tracks[:PLAYLIST_MAX_TRACKS],
     )
     return playlist, ids[:PLAYLIST_MAX_TRACKS]
@@ -351,6 +364,18 @@ class AppleMusicClient:
                 if r.get("wrapperType") == "track" and r.get("trackId"):
                     found[str(r["trackId"])] = _track_from_json(r)
         return [found[i] for i in track_ids if i in found]
+
+    async def playlist_cover(self, playlist_id: str) -> str | None:
+        """Pochette d'une playlist publiée, d'après son identifiant (`pl.…`).
+        Une playlist privée n'a pas de page : None."""
+        try:
+            resp = await self._client.get(
+                f"https://music.apple.com/fr/playlist/_/{playlist_id}", headers=BROWSER_HEADERS, follow_redirects=True
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError:
+            return None
+        return _header_cover(resp.text)
 
     async def get_playlist(self, url: str) -> ExternalPlaylist:
         """Playlist publique Apple Music, depuis l'URL de sa page."""

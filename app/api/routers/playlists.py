@@ -125,7 +125,7 @@ async def import_playlist(payload: PlaylistImportRequest, deps: ApiDeps = Depend
     """Lance l'import en tâche de fond ; l'app suit ensuite la playlist
     (`import_status`, `import_done` / `import_total`) jusqu'à « done »."""
     try:
-        playlist_id = await playlist_import.start_import(deps, deps.user_id, payload.url)
+        playlist_id = await playlist_import.start_import(deps, deps.user_id, payload.url, payload.name)
     except playlist_import.PlaylistImportError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(deps, await _owned(deps, playlist_id))
@@ -225,7 +225,10 @@ async def import_tracks(payload: PlaylistImportTracksRequest, deps: ApiDeps = De
         for t in payload.tracks
     ]
     try:
-        playlist_id = await playlist_import.start_import_from_tracks(deps, deps.user_id, payload.name.strip(), tracks)
+        playlist_id = await playlist_import.start_import_from_tracks(
+            deps, deps.user_id, payload.name.strip(), tracks,
+            playlist_id=payload.playlist_id, apple_playlist_id=payload.apple_playlist_id,
+        )
     except playlist_import.PlaylistImportError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(deps, await _owned(deps, playlist_id))

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// « Ajouter à une playlist… » : action disponible partout où un écran peut
 /// présenter la feuille de choix (voir `RootTabView`, `FullPlayerView`).
@@ -197,6 +198,7 @@ struct ImportPlaylistSheet: View {
     @State private var link = ""
     @State private var isSending = false
     @State private var errorMessage: String?
+    @State private var pickingFile = false
 
     var body: some View {
         NavigationStack {
@@ -230,6 +232,15 @@ struct ImportPlaylistSheet: View {
                     Task { await start() }
                 }
                 .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                // Spotify ne donne que 100 titres par lien : le fichier d'Exportify les a tous.
+                Button("Spotify, plus de 100 titres : importer un fichier exportify.app (.csv)") { pickingFile = true }
+                    .font(Typo.caption)
+                    .foregroundStyle(Tone.secondary)
+                    .disabled(isSending)
+                    .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.commaSeparatedText]) { picked in
+                        if case .success(let file) = picked { Task { await start(file: file) } }
+                    }
 
                 // Apple Music : la page web publique s'arrête à 300 titres ;
                 // la bibliothèque de l'iPhone, elle, donne tout.
@@ -272,11 +283,19 @@ struct ImportPlaylistSheet: View {
         .presentationDetents([.large])
     }
 
-    private func start() async {
+    private func start(file: URL? = nil) async {
         isSending = true
         errorMessage = nil
         do {
-            let playlist = try await APIClient.shared.importPlaylist(url: link.trimmingCharacters(in: .whitespacesAndNewlines))
+            var text = link.trimmingCharacters(in: .whitespacesAndNewlines)
+            var name: String?
+            if let file {
+                let scoped = file.startAccessingSecurityScopedResource()
+                defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+                text = try String(contentsOf: file, encoding: .utf8)
+                name = file.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
+            }
+            let playlist = try await APIClient.shared.importPlaylist(url: text, name: name)
             dismiss()
             onStarted(playlist)
         } catch {
