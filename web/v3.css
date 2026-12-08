@@ -1,0 +1,352 @@
+/* L'application Windows en « v3 » : noir, gris, blanc, Bricolage, menu plat et lecteur sur toute la largeur.
+   Mesures de desktop-native/ui (theme.slint, chrome.slint). Chargée après desktop.css, seulement dans l'application. */
+
+html.desktop {
+  --font: "Bricolage", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --canvas: #0a0a0a; --bg: #0a0a0a; --bg-elevated: #151515; --text: #f5f5f5; --text-2: #8f8f8f; --text-3: #6e6e6e;
+  --hairline: #262626; --fill: #141414; --fill-strong: #1f1f1f; --g-tint: #0a0a0a;
+  --r-panel: 8px; --r-card: 6px; --r-art: 6px; --r-ctl: 6px;
+  --gap: 0px; --bar-h: 72px; --sb-rail: 84px; --sb-gap: 0px;
+}
+html.desktop body { font-family: var(--font); background: var(--bg); }
+html.desktop :is(.ambient, .content-glow, .sb-bridge, .sb-glow, .page .hero-glow) { display: none !important; }
+html.desktop .app { padding: 0; gap: 0; background: var(--bg); }
+html.desktop .content { margin: 0; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
+html.desktop .page-title { font-weight: 800; letter-spacing: -0.05em; font-size: clamp(40px, 4.6vw, 72px); }
+html.desktop .page .section-head h2 { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; }
+
+/* La fenêtre n'a pas de cadre : la bande du haut la déplace, ses boutons sont à droite. */
+html.desktop .drag-top { height: 28px; right: 138px; }
+html.desktop .wctl { top: 6px; right: 6px; gap: 0; }
+html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; background: none; box-shadow: none; }
+
+@media (min-width: 761px) {
+  /* ── Menu : une colonne plate, la page active sur un carré gris ── */
+  html.desktop .sb { top: 0; bottom: var(--bar-h); left: 0; padding: 12px 19px; background: transparent; border-radius: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0); }
+  html.desktop .sb-face { inset: 0; border-radius: 0; background: transparent; clip-path: none; }
+  html.desktop .sb[data-open="true"] { clip-path: inset(0); background: var(--bg); box-shadow: 1px 0 0 var(--hairline); }
+  html.desktop .sb-scroll { margin: 0 -19px; padding-left: 19px; padding-right: 19px; }
+  html.desktop .sb-link, html.desktop .sb-profile { height: 46px; margin-bottom: 1px; border-radius: 12px; clip-path: inset(0 calc(100% - 46px) 0 0 round 12px); }
+  html.desktop .sb[data-open="true"] :is(.sb-link, .sb-profile) { clip-path: inset(0 round 12px); }
+  html.desktop .sb-ico { width: 46px; height: 46px; }
+  html.desktop .sb-ico .icon { width: 21px; height: 21px; }
+  html.desktop .sb .sb-link { color: #7a7a7a; }
+  html.desktop .sb .sb-link:hover { color: var(--text); background: var(--fill); }
+  html.desktop .sb .sb-link.active { background: var(--fill-strong); color: var(--text); }
+  html.desktop .sb[data-liquid="on"] .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: transparent; color: var(--text); }
+  /* Sonami rangée dans l'icône : celle-ci passe en noir, sans fond, pour rester lisible sur le chrome. */
+  /* Seulement tant qu'on la voit : un menu ouvert au survol la recouvre, l'icône et le carré gris reviennent. */
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.active.holds { background: transparent; }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  /* Le chrome de Sonami est sombre en bas : une pastille blanche sous l'icône la garde lisible. */
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { position: relative; isolation: isolate; text-shadow: none; }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico::before {
+    content: ""; position: absolute; z-index: -1; inset: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0a0a0a, 0 3px 10px rgb(0 0 0 / 0.45); animation: v3-pop 0.25s cubic-bezier(0.34, 1.6, 0.5, 1) backwards;
+  }
+  /* Ouvert au survol, il passe par-dessus la page : une ombre le détache (le rognage la laisse dépasser). */
+  html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75); }
+  /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
+  html.desktop[data-menu="ouvert"] .sb[data-open="true"] { background: transparent; box-shadow: none; }
+  /* Sections : un trait quand le menu est replié, leur nom quand il est ouvert. Hauteur fixe : rien ne bouge. */
+  html.desktop .sb-title { height: 26px; padding: 0 12px 5px; }
+  html.desktop .sb-title::after { left: 10px; bottom: 12px; width: 26px; background: var(--hairline); }
+  html.desktop .content { margin-left: 0; }
+  html.desktop .page { padding: 40px 48px calc(var(--bar-h) + 40px) 24px; max-width: 1600px; }
+
+  /* ── Lecteur : pleine largeur en bas — titre, commandes, progression, outils ── */
+  html.desktop .topbar, html.desktop.drawer-open .topbar {
+    left: 0; right: 0; bottom: 0; width: auto; height: var(--bar-h); transform: none; z-index: 25;
+    display: grid; grid-template-columns: 46px minmax(0, 238px) auto auto minmax(60px, 1fr) auto auto; grid-template-rows: 100%;
+    column-gap: 12px; align-items: center; padding: 0 18px 0 19px;
+    background: var(--bg); border: 0; border-top: 1px solid var(--hairline); border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html.desktop .topbar > * { grid-row: 1; }
+  html.desktop .topbar .grip { display: none; }
+  html.desktop .topbar .lcd { display: contents; }
+  html.desktop .topbar .lcd .art { grid-area: 1 / 1; width: 46px; height: 46px; border-radius: 5px; }
+  html.desktop .topbar .lcd .meta { grid-area: 1 / 2; min-width: 0; text-align: left; }
+  html.desktop .topbar .lcd .meta :is(.t, .a) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.desktop .topbar .lcd.idle > span { grid-area: 1 / 1; color: var(--text-3); text-align: center; }
+  html.desktop .topbar .transport { grid-area: 1 / 3; margin: 0 8px; }
+  html.desktop .topbar .lcd .tm { position: static; opacity: 1; font-size: 12px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  html.desktop .topbar .tm.cur { grid-area: 1 / 4; }
+  html.desktop .topbar .lcd .progress { grid-area: 1 / 5; position: relative; inset: auto; width: 100%; height: 3px; border-radius: 2px; background: var(--hairline); }
+  html.desktop .topbar .lcd .progress::before { content: ""; position: absolute; inset: -8px 0; }
+  html.desktop .topbar .lcd .progress .fill { background: var(--text); }
+  html.desktop .topbar .tm.rem { grid-area: 1 / 6; }
+  html.desktop .topbar .right-tools { grid-area: 1 / 7; margin-left: 8px; }
+  html.desktop .topbar .tbtn.big, html.desktop .topbar .tbtn.big:hover { width: 40px; height: 40px; font-size: 20px; background: var(--text); color: var(--bg); filter: none; }
+  html.desktop .topbar .volume { width: 130px; }
+  html.desktop .topbar .vol-pct { display: none; }
+  html.desktop .drawer { bottom: var(--bar-h); }
+
+  canvas.v3-sonami { position: fixed; z-index: 29; top: 0; left: 0; image-rendering: pixelated; pointer-events: none; }
+  canvas.v3-sonami[hidden] { display: none; }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  html.desktop .topbar, html.desktop.drawer-open .topbar { grid-template-columns: 46px minmax(0, 170px) auto 0 minmax(40px, 1fr) 0 auto; column-gap: 8px; }
+  html.desktop .topbar .tm { display: none; }
+  html.desktop .topbar .volume { width: 80px; }
+}
+
+/* ══ Mouvement et finitions ═══════════════════════════════════════════════ */
+
+@media (min-width: 761px) {
+  /* La page active : un carré gris qui glisse d'une entrée à l'autre (en s'étirant, voir sidebar.js), marqué d'un trait blanc. */
+  html.desktop .sb-liquid { left: 19px; width: 46px; }
+  html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 38px); }
+  html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 12px; }
+  html.desktop .sb-liquid i::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--text); }
+  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
+  /* Au survol, rien ne se déplace dans le menu : seul le clic enfonce un peu l'icône. */
+  html.desktop .sb-ico .icon { transition: transform 0.2s; }
+  html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.88); }
+  /* Playlists en noir et blanc, comme les mixes : la couleur revient au survol et sur celle qu'on regarde. */
+  html.desktop .sb-pl .thumb { border-radius: 6px; filter: grayscale(1); transition: filter 0.25s; }
+  html.desktop .sb-pl .sb-link:is(:hover, .active) .thumb { filter: none; }
+
+  /* Lecteur : la barre s'épaissit sous la souris et montre sa poignée. */
+  html.desktop .topbar .lcd .art { cursor: pointer; transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
+  html.desktop .topbar .lcd .art:hover { transform: translateY(-5px) scale(1.2); box-shadow: 0 10px 24px rgb(0 0 0 / 0.7); }
+  html.desktop .topbar .lcd .progress { cursor: pointer; transition: height 0.15s; }
+  html.desktop .topbar .lcd .progress:hover { height: 6px; }
+  html.desktop .topbar .lcd .progress .fill { position: relative; }
+  html.desktop .topbar .lcd .progress .fill::after { content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 3px; background: var(--text); transform: scale(0); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+  html.desktop .topbar .lcd .progress:hover .fill::after { transform: scale(1) rotate(45deg); }
+  html.desktop .topbar .tbtn { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.8), background 0.18s, color 0.18s; }
+  html.desktop .topbar .tbtn:hover { transform: scale(1.14); }
+  html.desktop .topbar .tbtn:active { transform: scale(0.86); }
+}
+
+/* Onglets et pastilles : mêmes angles que le reste. */
+html.desktop :is(.segmented, .segmented a, .segmented button, .chip, .shelf-nav button) { border-radius: 6px; }
+
+/* Cartes (playlists, albums, artistes) : elles se soulèvent et s'inclinent vers la souris (mix.js). */
+html.desktop .page .card .art-wrap { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.25s; }
+html.desktop .page .card:not(.round):hover .art-wrap { transform: perspective(600px) translateY(-6px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.04); box-shadow: 0 20px 36px rgb(0 0 0 / 0.6); }
+html.desktop .page .card.round:hover .art-wrap { transform: translateY(-6px) scale(1.05); }
+
+/* Listes : la ligne s'éclaire, la pochette grossit. */
+html.desktop .v3-row { margin: -6px -8px; padding: 6px 8px; border-radius: 8px; transition: background 0.15s; }
+html.desktop .v3-row:hover { background: var(--fill-strong); }
+html.desktop .v3-row:hover b { text-decoration: none; }
+html.desktop :is(.v3-row, .tr) img { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.8); }
+html.desktop :is(.v3-row, .tr):hover img { transform: scale(1.14); }
+html.desktop :is(.btn, .v3-solid, .v3-outline) { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.8), background 0.18s, border-color 0.18s; }
+html.desktop :is(.btn, .v3-solid, .v3-outline):hover { transform: translateY(-2px); }
+html.desktop :is(.btn, .v3-solid, .v3-outline):active { transform: scale(0.95); }
+
+/* Arrivée d'une page : ses blocs montent l'un après l'autre, puis les mixes un à un. */
+@keyframes v3-rise { from { opacity: 0; translate: 0 22px; } }
+html.desktop .page:not(.no-enter) > :not(.v3), html.desktop .page:not(.no-enter) > .v3 > *, html.desktop .v3-mix { animation: v3-rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+html.desktop .page > :nth-child(2), html.desktop .v3 > :nth-child(2) { animation-delay: 60ms; }
+html.desktop .page > :nth-child(3), html.desktop .v3 > :nth-child(3) { animation-delay: 120ms; }
+html.desktop .page > :nth-child(4), html.desktop .v3 > :nth-child(4) { animation-delay: 180ms; }
+html.desktop .page > :nth-child(n+5), html.desktop .v3 > :nth-child(n+5) { animation-delay: 240ms; }
+html.desktop .v3-mix:nth-child(2) { animation-delay: 45ms; } html.desktop .v3-mix:nth-child(3) { animation-delay: 90ms; }
+html.desktop .v3-mix:nth-child(4) { animation-delay: 135ms; } html.desktop .v3-mix:nth-child(5) { animation-delay: 180ms; }
+html.desktop .v3-mix:nth-child(6) { animation-delay: 225ms; } html.desktop .v3-mix:nth-child(7) { animation-delay: 270ms; }
+html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.desktop :is(.page > *, .v3 > *, .v3-mix) { animation: none !important; }
+  html.desktop :is(.sb-ico .icon, .sb-pl .thumb, .topbar .tbtn, .topbar .art, .card .art-wrap, .v3-row img, .tr img, .btn, .sb-liquid) { transition: none !important; transform: none !important; }
+}
+
+/* ══ Menus (feuilles d'actions) : l'icône à gauche dans sa case, les lignes arrivent l'une après l'autre ══ */
+
+@media (min-width: 761px) {
+  html.desktop .sheet { width: min(430px, 92vw); padding: 10px 10px 12px; background: #101010; border-radius: 16px; }
+  html.desktop .sheet-title { margin: 8px 10px 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  html.desktop .sheet .menu { gap: 2px; }
+  html.desktop .sheet .menu-item { grid-template-columns: 40px 1fr auto; gap: 14px; padding: 8px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; transition: background 0.15s; }
+  html.desktop .sheet .menu-item:is(:hover, :focus-visible) { background: var(--fill-strong); }
+  html.desktop .sheet .menu-item :is(.mi-icon, .mi-text, .mi-check) { order: 0; }
+  html.desktop .sheet .mi-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--fill); font-size: 19px; transition: background 0.15s, color 0.15s, scale 0.25s cubic-bezier(0.34, 1.6, 0.5, 1); }
+  html.desktop .sheet .menu-item:is(:hover, :focus-visible) .mi-icon { background: #fff; color: #0a0a0a; scale: 1.06; }
+  html.desktop .sheet .menu-item:active .mi-icon { scale: 0.92; }
+  html.desktop .sheet .menu-item.danger:is(:hover, :focus-visible) .mi-icon { background: #ff453a; color: #fff; }
+  html.desktop .sheet .mi-sub { font-weight: 500; }
+  html.desktop .sheet .mi-check { color: var(--text); margin-right: 6px; }
+  html.desktop .sheet-wrap.open .menu-item { animation: v3-rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(2) { animation-delay: 30ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(3) { animation-delay: 60ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(4) { animation-delay: 90ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(5) { animation-delay: 120ms; }
+  html.desktop .sheet-wrap.open .menu-item:nth-child(n + 6) { animation-delay: 150ms; }
+}
+
+/* ══ Épingles ══ */
+
+html.desktop .sb-pins .thumb.round { border-radius: 50%; }
+html.desktop .btn[data-pin][aria-pressed="true"] { background: var(--text); color: var(--bg); }
+html.desktop .hero-art.pickable { cursor: pointer; transition: filter 0.2s; }
+html.desktop .hero-art.pickable:hover { filter: brightness(0.7); }
+
+/* ══ Fond de fiche : les couleurs de la pochette, sur toute la page jusqu'en bas, sans s'éteindre ══ */
+
+html.desktop .app.has-backdrop { background: transparent; }
+html.desktop .v3-back { position: fixed; inset: -35%; z-index: -1; opacity: 0.8; pointer-events: none; will-change: transform; animation: v3-fade 0.6s ease both; }
+html.desktop .v3-back.blur { inset: -180px; opacity: 0.5; background-size: cover; background-position: center; filter: blur(90px) saturate(1.5); }
+@keyframes v3-fade { from { opacity: 0; } }
+/* La barre du bas laisse passer un peu de couleur. Sans flou : le refaire à chaque image du fond animé coûtait cher. */
+html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(8 8 8 / 0.78); border-top-color: transparent; }
+html.desktop .app.has-backdrop .hero-glow { display: none; }
+/* Sur la couleur, le gris du menu et de la barre ne se lit plus. */
+html.desktop .app.has-backdrop :is(.sb, .topbar) { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); }
+html.desktop .app.has-backdrop .sb[data-open="false"] .sb-link:not(.holds) { color: rgb(255 255 255 / 0.72); }
+html.desktop .app.has-backdrop .content { --text-2: rgb(255 255 255 / 0.78); --text-3: rgb(255 255 255 / 0.62); background: transparent; }
+
+/* ══ File : bascule À suivre / Historique ══ */
+
+html.desktop .q-switch { display: flex; gap: 4px; margin: 0 0 14px; }
+html.desktop .q-switch button { padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--text-2); background: var(--fill); transition: background 0.2s, color 0.2s; }
+html.desktop .q-switch button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+html.desktop .queue .qd { font-variant-numeric: tabular-nums; }
+
+/* ══ Onglets : une pastille blanche qui glisse (voir slideTabs) ══ */
+
+html.desktop :is(.np-tabs, .drawer-tabs) { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: 999px; }
+html.desktop :is(.np-tabs, .drawer-tabs)::before {
+  content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3);
+  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%));
+}
+html.desktop :is(.np-tabs, .drawer-tabs) button { border-radius: 999px; background: transparent; box-shadow: none; transition: color 0.25s, scale 0.2s; }
+html.desktop :is(.np-tabs, .drawer-tabs) button:hover:not(.on) { color: #fff; }
+html.desktop :is(.np-tabs, .drawer-tabs) button:active { scale: 0.94; }
+html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; color: #000; box-shadow: none; }
+
+/* ══ Forme du lecteur : « compact » (au milieu) et « carte » (en bas à droite) ══ */
+
+@media (min-width: 761px) {
+  html.desktop[data-bar="compact"], html.desktop[data-bar="carte"] { --bar-h: 0px; }
+  html.desktop[data-bar="compact"] .page { padding-bottom: 130px; }
+  html.desktop[data-bar="carte"] .page { padding-right: 344px; }
+
+  html.desktop[data-bar="compact"] .topbar, html.desktop[data-bar="carte"] .topbar {
+    border: 1px solid var(--hairline); background: #101010; box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
+    animation: v3-rise 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+  html.desktop[data-bar="compact"] .topbar {
+    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(700px, calc(100% - 200px)); height: 70px; border-radius: 18px; overflow: hidden;
+    grid-template-columns: 46px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 0 16px 0 12px;
+  }
+  html.desktop[data-bar="compact"] .topbar .lcd .art { border-radius: 10px; }
+  html.desktop[data-bar="compact"] .topbar .lcd .meta { transform: none; translate: none; margin: 0; align-self: center; }
+  /* Les couleurs du titre en cours, comme le fond des fiches : elles dérivent d'un côté à l'autre. */
+  html.desktop[data-bar="compact"] .topbar::before {
+    content: ""; display: block; position: absolute; z-index: -1; inset: -20px -35%; background: var(--bar-mix, none); opacity: 0.85; pointer-events: none;
+  }
+  html.desktop[data-bar="compact"] .topbar { --text-2: rgb(255 255 255 / 0.8); --text-3: rgb(255 255 255 / 0.65); }
+  html.desktop[data-bar="compact"] .topbar .transport { grid-area: 1 / 3; margin: 0; }
+  html.desktop[data-bar="compact"] .topbar .right-tools { grid-area: 1 / 4; margin: 0; }
+  html.desktop[data-bar="compact"] .topbar :is(.tm, .volume input, .vol-pct, [data-act="shuffle"], [data-act="repeat"], [data-act="lyrics"], [data-act="devices"], [data-act="mini"]) { display: none; }
+  html.desktop[data-bar="compact"] .topbar .volume { width: auto; }
+  html.desktop[data-bar="compact"] .topbar .lcd .progress { position: absolute; left: 36px; right: 36px; bottom: 0; width: auto; }
+
+  html.desktop[data-bar="carte"] .topbar {
+    left: auto; right: 16px; bottom: 16px; width: 308px; height: auto; border-radius: 20px; padding: 14px;
+    grid-template-columns: auto 1fr auto; grid-template-rows: auto; gap: 8px 10px;
+  }
+  html.desktop[data-bar="carte"].drawer-open .topbar { right: calc(var(--drawer-w) + 16px); }
+  html.desktop[data-bar="carte"] .topbar .lcd .art { grid-area: 1 / 1 / 2 / -1; width: 100%; height: auto; aspect-ratio: 1; max-height: 36vh; object-fit: cover; border-radius: 10px; }
+  html.desktop[data-bar="carte"] .topbar .lcd.idle > span { grid-area: 1 / 1 / 2 / -1; padding: 24px; }
+  html.desktop[data-bar="carte"] .topbar .lcd .meta { grid-area: 2 / 1 / 3 / -1; }
+  html.desktop[data-bar="carte"] .topbar .lcd .progress { grid-area: 3 / 1 / 4 / -1; margin-top: 4px; }
+  html.desktop[data-bar="carte"] .topbar .tm { display: inline; }
+  html.desktop[data-bar="carte"] .topbar .tm.cur { grid-area: 4 / 1; }
+  html.desktop[data-bar="carte"] .topbar .tm.rem { grid-area: 4 / 3; }
+  html.desktop[data-bar="carte"] .topbar .transport { grid-area: 5 / 1 / 6 / -1; justify-content: center; margin: 0; }
+  html.desktop[data-bar="carte"] .topbar .right-tools { grid-area: 6 / 1 / 7 / -1; justify-content: space-between; margin: 0; flex-wrap: wrap; }
+  html.desktop[data-bar="carte"] .topbar .volume { width: 100%; }
+  html.desktop[data-bar="carte"] .topbar .volume input { flex: 1; }
+}
+
+/* ══ Le fond bouge, lentement : la couche déborde largement pour que ses bords ne se voient jamais ══ */
+
+@media (prefers-reduced-motion: no-preference) {
+  html.desktop .v3-back:not(.blur) { animation: v3-fade 0.6s ease both, v3-drift 26s ease-in-out infinite alternate; }
+}
+@keyframes v3-drift {
+  0% { transform: translate(-6%, -4%) rotate(-9deg) scale(1); }
+  50% { transform: translate(5%, 3%) rotate(5deg) scale(1.16); }
+  100% { transform: translate(-3%, 6%) rotate(13deg) scale(1.05); }
+}
+
+/* ══ Menu gardé ouvert : un panneau de verre posé sur la page (sous Sonami), des noms clairs ══ */
+
+@media (min-width: 761px) {
+  html.desktop[data-menu="ouvert"] .app::after {
+    content: ""; position: fixed; z-index: 28; top: 8px; left: 8px; bottom: calc(var(--bar-h) + 8px); width: calc(var(--sidebar-w) - 14px);
+    border-radius: 18px; background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); pointer-events: none;
+  }
+  /* Sur les couleurs : un reflet en haut, à peine d'ombre en bas, et une ombre portée qui le détache. */
+  html.desktop[data-menu="ouvert"] .app.has-backdrop::after {
+    background: linear-gradient(165deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05) 40%, rgb(0 0 0 / 0.14));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.22), 0 18px 50px rgb(0 0 0 / 0.28);
+  }
+  html.desktop[data-menu="ouvert"] .app .sb .sb-link:not(.holds, .active) { color: #c4c4c4; }
+  html.desktop[data-menu="ouvert"] .app.has-backdrop .sb .sb-link:not(.holds, .active) { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
+  html.desktop[data-menu="ouvert"] .app .sb .sb-link:is(:hover, .active) { color: #fff; }
+  html.desktop[data-menu="ouvert"] .app .sb :is(.sb-title, .sb-name small) { color: #9a9a9a; }
+  html.desktop[data-menu="ouvert"] .app.has-backdrop .sb :is(.sb-title, .sb-name small) { color: rgb(255 255 255 / 0.7); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.desktop[data-bar="compact"] .topbar::before { animation: v3-slide 18s ease-in-out infinite alternate; }
+}
+@keyframes v3-slide { from { transform: translateX(-18%); } to { transform: translateX(18%); } }
+@keyframes v3-pop { from { opacity: 0; scale: 0.4; } }
+
+/* ══ Menu replié : seulement les épingles, les playlists reviennent quand il s'ouvre ══ */
+
+@media (min-width: 761px) {
+  html.desktop .sb[data-open="false"] .sb-pl-wrap { display: none; }
+}
+
+/* ══ Une vraie punaise : penchée tant qu'on n'a pas épinglé, plantée droit ensuite ══ */
+
+.v3-tack { display: inline-grid; place-items: center; rotate: 45deg; transition: rotate 0.35s cubic-bezier(0.34, 1.6, 0.5, 1); }
+.btn[data-pin][aria-pressed="true"] .v3-tack { rotate: 0deg; }
+
+/* ══ Mode jeu : rien ne bouge, rien n'est flouté ══ */
+
+html.desktop[data-game="on"] *, html.desktop[data-game="on"] *::before, html.desktop[data-game="on"] *::after {
+  animation: none !important; transition: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+html.desktop[data-game="on"] :is(.v3-back, .v3-burst, .ambient, canvas.v3-sonami) { display: none !important; }
+html.desktop[data-game="on"] .topbar::before { display: none !important; }
+
+/* Le message ne tombe pas sur le lecteur compact. */
+@media (min-width: 761px) { html.desktop[data-bar="compact"] .toast { bottom: 100px; } }
+.v3-tack .icon { width: 18px; height: 18px; }
+
+/* ══ Respiration : les lignes ne se touchent plus, la file est calée sur un seul bord ══ */
+
+@media (min-width: 761px) {
+  html.desktop .tracks .tr { gap: 20px; padding: 14px 18px; margin-block: 14px; }
+  html.desktop .track-grid { gap: 14px 32px; }
+  html.desktop .track-grid .mini { padding-block: 10px; padding-inline: 12px; gap: 16px; border-radius: 16px; }
+
+  html.desktop .drawer-head { padding: 14px 14px 12px; gap: 8px; }
+  html.desktop .queue { padding-inline: 14px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+  html.desktop .queue .q-switch { margin: 4px 0 22px; gap: 8px; }
+  html.desktop .queue .q-head { margin: 0 0 0 12px; align-items: center; min-height: 36px; }
+  /* « À suivre » est déjà écrit sur l'onglet et sur la bascule : le titre, c'est la liste en cours. */
+  html.desktop .queue .q-head h3 { display: none; }
+  html.desktop .queue .q-head p { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--text); }
+  html.desktop .queue .q-sec { margin: 32px 12px 12px; }
+  html.desktop .queue .q-switch + .q-sec { margin-top: 0; }
+  html.desktop .queue .qrow { gap: 16px; padding: 10px 12px; margin-block: 12px; }
+  html.desktop .queue :is(.q-end, .q-empty) { margin-inline: 12px; }
+  html.desktop .v3-recents { gap: 14px 40px; }
+  html.desktop .v3-row { gap: 16px; margin: 0 -12px; padding: 10px 12px; border-radius: 16px; }
+  /* La file s'ouvre calée sur le morceau en cours : la bascule reste en haut au lieu d'être coupée. */
+  html.desktop .drawer .queue { padding-top: 0; scroll-padding-top: 56px; }
+  html.desktop .drawer .queue .q-switch { position: sticky; top: 0; z-index: 4; margin: 0 0 14px; padding: 4px 0 10px; background: rgb(10 10 10); }
+  /* L'historique n'est fait que d'écoutes passées : les griser le rendait illisible. */
+  html.desktop .queue .qrow.past[data-h] { opacity: 1; }
+  html.desktop .sheet .menu { gap: 8px; }
+  html.desktop .sb .sb-link { margin-bottom: 6px; }
+}

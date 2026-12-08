@@ -34,6 +34,8 @@ const Sidebar = (() => {
     ]],
   ];
   const STAFF = { id: "admin", label: "Modération", icon: "lock" };
+  /** Un CD dans le lecteur (app Windows seulement) : une entrée de plus sous « Ma musique ». */
+  const CD = { id: "cd", label: "CD", icon: "disc" };
 
   const root = () => document.getElementById("sb");
   const h = (s) => esc(s);
@@ -71,7 +73,7 @@ const Sidebar = (() => {
 
   /** Bascule épinglé ouvert / fermé, avec glissement du contenu. */
   function toggle() {
-    const targets = [document.getElementById("content"), document.getElementById("topbar")].filter(Boolean);
+    const targets = [document.getElementById("content"), !desktop && document.getElementById("topbar")].filter(Boolean);
     const before = targets.map((t) => t.getBoundingClientRect().left);
     s.hover = false;
     s.focus = false;
@@ -153,10 +155,11 @@ const Sidebar = (() => {
       <span class="sb-ico">${icons[it.icon]}${it.badge ? badgeHtml(it.badge) : ""}</span><span class="sb-label">${h(it.label)}</span></a>`;
   }
 
-  function groups() {
+  /** Sections du menu (panneau et tiroir mobile), avec les entrées qui vont et viennent. */
+  function groups(cls = "") {
     return MAIN.map(([title, items], i) => {
-      const list = i === MAIN.length - 1 && account?.is_staff ? [...items, STAFF] : items;
-      return `<div class="sb-group" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
+      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_staff ? [STAFF] : [])];
+      return `<div class="${cls}" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
     }).join("");
   }
 
@@ -185,7 +188,8 @@ const Sidebar = (() => {
       <button class="sb-link sb-toggle" id="sb-toggle" type="button" aria-expanded="false" aria-controls="sb-scroll" data-tip="Menu" data-key="" style="margin-top:6px">
         <span class="sb-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h3.5V6zm5.500 0v12H19V6z"/></svg></span><span class="sb-label">Réduire le menu</span></button>
       <div class="sb-scroll" id="sb-scroll">
-        ${groups()}
+        ${groups("sb-group")}
+        <div class="sb-group sb-pins" id="sb-pins" role="group" aria-label="Épinglés">${pinsHtml()}</div>
         <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
       </div>
       <div class="sb-foot">
@@ -313,9 +317,19 @@ const Sidebar = (() => {
     liquid.bottom = bottom;
   }
 
+  /** Un disque arrive ou part : l'entrée « CD » apparaît ou disparaît sans refaire tout le menu. */
+  function renderCd() {
+    document.querySelectorAll('.sb-link[data-nav="cd"]').forEach((a) => a.remove());
+    if (!state.cd?.present) return mark();
+    document.querySelectorAll('.sb-link[data-nav="stats"]').forEach((a) => a.insertAdjacentHTML("afterend", linkHtml(CD)));
+    mark();
+  }
+
   function renderLists() {
     const pl = document.getElementById("sb-pl");
     if (pl) pl.innerHTML = playlistsHtml();
+    const pins = document.getElementById("sb-pins");
+    if (pins) pins.innerHTML = pinsHtml();
     mark();
   }
 
@@ -351,6 +365,7 @@ const Sidebar = (() => {
 
   function moreMenu() {
     const items = [
+      desktop && { icon: icons.gamepad, label: "Mode jeu", sub: "Coupe les animations pour de meilleures performances", checked: !!look.game, run: toggleGameMode },
       { icon: icons.sparkles, label: "Exclus", run: () => go("#/exclusives") },
       { icon: icons.devices, label: "Appareils", sub: "Tes PC enregistrés", run: () => go("#/devices") },
       { icon: icons.clock, label: "Écoutes récentes", run: () => go("#/recent") },
@@ -391,7 +406,7 @@ const Sidebar = (() => {
     const name = account.display_name || account.username || "Moi";
     const wrap = openSheet(`<div class="more-sheet">
       <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Invité" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
-      ${MAIN.map(([title, items], i) => `<div role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${(i === MAIN.length - 1 && account?.is_staff ? [...items, STAFF] : items).map(linkHtml).join("")}</div>`).join("")}
+      ${groups()}
       <h2 class="sb-title"><span>Plus</span></h2>
       ${[{ id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
       <h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl">${playlistsHtml()}</div></div>`);
@@ -424,7 +439,7 @@ const Sidebar = (() => {
   });
   mq.addEventListener?.("change", () => { if (root()) applyMode(); });
 
-  return { html, mount, mark, placeLiquid, renderLists, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
+  return { html, mount, mark, placeLiquid, renderLists, renderCd, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
 })();
 
 // Noms attendus par app.js et par les réglages.

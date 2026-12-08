@@ -4,6 +4,7 @@ réglages, sans appel réseau réel (les providers sont remplacés par des faux)
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -119,3 +120,13 @@ def test_search_paginates_through_query_cache(client, monkeypatch):
     assert second.json()["query_id"] == query_id
 
     assert client.get("/search", headers=AUTH, params={"query_id": "unknown"}).status_code == 404
+
+
+def test_every_local_file_of_the_web_page_is_served(client):
+    """La liste servie sous /web/ est fermée : un script oublié reçoit la page à la place, et l'app plante."""
+    page = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    names = re.findall(r'<(?:script src|link rel="stylesheet" href)="([^":]+)"', page)
+    assert "app.js" in names
+    for name in names:
+        kind = client.get(f"/web/{name}").headers["content-type"]
+        assert not kind.startswith("text/html"), name

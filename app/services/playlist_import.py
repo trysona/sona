@@ -429,6 +429,9 @@ async def run_import(
         }
         if not replace:
             details["name"] = playlist.name[:200]
+        current = await repo.playlist_by_id(playlist_id) if replace else None
+        if current is not None and current.custom_cover:
+            del details["cover_url"]  # la personne a choisi la sienne
         await repo.playlist_update(playlist_id, **details)
 
         async def progress(done: int) -> None:

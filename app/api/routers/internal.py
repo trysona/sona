@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from app.api.auth import get_deps
 from app.api.state import ApiDeps
 from app.services import party as party_service
-from app.services import uploads
+from app.services import playlist_covers, uploads
 
 router = APIRouter(prefix="/internal", tags=["interne"], include_in_schema=False)
 
@@ -47,6 +47,8 @@ async def delete_user(uid: str, deps: ApiDeps = Depends(internal)) -> None:
         party_service.leave_all(user_id)
         for row in await deps.repo.upload_list(user_id):  # les fichiers eux-mêmes, avant leurs fiches
             await uploads.remove(deps, row)
+        for playlist in await deps.repo.playlist_list(user_id):
+            await playlist_covers.remove(deps, playlist.custom_cover)
         await deps.repo.delete_user_data(user_id)
 
 
@@ -67,9 +69,11 @@ async def moderate_content(kind: str, ref: str, action: str, payload: ContentIn,
         if done:  # masquée : ses liens publics ne la montrent plus non plus
             await deps.repo.share_revoke_playlist(int(ref))
     else:
-        done = await deps.repo.playlist_get(owner, int(ref)) is not None
+        playlist = await deps.repo.playlist_get(owner, int(ref))
+        done = playlist is not None
         if done:
             await deps.repo.playlist_delete(owner, int(ref))
+            await playlist_covers.remove(deps, playlist.custom_cover)
     if not done:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Playlist introuvable.")
     return {"ok": True}
