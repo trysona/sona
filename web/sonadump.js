@@ -250,7 +250,7 @@ function openSonadump(r) {
     else if (has("data-sd-play")) playTrackFrom(r.favourite_track);
     else if (has("data-sd-share")) sdShareImage(r, sd, theme, true);
     else if (has("data-sd-save")) sdShareImage(r, sd, theme, false);
-    else if (has("data-sd-settings")) { close(); sessionStorage.setItem("sona.goSosie", "1"); location.hash = "#/settings"; }
+    else if (has("data-sd-settings")) { close(); sessionStorage.setItem("sona.goSosie", "1"); location.hash = "#/settings/privacy"; }
     else if (has("data-sd-tracks")) {
       clearTimeout(timer); // on lit : la story attend
       el.querySelector(".sd-bars i.now")?.classList.add("paused");

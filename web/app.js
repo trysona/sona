@@ -7480,13 +7480,14 @@ function stopCast() {
 
 const toggleRow = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
   <input type="checkbox" data-setting="${key}" ${on ? "checked" : ""}><i></i></label>`;
-const linkRow = (attrs, icon, title, sub = "") => `<a class="set-row" ${attrs}><span class="mi-icon">${icon}</span><span class="set-text"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${icons.right}</a>`;
+// Une ligne sans adresse ouvre une feuille : c'est un bouton, atteignable au clavier.
+const linkRow = (attrs, icon, title, sub = "") => `<a class="set-row" ${attrs}${attrs.includes("href=") ? "" : ' role="button" tabindex="0"'}><span class="mi-icon">${icon}</span><span class="set-text"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${icons.right}</a>`;
 
 function viewAppearance() {
   const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}">${label}</button>`;
   const accents = Object.entries(ACCENTS).map(([id, [name, c]]) => `<button class="look-sw${look.accent === id ? " on" : ""}" data-accent="${id}" style="--c:${c || "#f2f5fb"}" aria-label="${esc(name)}"><span>${esc(name)}</span></button>`).join("");
   setTimeout(bindAppearance);
-  return page(`<h1 class="page-title">Apparence</h1>
+  return settingsShell("appearance", `<h2 class="page-title">Apparence</h2>
     <p class="page-sub">Choisis la couleur et les formes de Sona. Les changements sont immédiats et restent sur cet appareil.</p>
     <div class="look-preview" aria-hidden="true"><i></i><span><b>Aperçu</b><small>La couleur et les formes choisies</small></span><em>${icons.play}</em></div>
     <h3 class="set-head">Couleur</h3><div class="look-accents">${accents}</div>
@@ -7502,7 +7503,7 @@ function viewAppearance() {
       <div class="set-row look-seg"><span class="set-text"><b>Décalage global</b><small>Casque Bluetooth ou enceinte en retard ? Avance ou retarde les paroles sur cet appareil.</small></span>
         <span class="lyr-step"><button data-lyr-global="-0.05" aria-label="Retarder les paroles">−</button><output id="lyr-global">${offsetLabel(Number(look.lyrOffset) || 0)}</output><button data-lyr-global="0.05" aria-label="Avancer les paroles">+</button></span></div>
     </div>
-    <button class="btn ghost" data-look-reset style="margin-top:32px">Réinitialiser l'apparence</button>`);
+    <button class="btn ghost" data-look-reset style="margin-top:28px">Réinitialiser l'apparence</button>`);
 }
 
 function bindAppearance() {
@@ -7545,80 +7546,108 @@ function bindAppearance() {
   }));
 }
 
-/** Sous-pages des réglages : #/settings/account, /privacy, /services. */
+/* Réglages : une liste de catégories et celle qui est ouverte. Sur grand écran, les deux côte à côte ;
+   au téléphone, la liste (#/settings) puis la catégorie. */
+
+/** [identifiant, adresse, icône, titre, résumé] de chaque catégorie. */
+function settingsSections() {
+  return [
+    ["account", "#/settings/account", icons.user, "Compte", account.guest ? "Crée-en un pour garder tes données" : "Profil, connexion, données"],
+    ["playback", "#/settings/playback", icons.speaker, "Lecture", "Enchaînement, qualité, son"],
+    ["appearance", "#/appearance", icons.sparkles, "Apparence", "Couleur, formes, menu, paroles"],
+    ["privacy", "#/settings/privacy", icons.lock, "Confidentialité", "Qui voit quoi, sosie, liens publics"],
+    ["services", "#/settings/services", icons.share, "Services connectés", "Last.fm, import de playlists"],
+    desktop && ["computer", "#/settings/computer", icons.laptop, desktop.platform === "darwin" ? "Ce Mac" : "Ce PC", "Démarrage, pauses, raccourcis"],
+    desktop && ["iphone", "#/iphone", icons.phone, "Sona sur l'iPhone", "Installer et renouveler l'app"],
+    desktop && ["updates", "#/settings/updates", icons.download, "Mises à jour", "Sona pour Windows et iPhone"],
+    ["app", "#/settings/app", icons.pulse, "Aide et à propos", "Appareils, état, version"],
+  ].filter(Boolean);
+}
+
+function settingsShell(current, inner, { hub = false } = {}) {
+  const name = account.display_name || account.username;
+  return page(`<div class="set-layout${hub ? " hub" : ""}">
+    <nav class="set-nav" aria-label="Catégories des réglages">
+      <h1 class="set-nav-title">Réglages</h1>
+      <a class="set-account" href="#/settings/account">${avatar(account.avatar_url, name, "profile-avatar small")}<span><b>${esc(name)}</b><small>${account.guest ? "Sans compte" : `@${esc(account.username)}`}</small></span></a>
+      <div class="set-links">${settingsSections().map(([id, href, icon, title, sub]) => `<a class="set-link" href="${href}"${id === current ? ' aria-current="page"' : ""}>${icon}<span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icons.right}</a>`).join("")}</div>
+      <button class="set-signout" data-signout>Se déconnecter</button>
+    </nav>
+    <div class="set-body">${inner}</div></div>`);
+}
+
+const settingsLoading = (current, title) => { $("#content").innerHTML = settingsShell(current, `<h2 class="page-title">${esc(title)}</h2><div class="loading-row"><span class="spinner"></span></div>`); };
+
+const setGroup = (title, rows, attrs = "") => `${title ? `<h3 class="set-head">${esc(title)}</h3>` : ""}<div class="set-group" ${attrs}>${rows}</div>`;
+
 function settingsRoute(sub) {
   if (sub === "account") return SonaSettings.viewAccount();
   if (sub === "privacy") return SonaSettings.viewPrivacy();
   if (sub === "services") return SonaSettings.viewServices();
-  return viewSettings();
+  if (sub === "computer" && desktop) return viewComputerSettings();
+  if (sub === "updates" && desktop) return viewUpdateSettings();
+  if (sub === "app") return viewAboutSettings();
+  return viewPlaybackSettings(!sub);
 }
 
-async function viewSettings() {
-  $("#content").innerHTML = skeleton("Réglages");
-  const [settings, health] = await Promise.all([
-    api("/settings").catch(() => state.settings), fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null),
-  ]);
-  const me = account;
+/** Aussi la page d'accueil des réglages (`hub`) : au téléphone, on n'y voit que la liste. */
+async function viewPlaybackSettings(hub = false) {
+  if (!hub) settingsLoading("playback", "Lecture");
+  const settings = await api("/settings").catch(() => state.settings);
   state.settings = settings;
-  const name = me.display_name || me.username;
   setTimeout(bindSettings);
-  return page(`<h1 class="page-title">Réglages</h1>
-    <a class="set-account" href="#/settings/account">${avatar(me.avatar_url, name, "profile-avatar small")}<div><b>${esc(name)}</b><small>${me.guest ? "Sans compte · crée-en un" : `@${esc(me.username)}`}</small></div></a>
+  const quality = { lossless: "Lossless (tes fichiers et exclus)", standard: "Standard (débit réduit)" }[settings?.quality] || "Meilleure disponible";
+  const rows = `${settings ? toggleRow("autoplay", "Lecture automatique", "Quand la file se termine, des titres proches continuent.", settings.autoplay) : `<p class="set-row muted">Réglages du serveur indisponibles. Réessaie dans un instant.</p>`}
+    ${settings ? linkRow("data-quality", icons.wave, "Qualité audio", quality) : ""}
+    ${soundAvailable ? linkRow("data-sound", icons.wave, "Son", "Égaliseur, volume égalisé, fondu entre les titres") : ""}`;
+  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}`, { hub });
+}
 
-    <h3 class="set-head">Lecture</h3><div class="set-group">
-      ${settings ? toggleRow("autoplay", "Lecture automatique", "Des morceaux similaires seront lus quand la file se termine.", settings.autoplay) : ""}
-      ${settings ? `<a class="set-row" data-quality><span class="set-text"><b>Qualité audio</b><small>${{ lossless: "Lossless (tes fichiers et exclus)", standard: "Standard (débit réduit)" }[settings.quality] || "Meilleure disponible"}</small></span>${icons.right}</a>` : ""}
-    </div>
-
-    ${settings && !me.guest && settings.sosie_enabled !== undefined ? `<h3 class="set-head" id="sosie">Sosie musical</h3><div class="set-group">
-      ${toggleRow("sosie_enabled", "Trouver mon sosie musical", "Ton pourcentage de goûts en commun est comparé à d’autres utilisateurs qui ont aussi activé l’option. Ta ville approximative n’est montrée qu’à ton sosie, et seulement s’il a activé l’option lui aussi.", settings.sosie_enabled)}
-      ${toggleRow("sosie_show_location", "Montrer ma zone", "La grande ville la plus proche, jamais ton adresse, aux personnes dont tu es le sosie.", settings.sosie_show_location)}
+/** Ajouté à Confidentialité : sosie, ce qui est public, historique de navigation. */
+async function privacyExtras() {
+  const settings = await api("/settings").catch(() => state.settings);
+  state.settings = settings;
+  return `${settings && !account.guest && settings.sosie_enabled !== undefined ? `<h3 class="set-head" id="sosie">Sosie musical</h3><div class="set-group">
+      ${toggleRow("sosie_enabled", "Trouver mon sosie musical", "Compare tes goûts avec ceux des personnes qui ont aussi activé l’option.", settings.sosie_enabled)}
+      ${toggleRow("sosie_show_location", "Montrer ma zone", "La grande ville la plus proche, jamais ton adresse, et seulement à ton sosie s’il a aussi activé l’option.", settings.sosie_show_location)}
     </div>` : ""}
+    ${setGroup("Partage public", `${linkRow("data-public-link", icons.globe, "Page « J'écoute » publique", "Un lien qui montre en direct ce que tu écoutes")}
+      ${linkRow("data-share-links", icons.share, "Liens de partage", "Tes liens publics, leurs vues ; les révoquer")}`)}
+    ${setGroup("Sur Sona", linkRow("data-clear-history", icons.clock, "Effacer l'historique de navigation", "Les fiches consultées récemment"))}`;
+}
 
-    <h3 class="set-head">Apparence</h3><div class="set-group">
-      ${linkRow('href="#/appearance"', icons.sparkles, "Apparence", "Couleur, formes, menu et paroles")}
-    </div>
+function viewComputerSettings() {
+  setTimeout(() => { bindSettings(); renderDesktopSettings(); });
+  return settingsShell("computer", `<h2 class="page-title">${desktop.platform === "darwin" ? "Ce Mac" : "Ce PC"}</h2><div id="desk-settings"><div class="loading-row"><span class="spinner"></span></div></div>`);
+}
 
-    <h3 class="set-head">Compte</h3><div class="set-group">
-      ${linkRow('href="#/settings/account"', icons.user, "Compte", me.guest ? "Créer ton compte pour garder tes données" : "Pseudo, photo, connexion, clés d'accès, données")}
-      ${linkRow('href="#/settings/privacy"', icons.lock, "Confidentialité", "Qui voit ton profil, ce que tu écoutes, tes playlists")}
-      ${linkRow('href="#/settings/services"', icons.share, "Services connectés", "Last.fm, import de playlists")}
-      ${linkRow("data-public-link", icons.globe, "Page « J'écoute » publique", "Un lien qui montre en direct ce que tu écoutes")}
-      ${linkRow("data-share-links", icons.share, "Liens de partage", "Tes liens publics, leurs vues ; les révoquer")}
-      <a class="set-row" data-clear-history><span class="mi-icon">${icons.clock}</span><span class="set-text"><b>Effacer l'historique de navigation</b><small>Les fiches consultées récemment</small></span>${icons.right}</a>
-    </div>
+function viewUpdateSettings() {
+  setTimeout(() => { bindSettings(); renderUpdates(); });
+  return settingsShell("updates", `<h2 class="page-title">Mises à jour</h2>${setGroup("", `<p class="set-row muted">Chargement…</p>`, 'id="desk-updates"')}`);
+}
 
-    ${desktop ? `<h3 class="set-head">Sona pour ${desktop.platform === "darwin" ? "Mac" : "Windows"}</h3><div class="set-group" id="desk-settings"><p class="set-row muted">Chargement…</p></div>
-    <h3 class="set-head">Mises à jour</h3><div class="set-group" id="desk-updates"><p class="set-row muted">Chargement…</p></div>` : ""}
-
-    <h3 class="set-head">Appli</h3><div class="set-group">
-      ${desktop ? "" : `<a class="set-row" href="${WINDOWS_PAGE}" target="_blank" rel="noopener"><span class="mi-icon">${icons.download}</span><span class="set-text"><b>Installer Sona pour Windows</b><small>L'app d'ordinateur : styles immersifs, télécommande, raccourcis</small></span>${icons.right}</a>`}
-      ${desktop ? "" : standalone ? `<div class="set-row"><span class="mi-icon">${icons.check}</span><span class="set-text"><b>Sona est installé</b><small>Ouvert depuis l'écran d'accueil</small></span></div>`
-        : linkRow("data-install-app", icons.install, "Installer Sona sur l'écran d'accueil", isIOS ? "Partager → Sur l'écran d'accueil" : "Comme une vraie app, en plein écran")}
-      ${soundAvailable ? linkRow("data-sound", icons.wave, "Son", "Égaliseur, volume égalisé, fondu entre les titres") : ""}
+async function viewAboutSettings() {
+  settingsLoading("app", "Aide et à propos");
+  const health = await fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null);
+  setTimeout(bindSettings);
+  const install = desktop ? "" : `<a class="set-row" href="${WINDOWS_PAGE}" target="_blank" rel="noopener"><span class="set-text"><b>Installer Sona pour Windows</b><small>L'app d'ordinateur : télécommande, raccourcis, Discord</small></span>${icons.right}</a>
+    ${standalone ? `<div class="set-row"><span class="set-text"><b>Sona est installé</b><small>Ouvert depuis l'écran d'accueil</small></span></div>`
+      : linkRow("data-install-app", icons.install, "Installer Sona sur l'écran d'accueil", isIOS ? "Partager → Sur l'écran d'accueil" : "Comme une vraie app, en plein écran")}`;
+  return settingsShell("app", `<h2 class="page-title">Aide et à propos</h2>
+    ${setGroup("", `${install}
       ${linkRow('href="#/devices"', icons.devices, "Appareils", "Tes PC enregistrés, à piloter d'un appui")}
       ${linkRow('href="#/status"', icons.pulse, "État de Sona", "Serveur, Relais, télécommande, Stream Deck…")}
-      ${linkRow('href="#/recent"', icons.clock, "Écoutes récentes")}
-    </div>
-
-    ${me.is_staff ? `<h3 class="set-head">Administration</h3><div class="set-group">
-      ${linkRow('href="#/admin"', icons.lock, "Modération", "Signalements, utilisateurs, sanctions")}
-      ${(me.is_owner ?? me.is_admin) ? linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp") : ""}
-    </div>` : ""}
-
-    <h3 class="set-head">Serveur</h3><div class="set-group">
-      <div class="set-row"><span class="set-text"><b>Version du serveur</b><small>${esc(health?.version || "inconnue")}</small></span></div>
-      <div class="set-row"><span class="set-text"><b>Lecture</b><small>${esc({ ok: "Tout fonctionne", degraded: "Perturbée", down: "En panne" }[health?.streaming] || "—")}</small></span></div>
-    </div>
-
-    <button class="btn ghost danger wide" data-signout>Se déconnecter</button>
-    <p class="set-note">Sona v2.5</p>`);
+      ${linkRow('href="#/recent"', icons.clock, "Écoutes récentes", "Tout ce que tu as écouté")}`)}
+    ${account.is_staff ? setGroup("Administration", `${linkRow('href="#/admin"', icons.lock, "Modération", "Signalements, utilisateurs, sanctions")}
+      ${(account.is_owner ?? account.is_admin) ? linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp") : ""}`) : ""}
+    ${setGroup("Serveur", `<div class="set-row"><span class="set-text"><b>Version</b><small>${esc(health?.version || "inconnue")}</small></span></div>
+      <div class="set-row"><span class="set-text"><b>Lecture</b><small>${esc({ ok: "Tout fonctionne", degraded: "Perturbée", down: "En panne" }[health?.streaming] || "État inconnu")}</small></span></div>`)}`);
 }
 
 function bindSettings() {
-  if (sessionStorage.getItem("sona.goSosie")) { // arrivé depuis le Sonadump
+  if (sessionStorage.getItem("sona.goSosie") && $("#sosie")) { // arrivé depuis le Sonadump
     sessionStorage.removeItem("sona.goSosie");
-    $("#sosie")?.setAttribute("data-focus", ""); // masonry.js ouvre sa catégorie et y fait défiler
+    $("#sosie").scrollIntoView({ block: "start" });
   }
   $$("[data-setting]").forEach((input) => (input.onchange = async () => {
     const key = input.dataset.setting;
@@ -7626,27 +7655,36 @@ function bindSettings() {
     haptic();
     try {
       if (["autoplay", "sosie_enabled", "sosie_show_location"].includes(key)) state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ [key]: on }) });
-      // (les réglages de compte sont dans Réglages › Compte, Confidentialité et Services connectés)
     } catch (e) { input.checked = !on; toast(e.message); }
   }));
-  $("[data-quality]")?.addEventListener("click", () => actionSheet("Qualité audio", [["lossless", "Lossless (tes fichiers et exclus)"], ["best", "Meilleure disponible"], ["standard", "Standard (débit réduit)"]].map(([q, label]) => ({
+  const act = (selector, run) => $(selector)?.addEventListener("click", run);
+  act("[data-quality]", () => actionSheet("Qualité audio", [["lossless", "Lossless (tes fichiers et exclus)"], ["best", "Meilleure disponible"], ["standard", "Standard (débit réduit)"]].map(([q, label]) => ({
     label, checked: state.settings?.quality === q, run: async () => { state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ quality: q }) }); route(); },
   }))));
-  $("[data-clear-history]")?.addEventListener("click", async () => {
+  act("[data-clear-history]", async () => {
     if (!(await confirmSheet("Effacer l'historique de navigation ?", "Effacer"))) return;
     await api("/history", { method: "DELETE" }).then(() => toast("Historique effacé")).catch((e) => toast(e.message));
   });
-  $("[data-install-app]")?.addEventListener("click", installApp);
-  $("[data-sound]")?.addEventListener("click", soundSheet);
-  $("[data-public-link]")?.addEventListener("click", publicLinkSheet);
-  $("[data-share-links]")?.addEventListener("click", shareLinksSheet);
-  if (desktop) { renderDesktopSettings(); renderUpdates(); }
-  $("[data-signout]")?.addEventListener("click", async () => {
-    if (!(await confirmSheet("Se déconnecter de Sona ?", "Se déconnecter"))) return;
-    await Sona.auth.signOut();
-    signOutLocal(true);
-  });
+  act("[data-install-app]", installApp);
+  act("[data-sound]", soundSheet);
+  act("[data-public-link]", publicLinkSheet);
+  act("[data-share-links]", shareLinksSheet);
 }
+
+document.addEventListener("keydown", (e) => {
+  if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches?.("a.set-row[role=button]")) return;
+  e.preventDefault();
+  e.stopPropagation(); // sinon Espace met aussi la lecture en pause
+  e.target.click();
+}, true);
+
+// La liste des réglages reste à l'écran d'une catégorie à l'autre : son bouton est écouté une fois pour toutes.
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest(".set-signout")) return;
+  if (!(await confirmSheet("Se déconnecter de Sona ?", "Se déconnecter"))) return;
+  await Sona.auth.signOut();
+  signOutLocal(true);
+});
 
 // ── Page publique « J'écoute » ───────────────────────────────────────────
 
@@ -8060,22 +8098,25 @@ async function renderDesktopSettings() {
   const s = await desktop.settings().catch(() => null);
   if (!s || !$("#desk-settings")) return;
   desk.name = s.deviceNameShown;
-  box.innerHTML = `${toggleRow("desk-mini", "Mini-lecteur", "Une petite fenêtre en verre, toujours au premier plan.", s.mini)}
-    ${toggleRow("desk-closeToTray", "Continuer en arrière-plan", "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge, et l'iPhone peut toujours piloter le PC.", s.closeToTray)}
-    ${toggleRow("desk-launchAtLogin", "Lancer avec Windows", "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone.", s.launchAtLogin)}
-    ${toggleRow("desk-remoteEnabled", "Plugin Stream Deck", "Le plugin Sona de ton Stream Deck pilote la lecture sur ce PC.", s.remoteEnabled)}
-    ${toggleRow("desk-discordEnabled", "Statut Discord", "« Écoute Sona » sur ton profil Discord : titre, pochette et progression — aussi pour ce que tu écoutes sur l'iPhone ou le site, tant qu'Sona tourne sur ce PC.", s.discordEnabled)}
-    ${s.discordEnabled ? linkRow("data-desk-discord", icons.globe, "Discord", discordStatusText(s)) : ""}
-    ${linkRow("data-desk-shortcuts", icons.bolt, "Raccourcis clavier", shortcutsSummary(s))}
-    ${toggleRow("desk-pauseOnLock", "Pause quand le PC se verrouille", "Aussi en veille. La musique repart au déverrouillage.", s.pauseOnLock)}
-    ${toggleRow("desk-pauseOnHeadphones", "Pause quand le casque est débranché", "Plus de musique qui part soudain dans les haut-parleurs.", s.pauseOnHeadphones)}
-    ${desktop.platform === "win32" ? toggleRow("desk-micWatch", "Mode vocal automatique", "Quand Discord (ou une autre app) utilise ton micro, la musique passe sur ton préréglage « En vocal », puis revient après l'appel.", s.micWatch !== false) : ""}
-    ${desktop.platform === "win32" ? toggleRow("desk-coverWallpaper", "Fond d'écran pochette", "Pendant la lecture, le fond d'écran de Windows devient la pochette en cours, floue. Ton fond d'écran revient quand tu coupes l'option.", s.coverWallpaper) : ""}
-    ${desktop.platform === "win32" ? toggleRow("desk-taskbarProgress", "Progression dans la barre des tâches", "L'icône de Sona se remplit au fil du titre (orange en pause).", s.taskbarProgress) : ""}
-    ${linkRow("data-desk-volume", icons.speaker, "Volume et préréglages", `${volLabel(vol.level)} · ${vol.presets.map((p) => p.label).join(", ")}`)}
-    ${desktop.platform === "win32" ? toggleRow("desk-gameMode", "Mode jeu automatique", "Un jeu en plein écran : plus de notifications.", s.gameMode) : ""}
-    ${linkRow("data-desk-name", icons.laptop, "Nom dans Relais", s.deviceNameShown)}
-    ${linkRow("data-desk-server", icons.globe, "Serveur Sona", s.serverUrl || SERVER || "Par défaut")}`;
+  const win = desktop.platform === "win32";
+  box.innerHTML = [
+    setGroup("Fenêtre et démarrage", `${toggleRow("desk-launchAtLogin", "Lancer avec Windows", "Sona démarre discrètement, prêt à recevoir la musique de l'iPhone.", s.launchAtLogin)}
+      ${toggleRow("desk-closeToTray", "Continuer en arrière-plan", "Fermer la fenêtre ne coupe pas la musique : Sona reste près de l'horloge.", s.closeToTray)}
+      ${toggleRow("desk-mini", "Mini-lecteur", "Une petite fenêtre toujours au premier plan.", s.mini)}
+      ${win ? toggleRow("desk-taskbarProgress", "Progression dans la barre des tâches", "L'icône se remplit au fil du titre.", s.taskbarProgress) : ""}
+      ${win ? toggleRow("desk-coverWallpaper", "Fond d'écran pochette", "Le fond d'écran devient la pochette en cours, floue, puis redevient le tien.", s.coverWallpaper) : ""}`),
+    setGroup("Automatismes", `${toggleRow("desk-pauseOnHeadphones", "Pause quand le casque est débranché", "", s.pauseOnHeadphones)}
+      ${toggleRow("desk-pauseOnLock", "Pause quand le PC se verrouille", "Aussi en veille. La musique repart ensuite.", s.pauseOnLock)}
+      ${win ? toggleRow("desk-micWatch", "Mode vocal", "Pendant un appel, la musique passe sur ton préréglage « En vocal ».", s.micWatch !== false) : ""}
+      ${win ? toggleRow("desk-gameMode", "Mode jeu", "Jeu en plein écran : plus de notifications.", s.gameMode) : ""}`),
+    setGroup("Commandes", `${linkRow("data-desk-volume", icons.speaker, "Volume et préréglages", `${volLabel(vol.level)} · ${vol.presets.map((p) => p.label).join(", ")}`)}
+      ${linkRow("data-desk-shortcuts", icons.bolt, "Raccourcis clavier", shortcutsSummary(s))}
+      ${toggleRow("desk-remoteEnabled", "Plugin Stream Deck", "Les boutons du Stream Deck pilotent la lecture.", s.remoteEnabled)}`),
+    setGroup("Partage", `${toggleRow("desk-discordEnabled", "Statut Discord", "Le titre en cours sur ton profil, même s'il joue sur l'iPhone.", s.discordEnabled)}
+      ${s.discordEnabled ? linkRow("data-desk-discord", icons.globe, "Connexion à Discord", discordStatusText(s)) : ""}
+      ${linkRow("data-desk-name", icons.laptop, "Nom de ce PC", `« ${s.deviceNameShown} », tel que l'iPhone le voit`)}`),
+    setGroup("Avancé", linkRow("data-desk-server", icons.globe, "Serveur Sona", s.serverUrl || SERVER || "Par défaut")),
+  ].join("");
   for (const key of ["mini", "closeToTray", "launchAtLogin", "remoteEnabled", "discordEnabled", "pauseOnLock", "pauseOnHeadphones", "gameMode", "micWatch", "coverWallpaper", "taskbarProgress"]) {
     const input = $(`[data-setting="desk-${key}"]`, box);
     if (!input) continue;
@@ -8243,8 +8284,8 @@ async function viewIphone() {
     if (!iph.state?.latest) desktop.iphone("check").catch(() => {});
     bindIphone();
   });
-  return page(`<h1 class="page-title">Sona sur l'iPhone</h1>
-    <p class="page-sub">Installe Sona sur ton iPhone depuis ce PC, avec ton compte Apple. Elle reste ensuite à jour et se renouvelle toute seule, par câble ou en Wi-Fi.</p>
+  return settingsShell("iphone", `<h2 class="page-title">Sona sur l'iPhone</h2>
+    <p class="page-sub">Installée depuis ce PC avec ton compte Apple, puis renouvelée toute seule, par câble ou en Wi-Fi.</p>
     <div id="iphone-root">${iphoneBody()}</div>`);
 }
 
@@ -8336,9 +8377,9 @@ function iphoneTargetDevice(m) {
 
 function iphoneBody() {
   const m = iph.state;
-  if (!m) return `<p class="muted">Chargement…</p>`;
+  if (!m) return `<div class="loading-row"><span class="spinner"></span></div>`;
   if (!m.available) {
-    return `<div class="iph-card"><div class="pair-off">${icons.phone}<b>Module iPhone absent</b><small>Cette version de Sona a été fabriquée sans lui. Installe la dernière version de Sona pour Windows.</small></div></div>`;
+    return setGroup("", `<div class="set-row"><span class="set-text"><b>Module iPhone absent</b><small>Cette version de Sona a été fabriquée sans lui. Installe la dernière version de Sona pour Windows.</small></span></div>`);
   }
   const device = iphoneTargetDevice(m);
   const installed = device ? (m.apps || []).find((a) => a.udid === device.udid) : (m.apps || [])[0];
@@ -8350,73 +8391,69 @@ function iphoneBody() {
   const busy = m.busy;
   const progress = m.progress;
   const pct = progress && progress.progress >= 0 ? Math.round(progress.progress * 100) : null;
-  const days = installed ? iphoneDays(installed) : null;
-  const total = installed?.expiresAt && installed?.installedAt ? Math.max(1, (installed.expiresAt - installed.installedAt) / 86_400_000) : 7;
-  const ring = days == null ? 1 : Math.max(0, Math.min(1, days / total));
 
-  let action = "";
   const disabled = busy || !reachable || !ready ? "disabled" : "";
-  if (!installed) action = `<button class="btn" data-iph="install" ${disabled}>${icons.download} Installer Sona${m.latest ? ` ${esc(m.latest.version)}` : ""}</button>`;
-  else if (upd) action = `<button class="btn" data-iph="update" ${disabled}>${icons.download} Mettre à jour vers ${esc(upd.version)}</button>`;
-  else action = `<button class="btn ${health === "ok" ? "ghost" : ""}" data-iph="renew" ${disabled || (!installed.ipa ? "disabled" : "")}>${icons.repeat} Renouveler</button>`;
+  const action = !installed ? `<button class="btn" data-iph="install" ${disabled}>${icons.download} Installer Sona${m.latest ? ` ${esc(m.latest.version)}` : ""}</button>`
+    : upd ? `<button class="btn" data-iph="update" ${disabled}>${icons.download} Mettre à jour vers ${esc(upd.version)}</button>`
+    : `<button class="btn ${health === "ok" ? "ghost" : ""}" data-iph="renew" ${disabled || (!installed.ipa ? "disabled" : "")}>${icons.repeat} Renouveler</button>`;
   const why = busy ? "" : !ready ? "Connecte d'abord ton compte Apple, juste en dessous."
     : !device ? "Branche ton iPhone à ce PC avec un câble."
     : device.connection === "offline" ? `${esc(device.name || "L'iPhone")} n'est ni branché ni sur le même Wi-Fi que ce PC.`
     : !device.trusted ? "Déverrouille l'iPhone et touche « Se fier à cet ordinateur »." : "";
 
-  const hero = `<div class="iph-hero">
-    <div class="iph-ring ${health}" style="--r:${ring}"><img src="icons/icon-192.png" alt=""><span class="iph-left">${installed ? esc(leftLabel(installed)) : ""}</span></div>
-    <div class="iph-hero-text">
-      <span class="eyebrow">${installed ? (health === "expired" ? "Expirée" : health === "ok" ? "Installée" : "À renouveler bientôt") : "Pas encore installée"}${device?.name ? ` · ${esc(device.name)}` : ""}</span>
-      <h2>Sona ${installed?.version ? esc(installed.version) : m.latest ? esc(m.latest.version) : ""}</h2>
-      <p>${installed
-        ? `${installed.expiresAt ? `Valable jusqu'au ${new Date(installed.expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}${health === "ok" ? "" : " — renouvelle-la pour la garder"}.` : "Suivie par Sona."}${upd ? ` La version ${esc(upd.version)} est sortie.` : ""}`
-        : "Ta musique, tes playlists et Relais sur l'iPhone. Signée avec ton compte Apple, gratuitement."}</p>
-      ${busy ? `<div class="iph-progress"><div class="iph-progress-head"><b>${esc(PHASES[progress?.phase] || busy)}</b><span>${pct != null ? `${pct} %` : ""}</span></div>
+  const until = installed?.expiresAt ? new Date(installed.expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
+  const status = !installed ? "Pas encore installée"
+    : health === "expired" ? "Expirée : renouvelle-la pour l'ouvrir à nouveau"
+    : until ? `${health === "ok" ? "Valable" : "À renouveler : valable"} jusqu'au ${until} (${leftLabel(installed)})` : "Suivie par Sona";
+
+  const hero = `<div class="iph-status">
+    <img src="icons/icon-192.png" alt="">
+    <div class="iph-status-text">
+      <b>Sona ${esc(installed?.version || m.latest?.version || "")}${device?.name ? ` · ${esc(device.name)}` : ""}</b>
+      <p class="iph-state is-${installed ? health : "none"}">${status}</p>
+      ${busy ? `<div class="iph-progress" role="status"><div class="iph-progress-head"><b>${esc(PHASES[progress?.phase] || busy)}</b><span>${pct != null ? `${pct} %` : ""}</span></div>
         <div class="iph-bar ${pct == null ? "indeterminate" : ""}"><i style="width:${pct ?? 30}%"></i></div></div>`
-        : `<div class="iph-actions">${action}<button class="btn ghost" data-iph="menu" title="Plus d'options">${icons.more}</button></div>
-        ${why ? `<p class="iph-why">${why}</p>` : ""}`}
-      ${m.error && !busy ? `<p class="iph-error">${esc(m.error)}</p>` : ""}
+        : `<div class="iph-actions">${action}</div>${why ? `<p class="iph-why">${why}</p>` : ""}`}
+      ${m.error && !busy ? `<p class="iph-error" role="alert">${esc(m.error)}</p>` : ""}
     </div></div>`;
 
   const devices = (m.devices || []).map((d) => {
     const conn = { usb: "Câble", wifi: "Wi-Fi", offline: "Hors de portée" }[d.connection] || d.connection;
     const app = (m.apps || []).find((a) => a.udid === d.udid);
-    return `<div class="iph-device ${device && d.udid === device.udid ? "on" : ""}" data-iph-device="${esc(d.udid)}" role="button">
-      <span class="dp-icon">${icons.phone}</span>
-      <span class="iph-device-text"><b>${esc(d.name || "iPhone")}</b>
-        <small>${d.iosVersion ? `iOS ${esc(d.iosVersion)} · ` : ""}<span class="pill-mini ${d.connection}">${conn}</span>${!d.trusted && d.connection === "usb" ? " · touche « Se fier » sur l'iPhone" : ""}${app?.version ? ` · Sona ${esc(app.version)}` : ""}</small></span>
-      ${d.connection === "usb" && d.trusted ? `<label class="iph-wifi" title="Renouveler et mettre à jour sans câble, sur le même Wi-Fi"><span>Wi-Fi</span><input type="checkbox" data-iph-wifi="${esc(d.udid)}" ${d.wifi ? "checked" : ""}><i></i></label>` : ""}
+    const on = device && d.udid === device.udid;
+    return `<div class="set-row iph-device">
+      <button class="iph-pick" data-iph-device="${esc(d.udid)}" aria-pressed="${on}"><span class="iph-radio" aria-hidden="true"></span><span class="set-text"><b>${esc(d.name || "iPhone")}</b>
+        <small>${[d.iosVersion && `iOS ${esc(d.iosVersion)}`, esc(conn), !d.trusted && d.connection === "usb" && "touche « Se fier » sur l'iPhone", app?.version && `Sona ${esc(app.version)}`].filter(Boolean).join(" · ")}</small></span></button>
+      ${d.connection === "usb" && d.trusted ? `<label class="switch-row iph-wifi" title="Renouveler et mettre à jour sans câble, sur le même Wi-Fi"><span>Wi-Fi</span><input type="checkbox" data-iph-wifi="${esc(d.udid)}" ${d.wifi ? "checked" : ""}><i></i></label>` : ""}
     </div>`;
   }).join("");
 
-  const profiles = (m.status?.profiles || []).map((p) => `<div class="iph-profile ${p.active ? "on" : ""}">
-      ${avatar(null, p.email, "avatar")}
-      <span class="iph-device-text"><b>${esc(p.email)}</b><small>${p.active ? "Signe Sona · " : ""}${p.pausedFor ? `En pause ${Math.ceil(p.pausedFor / 60)} min (Apple) · ` : ""}${p.connected ? "Connecté" : p.remembered ? "Mot de passe mémorisé" : "À reconnecter"}</small></span>
-      <span class="iph-profile-acts">${p.active ? "" : `<button class="btn ghost small" data-iph-switch="${esc(p.email)}">Utiliser</button>`}
-        ${!p.connected && !p.remembered ? `<button class="btn ghost small" data-iph-login="${esc(p.email)}">Se connecter</button>` : ""}
-        <button class="tbtn small" data-iph-forget="${esc(p.email)}" title="Oublier ce compte">${icons.close}</button></span>
+  const profiles = (m.status?.profiles || []).map((p) => `<div class="set-row">
+      <span class="set-text"><b>${esc(p.email)}</b><small>${[p.active && "Signe Sona", p.pausedFor && `En pause ${Math.ceil(p.pausedFor / 60)} min (Apple)`, p.connected ? "Connecté" : p.remembered ? "Mot de passe mémorisé" : "À reconnecter"].filter(Boolean).join(" · ")}</small></span>
+      ${p.active ? "" : `<button class="btn ghost small" data-iph-switch="${esc(p.email)}">Utiliser</button>`}
+      ${!p.connected && !p.remembered ? `<button class="btn ghost small" data-iph-login="${esc(p.email)}">Se connecter</button>` : ""}
+      <button class="btn ghost small" data-iph-forget="${esc(p.email)}">Oublier</button>
     </div>`).join("");
 
-  const guide = iphoneGuide(m, { device, ready, installed });
-  const grid = `<div class="iph-grid">
-      <section class="iph-card"><div class="iph-card-head"><h3>Ton iPhone</h3><button class="tbtn small ${m.scanning ? "spin" : ""}" data-iph="refresh" title="Actualiser">${icons.repeat}</button></div>
-        ${devices || `<div class="iph-empty">${icons.phone}<b>${m.devicesError ? esc(m.devicesError) : "Aucun iPhone branché"}</b>
-          <small>${m.devicesError ? "Puis branche l'iPhone avec un câble." : "Branche-le avec un câble, déverrouille-le et touche « Se fier ». Ensuite, active le Wi-Fi ici pour te passer du câble."}</small></div>`}
-      </section>
-      <section class="iph-card"><div class="iph-card-head"><h3>Compte Apple</h3></div>
-        ${profiles || `<p class="muted iph-note">Sona signe l'app avec ton compte Apple (gratuit). Le mot de passe reste sur ce PC, dans le coffre de Windows.</p>`}
-        <div class="iph-card-foot"><button class="btn ${profiles ? "ghost" : ""}" data-iph="add-account">${icons.plus} ${profiles ? "Ajouter un compte" : "Connecter mon compte Apple"}</button></div>
-      </section>
-      <section class="iph-card"><div class="iph-card-head"><h3>Automatique</h3></div>
-        <div class="set-group flat">${toggleRow("iph-auto", "Mises à jour et renouvellement automatiques", "Sona installe chaque nouvelle version et renouvelle l'app deux jours avant qu'elle expire, dès que l'iPhone est branché ou sur le même Wi-Fi. Sinon, un rappel la veille.", m.auto)}</div>
-        <p class="iph-note muted">${m.latest ? `Dernière version : Sona ${esc(m.latest.version)}` : "Dernière version inconnue"}${m.lastCheck ? ` · vérifié ${esc(since(new Date(m.lastCheck).toISOString()))}` : ""}</p>
-        <div class="iph-card-foot"><button class="btn ghost" data-iph="check" ${m.checking ? "disabled" : ""}>${m.checking ? "Recherche…" : "Rechercher une mise à jour"}</button>
-          <button class="btn ghost" data-iph="saveIpa">${icons.download} Enregistrer l'app (.ipa)</button></div>
-      </section>
+  const row = (act, title, sub, icon = icons.right) => `<button class="set-row" data-iph="${act}"><span class="set-text"><b>${title}</b><small>${sub}</small></span>${icon}</button>`;
+  const phone = setGroup("Ton iPhone", `${devices || `<div class="set-row"><span class="set-text"><b>${m.devicesError ? esc(m.devicesError) : "Aucun iPhone branché"}</b>
+        <small>Branche-le avec un câble, déverrouille-le et touche « Se fier ».</small></span></div>`}
+      ${row("refresh", m.scanning ? "Recherche en cours…" : "Chercher à nouveau", "Après avoir branché ou déverrouillé l'iPhone", icons.repeat)}`);
+  const apple = setGroup("Compte Apple", `${profiles || `<div class="set-row"><span class="set-text"><small>Un compte gratuit suffit. Le mot de passe reste sur ce PC, dans le coffre de Windows.</small></span></div>`}
+      ${row("add-account", profiles ? "Ajouter un compte" : "Connecter mon compte Apple", "Un code à 6 chiffres arrive sur tes appareils", icons.plus)}`);
+  const auto = setGroup("Automatique", `${toggleRow("iph-auto", "Mettre à jour et renouveler tout seul", "Dès que l'iPhone est branché ou sur le même Wi-Fi. Sinon, un rappel la veille de l'expiration.", m.auto)}
+      ${row("check", m.checking ? "Recherche…" : "Rechercher une mise à jour", `${m.latest ? `Dernière version : ${esc(m.latest.version)}` : "Dernière version inconnue"}${m.lastCheck ? ` · vérifié ${esc(since(new Date(m.lastCheck).toISOString()))}` : ""}`, icons.repeat)}`);
+  const help = `<h3 class="set-head">Dépannage</h3>${iphoneGuide(m, { device, ready, installed })}
+    <div class="set-group">
+      ${installed ? row("install", "Réinstaller la dernière version", "Par-dessus celle qui est sur l'iPhone") : ""}
+      ${row("ipaFile", "Installer un fichier .ipa", "Une version précise de Sona")}
+      ${row("saveIpa", "Enregistrer l'app (.ipa)", "Dans Téléchargements")}
+      ${row("resetDevice", "Réinitialiser l'appareil Apple", "Si Apple refuse les connexions : il redemandera un code")}
+      ${row("logs", "Ouvrir le journal", "Le détail de la dernière installation")}
+      ${installed ? row("forgetApp", "Ne plus suivre cet iPhone", "Sona reste installée mais n'est plus renouvelée") : ""}
     </div>`;
-  // Tant que Sona n'est pas installée, le guide passe devant.
-  return hero + (installed ? grid + guide : guide + grid);
+  // Sans compte Apple, c'est lui qu'il faut en premier.
+  return hero + (ready ? phone + apple : apple + phone) + auto + help;
 }
 
 // Installateurs d'Apple (les mêmes liens qu'AltStore et Sideloadly).
@@ -8441,7 +8478,7 @@ function iphoneGuide(m, { device, ready, installed }) {
     [false, "Autoriser Sona sur l'iPhone",
       "<b>Réglages › Général › VPN et gestion de l'appareil</b> › ton identifiant › <b>Faire confiance</b>. Puis <b>Réglages › Confidentialité et sécurité › Mode développeur</b> : active-le, l'iPhone redémarre."],
   ];
-  return `<details class="iph-card iph-help iph-guide" ${iph.guideOpen ?? !installed ? "open" : ""}>
+  return `<details class="iph-guide" ${iph.guideOpen ?? !installed ? "open" : ""}>
     <summary>Guide d'installation</summary>
     <ol class="steps">${steps.map(([done, title, text, action]) => `<li class="${done ? "done" : ""}"><b>${title}</b><br>${text}${action && !done ? `<br>${action}` : ""}</li>`).join("")}</ol>
     <button class="btn ghost small" data-iph="refresh">${icons.repeat} Vérifier à nouveau</button>
@@ -8466,7 +8503,7 @@ function bindIphone() {
     const target = (sel) => e.target.closest(sel);
     const device = iphoneTargetDevice(iph.state || {});
     const udid = device?.udid;
-    if (target("[data-iph-wifi]") || target(".iph-wifi")) return;
+    if (target(".iph-wifi")) return;
     // La page se redessine à chaque nouvelle : on retient si le guide est ouvert.
     if (target(".iph-guide > summary")) { iph.guideOpen = !target(".iph-guide").open; return; }
     const act = target("[data-iph]")?.dataset.iph;
@@ -8477,16 +8514,10 @@ function bindIphone() {
     if (act === "update") return run("update", { udid });
     if (act === "renew") return run("renew", { udid });
     if (act === "add-account") return appleLoginSheet();
-    if (act === "menu") {
-      const installed = device && (iph.state?.apps || []).some((a) => a.udid === device.udid);
-      return actionSheet("Sona sur l'iPhone", [
-        ...(installed ? [{ icon: icons.download, label: "Réinstaller la dernière version", run: () => run("install", { udid }) }] : []),
-        { icon: icons.install, label: "Installer un fichier .ipa…", sub: "Une version précise de Sona", run: async () => { const file = await desktop.iphonePick(); if (file) run("installFile", { udid, file }); } },
-        { icon: icons.lock, label: "Réinitialiser l'appareil Apple", sub: "Si Apple refuse les connexions : il redemandera un code", run: async () => { if (await confirmSheet("Réinitialiser l'appareil présenté à Apple ?", "Réinitialiser")) run("resetDevice", {}, "Appareil Apple réinitialisé"); } },
-        { icon: icons.list, label: "Ouvrir le journal", run: () => desktop.iphoneLogs().then((ok) => !ok && toast("Rien dans le journal pour l'instant")) },
-        ...(installed ? [{ icon: icons.trash, label: "Ne plus suivre sur cet iPhone", sub: "Sona reste installée, mais ne sera plus renouvelée", danger: true, run: () => run("forgetApp", { udid }) }] : []),
-      ]);
-    }
+    if (act === "ipaFile") { const file = await desktop.iphonePick(); if (file) run("installFile", { udid, file }); return; }
+    if (act === "resetDevice") { if (await confirmSheet("Réinitialiser l'appareil présenté à Apple ?", "Réinitialiser")) run("resetDevice", {}, "Appareil Apple réinitialisé"); return; }
+    if (act === "logs") return desktop.iphoneLogs().then((ok) => !ok && toast("Rien dans le journal pour l'instant"));
+    if (act === "forgetApp") { if (await confirmSheet("Ne plus renouveler Sona sur cet iPhone ?", "Ne plus suivre")) run("forgetApp", { udid }); return; }
     const dev = target("[data-iph-device]");
     if (dev) { iph.target = dev.dataset.iphDevice; iphoneChanged(); return; }
     const sw = target("[data-iph-switch]");
