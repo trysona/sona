@@ -572,38 +572,26 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.close();
 }
 
-// ── Direction « Pochette » : réglages sans boîtes, interrupteurs blancs, menu teinté, popup empilée ──
+// ── Réglages par catégories, puis direction « Pochette » : interrupteurs blancs, menu teinté, popup empilée ──
 {
   const t = await open({ mock: signedIn(), hash: "#/settings", viewport: { width: 390, height: 844 } });
+  await t.page.waitForSelector(".set-link");
+  const hub = await t.page.evaluate(() => ({ links: [...document.querySelectorAll(".set-link b")].map((b) => b.textContent), body: getComputedStyle(document.querySelector(".set-body")).display, signout: !!document.querySelector(".set-signout"), overflow: document.documentElement.scrollWidth - innerWidth }));
+  ok("réglages au téléphone : la liste des catégories seule, sans débordement", ["Compte", "Lecture", "Apparence", "Confidentialité", "Services connectés", "Aide et à propos"].every((s) => hub.links.includes(s)) && hub.body === "none" && hub.signout && hub.overflow <= 0, JSON.stringify(hub));
+  await t.page.click('.set-link[href="#/settings/playback"]');
   await t.page.waitForSelector(".switch-row");
   const st = await t.page.evaluate(() => {
-    const g = getComputedStyle(document.querySelector(".set-group"));
     const on = document.querySelector(".switch-row input:checked + i");
-    const title = getComputedStyle(document.querySelector(".page-title"));
-    const wm = getComputedStyle(document.querySelector(".page"), "::before");
-    return { groupBg: g.backgroundColor, radius: g.borderRadius, on: on && getComputedStyle(on).backgroundColor, accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), title: parseFloat(title.fontSize), wm: wm.content, wmOpacity: wm.opacity, overflow: document.documentElement.scrollWidth - innerWidth };
+    return { nav: getComputedStyle(document.querySelector(".set-nav")).display, title: document.querySelector(".set-body .page-title").textContent, on: on && getComputedStyle(on).backgroundColor, overflow: document.documentElement.scrollWidth - innerWidth };
   });
-  ok("pochette : groupes de réglages sans boîte", st.groupBg === "rgba(0, 0, 0, 0)" && st.radius === "0px", JSON.stringify(st));
+  ok("réglages au téléphone : une catégorie remplace la liste", st.nav === "none" && st.title === "Lecture" && st.overflow <= 0, JSON.stringify(st));
   ok("pochette : interrupteur actif blanc (plus de vert)", st.on && st.on !== "rgb(48, 209, 88)" && /^rgb\((24[0-9]|25[0-5]), (24[0-9]|25[0-5]), (24[0-9]|25[0-5])\)$/.test(st.on), JSON.stringify(st));
-  ok("pochette : grand titre et « S » en filigrane discret", st.title >= 34 && st.wm !== "none" && Number(st.wmOpacity) <= 0.08, JSON.stringify(st));
-  ok("pochette : rien ne déborde à droite sur téléphone", st.overflow <= 0, JSON.stringify(st));
-  const ms = await t.page.evaluate(() => {
-    const tiles = [...document.querySelectorAll(".page .mas > .tile")];
-    return { n: tiles.length, cols: getComputedStyle(document.querySelector(".page .mas")).columnCount, hero: !!document.querySelector(".mas .tile.hero"), inTile: !!document.querySelector(".mas .tile .set-head + .set-group, .mas .tile .set-head + *"), head: !document.querySelector(".page > .set-head") };
-  });
-  ok("masonry : sections de réglages en tuiles", ms.n >= 3 && ms.head && ms.inTile, JSON.stringify(ms));
-  // Téléphone : un bouton, un menu de bulles, une seule catégorie affichée à la fois.
-  await t.page.waitForSelector(".cat-btn");
-  const c1 = await t.page.evaluate(() => ({ visible: [...document.querySelectorAll(".mas > .tile:not(.hero)")].filter((x) => getComputedStyle(x).display !== "none").length, label: document.querySelector(".cat-name").textContent.trim() }));
-  ok("catégories : une seule tuile visible, le bouton donne son nom", c1.visible === 1 && c1.label.length > 0, JSON.stringify(c1));
-  await t.page.click(".cat-btn");
-  await t.page.waitForSelector(".cat-sheet.open .cat-bubble");
-  const bubbles = await t.page.locator(".cat-sheet.open .cat-bubble").count();
-  await t.page.waitForTimeout(700);
-  await t.page.click('.cat-bubble[data-i="1"]');
-  await t.page.waitForTimeout(500);
-  const c2 = await t.page.evaluate(() => ({ visible: [...document.querySelectorAll(".mas > .tile:not(.hero)")].filter((x) => getComputedStyle(x).display !== "none").map((x) => x.querySelector(".set-head")?.textContent.trim()), label: document.querySelector(".cat-name").textContent.trim(), closed: document.querySelector(".cat-sheet").hidden }));
-  ok("catégories : le menu de bulles propose chaque catégorie et en affiche une seule", bubbles >= 3 && c2.visible.length === 1 && c2.visible[0] === c2.label && c2.closed, JSON.stringify({ bubbles, ...c2 }));
+  await t.page.setViewportSize({ width: 1280, height: 800 });
+  await t.page.evaluate(() => { location.hash = "#/settings/privacy"; });
+  await t.page.waitForSelector("[data-public-link]");
+  const wide = await t.page.evaluate(() => ({ nav: getComputedStyle(document.querySelector(".set-nav")).display, current: document.querySelector(".set-link[aria-current] b")?.textContent }));
+  ok("réglages sur grand écran : la liste reste, la catégorie ouverte est marquée", wide.nav !== "none" && wide.current === "Confidentialité", JSON.stringify(wide));
+  await t.page.setViewportSize({ width: 390, height: 844 });
   await t.page.evaluate(() => { confirmSheet("Supprimer ton compte ?", "Supprimer"); });
   await t.page.waitForSelector(".confirm-sheet .sheet");
   const cf = await t.page.evaluate(() => {
@@ -616,17 +604,15 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.page.keyboard.press("Escape");
   await t.page.waitForTimeout(400);
   await t.page.evaluate(() => trackMenu({ title: "Grabba", artist: "Ziak", album: "Roche", cover_url: null, source: "deezer", source_id: "1" }));
-  await t.page.waitForSelector(".sheet-wrap.mas-menu .menu-item");
+  await t.page.waitForSelector(".sheet-wrap .menu-item");
   const mn = await t.page.evaluate(() => {
-    const w = document.querySelector(".sheet-wrap.mas-menu");
-    const items = [...w.querySelectorAll(".menu-item")].map((x) => x.getBoundingClientRect());
-    const left = Math.min(...items.map((r) => r.left));
-    const cols = new Set(items.map((r) => Math.round(r.left))).size;
-    const heights = new Set(items.map((r) => Math.round(r.height))).size;
-    const first = getComputedStyle(w.querySelector(".menu-item")).backgroundColor;
-    return { cols, heights, first, fullWidth: items.every((r) => r.width > 120), left };
+    const w = document.querySelector(".sheet-wrap .menu");
+    const items = [...w.querySelectorAll(".menu-item")];
+    const rects = items.map((x) => x.getBoundingClientRect());
+    return { cols: new Set(rects.map((r) => Math.round(r.left))).size, groups: w.querySelectorAll("hr").length, first: items[0].querySelector(".mi-label").textContent,
+      doubled: !!w.querySelector("hr + hr, hr:first-child, hr:last-child") };
   });
-  ok("masonry : menu d'un titre en deux colonnes de tuiles de hauteurs différentes, première tuile blanche", mn.cols === 2 && mn.heights >= 3 && mn.fullWidth && /^rgb\((24[0-9]|25[0-5]), /.test(mn.first), JSON.stringify(mn));
+  ok("menu d'un titre : une seule colonne rangée en groupes", mn.cols === 1 && mn.groups >= 2 && !mn.doubled && mn.first === "Lire ensuite", JSON.stringify(mn));
   await t.close();
 }
 

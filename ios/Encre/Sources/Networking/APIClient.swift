@@ -384,6 +384,18 @@ final class APIClient {
         try await send(try request("/stats/sonadump", query: [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]))
     }
 
+    /// Extrait officiel de 30 s d'un titre (bande-son du Sonadump), s'il en existe un.
+    func preview(title: String, artist: String, source: String, sourceId: String) async throws -> String? {
+        struct Answer: Decodable { let url: String? }
+        let answer: Answer = try await send(try request("/stats/preview", query: [
+            URLQueryItem(name: "title", value: title),
+            URLQueryItem(name: "artist", value: artist),
+            URLQueryItem(name: "source", value: source),
+            URLQueryItem(name: "source_id", value: sourceId),
+        ]))
+        return answer.url
+    }
+
     /// « Lui dire coucou » : demande d'ami anonyme. Renvoie le nouvel état.
     func sosieHello() async throws -> String {
         struct Answer: Decodable { let state: String }

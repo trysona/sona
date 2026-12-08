@@ -174,7 +174,8 @@ img { display: block; }
   height: 52px; padding: 0 12px 0 2px; border-radius: 8px;
   background: var(--fill); border: 1px solid var(--hairline); overflow: hidden; position: relative;
 }
-.lcd.idle { grid-template-columns: 1fr; place-items: center; color: var(--text-3); }
+.lcd.idle { grid-template-columns: 1fr; place-items: center; color: var(--text-2); }
+.lcd.idle > span { display: flex; align-items: center; gap: 10px; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: 13.5px; font-weight: 500; }
 .lcd .art { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; background: var(--fill-strong); cursor: pointer; transition: transform 0.2s var(--ease); }
 .lcd .art:hover { transform: scale(1.04); }
 .lcd .meta { min-width: 0; text-align: center; cursor: pointer; }
@@ -403,13 +404,13 @@ input[type="range"].slider::-moz-range-thumb { width: 12px; height: 12px; border
 }
 .np.open { opacity: 1; pointer-events: auto; transform: none; }
 .np-bg { position: absolute; inset: -20%; z-index: 0; }
-.np-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(90px) saturate(1.8) brightness(.75); transform: scale(1.1); animation: drift 30s ease-in-out infinite alternate; }
+.np-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(90px) saturate(1.8) brightness(.75); transform: scale(1.1); }
 @keyframes drift { from { transform: scale(1.1) rotate(0deg); } to { transform: scale(1.35) rotate(8deg); } }
 .np-bg::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.28); }
 /* Fond vivant (WebGL) : par-dessus la pochette floue, qui reste en secours. */
 .np-gl { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s var(--ease); }
 .np-gl.on { opacity: 1; }
-.np-bg:has(.np-gl.on) img { animation: none; }
+.np-bg:has(.np-gl.on) img { animation: none; visibility: hidden; transition: visibility 0s 1.3s; }
 .np-top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 18px 26px; }
 .np-top .tbtn { color: #fff; }
 .np-top .tbtn:hover { background: rgba(255,255,255,.14); }
@@ -477,11 +478,11 @@ input[type="range"].slider::-moz-range-thumb { width: 12px; height: 12px; border
   /* Les lignes inactives sont un peu plus petites ; la ligne chantée reprend sa taille
      naturelle (jamais plus large que la colonne : rien ne déborde, rien n'est coupé). */
   transform: scale(.94); max-width: 100%; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto;
-  transition: color .5s var(--ease), filter .6s var(--ease), transform .7s cubic-bezier(.2, .8, .2, 1), opacity .5s;
-  filter: blur(1.4px); will-change: transform;
+  /* Flou jamais animé, et seulement sur les deux lignes voisines : sur toute la chanson, il faisait ramer. */
+  transition: color .5s var(--ease), transform .7s cubic-bezier(.2, .8, .2, 1), opacity .5s;
   animation: lyr-in .7s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 45ms);
 }
-@keyframes lyr-in { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(6px); } }
+@keyframes lyr-in { from { opacity: 0; transform: translateY(18px) scale(.94); } }
 .lyrics p:hover { color: rgba(255,255,255,.6); filter: none; }
 .lyrics p.on { color: #fff; filter: none; transform: scale(1); }
 .lyrics p.near { filter: blur(.6px); }
@@ -618,7 +619,7 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .devices-pop {
   position: fixed; top: 76px; right: 20px; width: 340px; max-width: calc(100vw - 24px); z-index: 60;
   background: var(--glass); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid var(--hairline); border-radius: 16px; box-shadow: var(--shadow-pop); padding: 10px; color: var(--text);
+  border: 1px solid var(--hairline); border-radius: 16px; box-shadow: var(--shadow-pop); padding: 10px; color: var(--text); overflow-y: auto;
   animation: popIn .25s var(--spring) both;
 }
 @keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
@@ -635,8 +636,9 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .dp-device:hover { background: var(--fill); }
 .dp-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--fill-strong); font-size: 20px; color: var(--text-2); }
 .dp-device.playing .dp-icon { background: var(--accent); color: var(--on-accent, #fff); }
-.dp-device .n { display: block; font-weight: 600; font-size: 14.5px; }
-.dp-device .st { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .n { display: block; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .st { display: block; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-device .st .bars { height: 11px; margin-right: 6px; }
 .dp-device.playing .st { color: var(--accent); }
 .dp-device .go { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .dp-hint { font-size: 13px; color: var(--text-3); padding: 6px 8px 4px; margin: 0; }
@@ -977,19 +979,6 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .np-top-right { display: flex; gap: 6px; }
 
 /* Amis */
-.friend-list { display: flex; flex-direction: column; max-width: 760px; }
-.friend { display: grid; grid-template-columns: 52px 1fr auto; gap: 14px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--hairline); }
-.friend-avatar { position: relative; }
-.friend-avatar .avatar { width: 52px; height: 52px; font-size: 20px; }
-.live-dot { position: absolute; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50%; background: #30d158; border: 3px solid var(--bg); }
-.friend-text { display: flex; flex-direction: column; min-width: 0; }
-.friend .n { font-weight: 700; font-size: 16px; }
-.friend .s { font-size: 14px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
-.friend .w { font-size: 12.5px; color: var(--text-3); }
-.compat { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--fill-strong); color: var(--text-2); }
-.friend-cover { position: relative; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
-.friend-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.friend-cover .icon { position: relative; color: #fff; font-size: 18px; filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
 .profile-head, .blend-head { position: relative; text-align: center; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .profile-head .hero-glow { inset: -40px -44px auto; height: 300px; }
 .profile-avatar { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; font-size: 46px; box-shadow: var(--shadow-pop); background: var(--fill-strong); }
@@ -2048,17 +2037,16 @@ html[data-tint="off"] .np-bg img, html[data-tint="off"] .np-gl { display: none; 
    La ligne chantée est nette et pleine ; plus on s'en éloigne, plus les lignes
    s'estompent et se floutent (data-d = distance). Le glissement d'une ligne à
    l'autre est une vague (propriété `translate`, voir `lyricsWave`). */
-.lyrics p { will-change: auto; transition: color .6s var(--ease), filter .7s var(--ease), transform .8s cubic-bezier(.2, .8, .2, 1), opacity .6s var(--ease); color: rgba(255, 255, 255, 0.5); }
+.lyrics p { will-change: auto; transition: color .6s var(--ease), transform .8s cubic-bezier(.2, .8, .2, 1), opacity .6s var(--ease); color: rgba(255, 255, 255, 0.5); }
 .lyrics p[data-d="1"] { opacity: .82; filter: blur(.5px); }
 .lyrics p[data-d="2"] { opacity: .62; filter: blur(1.1px); }
-.lyrics p[data-d="3"] { opacity: .48; filter: blur(1.6px); }
-.lyrics p[data-d="4"] { opacity: .38; filter: blur(2px); }
+.lyrics p[data-d="3"] { opacity: .48; }
+.lyrics p[data-d="4"] { opacity: .38; }
 .lyrics p.on, .lyrics p.on[data-d] { opacity: 1; filter: none; color: #fff; }
 .lyrics p:hover { opacity: .9; filter: none; }
 .lyrics.free p, .lyrics.free p[data-d] { opacity: .72; filter: none; }
 .lyrics.free p.on { opacity: 1; }
 html[data-lyrblur="off"] .lyrics p[data-d] { filter: none; }
-@media (max-width: 760px) { .lyrics p[data-d="4"], .lyrics p[data-d="3"] { filter: none; } }
 
 /* ═══ Téléphone : corrections vues sur iPhone ═══════════════════════════════ */
 @media (max-width: 760px) {

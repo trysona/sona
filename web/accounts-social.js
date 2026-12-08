@@ -12,58 +12,71 @@ const SonaSocial = (() => {
 
   const inviteLink = (code) => `${location.origin}${location.pathname}?ami=${encodeURIComponent(code)}`;
 
-  /** Un ami : ligne de la liste (musique en direct si le serveur la fournit et que l'ami l'autorise). */
+  /** Un ami : sa fiche, puis (frères du lien, pas dedans) l'écoute de son titre et le menu. */
   function friendRow(f, music) {
     const name = f.display_name || f.username;
     const t = music?.now_playing?.track || music?.last_play;
     return `<div class="friend-wrap"><a class="friend" href="#/friend/${f.user_id}">
-      <span class="friend-avatar">${avatar(f.avatar_url, name)}${music?.now_playing ? '<i class="live-dot"></i>' : ""}</span>
-      <span class="friend-text"><span class="n">${h(name)}${music?.compatibility != null ? ` <span class="compat">${music.compatibility} %</span>` : ""}</span>
-        ${t ? `<span class="s">${music.now_playing ? `${bars()} ` : ""}${h(t.title)} · ${h(t.artist)}</span>` : `<span class="s">@${h(f.username)}</span>`}</span>
-      ${t?.cover_url ? `<span class="friend-cover" data-fplay="${f.user_id}"><img src="${h(big(t.cover_url, 120))}" alt="">${icons.play}</span>` : ""}</a>
-      <button class="friend-more" data-fmenu="${f.user_id}" aria-label="Plus d'actions pour ${h(name)}">${icons.more}</button></div>`;
+      <span class="friend-avatar">${avatar(f.avatar_url, name)}${music?.now_playing ? '<i class="live-dot" title="En écoute"></i>' : ""}</span>
+      <span class="friend-text"><span class="n"><b>${h(name)}</b>${music?.compatibility != null ? `<span class="compat" title="Compatibilité musicale">${music.compatibility} %</span>` : ""}</span>
+        <span class="s">${music?.now_playing ? bars() : ""}<span>${t ? `${h(t.title)} · ${h(t.artist)}` : `@${h(f.username)}`}</span></span></span></a>
+      ${t?.cover_url ? `<button type="button" class="friend-cover" data-fplay="${f.user_id}" aria-label="Écouter ${h(t.title)}"><img src="${h(big(t.cover_url, 120))}" alt="">${icons.play}</button>` : ""}
+      <button type="button" class="friend-more" data-fmenu="${f.user_id}" aria-label="Plus d'actions pour ${h(name)}">${icons.more}</button></div>`;
   }
 
-  function requestRows(reqs) {
-    const inc = reqs.filter((r) => r.direction === "in");
-    const out = reqs.filter((r) => r.direction === "out");
-    return `${inc.length ? `<section class="section"><div class="section-head"><h2>Demandes reçues (${inc.length})</h2></div><div class="set-group">${inc.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username || r.display_name)}
-        <span class="set-text"><b>${h(r.display_name || r.username)}</b><small>${r.username ? `@${h(r.username)}` : "Demande anonyme : son nom apparaît si tu acceptes"} · ${since(r.created_at)}</small></span>
-        <span class="pill-row tight"><button class="btn small" data-accept="${r.id}">Accepter</button><button class="btn small ghost" data-decline="${r.id}">Refuser</button><button class="btn small ghost" data-ignore="${r.id}" title="Ignorer sans répondre">Ignorer</button></span></div>`).join("")}</div></section>` : ""}
-      ${out.length ? `<section class="section"><div class="section-head"><h2>Demandes envoyées</h2></div><div class="set-group">${out.map((r) => `<div class="set-row">${avatar(r.avatar_url, r.username || r.display_name)}
-        <span class="set-text"><b>${h(r.display_name || r.username)}</b><small>En attente · ${since(r.created_at)}</small></span><button class="btn small ghost" data-cancel="${r.id}">Annuler</button></div>`).join("")}</div></section>` : ""}`;
-  }
+  const friendRows = (friends, music) => {
+    // Les infos musicales viennent du serveur musique, qui ne renvoie QUE des amis acceptés.
+    const byName = new Map((music || []).map((m) => [String(m.username).toLowerCase(), m]));
+    return friends.map((f) => friendRow(f, byName.get(f.username.toLowerCase()))).join("");
+  };
+
+  const section = (title, rows) => `<section><h2>${title}</h2><div class="amis-card">${rows}</div></section>`;
+
+  /** Une demande, reçue ou envoyée : la personne, puis ses boutons (sous elle quand la place manque). */
+  const requestRow = (r, sub, buttons) => `<div class="amis-req">${avatar(r.avatar_url, r.display_name || r.username)}
+    <span class="amis-who"><b>${h(r.display_name || r.username)}</b><small>${sub}</small></span><span class="amis-actions">${buttons}</span></div>`;
+
+  const incoming = (reqs) => reqs.length ? section(`Demandes reçues <span class="amis-count">${reqs.length}</span>`, reqs.map((r) => requestRow(r,
+    `${r.username ? `@${h(r.username)}` : "Demande anonyme : son nom apparaît si tu acceptes"} · <span class="nb">${since(r.created_at)}</span>`,
+    `<button class="btn small" data-accept="${r.id}">Accepter</button><button class="btn small ghost" data-decline="${r.id}">Refuser</button><button class="btn small ghost" data-ignore="${r.id}" title="Ignorer sans répondre">Ignorer</button>`)).join("")) : "";
+
+  const outgoing = (reqs) => reqs.length ? section("Demandes envoyées", reqs.map((r) => requestRow(r, `En attente · <span class="nb">${since(r.created_at)}</span>`,
+    `<button class="btn small ghost" data-cancel="${r.id}">Annuler</button>`)).join("")) : "";
 
   async function viewFriends() {
     $("#content").innerHTML = skeleton("Amis");
     if (auth.isGuest()) {
+      setTimeout(() => $("[data-upgrade]")?.addEventListener("click", SonaUI.upgradeSheet));
       return cpage(`<h1 class="page-title">Amis</h1><p class="page-sub">Crée un compte pour ajouter des amis et écouter ensemble.</p>
         <div class="pill-row"><button class="btn" data-upgrade>Créer mon compte</button></div>`);
     }
-    const [friends, reqs, music, parties] = await Promise.all([
+    let [friends, reqs, music, parties] = await Promise.all([
       social.friends(), social.requests(), api("/friends").catch(() => []), api("/party/active").catch(() => []),
     ]);
-    // Les infos musicales viennent du serveur musique, qui ne renvoie QUE des amis acceptés.
-    const byName = new Map((music || []).map((m) => [String(m.username).toLowerCase(), m]));
+    let shown = friendRows(friends, music);
     const timer = setInterval(async () => {
       const fresh = await api("/friends").catch(() => null);
       const box = $("#friends-list");
-      if (fresh && box) { const m = new Map(fresh.map((x) => [String(x.username).toLowerCase(), x])); box.innerHTML = friends.map((f) => friendRow(f, m.get(f.username.toLowerCase()))).join(""); }
+      if (!fresh || !box) return;
+      music = fresh;
+      const rows = friendRows(friends, fresh);
+      // Réécrire sans changement ferait perdre le focus clavier toutes les 15 s.
+      if (rows !== shown) box.innerHTML = shown = rows;
     }, 15000);
     onLeave(() => clearInterval(timer));
-    setTimeout(() => bindFriends(friends, music));
-    const live = (parties || []).filter((p) => !p.joined).map((p) => `<a class="live-pill" href="#/party/${h(p.code)}">${icons.headphones} <b>${h(p.host_name || "Un ami")}</b> écoute en groupe (${p.members}) — rejoindre</a>`).join("");
-    return cpage(`<div class="friends-head"><div><h1 class="page-title">Amis</h1><p class="page-sub">Ce qu'écoutent tes amis, s'ils le partagent.</p></div>
-      <div class="pill-row tight"><button class="btn" data-add>${icons.plus} Ajouter</button><button class="btn ghost" data-mycode>Mon code</button></div></div>
+    setTimeout(() => bindFriends(friends, () => music));
+    const live = (parties || []).filter((p) => !p.joined).map((p) => `<a class="live-pill" href="#/party/${h(p.code)}">${icons.headphones}<span><b>${h(p.host_name || "Un ami")}</b> écoute en groupe (${p.members}) — rejoindre</span></a>`).join("");
+    return cpage(`<div class="amis"><div class="friends-head"><div><h1 class="page-title">Amis</h1><p class="page-sub">Ce qu'écoutent tes amis, s'ils le partagent.</p></div>
+      <div class="friends-actions"><button class="btn" data-add>${icons.plus} Ajouter</button><button class="btn ghost" data-mycode>Mon code</button></div></div>
       ${live}
-      <div id="requests">${requestRows(reqs)}</div>
-      ${friends.length ? `<div class="friend-list" id="friends-list">${friends.map((f) => friendRow(f, byName.get(f.username.toLowerCase()))).join("")}</div>`
-        : empty(icons.friends, "Personne pour l'instant", "Personne n'est ami avec toi par défaut. Ajoute un ami avec son pseudo, ou partage ton lien ou ton QR code.")}`);
+      ${incoming(reqs.filter((r) => r.direction === "in"))}
+      ${friends.length ? `<section><h2>Mes amis <span class="amis-count">${friends.length}</span></h2><div class="amis-card" id="friends-list">${shown}</div></section>`
+        : empty(icons.friends, "Personne pour l'instant", "Personne n'est ami avec toi par défaut. Ajoute un ami avec son pseudo, ou partage ton lien ou ton QR code.")}
+      ${outgoing(reqs.filter((r) => r.direction === "out"))}</div>`);
   }
 
   function bindFriends(friends, music) {
     const reload = () => route();
-    $("[data-upgrade]")?.addEventListener("click", SonaUI.upgradeSheet);
     $("[data-add]")?.addEventListener("click", addSheet);
     $("[data-mycode]")?.addEventListener("click", codeSheet);
     $$("[data-accept]").forEach((b) => (b.onclick = guard(async () => { await social.respond(b.dataset.accept, "accept"); toast("Ami ajouté"); reload(); })));
@@ -74,14 +87,14 @@ const SonaSocial = (() => {
     $("#friends-list")?.addEventListener("click", (e) => {
       const play = e.target.closest("[data-fplay]");
       if (play) {
-        e.preventDefault(); e.stopPropagation();
         const f = friends.find((x) => x.user_id === play.dataset.fplay);
-        const m = (music || []).find((x) => String(x.username).toLowerCase() === f?.username.toLowerCase());
-        playTrackFrom(m?.now_playing?.track || m?.last_play);
+        const m = (music() || []).find((x) => String(x.username).toLowerCase() === f?.username.toLowerCase());
+        const track = m?.now_playing?.track || m?.last_play;
+        if (track) playTrackFrom(track);
         return;
       }
       const more = e.target.closest("[data-fmenu]");
-      if (more) { e.preventDefault(); e.stopPropagation(); friendMenu(friends.find((x) => x.user_id === more.dataset.fmenu)); }
+      if (more) friendMenu(friends.find((x) => x.user_id === more.dataset.fmenu));
     });
   }
 

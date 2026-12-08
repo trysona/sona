@@ -22,7 +22,7 @@ function render() {
   const t = state.track;
   document.body.classList.toggle("paused", !t || state.paused);
   $("toggle").innerHTML = !t || state.paused ? PLAY : PAUSE;
-  $("title").textContent = t ? t.title : "Rien en lecture";
+  $("title").textContent = t ? t.title : "Rien à l'écoute";
   $("artist").textContent = t ? (state.remoteDevice ? `${t.artist} · sur ${state.remoteDevice}` : t.artist) : "Lance un titre dans Sona";
   const cover = t?.cover_url ? big(t.cover_url, 300) : "";
   if ($("art").getAttribute("src") !== cover) {

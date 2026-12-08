@@ -66,7 +66,7 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .topbar .lcd .art { grid-area: 1 / 1; width: 46px; height: 46px; border-radius: 5px; }
   html.desktop .topbar .lcd .meta { grid-area: 1 / 2; min-width: 0; text-align: left; }
   html.desktop .topbar .lcd .meta :is(.t, .a) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  html.desktop .topbar .lcd.idle > span { grid-area: 1 / 1; color: var(--text-3); text-align: center; }
+  html.desktop .topbar .lcd.idle > span { grid-area: 1 / 1 / 2 / 3; color: var(--text-2); }
   html.desktop .topbar .transport { grid-area: 1 / 3; margin: 0 8px; }
   html.desktop .topbar .lcd .tm { position: static; opacity: 1; font-size: 12px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
   html.desktop .topbar .tm.cur { grid-area: 1 / 4; }
@@ -159,6 +159,10 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
 @media (min-width: 761px) {
   html.desktop .sheet { width: min(430px, 92vw); padding: 10px 10px 12px; background: #101010; border-radius: 16px; }
   html.desktop .sheet-title { margin: 8px 10px 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  /* Formulaires, confirmations, codes : titre et contenu partagent la même marge. */
+  html.desktop .sheet:not(:has(.menu)) { padding: 12px 22px 22px; }
+  html.desktop .sheet:not(:has(.menu)) .sheet-title { margin-inline: 0; }
+  html.desktop .sheet:has(.menu) .sheet-body > p { margin-inline: 10px; }
   html.desktop .sheet .menu { gap: 2px; }
   html.desktop .sheet .menu-item { grid-template-columns: 40px 1fr auto; gap: 14px; padding: 8px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; transition: background 0.15s; }
   html.desktop .sheet .menu-item:is(:hover, :focus-visible) { background: var(--fill-strong); }
@@ -251,7 +255,7 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   }
   html.desktop[data-bar="carte"].drawer-open .topbar { right: calc(var(--drawer-w) + 16px); }
   html.desktop[data-bar="carte"] .topbar .lcd .art { grid-area: 1 / 1 / 2 / -1; width: 100%; height: auto; aspect-ratio: 1; max-height: 36vh; object-fit: cover; border-radius: 10px; }
-  html.desktop[data-bar="carte"] .topbar .lcd.idle > span { grid-area: 1 / 1 / 2 / -1; padding: 24px; }
+  html.desktop[data-bar="carte"] .topbar .lcd.idle > span { grid-area: 1 / 1 / 2 / -1; justify-content: center; padding: 24px; }
   html.desktop[data-bar="carte"] .topbar .lcd .meta { grid-area: 2 / 1 / 3 / -1; }
   html.desktop[data-bar="carte"] .topbar .lcd .progress { grid-area: 3 / 1 / 4 / -1; margin-top: 4px; }
   html.desktop[data-bar="carte"] .topbar .tm { display: inline; }
@@ -348,6 +352,10 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   /* L'historique n'est fait que d'écoutes passées : les griser le rendait illisible. */
   html.desktop .queue .qrow.past[data-h] { opacity: 1; }
   html.desktop .sheet .menu { gap: 8px; }
+  /* Le menu d'un titre est long : lignes resserrées pour qu'il tienne sans défiler autant. */
+  html.desktop .sheet .menu:has(hr) { gap: 2px; }
+  html.desktop .sheet .menu:has(hr) .menu-item { padding-block: 4px; }
+  html.desktop .sheet .menu:has(hr) .mi-icon { width: 34px; height: 34px; }
   html.desktop .sb .sb-link { margin-bottom: 6px; }
 }
 

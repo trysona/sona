@@ -1,6 +1,7 @@
-/* Sonadump : le récap de l'année en story. Les données viennent de /stats/recap (clé `sonadump`).
+/* Sonadump : le récap de l'année en story, avec en fond les extraits de 30 s de tes titres (/stats/preview).
+   Sur grand écran (Windows, navigateur large) : deux colonnes et le clavier. Les données viennent de /stats/recap (clé `sonadump`).
    Une nouvelle édition : ajouter une entrée dans RECAP_THEMES, la logique ne change pas.
-   Utilise les aides d'app.js (esc, api, big, toast, playTrackFrom). */
+   Utilise les aides d'app.js (esc, api, big, toast, playTrackFrom, audio, store, icons). */
 
 const RECAP_THEMES = {
   2026: {
@@ -27,6 +28,85 @@ function sdHourTitle(h) {
   return "T’es un oiseau du soir";
 }
 
+// Rang du titre joué sur chaque écran (0 = ton n°1, gardé pour la liste et la fin).
+const SD_TRACK_OF = { intro: 2, minutes: 2, artist: 1, tracks: 0, hour: 3, streak: 4, pioneer: 1, discoveries: 1, sosie: 4, sonotype: 1, months: 3, friends: 2, share: 0 };
+
+/** Les titres qui peuvent accompagner la story : le préféré puis le top, sans doublon, six au plus. */
+function sdClips(r) {
+  const seen = new Set();
+  const all = [r.favourite_track && { ...r.favourite_track, name: r.favourite_track.title, subtitle: r.favourite_track.artist }, ...r.top_tracks];
+  return all.filter(Boolean).map((t) => ({ title: t.name, artist: t.subtitle || "", source: t.source || "", source_id: t.source_id || "" }))
+    .filter((t) => { const key = `${t.title}\n${t.artist}`.toLowerCase(); return t.title && t.artist && !seen.has(key) && seen.add(key); }).slice(0, 6);
+}
+
+/** Le titre d'un écran. Sur celui de ton artiste n°1 : un titre de cet artiste s'il y en a un. */
+function sdClipFor(screen, clips, artist) {
+  if (!clips.length) return null;
+  const own = screen === "artist" && artist && clips.find((c) => c.artist.toLowerCase().includes(artist.toLowerCase()));
+  return own || clips[(SD_TRACK_OF[screen] || 0) % clips.length];
+}
+
+/** Lecteur à part : la file d'écoute n'est pas touchée, elle est mise en pause puis reprise. */
+function sdSoundtrack(r, chip) {
+  const clips = sdClips(r);
+  const player = new Audio();
+  player.loop = true;
+  player.volume = audio.volume;
+  const wasPlaying = !audio.paused;
+  if (wasPlaying) audio.pause();
+  let muted = store.get("sona.sdMute") === "1";
+  let current = null, held = false, over = false;
+  const lookup = new Map();
+  const url = (c) => {
+    if (!lookup.has(c)) lookup.set(c, api(`/stats/preview?${new URLSearchParams(c)}`).then((x) => x.url).catch(() => null));
+    return lookup.get(c);
+  };
+  clips.forEach(url);
+  const paint = () => {
+    chip.hidden = !current?.found;
+    if (chip.hidden) return;
+    const silent = muted || (player.paused && !held);
+    chip.setAttribute("aria-label", silent ? "Activer le son" : "Couper le son");
+    chip.setAttribute("aria-pressed", String(muted));
+    chip.innerHTML = `${silent ? icons.mute : icons.speaker}<span><b>${esc(current.title)}</b><small>${esc(current.artist)}</small></span>`;
+  };
+  const resume = () => { if (!muted && !held && current?.found && !document.hidden) player.play().then(paint, paint); };
+  const onHidden = () => (document.hidden ? player.pause() : resume());
+  document.addEventListener("visibilitychange", onHidden);
+  return {
+    async show(screen) {
+      if (over) return;
+      const clip = sdClipFor(screen, clips, r.top_artists[0]?.name);
+      if (!clip || clip === current) return resume();
+      current = clip;
+      const found = await url(clip);
+      if (current !== clip) return;
+      clip.found = !!found;
+      if (found) player.src = found; else player.removeAttribute("src");
+      resume();
+      paint();
+    },
+    /** Un geste dans la page : les navigateurs qui bloquaient le son l'acceptent maintenant. */
+    unlock: () => { if (player.paused) resume(); },
+    toggleMute() {
+      muted = !muted && !player.paused;
+      store.set("sona.sdMute", muted ? "1" : null);
+      if (muted) player.pause(); else resume();
+      paint();
+    },
+    hold(on) { held = on; if (on) player.pause(); else resume(); },
+    close(restore = true) {
+      over = true;
+      current = null;
+      chip.hidden = true;
+      player.pause();
+      player.removeAttribute("src");
+      document.removeEventListener("visibilitychange", onHidden);
+      if (restore && wasPlaying) audio.play().catch(() => {});
+    },
+  };
+}
+
 function sdCalendar(days) {
   const played = days.map((d) => d.minutes).filter(Boolean).sort((a, b) => a - b);
   const max = played[Math.floor(played.length * 0.9)] || 1;
@@ -35,7 +115,7 @@ function sdCalendar(days) {
   const cells = [...Array(monday).fill(null), ...days];
   while (cells.length % 7) cells.push(null);
   const shown = cells.slice(-15 * 7);
-  return `<div class="sd-calendar" role="img" aria-label="Calendrier de tes écoutes des 15 dernières semaines">${shown.map((d, i) => {
+  return `<div class="sd-calendar sd-side" role="img" aria-label="Calendrier de tes écoutes des 15 dernières semaines">${shown.map((d, i) => {
     const level = !d || !d.minutes ? 0 : Math.min(4, Math.ceil((d.minutes / max) * 4));
     return `<i class="${d ? `l${level}` : "off"}" style="--d:${Math.floor(i / 7) + (i % 7)}"></i>`;
   }).join("")}</div>`;
@@ -85,7 +165,7 @@ function sdScreens(r, sd, theme) {
   return [
     { id: "intro", accent: "silver", html: `${sdMarquee(theme.marquee)}
       <h1 class="sd-title sd-giant"><span class="sd-up">Sona</span><span class="sd-block sd-slide-in">Dump</span></h1>
-      <span class="sd-badge sd-spin-in" aria-hidden="true">${theme.badge}</span>
+      <span class="sd-badge sd-spin-in sd-side" aria-hidden="true">${theme.badge}</span>
       <p class="sd-lead">${esc(theme.tagline)}</p><button class="sd-btn sd-bounce" data-sd-next>Touche pour lancer →</button>` },
     { id: "minutes", accent: "white", minutes: true, html: `
       <p class="sd-label">Ton temps d’écoute</p>
@@ -95,38 +175,39 @@ function sdScreens(r, sd, theme) {
       <div class="sd-card sd-perday" hidden><b>Ça fait ${sdSpan(sd.minutes_per_day)} par jour.</b>${sd.listeners_percentile ? `<span>Plus que ${sd.listeners_percentile} % des auditeurs Sona.</span>` : ""}</div>` },
     art && { id: "artist", accent: "silver", html: `${sdSticker("Ton n°1", -5)}
       <h2 class="sd-title sd-clamp" ${sdFit(art.name)}>${esc(art.name)}</h2>
-      <div class="sd-vinyl" aria-hidden="true">${art.picture_url || art.cover_url ? `<img src="${esc(art.picture_url || art.cover_url)}" alt="">` : `<b>${esc([...art.name][0] || "")}</b>`}</div>
+      <div class="sd-vinyl sd-side" aria-hidden="true">${art.picture_url || art.cover_url ? `<img src="${esc(art.picture_url || art.cover_url)}" alt="">` : `<b>${esc([...art.name][0] || "")}</b>`}</div>
       <div class="sd-card"><b>${sdPlural(art.plays, "écoute")} · ${hours} ensemble</b></div>` },
     r.top_tracks.length && { id: "tracks", accent: "white", html: `<h2 class="sd-title sd-small">Tes 5 titres</h2>
-      <ol class="sd-tracks">${r.top_tracks.slice(0, 5).map((t, i) => `<li class="sd-card" style="--d:${i}"><span class="sd-rank">${i + 1}</span><span class="sd-track"><b>${esc(t.name)}</b><small>${esc(t.subtitle || "")}</small></span><span class="sd-plays">${sdPlural(t.plays, "écoute")}</span></li>`).join("")}</ol>
+      <ol class="sd-tracks sd-side">${r.top_tracks.slice(0, 5).map((t, i) => `<li class="sd-card" style="--d:${i}"><span class="sd-rank">${i + 1}</span><span class="sd-track"><b>${esc(t.name)}</b><small>${esc(t.subtitle || "")}</small></span><span class="sd-plays">${sdPlural(t.plays, "écoute")}</span></li>`).join("")}</ol>
       ${r.favourite_track?.source_id ? `<button class="sd-btn" data-sd-play>Écouter ton titre préféré</button>` : ""}` },
     sd.top_hour != null && { id: "hour", accent: "light", html: `<h2 class="sd-title sd-small">${sdHourTitle(sd.top_hour)}</h2>
       ${sdSticker(`Pic : ${sd.top_hour} h`, 4, "white")}
-      <div class="sd-hours" role="img" aria-label="Tes minutes d’écoute selon l’heure, avec un pic à ${sd.top_hour} heures">${sd.hour_histogram.map((m, h) => `<i class="${h === sd.top_hour ? "peak" : ""}" style="--h:${Math.max(0.03, m / maxHour)};--d:${h}"></i>`).join("")}</div>
-      <div class="sd-axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
+      <div class="sd-chart sd-side"><div class="sd-hours" role="img" aria-label="Tes minutes d’écoute selon l’heure, avec un pic à ${sd.top_hour} heures">${sd.hour_histogram.map((m, h) => `<i class="${h === sd.top_hour ? "peak" : ""}" style="--h:${Math.max(0.03, m / maxHour)};--d:${h}"></i>`).join("")}</div>
+      <div class="sd-axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div></div>
       ${session ? `<p class="sd-lead">Ton record : ${sdSpan(session.minutes)} d’affilée le ${sdDay(session.date)}.</p>` : ""}` },
     sd.streak.days >= 3 && { id: "streak", accent: "silver", html: `<div class="sd-title sd-giant">${sd.streak.days}</div>
       <h2 class="sd-title sd-small">jours d’affilée</h2><p class="sd-label">du ${sdDay(sd.streak.start)} au ${sdDay(sd.streak.end)}</p>
       ${sdCalendar(sd.daily_minutes)}` },
     sd.pioneer && { id: "pioneer", accent: "white", html: `<h2 class="sd-title sd-small">T’étais là avant tout le monde.</h2>
-      <div class="sd-rise" aria-hidden="true">${[0.18, 0.26, 0.38, 0.55, 0.76, 1].map((v, i) => `<i style="--h:${v};--d:${i}"></i>`).join("")}</div>
+      <div class="sd-rise sd-side" aria-hidden="true">${[0.18, 0.26, 0.38, 0.55, 0.76, 1].map((v, i) => `<i style="--h:${v};--d:${i}"></i>`).join("")}</div>
       <p class="sd-lead">Tu écoutais <b>${esc(sd.pioneer.artist)}</b> bien avant que ${sdNum(sd.pioneer.listeners_now)} personnes l’écoutent sur Sona.</p>
       <p class="sd-label">${sdPlural(sd.discovered_count, "découverte")} cette année</p>
       ${sd.pioneer_percentile ? sdSticker(`Top ${sd.pioneer_percentile} % des découvreurs`, 3) : ""}` },
     !sd.pioneer && sd.discovered_count > 0 && { id: "discoveries", accent: "light", html: `${sdSticker("Découvertes", -3)}
       <div class="sd-title sd-giant">${sd.discovered_count}</div><p class="sd-lead">nouveaux artistes cette année</p>
-      <ul class="sd-tags">${r.discoveries.slice(0, 4).map((d, i) => `<li style="--d:${i}">${esc(d.name)}</li>`).join("")}</ul>` },
+      <ul class="sd-tags sd-side">${r.discoveries.slice(0, 4).map((d, i) => `<li style="--d:${i}">${esc(d.name)}</li>`).join("")}</ul>` },
     sd.sosie_status !== "unavailable" && { id: "sosie", accent: "silver", html: sdSosie(sd) },
     sd.sonotype && { id: "sonotype", accent: "white", html: `${sdSticker("Ton Sonotype", 4)}
-      <div class="sd-moon" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
+      <div class="sd-moon sd-side" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
       <h2 class="sd-title sd-clamp" ${sdFit(sd.sonotype.name)}>${esc(sd.sonotype.name)}</h2><p class="sd-lead">${esc(sd.sonotype.description)}</p>
       <ul class="sd-tags">${sd.sonotype.tags.map((t, i) => `<li style="--d:${i}">${esc(t)}</li>`).join("")}</ul>` },
     sd.monthly_tracks.length && { id: "months", accent: "light", html: `<h2 class="sd-title sd-small">Un titre par mois.</h2>
-      <ol class="sd-months">${sd.monthly_tracks.map((m, i) => `<li class="sd-card" style="--d:${i}"><small>${SD_MONTHS[m.month - 1]}</small><b>${esc(m.title)}</b><span>${esc(m.artist)}</span></li>`).join("")}</ol>` },
+      <ol class="sd-months sd-side">${sd.monthly_tracks.map((m, i) => `<li class="sd-card" style="--d:${i}"><small>${SD_MONTHS[m.month - 1]}</small><b>${esc(m.title)}</b><span>${esc(m.artist)}</span></li>`).join("")}</ol>` },
     r.friends_rank && { id: "friends", accent: "silver", html: `${sdSticker("Parmi tes amis", -3)}
       <div class="sd-title sd-giant">${r.friends_rank.rank}<sup>${r.friends_rank.rank === 1 ? "er" : "e"}</sup></div><p class="sd-lead">sur ${r.friends_rank.total} au temps d’écoute</p>` },
-    { id: "share", accent: "white", stay: true, html: `<div class="sd-card sd-final"><span class="sd-badge" aria-hidden="true">${theme.badge}</span>
+    { id: "share", accent: "white", stay: true, html: `<div class="sd-card sd-final sd-side"><span class="sd-badge" aria-hidden="true">${theme.badge}</span>
         <h2>Mon ${esc(theme.name)}</h2><dl>${sdShareCard(r, sd, theme).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
+      <h2 class="sd-title sd-small sd-wide-only">Montre ton année.</h2>
       <div class="sd-actions"><button class="sd-btn" data-sd-share>Partager en story</button><button class="sd-btn sd-ghost" data-sd-save>Enregistrer</button></div>` },
   ].filter(Boolean);
 }
@@ -202,16 +283,28 @@ function openSonadump(r) {
   for (const [name, color] of Object.entries(theme.colors)) el.style.setProperty(`--sd-${name}`, color);
   el.innerHTML = `<div class="sd-stage">
       <div class="sd-bars" aria-hidden="true">${screens.map(() => "<i><b></b></i>").join("")}</div>
-      <button class="sd-close" aria-label="Fermer le récap">✕</button>
+      <button class="sd-close" aria-label="Fermer le récap">${icons.close}</button>
+      <button class="sd-sound" hidden></button>
+      <p class="sd-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> naviguer <kbd>Espace</kbd> pause <kbd>M</kbd> son <kbd>Échap</kbd> fermer</p>
       <button class="sd-tap left" aria-label="Écran précédent"></button><button class="sd-tap right" aria-label="Écran suivant"></button>
       <div class="sd-slide" aria-live="polite"></div></div><div class="sd-flash" aria-hidden="true"></div>`;
   document.body.append(el);
   const slide = el.querySelector(".sd-slide");
-  let index = 0, timer = 0, ladder = null;
+  const sound = sdSoundtrack(r, el.querySelector(".sd-sound"));
+  let index = 0, timer = 0, ladder = null, deadline = 0, left = 0, keepSilent = false;
 
   const stop = () => { clearTimeout(timer); ladder?.stop(); ladder = null; };
+  const advanceIn = (ms) => { deadline = Date.now() + ms; timer = setTimeout(() => show(index + 1), ms); };
+  const togglePause = () => {
+    if (screens[index].stay) return;
+    if (left) { advanceIn(left); left = 0; }
+    else { clearTimeout(timer); left = Math.max(1, deadline - Date.now()); }
+    el.querySelector(".sd-bars i.now")?.classList.toggle("paused", !!left);
+    sound.hold(!!left);
+  };
   const close = () => {
     stop();
+    sound.close(!keepSilent);
     document.removeEventListener("keydown", onKey, true);
     removeEventListener("hashchange", close);
     el.remove();
@@ -221,6 +314,8 @@ function openSonadump(r) {
     if (n >= screens.length) return close();
     index = Math.max(0, n);
     stop();
+    left = 0;
+    sound.hold(false);
     const screen = screens[index];
     slide.className = "sd-slide";
     slide.style.setProperty("--sd-accent", `var(--sd-${screen.accent})`);
@@ -233,10 +328,13 @@ function openSonadump(r) {
       bar.className = k < index || (k === index && screen.stay) ? "done" : k === index ? "now" : "";
       if (k === index) bar.style.setProperty("--sd-duration", `${duration}ms`);
     });
-    if (!screen.stay) timer = setTimeout(() => show(index + 1), duration);
+    if (!screen.stay) advanceIn(duration);
+    sound.show(screen.id);
   };
   const onKey = (e) => {
-    const move = { Escape: close, ArrowRight: () => show(index + 1), ArrowLeft: () => show(index - 1) }[e.key];
+    // Entrée et Espace sur un bouton de la story gardent leur sens habituel.
+    if (e.key === " " && e.target.matches?.(".sd-slide button, .sd-close, .sd-sound")) return e.stopPropagation();
+    const move = { Escape: close, ArrowRight: () => show(index + 1), ArrowLeft: () => show(index - 1), " ": togglePause, m: sound.toggleMute, M: sound.toggleMute }[e.key];
     if (!move) return;
     e.preventDefault();
     e.stopPropagation();
@@ -247,10 +345,10 @@ function openSonadump(r) {
     if (!button) return;
     const has = (name) => button.hasAttribute(name);
     if (has("data-sd-next")) show(index + 1);
-    else if (has("data-sd-play")) playTrackFrom(r.favourite_track);
+    else if (has("data-sd-play")) { keepSilent = true; sound.close(false); playTrackFrom(r.favourite_track); }
     else if (has("data-sd-share")) sdShareImage(r, sd, theme, true);
     else if (has("data-sd-save")) sdShareImage(r, sd, theme, false);
-    else if (has("data-sd-settings")) { close(); sessionStorage.setItem("sona.goSosie", "1"); location.hash = "#/settings"; }
+    else if (has("data-sd-settings")) { close(); sessionStorage.setItem("sona.goSosie", "1"); location.hash = "#/settings/privacy"; }
     else if (has("data-sd-tracks")) {
       clearTimeout(timer); // on lit : la story attend
       el.querySelector(".sd-bars i.now")?.classList.add("paused");
@@ -272,6 +370,8 @@ function openSonadump(r) {
   document.addEventListener("keydown", onKey, true);
   addEventListener("hashchange", close);
   el.querySelector(".sd-close").onclick = close;
+  el.querySelector(".sd-sound").onclick = sound.toggleMute;
+  el.addEventListener("click", (e) => { if (!e.target.closest(".sd-sound, .sd-close, [data-sd-play]")) sound.unlock(); });
   el.querySelector(".sd-tap.left").onclick = () => show(index - 1);
   el.querySelector(".sd-tap.right").onclick = () => show(index + 1);
   el.querySelector(".sd-close").focus();

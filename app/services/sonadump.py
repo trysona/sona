@@ -10,6 +10,9 @@ from collections import Counter
 from datetime import date, timedelta
 
 from app.db.repository import Play
+from app.providers.base import TrackInfo
+from app.providers.deezer import DeezerClient, DeezerError
+from app.services.preview import complete_preview
 from app.services.stats import parse_iso, seconds_of
 
 RECAP_EDITION = {"name": "Sonadump26", "year": 2026}
@@ -43,6 +46,20 @@ TAG_RULES = (
 def is_open(open_from: date, today: date, is_admin: bool) -> bool:
     """Le Sonadump de l'année en cours est-il consultable ?"""
     return today.year == RECAP_EDITION["year"] and (today >= open_from or is_admin)
+
+
+async def preview(deezer: DeezerClient, title: str, artist: str, source: str, source_id: str) -> str | None:
+    """L'extrait officiel : celui de la fiche Deezer, sinon celui du même titre cherché chez Deezer
+    (mêmes contrôles artiste / titre que le résolveur). None : le Sonadump reste muet sur ce titre."""
+    if source == "deezer" and source_id.isdigit():
+        try:
+            url = (await deezer.get_track(source_id)).preview_url
+        except DeezerError:
+            url = None
+        if url:
+            return url
+    track = TrackInfo(source="stats", source_id="", title=title, artist=artist, album=None, year=None, duration_seconds=None, cover_url=None)
+    return (await complete_preview(deezer, track)).preview_url
 
 
 def duration_parts(minutes: int) -> dict:
