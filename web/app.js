@@ -5737,6 +5737,8 @@ function openDevices() {
 function closeDevices() {
   state.connect.open = false;
   $(".devices-pop")?.remove();
+  $("body > .pop-neck")?.remove();
+  $$("[data-act=devices].pop-from, [data-np=devices].pop-from").forEach((b) => b.classList.remove("pop-from"));
   document.removeEventListener("click", outsideDevices);
 }
 
@@ -5782,20 +5784,18 @@ function renderDevices() {
   placeDevices(pop);
 }
 
-// Le lecteur peut être en haut ou en bas, et le plein écran a son propre bouton :
-// le panneau s'ouvre du côté où il y a la place, sans jamais sortir de la fenêtre.
+// Le plein écran a son propre bouton, et la barre compacte cache le sien : on
+// s'accroche alors à la barre elle-même.
 function placeDevices(pop) {
-  // La barre compacte cache le bouton : on s'accroche alors à la barre elle-même.
   const visible = (selector) => $$(selector).find((e) => e.offsetWidth);
   const button = state.npOpen ? visible('[data-np="devices"]') : visible('.right-tools [data-act="devices"]') || visible("#topbar");
-  const s = pop.style;
-  if (isMobile() || !button) { s.top = s.bottom = s.right = s.maxHeight = ""; return; }
-  const a = button.getBoundingClientRect();
-  const up = a.top > innerHeight / 2;
-  s.top = up ? "auto" : `${a.bottom + 8}px`;
-  s.bottom = up ? `${innerHeight - a.top + 8}px` : "auto";
-  s.maxHeight = `${(up ? a.top : innerHeight - a.bottom) - 20}px`;
-  s.right = `${Math.max(12, Math.min(innerWidth - a.right - 8, innerWidth - pop.offsetWidth - 12))}px`;
+  let neck = $("body > .pop-neck");
+  const popped = !isMobile() && !!button;
+  pop.classList.toggle("popped", popped);
+  if (!popped) { pop.removeAttribute("style"); neck?.remove(); return; }
+  if (!neck) { neck = popNeck(); document.body.append(neck); }
+  popFrom(pop, button.getBoundingClientRect(), neck);
+  if (button.id !== "topbar") button.classList.add("pop-from");
 }
 
 // ── Appareils : tes PC enregistrés, pilotés d'un appui ───────────────────
@@ -6209,15 +6209,67 @@ function openSheet(html, { cls = "", onClose } = {}) {
   return wrap;
 }
 
+// Ordinateur : un menu sort du bouton qui l'a demandé. Sa place est retenue au clic,
+// la barre pouvant se redessiner avant que le menu arrive.
+let press = null;
+for (const type of ["click", "contextmenu"]) addEventListener(type, (e) => {
+  // Un choix qui ouvre un sous-menu : celui-ci sort du même bouton.
+  if (e.target.closest(".sheet-wrap.drop")) { if (press) press.at = Date.now(); return; }
+  const button = type === "click" && e.target.closest("button, a, [role=button]");
+  const shown = button && ((button.closest(".sb") && button.querySelector(".sb-ico")) || button); // menu replié : seule l'icône se voit
+  const rect = shown ? shown.getBoundingClientRect() : e.clientX || e.clientY ? new DOMRect(e.clientX, e.clientY) : null;
+  press = rect && !e.target.closest(".sheet-wrap") ? { rect, button, at: Date.now() } : null;
+}, true);
+
+function popNeck() {
+  const neck = document.createElement("div");
+  const curve = "M0 14.5C9 14.5 12 11 12 4V0H52V4C52 11 55 14.5 64 14.5";
+  neck.className = "pop-neck";
+  neck.innerHTML = `<svg viewBox="0 0 64 16" aria-hidden="true"><path class="f" d="${curve}V16H0Z"/><path class="l" d="${curve}"/></svg>`;
+  return neck;
+}
+
+// Le panneau s'ouvre du côté où il y a la place, sans quitter la fenêtre, relié à un petit
+// bouton par une languette (pas à une ligne entière ni à un clic droit).
+function popFrom(panel, a, neck) {
+  const tab = a.width > 0 && a.width <= 300;
+  const gap = tab ? 14 : 8;
+  const up = a.top > innerHeight / 2;
+  const width = panel.offsetWidth;
+  const center = a.left + a.width / 2;
+  const wanted = !a.width ? a.left : !tab ? a.right - width : center > innerWidth / 2 ? center + 56 - width : center - 56;
+  const left = Math.max(6, Math.min(wanted, innerWidth - width - 6));
+  Object.assign(panel.style, {
+    left: `${left}px`, right: "auto",
+    top: up ? "auto" : `${a.bottom + gap}px`, bottom: up ? `${innerHeight - a.top + gap}px` : "auto",
+    maxHeight: `${(up ? a.top : innerHeight - a.bottom) - gap - 10}px`,
+    transformOrigin: `${center - left}px ${up ? "100%" : "0"}`,
+  });
+  neck.hidden = !tab;
+  neck.classList.toggle("up", up);
+  neck.style.left = `${Math.max(left + 8, Math.min(center - 32, left + width - 72))}px`;
+  neck.style.top = `${up ? a.top - 15 : a.bottom - 1}px`;
+}
+
 /** Menu d'actions : [{ icon, label, sub, run, danger, checked }]. */
 /** `"|"` dans la liste sépare deux groupes ; un groupe resté vide ne laisse pas de trait en double. */
 function actionSheet(title, items, { header = "", cls = "" } = {}) {
   const list = items.filter(Boolean).filter((item, i, all) => item !== "|"
     || (i > 0 && all[i - 1] !== "|" && all.slice(i + 1).some((next) => next !== "|")));
+  const drop = !isMobile() && press && Date.now() - press.at < 4000;
+  const from = (drop && press.button) || null;
   const wrap = openSheet(`${header || (title ? `<h2 class="sheet-title">${esc(title)}</h2>` : "")}
     <div class="menu">${list.map((item, i) => item === "|" ? "<hr>" : `<button class="menu-item ${item.danger ? "danger" : ""}" data-mi="${i}">
       <span class="mi-icon">${item.icon || ""}</span><span class="mi-text"><span class="mi-label">${esc(item.label)}</span>${item.sub ? `<span class="mi-sub">${esc(item.sub)}</span>` : ""}</span>
-      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`, { cls });
+      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`, { cls, onClose: () => from?.classList.remove("pop-from") });
+  if (drop) {
+    from?.classList.add("pop-from");
+    const neck = popNeck();
+    wrap.classList.add("drop");
+    wrap.append(neck);
+    popFrom($(".sheet", wrap), press.rect, neck);
+    addEventListener("resize", wrap.close, { once: true });
+  }
   $$("[data-mi]", wrap).forEach((b) => (b.onclick = async () => {
     haptic();
     wrap.close();

@@ -176,3 +176,18 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 
 /* 320 px : « Rechercher » et « Bibliothèque » se touchaient. */
 @media (max-width: 340px) { .tabbar button span { font-size: 9.5px; letter-spacing: -.02em; } }
+
+/* Ordinateur : menus et Relais sortent de leur bouton, reliés par une languette. */
+html .sheet-wrap.drop .sheet-backdrop { background: transparent; }
+html body .sheet-wrap.drop .sheet, html body .devices-pop.popped { background: var(--bg-elevated); border: 1px solid var(--hairline); border-radius: 16px; }
+html body .sheet-wrap.drop .sheet { width: min(320px, calc(100vw - 20px)); padding: 8px 10px 10px; transform: scale(.9); }
+html body .sheet-wrap.drop.open .sheet { transform: none; }
+html body .sheet-wrap.drop .sheet-title { margin: 6px 8px 10px; font-size: 16px; }
+html body .pop-from { background: var(--bg-elevated) !important; border-radius: 12px !important; box-shadow: 0 0 0 1px var(--hairline) !important; }
+.pop-neck { position: fixed; z-index: 61; width: 64px; height: 16px; pointer-events: none; animation: neck-in .2s ease-out both; }
+.pop-neck.up { transform: scaleY(-1); }
+.pop-neck svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pop-neck .f { fill: var(--bg-elevated); }
+.pop-neck .l { fill: none; stroke: var(--hairline); }
+.sheet-wrap:not(.open) .pop-neck { visibility: hidden; }
+@keyframes neck-in { from { opacity: 0; } }
