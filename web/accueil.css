@@ -1,4 +1,4 @@
-/* Accueil v3 de l'application Windows (voir accueil.js). Mesures reprises de desktop-native/ui/home.slint. */
+/* Accueil v3 de l'application Windows (voir accueil.js). */
 @font-face { font-family: "Bricolage"; font-weight: 500; font-display: swap; src: url("fonts/BricolageGrotesque-Medium.ttf"); }
 @font-face { font-family: "Bricolage"; font-weight: 600; font-display: swap; src: url("fonts/BricolageGrotesque-SemiBold.ttf"); }
 @font-face { font-family: "Bricolage"; font-weight: 700; font-display: swap; src: url("fonts/BricolageGrotesque-Bold.ttf"); }

@@ -1,4 +1,4 @@
-// Sonami : un blob de chrome liquide pixelisé, porté de la bibliothèque Rust sonami/ (sim, render, kick).
+// Sonami : un blob de chrome liquide pixelisé.
 // Sur l'accueil elle vit à droite du titre ; ailleurs elle se range dans l'icône du menu de la page ouverte.
 "use strict";
 

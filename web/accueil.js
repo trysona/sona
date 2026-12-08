@@ -1,5 +1,5 @@
 // L'accueil « v3 » de l'application Windows : grand titre, Sonami, mixes en demi-teinte, écoutés récemment.
-// Porté de l'app native (desktop-native/ui/home.slint et la bibliothèque sonami/). Le site garde l'accueil classique.
+// Le site garde l'accueil classique.
 "use strict";
 
 const accueilTitle = (hour) => hour >= 5 && hour < 12 ? "Ce matin." : hour >= 12 && hour < 18 ? "Cet après-midi." : "Ce soir.";

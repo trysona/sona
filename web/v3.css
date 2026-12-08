@@ -1,5 +1,5 @@
 /* L'application Windows en « v3 » : noir, gris, blanc, Bricolage, menu plat et lecteur sur toute la largeur.
-   Mesures de desktop-native/ui (theme.slint, chrome.slint). Chargée après desktop.css, seulement dans l'application. */
+   Chargée après desktop.css, seulement dans l'application. */
 
 html.desktop {
   --font: "Bricolage", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
