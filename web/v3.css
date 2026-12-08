@@ -325,8 +325,8 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
 /* ══ Respiration : les lignes ne se touchent plus, la file est calée sur un seul bord ══ */
 
 @media (min-width: 761px) {
-  html.desktop .tracks .tr { gap: 20px; padding: 14px 18px; margin-block: 6px; }
-  html.desktop .track-grid { gap: 8px 32px; }
+  html.desktop .tracks .tr { gap: 20px; padding: 14px 18px; margin-block: 14px; }
+  html.desktop .track-grid { gap: 14px 32px; }
   html.desktop .track-grid .mini { padding-block: 10px; padding-inline: 12px; gap: 16px; border-radius: 16px; }
 
   html.desktop .drawer-head { padding: 14px 14px 12px; gap: 8px; }
@@ -338,13 +338,15 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop .queue .q-head p { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--text); }
   html.desktop .queue .q-sec { margin: 32px 12px 12px; }
   html.desktop .queue .q-switch + .q-sec { margin-top: 0; }
-  html.desktop .queue .qrow { gap: 16px; padding: 10px 12px; margin-block: 6px; }
+  html.desktop .queue .qrow { gap: 16px; padding: 10px 12px; margin-block: 12px; }
   html.desktop .queue :is(.q-end, .q-empty) { margin-inline: 12px; }
-  html.desktop .v3-recents { gap: 8px 40px; }
+  html.desktop .v3-recents { gap: 14px 40px; }
   html.desktop .v3-row { gap: 16px; margin: 0 -12px; padding: 10px 12px; border-radius: 16px; }
   /* La file s'ouvre calée sur le morceau en cours : la bascule reste en haut au lieu d'être coupée. */
   html.desktop .drawer .queue { padding-top: 0; scroll-padding-top: 56px; }
   html.desktop .drawer .queue .q-switch { position: sticky; top: 0; z-index: 4; margin: 0 0 14px; padding: 4px 0 10px; background: rgb(10 10 10); }
   /* L'historique n'est fait que d'écoutes passées : les griser le rendait illisible. */
   html.desktop .queue .qrow.past[data-h] { opacity: 1; }
+  html.desktop .sheet .menu { gap: 8px; }
+  html.desktop .sb .sb-link { margin-bottom: 6px; }
 }
