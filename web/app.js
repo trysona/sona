@@ -5780,7 +5780,6 @@ function closeDevices() {
   state.connect.open = false;
   $(".devices-pop")?.remove();
   $("body > .pop-neck")?.remove();
-  $$("[data-act=devices].pop-from, [data-np=devices].pop-from").forEach((b) => b.classList.remove("pop-from"));
   document.removeEventListener("click", outsideDevices);
 }
 
@@ -5837,7 +5836,6 @@ function placeDevices(pop) {
   if (!popped) { pop.removeAttribute("style"); neck?.remove(); return; }
   if (!neck) { neck = popNeck(); document.body.append(neck); }
   popFrom(pop, button.getBoundingClientRect(), neck);
-  if (button.id !== "topbar") button.classList.add("pop-from");
 }
 
 // ── Appareils : tes PC enregistrés, pilotés d'un appui ───────────────────
@@ -6260,37 +6258,53 @@ for (const type of ["click", "contextmenu"]) addEventListener(type, (e) => {
   const button = type === "click" && e.target.closest("button, a, [role=button]");
   const shown = button && ((button.closest(".sb") && button.querySelector(".sb-ico")) || button); // menu replié : seule l'icône se voit
   const rect = shown ? shown.getBoundingClientRect() : e.clientX || e.clientY ? new DOMRect(e.clientX, e.clientY) : null;
-  press = rect && !e.target.closest(".sheet-wrap") ? { rect, button, at: Date.now() } : null;
+  press = rect && !e.target.closest(".sheet-wrap") ? { rect, at: Date.now() } : null;
 }, true);
 
 function popNeck() {
   const neck = document.createElement("div");
-  const curve = "M0 14.5C9 14.5 12 11 12 4V0H52V4C52 11 55 14.5 64 14.5";
   neck.className = "pop-neck";
-  neck.innerHTML = `<svg viewBox="0 0 64 16" aria-hidden="true"><path class="f" d="${curve}V16H0Z"/><path class="l" d="${curve}"/></svg>`;
   return neck;
 }
 
-// Le panneau s'ouvre du côté où il y a la place, sans quitter la fenêtre, relié à un petit
-// bouton par une languette (pas à une ligne entière ni à un clic droit).
+// Le contour du bouton et sa languette : une seule forme, ouverte du côté du panneau.
+// Repère local : le bouton en haut (0 → bh), le bord du panneau en H.
+function neckSvg(width, bh, H, L, R, c, w) {
+  const f = 9, k = 4, r = Math.min(9, bh / 2), a = c - w / 2, b = c + w / 2;
+  const flareIn = `M${a - f} ${H + .5}Q${a} ${H + .5} ${a} ${H - f}`;
+  const flareOut = `V${H - f}Q${b} ${H + .5} ${b + f} ${H + .5}`;
+  const line = `${flareIn}V${bh + k}Q${a} ${bh - .5} ${a - k} ${bh - .5}H${L + r}Q${L + .5} ${bh - .5} ${L + .5} ${bh - r}V${r}Q${L + .5} .5 ${L + r} .5`
+    + `H${R - r}Q${R - .5} .5 ${R - .5} ${r}V${bh - r}Q${R - .5} ${bh - .5} ${R - r} ${bh - .5}H${b + k}Q${b} ${bh - .5} ${b} ${bh + k}${flareOut}`;
+  return `<svg width="${width}" height="${H + 2}" aria-hidden="true">
+    <rect class="chip" x="${L + .5}" y=".5" width="${R - L - 1}" height="${bh - 1}" rx="${r}"/>
+    <path class="f" d="${flareIn}V${bh - .5}H${b}${flareOut}V${H + 2}H${a - f}Z"/><path class="l" d="${line}"/></svg>`;
+}
+
+// Le panneau s'ouvre du côté où il y a la place, sans quitter la fenêtre, d'un seul tenant
+// avec un petit bouton (pas avec une ligne entière ni un clic droit).
 function popFrom(panel, a, neck) {
   const tab = a.width > 0 && a.width <= 300;
-  const gap = tab ? 14 : 8;
+  const pad = tab ? 3 : 0, gap = tab ? 14 : 8;
   const up = a.top > innerHeight / 2;
+  const top = a.top - pad, bottom = a.bottom + pad;
   const width = panel.offsetWidth;
   const center = a.left + a.width / 2;
   const wanted = !a.width ? a.left : !tab ? a.right - width : center > innerWidth / 2 ? center + 56 - width : center - 56;
   const left = Math.max(6, Math.min(wanted, innerWidth - width - 6));
   Object.assign(panel.style, {
     left: `${left}px`, right: "auto",
-    top: up ? "auto" : `${a.bottom + gap}px`, bottom: up ? `${innerHeight - a.top + gap}px` : "auto",
-    maxHeight: `${(up ? a.top : innerHeight - a.bottom) - gap - 10}px`,
-    transformOrigin: `${center - left}px ${up ? "100%" : "0"}`,
+    top: up ? "auto" : `${bottom + gap}px`, bottom: up ? `${innerHeight - top + gap}px` : "auto",
+    maxHeight: `${(up ? top : innerHeight - bottom) - gap - 10}px`,
   });
   neck.hidden = !tab;
   neck.classList.toggle("up", up);
-  neck.style.left = `${Math.max(left + 8, Math.min(center - 32, left + width - 72))}px`;
-  neck.style.top = `${up ? a.top - 15 : a.bottom - 1}px`;
+  if (!tab) return;
+  const bh = bottom - top, H = bh + gap;
+  const w = Math.max(18, Math.min(36, a.width + 2 * pad - 26));
+  const x = Math.min(a.left - pad, center - w / 2 - 9) - 1;
+  const span = Math.max(a.right + pad, center + w / 2 + 9) + 1 - x;
+  Object.assign(neck.style, { left: `${x}px`, top: `${up ? top - gap - 2 : top}px` });
+  neck.innerHTML = neckSvg(span, bh, H, a.left - pad - x, a.right + pad - x, center - x, w);
 }
 
 /** Menu d'actions : [{ icon, label, sub, run, danger, checked }]. */
@@ -6298,14 +6312,11 @@ function popFrom(panel, a, neck) {
 function actionSheet(title, items, { header = "", cls = "" } = {}) {
   const list = items.filter(Boolean).filter((item, i, all) => item !== "|"
     || (i > 0 && all[i - 1] !== "|" && all.slice(i + 1).some((next) => next !== "|")));
-  const drop = !isMobile() && press && Date.now() - press.at < 4000;
-  const from = (drop && press.button) || null;
   const wrap = openSheet(`${header || (title ? `<h2 class="sheet-title">${esc(title)}</h2>` : "")}
     <div class="menu">${list.map((item, i) => item === "|" ? "<hr>" : `<button class="menu-item ${item.danger ? "danger" : ""}" data-mi="${i}">
       <span class="mi-icon">${item.icon || ""}</span><span class="mi-text"><span class="mi-label">${esc(item.label)}</span>${item.sub ? `<span class="mi-sub">${esc(item.sub)}</span>` : ""}</span>
-      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`, { cls, onClose: () => from?.classList.remove("pop-from") });
-  if (drop) {
-    from?.classList.add("pop-from");
+      ${item.checked ? `<span class="mi-check">${icons.check}</span>` : ""}</button>`).join("")}</div>`, { cls });
+  if (!isMobile() && press && Date.now() - press.at < 4000) {
     const neck = popNeck();
     wrap.classList.add("drop");
     wrap.append(neck);
