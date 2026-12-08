@@ -252,6 +252,8 @@ struct SonadumpScreenView: View {
     let recap: Recap
     let sd: Sonadump
     let shareImage: UIImage?
+    /// La file d'écoute reprend la main : la bande-son se tait pour de bon.
+    let handOver: () -> Void
     let next: () -> Void
 
     @State private var helloState: String?
@@ -351,6 +353,7 @@ struct SonadumpScreenView: View {
         }
         if let favourite = recap.favouriteTrack, !favourite.sourceId.isEmpty {
             Button {
+                handOver()
                 PlayerManager.shared.play(favourite, context: [favourite], name: theme.name)
             } label: { SdButtonLabel(text: "Écouter ton titre préféré") }
         }

@@ -8,6 +8,8 @@ struct RecapView: View {
     let offset: Int
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var soundtrack = SonadumpSoundtrack()
     @State private var recap: Recap?
     @State private var errorMessage: String?
     @State private var page = 0
@@ -73,6 +75,10 @@ struct RecapView: View {
         }
         .statusBarHidden()
         .task { await load() }
+        .onChange(of: page) { _, _ in playScreen() }
+        .onChange(of: paused) { _, value in soundtrack.hold(value) }
+        .onChange(of: scenePhase) { _, phase in soundtrack.hold(phase != .active || paused) }
+        .onDisappear { soundtrack.close() }
     }
 
     // MARK: - Déroulé
@@ -132,9 +138,20 @@ struct RecapView: View {
             shareImage = renderShareCard(loaded)
             // VoiceOver : pas de défilement automatique, on avance à son rythme.
             if UIAccessibility.isVoiceOverRunning { paused = true }
+            if loaded.sonadump != nil {
+                soundtrack.prepare(loaded)
+                soundtrack.hold(paused)
+                playScreen()
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func playScreen() {
+        guard let recap else { return }
+        let story = pages(for: recap)
+        if case let .sonadump(screen) = story[min(page, story.count - 1)] { soundtrack.show(screen) }
     }
 
     private func header(count: Int) -> some View {
@@ -154,6 +171,19 @@ struct RecapView: View {
             HStack {
                 Text("Sona · \(recap?.label ?? "")").font(Typo.caption).foregroundStyle(.white.opacity(0.8))
                 Spacer()
+                if let clip = soundtrack.current {
+                    Button { soundtrack.toggleMute() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: soundtrack.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            Text(clip.title).lineLimit(1)
+                        }
+                        .font(Typo.caption)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: 180, minHeight: 44)
+                    }
+                    .accessibilityLabel(soundtrack.muted ? "Remettre le son" : "Couper le son, \(clip.title) de \(clip.artist)")
+                }
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 44, height: 44)
@@ -172,7 +202,8 @@ struct RecapView: View {
         switch current {
         case let .sonadump(screen):
             if let sd = recap.sonadump {
-                SonadumpScreenView(screen: screen, recap: recap, sd: sd, shareImage: shareImage) { go(1, count: count) }
+                SonadumpScreenView(screen: screen, recap: recap, sd: sd, shareImage: shareImage,
+                                   handOver: { soundtrack.close(restore: false) }) { go(1, count: count) }
             }
         case .intro: intro(recap)
         case .minutes: minutes(recap)
