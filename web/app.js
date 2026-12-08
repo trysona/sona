@@ -83,6 +83,48 @@ applyLook();
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.target.getAttribute("src") !== BLANK) e.target.src = BLANK; }, true);
 const big = (url, size = 1000) => (url || "").replace(/\/(\d+)x\1(-\d+-\d+-\d+-\d+)?\.jpg$/, `/${size}x${size}$2.jpg`);
+// Titre sans pochette (import Spotify, adresse Deezer au hash vide, image perdue) : on la
+// cherche quand il s'affiche, une recherche à la fois, puis on la retient.
+let covers = null;
+const knownCovers = () => (covers ||= new Map(JSON.parse(store.get("sona.covers") || "[]")));
+const coverKey = (title, artist) => `${artist}|${title}`.toLowerCase();
+const usableCover = (url) => !!url && !url.includes("/cover//");
+function art(t, size) {
+  const url = usableCover(t.cover_url) ? t.cover_url : knownCovers().get(coverKey(t.title, t.artist));
+  return `src="${esc(url ? big(url, size) : BLANK)}" data-find="${esc(t.title)}" data-by="${esc(t.artist)}" data-size="${size}"`;
+}
+function coverMatch(tracks, title, artist) {
+  const name = (x) => words(splitFeat(x).title);
+  return tracks.find((r) => usableCover(r.cover_url) && name(r.title) === name(title) && words(artist).includes(words(r.artist)))?.cover_url || null;
+}
+const searched = new Map();
+let searching = Promise.resolve();
+function findCover(title, artist) {
+  const key = coverKey(title, artist);
+  if (!searched.has(key)) {
+    searching = searching.then(async () => {
+      const q = `${String(artist).split(",")[0]} ${splitFeat(title).title}`;
+      const url = coverMatch((await api(`/search?q=${encodeURIComponent(q)}&limit=10`)).tracks || [], title, artist);
+      if (url) { knownCovers().set(key, url); store.set("sona.covers", JSON.stringify([...knownCovers()].slice(-400))); }
+      return url;
+    }).catch(() => null);
+    searched.set(key, searching);
+  }
+  return searched.get(key);
+}
+// Le point vide se charge même hors écran : on attend que l'image se voie pour chercher.
+const coverSeen = new IntersectionObserver((entries) => entries.forEach(async ({ isIntersecting, target: img }) => {
+  if (!isIntersecting || !img.dataset.find) return;
+  coverSeen.unobserve(img);
+  const { find, by, size } = img.dataset;
+  delete img.dataset.find;
+  const url = await findCover(find, by);
+  if (url) img.src = big(url, +size);
+}), { rootMargin: "200px" });
+document.addEventListener("load", (e) => {
+  const img = e.target;
+  if (img.tagName === "IMG" && img.dataset.find && img.getAttribute("src") === BLANK) coverSeen.observe(img);
+}, true);
 const sameTrack = (a, b) => a && b && a.source === b.source && a.source_id === b.source_id;
 const trackKey = (t) => `${t.source}:${t.source_id}`;
 /** Fiche de titre au format de l'API (playlists, soirée, TV…). */
@@ -992,7 +1034,7 @@ function trackTable(tracks, name, { numbers = true, showAlbum = true, ctx = null
     const sf = t.exclusive ? splitFeat(t.title) : { title: t.title, feat: "" };
     return `${head}<div class="tr ${on ? "current" : ""}" data-i="${i}" role="button" tabindex="0">
       <span class="n">${on ? bars() : `<span>${numbers ? num : ""}</span>`}${icons.play}</span>
-      <img src="${esc(big(t.cover_url, 120))}" alt="" loading="lazy">
+      <img ${art(t, 120)} alt="" loading="lazy">
       <span style="min-width:0"><div class="ti">${mark(sf.title)}${tagHtml(t)}</div>
         <div class="ar">${t.artist_source_id ? `<span class="link" data-artist="${esc(artistSrc(t))}/${esc(t.artist_source_id)}">${mark(t.artist)}</span>` : mark(t.artist)}${featHtml(t, true)}${sf.feat ? ` <span class="feat">(feat. ${esc(sf.feat)})</span>` : ""}</div></span>
       <span class="al">${t.exclusive ? esc(t.year || "") : showAlbum && t.album ? (t.album_source_id ? `<span class="link" data-album="${esc(t.source)}/${esc(t.album_source_id)}">${esc(t.album)}</span>` : esc(t.album)) : ""}</span>
@@ -3009,7 +3051,7 @@ function renderTopbar() {
       <button class="tbtn small ${(remote ? remote.repeat && remote.repeat !== "off" : state.repeat) ? "on" : ""}" data-act="repeat" title="Répéter le titre">${icons.repeat}</button>
     </div>
     ${grip()}
-    ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" src="${esc(big(t.cover_url, desktop ? 600 : 120))}" alt="">
+    ${t ? `<div class="lcd ${remote ? "remote" : ""}"><img class="art" data-act="${remote ? "devices" : "open"}" ${art(t, desktop ? 600 : 120)} alt="">
       <div class="meta" data-act="${remote ? "devices" : "open"}"><div class="t">${esc(t.title)}</div>
         <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : `${artistHtml(t)}${t.album ? ` — ${albumHtml(t)}` : ""}`}</div></div>
       <div class="progress" data-act="seek"><div class="fill" id="lcd-fill"></div></div>
@@ -3126,7 +3168,7 @@ function renderMini() {
   if (!t) { mp.innerHTML = ""; return; }
   const paused = remote ? rnow.paused : audio.paused;
   mp.innerHTML = `<div class="mp-inner" data-mp="open" style="--mp-cover:url('${esc(big(t.cover_url, 120))}')">
-    <img src="${esc(big(t.cover_url, 120))}" alt="">
+    <img ${art(t, 120)} alt="">
     <div class="mp-meta"><div class="t">${esc(t.title)}</div>
       <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
     <button class="mp-btn" data-mp="toggle" aria-label="Lecture/Pause">${paused ? icons.play : icons.pause}</button>
@@ -3849,7 +3891,7 @@ function renderNowPlayingView() {
   const style = npStyle();
   for (const [key] of NP_STYLES) np.classList.toggle(`np-s-${key}`, key === style);
   np.innerHTML = `
-    <div class="np-bg"><img src="${esc(big(t.cover_url, 300))}" alt=""></div>
+    <div class="np-bg"><img ${art(t, 300)} alt=""></div>
     <canvas class="np-spectrum" aria-hidden="true"></canvas>
     ${style === "flow" ? npFlowHtml() : ""}
     <div class="np-clock" id="np-clock"></div>
@@ -3860,7 +3902,7 @@ function renderNowPlayingView() {
     </div>
     <div class="np-body">
       <div class="np-left">
-        <img class="np-art" src="${esc(big(t.cover_url, 1000))}" alt="">
+        <img class="np-art" ${art(t, 1000)} alt="">
         <div class="np-ctrl">
         <div class="np-meta"><div style="min-width:0"><div class="t">${esc(t.title)}${tagHtml(t)}</div>
           <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div></div>
@@ -3897,13 +3939,13 @@ function renderNowPlayingMobile(np, t) {
   np.classList.add("mobile");
   const singOpen = !!state.npSing;
   np.innerHTML = `
-    <div class="np-bg"><img src="${esc(big(t.cover_url, 300))}" alt=""></div>
+    <div class="np-bg"><img ${art(t, 300)} alt=""></div>
     <div class="np-m view-${view}">
       <div class="np-grab" data-np="close" aria-label="Fermer"><span></span></div>
       ${view === "art" ? `<div class="np-from"><span>Lecture depuis</span><b>${esc(state.station ? `${state.station.name} · radio` : state.name || "ta file d'attente")}</b></div>` : ""}
       ${view === "art"
-        ? `<div class="np-stage" data-np-swipe><img class="np-art" src="${esc(big(t.cover_url, 1000))}" alt=""></div>`
-        : `<div class="np-mini-head"><img src="${esc(big(t.cover_url, 200))}" alt="" data-np="art">
+        ? `<div class="np-stage" data-np-swipe><img class="np-art" ${art(t, 1000)} alt=""></div>`
+        : `<div class="np-mini-head"><img ${art(t, 200)} alt="" data-np="art">
             <div class="np-meta-s"><div class="t">${esc(t.title)}</div><div class="a">${artistHtml(t)}</div></div>
             <button class="tbtn ${liked ? "on" : ""}" data-np="like">${liked ? icons.heartFill : icons.heart}</button>
             <button class="tbtn" data-np="more">${icons.more}</button></div>
@@ -4030,7 +4072,7 @@ function renderQueue() {
   const label = state.station ? `${state.station.name} · radio` : state.name;
   const dots = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4" r="1.3"/><circle cx="10.5" cy="4" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12" r="1.3"/><circle cx="10.5" cy="12" r="1.3"/></svg>`;
   const row = ({ t, i }, kind) => `<div class="qrow ${kind}" data-q="${i}" role="button">
-      <img src="${esc(big(t.cover_url, 120))}" alt="" draggable="false"><span class="qmeta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></span>
+      <img ${art(t, 120)} alt="" draggable="false" loading="lazy"><span class="qmeta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></span>
       <span class="qd">${kind === "now" ? bars()
         : kind === "next" ? `<button class="q-up" data-qup="${i}" title="Lire ensuite" aria-label="Lire ensuite">${icons.nextUp}</button><button class="q-x" data-qx="${i}" title="Retirer" aria-label="Retirer">${icons.close}</button><span class="q-grip" data-qgrip title="Glisser pour déplacer" aria-label="Déplacer">${dots}</span>` : ""}</span></div>`;
   const ending = state.index >= state.queue.length - 1
@@ -4561,7 +4603,7 @@ function lyricsScrollAnimate(box, top) {
   };
   lyrScroll.raf = requestAnimationFrame(step);
 }
-const lyricsWaveCancel = (box) => box.querySelectorAll("p").forEach((p) => p.getAnimations().forEach((a) => { if (a.id === "lyr-wave") a.cancel(); }));
+const lyricsWaveCancel = (box) => box.getAnimations({ subtree: true }).forEach((a) => { if (a.id === "lyr-wave") a.cancel(); });
 /** Changement de ligne : le défilement est fait d'un coup, puis chaque ligne visible
  * revient à sa place en glissant (technique « FLIP »), les lignes du dessous un peu
  * après celles du dessus : une vague, comme dans Apple Musique. Si une vague est déjà

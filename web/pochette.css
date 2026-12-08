@@ -177,6 +177,9 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 /* 320 px : « Rechercher » et « Bibliothèque » se touchaient. */
 @media (max-width: 340px) { .tabbar button span { font-size: 9.5px; letter-spacing: -.02em; } }
 
+/* Longues listes : seul ce qui est à l'écran est mis en page et peint ; le reste se réaffiche à la demande. */
+.tracks .tr, .qrow { content-visibility: auto; contain-intrinsic-block-size: auto 72px; }
+
 /* Ordinateur : menus et Relais sortent de leur bouton, reliés par une languette. */
 html .sheet-wrap.drop .sheet-backdrop { background: transparent; }
 html body .sheet-wrap.drop .sheet, html body .devices-pop.popped { background: var(--bg-elevated); border: 1px solid var(--hairline); border-radius: 16px; }
