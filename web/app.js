@@ -3014,7 +3014,7 @@ function renderTopbar() {
         <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : `${artistHtml(t)}${t.album ? ` — ${albumHtml(t)}` : ""}`}</div></div>
       <div class="progress" data-act="seek"><div class="fill" id="lcd-fill"></div></div>
       <span class="tm cur" id="lcd-cur">0:00</span><span class="tm rem" id="lcd-rem">-0:00</span></div>`
-      : `<div class="lcd idle"><span>${icons.note}</span></div>`}
+      : `<div class="lcd idle"><span>${icons.note}Rien à l'écoute</span></div>`}
     ${grip()}
     <div class="right-tools">
       ${desktop ? `<button class="tbtn small opt-1 ${desk.mini ? "on" : ""}" data-act="mini" title="Mini-lecteur">${icons.miniPlayer}</button>

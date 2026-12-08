@@ -174,7 +174,8 @@ img { display: block; }
   height: 52px; padding: 0 12px 0 2px; border-radius: 8px;
   background: var(--fill); border: 1px solid var(--hairline); overflow: hidden; position: relative;
 }
-.lcd.idle { grid-template-columns: 1fr; place-items: center; color: var(--text-3); }
+.lcd.idle { grid-template-columns: 1fr; place-items: center; color: var(--text-2); }
+.lcd.idle > span { display: flex; align-items: center; gap: 10px; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: 13.5px; font-weight: 500; }
 .lcd .art { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; background: var(--fill-strong); cursor: pointer; transition: transform 0.2s var(--ease); }
 .lcd .art:hover { transform: scale(1.04); }
 .lcd .meta { min-width: 0; text-align: center; cursor: pointer; }
