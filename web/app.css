@@ -977,19 +977,6 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .np-top-right { display: flex; gap: 6px; }
 
 /* Amis */
-.friend-list { display: flex; flex-direction: column; max-width: 760px; }
-.friend { display: grid; grid-template-columns: 52px 1fr auto; gap: 14px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--hairline); }
-.friend-avatar { position: relative; }
-.friend-avatar .avatar { width: 52px; height: 52px; font-size: 20px; }
-.live-dot { position: absolute; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50%; background: #30d158; border: 3px solid var(--bg); }
-.friend-text { display: flex; flex-direction: column; min-width: 0; }
-.friend .n { font-weight: 700; font-size: 16px; }
-.friend .s { font-size: 14px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
-.friend .w { font-size: 12.5px; color: var(--text-3); }
-.compat { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--fill-strong); color: var(--text-2); }
-.friend-cover { position: relative; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
-.friend-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.friend-cover .icon { position: relative; color: #fff; font-size: 18px; filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
 .profile-head, .blend-head { position: relative; text-align: center; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .profile-head .hero-glow { inset: -40px -44px auto; height: 300px; }
 .profile-avatar { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; font-size: 46px; box-shadow: var(--shadow-pop); background: var(--fill-strong); }

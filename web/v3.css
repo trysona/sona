@@ -159,6 +159,10 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
 @media (min-width: 761px) {
   html.desktop .sheet { width: min(430px, 92vw); padding: 10px 10px 12px; background: #101010; border-radius: 16px; }
   html.desktop .sheet-title { margin: 8px 10px 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  /* Formulaires, confirmations, codes : titre et contenu partagent la même marge. */
+  html.desktop .sheet:not(:has(.menu)) { padding: 12px 22px 22px; }
+  html.desktop .sheet:not(:has(.menu)) .sheet-title { margin-inline: 0; }
+  html.desktop .sheet:has(.menu) .sheet-body > p { margin-inline: 10px; }
   html.desktop .sheet .menu { gap: 2px; }
   html.desktop .sheet .menu-item { grid-template-columns: 40px 1fr auto; gap: 14px; padding: 8px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; transition: background 0.15s; }
   html.desktop .sheet .menu-item:is(:hover, :focus-visible) { background: var(--fill-strong); }
