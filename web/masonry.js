@@ -69,6 +69,9 @@
     const key = `sona.cat:${location.hash.split("?")[0]}`;
     let active = 0;
     try { active = Math.min(tiles.length - 1, Math.max(0, Number(sessionStorage.getItem(key)) || 0)); } catch { /* stockage indisponible : première catégorie */ }
+    // Arrivée ciblée (le bouton « Activer » du Sonadump) : on ouvre cette catégorie et on y fait défiler.
+    const focus = tiles.findIndex((t) => t.querySelector("[data-focus]"));
+    if (focus >= 0) { active = focus; requestAnimationFrame(() => tiles[focus].scrollIntoView({ block: "start" })); }
 
     const btn = document.createElement("button");
     btn.type = "button";

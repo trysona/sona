@@ -6598,9 +6598,10 @@ async function viewStats() {
   const seg = `<div class="segmented">${PERIODS.map(([k, label]) => `<button data-period="${k}" class="${k === period ? "on" : ""}">${label}</button>`).join("")}</div>`;
   $("#content").innerHTML = page(`<h1 class="page-title">Stats</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
   bindStatsControls();
-  const [r, live] = await Promise.all([
+  const [r, live, dump] = await Promise.all([
     api(`/stats?period=${period}&offset=${offset}&tz=${encodeURIComponent(tz())}`),
     api(`/stats/live?tz=${encodeURIComponent(tz())}`).catch(() => null),
+    api(`/stats/sonadump?tz=${encodeURIComponent(tz())}`).catch(() => null), // serveur pas à jour : pas de carte
   ]);
   const delta = r.previous_plays ? Math.round(((r.plays - r.previous_plays) / r.previous_plays) * 100) : null;
   const hourLabels = Array.from({ length: 24 }, (_, h) => (h % 6 === 0 ? `${h}h` : ""));
@@ -6613,10 +6614,12 @@ async function viewStats() {
       playList(tracks, Math.max(0, tracks.findIndex((t) => t.source_id === it.source_id)), `Top titres · ${r.label}`);
     }));
     $$("[data-recap]").forEach((b) => (b.onclick = () => openRecap(b.dataset.recap, -1)));
+    $("[data-sonadump]")?.addEventListener("click", (e) => openRecap("year", Number(e.currentTarget.dataset.sonadump)));
     $("[data-import-history]")?.addEventListener("click", importLastfmHistory);
   });
   const nowPlaying = live?.now_playing;
   return page(`<h1 class="page-title">Stats</h1>${seg}
+    ${dump?.available ? sdEntry(dump) : ""}
     <div class="period-nav">${period === "all" ? "" : `<button data-offset="-1" aria-label="Période précédente">${icons.left}</button>`}
       <span>${esc(r.label)}</span>${period !== "all" && offset < 0 ? `<button data-offset="1" aria-label="Période suivante">${icons.right}</button>` : "<i></i>"}</div>
     ${r.plays ? `
@@ -6640,7 +6643,7 @@ async function viewStats() {
       <div class="tiles">
         ${tile({ icon: icons.sparkles, title: "Ta semaine", subtitle: "Le récap de la semaine dernière", tone: "violet", data: 'data-recap="week"' })}
         ${tile({ icon: icons.calendar, title: "Ton mois", subtitle: "Le récap du mois dernier", tone: "blue", data: 'data-recap="month"' })}
-        ${tile({ icon: icons.trophy, title: "Ton année", subtitle: "Le récap de l'année dernière", tone: "orange", data: 'data-recap="year"' })}
+        ${dump?.available ? "" : tile({ icon: icons.trophy, title: "Ton année", subtitle: "Le récap de l'année dernière", tone: "orange", data: 'data-recap="year"' })}
       </div></section>
     ${live ? `<section class="section"><div class="section-head"><h2>En direct</h2><a class="more" href="#/recent">Écoutes récentes</a></div>
       <div class="live-card">
@@ -6696,6 +6699,7 @@ async function openRecap(period, offset) {
   try { r = await api(`/stats/recap?period=${period}&offset=${offset}&tz=${encodeURIComponent(tz())}`); }
   catch (e) { return toast(e.message); }
   if (!r.plays) return toast("Pas d'écoute sur cette période.");
+  if (period === "year" && r.sonadump) return openSonadump(r);
   const what = { week: "ta semaine", month: "ton mois", year: "ton année" }[period];
   const art = r.top_artists[0];
   const slides = [
@@ -7526,6 +7530,11 @@ async function viewSettings() {
       ${settings ? `<a class="set-row" data-quality><span class="set-text"><b>Qualité audio</b><small>${{ lossless: "Lossless (tes fichiers et exclus)", standard: "Standard (débit réduit)" }[settings.quality] || "Meilleure disponible"}</small></span>${icons.right}</a>` : ""}
     </div>
 
+    ${settings && !me.guest && settings.sosie_enabled !== undefined ? `<h3 class="set-head" id="sosie">Sosie musical</h3><div class="set-group">
+      ${toggleRow("sosie_enabled", "Trouver mon sosie musical", "Ton pourcentage de goûts en commun est comparé à d’autres utilisateurs qui ont aussi activé l’option. Ta ville approximative n’est montrée qu’à ton sosie, et seulement s’il a activé l’option lui aussi.", settings.sosie_enabled)}
+      ${toggleRow("sosie_show_location", "Montrer ma zone", "La grande ville la plus proche, jamais ton adresse, aux personnes dont tu es le sosie.", settings.sosie_show_location)}
+    </div>` : ""}
+
     <h3 class="set-head">Apparence</h3><div class="set-group">
       ${linkRow('href="#/appearance"', icons.sparkles, "Apparence", "Couleur, formes, menu et paroles")}
     </div>
@@ -7567,12 +7576,16 @@ async function viewSettings() {
 }
 
 function bindSettings() {
+  if (sessionStorage.getItem("sona.goSosie")) { // arrivé depuis le Sonadump
+    sessionStorage.removeItem("sona.goSosie");
+    $("#sosie")?.setAttribute("data-focus", ""); // masonry.js ouvre sa catégorie et y fait défiler
+  }
   $$("[data-setting]").forEach((input) => (input.onchange = async () => {
     const key = input.dataset.setting;
     const on = input.checked;
     haptic();
     try {
-      if (key === "autoplay") state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ autoplay: on }) });
+      if (["autoplay", "sosie_enabled", "sosie_show_location"].includes(key)) state.settings = await api("/settings", { method: "PUT", body: JSON.stringify({ [key]: on }) });
       // (les réglages de compte sont dans Réglages › Compte, Confidentialité et Services connectés)
     } catch (e) { input.checked = !on; toast(e.message); }
   }));

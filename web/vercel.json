@@ -15,7 +15,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
     },
     {
-      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|masonry.js|desktop.css|presentation-i18n.js|presentation|mentions-legales|confidentialite|conditions|now)",
+      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|masonry.js|sonadump.js|sonadump.css|desktop.css|presentation-i18n.js|presentation|mentions-legales|confidentialite|conditions|now)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
     },
     {
