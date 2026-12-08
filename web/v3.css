@@ -350,3 +350,13 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop .sheet .menu { gap: 8px; }
   html.desktop .sb .sb-link { margin-bottom: 6px; }
 }
+
+/* Fenêtre basse (taille minimale de 620 px, portable au zoom 150 %) : le menu se resserre, sinon Amis
+   et Sessions passent sous le bas sans que rien ne le montre (sa barre de défilement est masquée). */
+@media (min-width: 761px) and (max-height: 770px) {
+  html.desktop .sb :is(.sb-link, .sb-profile) { height: 38px; margin-bottom: 1px; }
+  html.desktop .sb .sb-ico { height: 38px; }
+  html.desktop .sb .sb-link.holds .sb-ico::before { inset: 3px 7px; }
+  html.desktop .sb .sb-title { height: 18px; padding-bottom: 2px; }
+  html.desktop .sb .sb-title::after { bottom: 8px; }
+}
