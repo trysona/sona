@@ -37,6 +37,7 @@ enum Look {
     static let immersiveKey = "sona.look.immersive"
     static let gtaKey = "sona.look.gtavi"
     static let archiveKey = "sona.look.archive"
+    static let pnlKey = "sona.look.pnl"
 
     static var tintEnabled: Bool {
         UserDefaults.standard.object(forKey: tintKey) as? Bool ?? true
@@ -49,6 +50,7 @@ struct AppearanceView: View {
     @AppStorage(Look.immersiveKey) private var immersive = true
     @AppStorage(Look.gtaKey) private var gta = true
     @AppStorage(Look.archiveKey) private var archive = true
+    @AppStorage(Look.pnlKey) private var pnl = true
 
     var body: some View {
         Form {
@@ -56,6 +58,11 @@ struct AppearanceView: View {
                 Toggle("Thème GTA VI", isOn: $gta)
             } footer: {
                 Text("Sur la page de Grand Theft Auto VI, et dès qu'un titre de l'album joue, Sona devient Vice City : ciel violet, soleil rayé, rose néon.")
+            }
+            Section {
+                Toggle("Thème PNL", isOn: $pnl)
+            } footer: {
+                Text("Sur les pages de PNL, Ademo et N.O.S, et dès qu'un de leurs titres joue : « Deux frères » flouté, noir, blanc et quelques étoiles.")
             }
             Section {
                 Toggle("Thème archive", isOn: $archive)
@@ -98,5 +105,6 @@ struct AppearanceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: gta) { _, _ in GtaTheme.shared.refresh() }
         .onChange(of: archive) { _, _ in ArchiveTheme.shared.refresh() }
+        .onChange(of: pnl) { _, _ in PnlTheme.shared.refresh() }
     }
 }

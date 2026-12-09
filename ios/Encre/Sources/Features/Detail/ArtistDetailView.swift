@@ -28,6 +28,7 @@ struct ArtistDetailView: View {
     @State private var motion: MotionVideo?
     @EnvironmentObject private var player: PlayerManager
     @ObservedObject private var gta = GtaTheme.shared
+    @ObservedObject private var pnl = PnlTheme.shared
 
     private var motionURL: URL? { (motion?.square ?? motion?.wide).flatMap(URL.init(string:)) }
     private var logoURL: URL? { motion?.logo.flatMap(URL.init(string:)) }
@@ -75,7 +76,7 @@ struct ArtistDetailView: View {
                         .padding(.top, 20)
                     }
                     .background(alignment: .top) {
-                        LinearGradient(colors: gta.on ? [.clear, .clear] : [tint, Tone.background], startPoint: .top, endPoint: .bottom)
+                        LinearGradient(colors: gta.on || pnl.on ? [.clear, .clear] : [tint, Tone.background], startPoint: .top, endPoint: .bottom)
                             .frame(height: 1100)
                     }
                     .padding(.bottom, 24)
@@ -98,6 +99,7 @@ struct ArtistDetailView: View {
         // Fiche de Grand Theft Auto VI : tout Sona passe à Vice City (reconnue d'après son identifiant,
         // avant même le chargement).
         .gtaPage("artist:\(source):\(id)", active: GtaVI.isArtistId(source: source, id: id) || artist.map(GtaVI.isArtist) == true)
+        .pnlPage("artist:\(source):\(id)", active: Pnl.member(artist?.name) != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {

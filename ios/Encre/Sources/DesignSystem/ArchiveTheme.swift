@@ -33,7 +33,7 @@ final class ArchiveTheme: ObservableObject {
     /// À rappeler quand le réglage change.
     func refresh() {
         let enabled = UserDefaults.standard.object(forKey: Look.archiveKey) as? Bool ?? true
-        let want = enabled && !(GtaTheme.listeningTrack?.persona ?? "").isEmpty
+        let want = enabled && !PnlTheme.shared.on && !(GtaTheme.listeningTrack?.persona ?? "").isEmpty
         guard want != on else { return }
         withAnimation(.easeInOut(duration: 0.5)) { on = want }
     }

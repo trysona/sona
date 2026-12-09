@@ -30,6 +30,12 @@ comme le site — monospace, noir bleuté, pochettes en noir et blanc aux angles
 droits, titres dorés (`ArchiveTheme`, `DesignSystem/ArchiveTheme.swift`). Le
 thème GTA VI a priorité s'il est actif.
 
+**Thème PNL** (Réglages › Apparence › Thème PNL, activé par défaut) : sur les pages
+de PNL, Ademo et N.O.S (leur carte dans les Exclus ouvre `PnlView`) et dès qu'un
+de leurs titres joue — « Deux frères » flouté, étoiles, noir et blanc. Détection :
+`Pnl`, état : `PnlTheme` (`DesignSystem/PnlTheme.swift`). Il passe avant les deux
+autres, sauf sur une page GTA VI.
+
 Animations : transitions zoom système (la pochette tapée devient la fiche,
 le lecteur grandit depuis le mini-lecteur), apparition en cascade des
 sections, vignettes qui respirent au défilement, boutons qui s'enfoncent,
