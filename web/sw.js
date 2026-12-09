@@ -7,7 +7,7 @@
    gardée d'abord. */
 
 const CACHE = "sona-shell-v9";
-const SHELL = ["./", "app.css", "app.js", "sonadump.css", "sonadump.js", "annonces.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const SHELL = ["./", "app.css", "app.js", "sonadump.css", "sonadump.js", "annonces.js", "maj.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => {}));

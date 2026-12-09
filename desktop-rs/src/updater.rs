@@ -1,5 +1,5 @@
 //! Mises à jour (port de updater.js) : `latest.json` de la version « windows » du
-//! dépôt, lu au démarrage puis toutes les heures ; installateur vérifié par SHA-256.
+//! dépôt, lu au démarrage, au retour sur la fenêtre puis toutes les 2 minutes ; installateur vérifié par SHA-256.
 
 use std::io::Write;
 use std::sync::Mutex;
@@ -14,7 +14,7 @@ use crate::App;
 const MANIFEST_URL: &str = "https://github.com/trysona/sona/releases/download/windows/latest.json";
 const RELEASE_PAGE: &str = "https://github.com/trysona/sona/releases/tag/windows";
 /// Au retour sur le PC ou sur la fenêtre : pas plus souvent que ça.
-const AGAIN: Duration = Duration::from_secs(15 * 60);
+const AGAIN: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct Updater {
@@ -115,7 +115,9 @@ pub async fn check(app: AppHandle, manual: bool) {
                         install_now = true;
                     } else if state.settings.str("updatesAnnounced") != version {
                         state.settings.set("updatesAnnounced", version.clone());
-                        let body = if portable() {
+                        let body = if let Some(notes) = s.latest["notes"].as_str().filter(|n| !n.is_empty()) {
+                            notes
+                        } else if portable() {
                             "Télécharge la nouvelle version portable depuis Réglages › Sona pour Windows."
                         } else {
                             "Réglages › Sona pour Windows › Mettre à jour (une minute, Sona redémarre)."
@@ -227,7 +229,7 @@ pub fn init(app: &AppHandle) {
         let mut wait = Duration::from_secs(5);
         loop {
             tokio::time::sleep(wait).await;
-            wait = Duration::from_secs(3600);
+            wait = Duration::from_secs(120);
             if auto(&app) {
                 check(app.clone(), false).await;
             }

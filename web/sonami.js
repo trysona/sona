@@ -200,6 +200,9 @@ async function sonamiAnalyse(src) {
   } catch (e) { console.warn("Kicks indisponibles", e); }
 }
 
+/** Adresse d'une piste de CD : app Rust (Tauri) ou app Electron, qui servent le disque chacune à sa façon. */
+const isCdUrl = (url) => /^(https:\/\/cdaudio\.localhost\/|app:\/\/sona\/__cd\/)/.test(url || "");
+
 /** CD : pas de relecture du titre entier (le lecteur de disque se battrait avec la lecture), seulement les
  *  secondes juste devant la position, en PCM brut (WAV 44,1 kHz stéréo 16 bits, 176 400 octets par seconde). */
 async function sonamiFollowCd(src) {
@@ -239,7 +242,7 @@ async function sonamiFollowCd(src) {
 function sonamiKicks(now) {
   if (audio.currentSrc !== sonamiBeats.src) {
     Object.assign(sonamiBeats, { src: audio.currentSrc, times: null, at: 0 });
-    if (sonamiBeats.src && !isSilence()) (sonamiBeats.src.startsWith("https://cdaudio.") ? sonamiFollowCd : sonamiAnalyse)(sonamiBeats.src);
+    if (sonamiBeats.src && !isSilence()) (isCdUrl(sonamiBeats.src) ? sonamiFollowCd : sonamiAnalyse)(sonamiBeats.src);
   }
   const from = sonamiBeats.at, to = sonamiBeats.times ? audio.currentTime : now / 1000;
   sonamiBeats.at = to;

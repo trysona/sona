@@ -7939,7 +7939,7 @@ audio.addEventListener("ended", () => {
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
 async function explainPlaybackError(src) {
-  if (src.startsWith("https://cdaudio.localhost/")) return "Le CD n'est plus dans le lecteur, ou la piste est illisible";
+  if (isCdUrl(src)) return "Le CD n'est plus dans le lecteur, ou la piste est illisible";
   if (!navigator.onLine) return "Pas de connexion à internet";
   try {
     const res = await fetch(src, { headers: { Range: "bytes=0-0" } });
@@ -8424,8 +8424,8 @@ function iphoneInit() {
   desktop.onIphone((model) => { iph.state = model; iphoneChanged(); });
   desktop.iphoneState().then((model) => { iph.state = model; iphoneChanged(); }).catch(() => {});
   desktop.onOpen((hash) => { if (account) location.hash = hash; });
-  desktop.onUpdates((model) => { renderUpdates(model); updatePill(model); });
-  desktop.updates?.("state").then(updatePill).catch(() => {});
+  desktop.onUpdates((model) => { renderUpdates(model); updatePill(model); SonaUpdate.sync(model); });
+  desktop.updates?.("state").then((model) => { updatePill(model); SonaUpdate.sync(model); }).catch(() => {});
 }
 
 /** Rafraîchit ce qui dépend de l'état iPhone : pastille, page ouverte, fenêtre de code. */
@@ -8805,7 +8805,7 @@ async function renderUpdates(model) {
       !m?.available ? "Module iPhone absent de cette version"
       : iphoneApp ? `${esc(iphoneApp.version || "?")} sur ${esc(iphoneApp.deviceName || "l'iPhone")}${iphoneUpd ? ` · ${esc(iphoneUpd.version)} disponible` : " · à jour"}${iphoneApp.expiresAt ? ` · expire ${esc(new Date(iphoneApp.expiresAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }))}` : ""}`
       : m?.latest ? `Pas encore installée · dernière version ${esc(m.latest.version)}` : "Pas encore installée"}</small></span>${icons.right}</a>
-    ${toggleRow("upd-check", "Rechercher automatiquement", "Au démarrage, au réveil du PC puis toutes les heures.", u.autoCheck)}
+    ${toggleRow("upd-check", "Rechercher automatiquement", "Au démarrage, au réveil du PC, puis toutes les 2 minutes : une nouvelle version s'affiche presque dès sa publication.", u.autoCheck)}
     ${u.portable ? "" : toggleRow("upd-install", "Installer sans demander", "Sona se met à jour tout seul et redémarre (la musique reprend où elle en était sur l'iPhone si tu changes d'appareil).", u.autoInstall)}
     <div class="set-row"><span class="set-text">${u.error ? `<small class="iph-error">${esc(u.error)}</small>` : `<small>Les nouvelles versions arrivent à chaque mise à jour de Sona.</small>`}</span>
       <button class="btn ghost small" data-upd="check" ${u.checking || m?.checking ? "disabled" : ""}>Rechercher</button></div>`;

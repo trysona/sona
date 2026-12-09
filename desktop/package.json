@@ -9,7 +9,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/remote-server.js && node --check src/glyphs.js && node --check src/settings.js && node --check src/mini/mini.js && node --check src/iphone.js && node --check src/updater.js && node --check src/discord.js && node --check src/shortcuts.js && node --check src/gamemode.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/remote-server.js && node --check src/glyphs.js && node --check src/settings.js && node --check src/mini/mini.js && node --check src/iphone.js && node --check src/updater.js && node --check src/cd.js && node --check src/discord.js && node --check src/shortcuts.js && node --check src/gamemode.js",
     "test": "node --test \"test/**/*.test.js\"",
     "dist": "electron-builder --win --x64 --publish never"
   },
@@ -43,6 +43,13 @@
         "to": ".",
         "filter": [
           "sona-iphone.exe"
+        ]
+      },
+      {
+        "from": "cd/target/release",
+        "to": ".",
+        "filter": [
+          "sona-cd.exe"
         ]
       }
     ],

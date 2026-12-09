@@ -40,6 +40,10 @@ if (location.protocol === "app:" && location.host === "sona") {
     iphonePick: () => ipcRenderer.invoke("desktop:iphone-pick"),
     iphoneLogs: () => ipcRenderer.invoke("desktop:iphone-logs"),
     onIphone: on("desktop:iphone"),
+    /** Lecteur de CD audio : le disque inséré, son éjection, et l'arrivée ou le départ d'un disque. */
+    cd: (lookup) => ipcRenderer.invoke("desktop:cd", lookup),
+    cdEject: (drive) => ipcRenderer.invoke("desktop:cd-eject", drive),
+    onCd: on("desktop:cd"),
     /** Mises à jour de l'app Windows. */
     updates: (action, value) => ipcRenderer.invoke("desktop:updates", action, value),
     onUpdates: on("desktop:updates"),

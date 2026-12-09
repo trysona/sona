@@ -112,7 +112,7 @@ jobs:
           const latest = {
             version,
             date: new Date().toISOString(),
-            notes: (process.env.MESSAGE || "").split("\n")[0].slice(0, 300),
+            ...require(require("path").resolve(".github/scripts/changelog.cjs")).parseMessage(process.env.MESSAGE),
             setup: file(`Sona-Setup-${version}.exe`),
             portable: file(`Sona-Portable-${version}.exe`),
             streamdeck: file("Sona-StreamDeck.streamDeckPlugin"),

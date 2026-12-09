@@ -21,6 +21,7 @@ const settings = require("./settings");
 const { RemoteServer } = require("./remote-server");
 const { glyph } = require("./glyphs");
 const iphone = require("./iphone");
+const cd = require("./cd");
 const updater = require("./updater");
 const { DiscordPresence } = require("./discord");
 const shortcuts = require("./shortcuts");
@@ -124,6 +125,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin) =>
     permission === "media" ? String(origin || wc?.getURL() || "").startsWith("app://sona") : true);
   iphone.init({ onState: (s) => send("desktop:iphone", s), onNotify: notifyDesktop });
+  cd.init({ onChange: () => send("desktop:cd") });
   updater.init({ onState: (s) => send("desktop:updates", s), onNotify: notifyDesktop, onBeforeInstall: () => { quitting = true; } });
   // Réseau pas encore revenu juste au réveil : on laisse quelques secondes.
   powerMonitor.on("resume", () => setTimeout(() => updater.maybeCheck(), 10_000));
@@ -136,7 +138,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => { quitting = true; });
-app.on("will-quit", () => { remote.stop(); iphone.stop(); discord.close(); gameMode.stop(); micWatch.stop(); shortcuts.apply({}, () => {}); wallpaper?.restoreNow(); });
+app.on("will-quit", () => { remote.stop(); iphone.stop(); cd.stop(); discord.close(); gameMode.stop(); micWatch.stop(); shortcuts.apply({}, () => {}); wallpaper?.restoreNow(); });
 
 /** PC verrouillé ou en veille : pause ; déverrouillé : la musique repart (si c'est nous qui l'avions coupée). */
 function watchPower() {
@@ -177,6 +179,8 @@ app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(
 function serveWeb() {
   protocol.handle("app", (request) => {
     const url = new URL(request.url);
+    // Les pistes d'un CD ne sont pas des fichiers du site : le lecteur de CD les sert.
+    if (url.host === "sona" && url.pathname.startsWith(cd.PREFIX)) return cd.serve(request);
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "index.html";
     const file = path.normalize(path.join(WEB_ROOT, rel));
     if (url.host !== "sona" || !file.startsWith(WEB_ROOT + path.sep)) return new Response("", { status: 404 });
@@ -695,6 +699,9 @@ ipcMain.handle("desktop:iphone", async (_e, name, args) => {
   return out;
 });
 ipcMain.handle("desktop:iphone-state", () => iphone.snapshot());
+// CD audio : le disque inséré (avec ses titres si `lookup`), et l'éjection.
+ipcMain.handle("desktop:cd", (_e, lookup) => cd.scan(!!lookup));
+ipcMain.handle("desktop:cd-eject", (_e, drive) => cd.eject(drive));
 ipcMain.handle("desktop:iphone-pick", async () => {
   const picked = await dialog.showOpenDialog(win, { title: "Choisir l'app pour l'iPhone", filters: [{ name: "App iPhone", extensions: ["ipa"] }], properties: ["openFile"] });
   return picked.canceled ? null : picked.filePaths[0];

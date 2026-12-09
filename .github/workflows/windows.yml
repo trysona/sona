@@ -9,12 +9,16 @@ on:
   pull_request:
     paths:
       - "desktop/**"
+      - "desktop-rs/src/cd.rs"
+      - "desktop-rs/src/disc.rs"
       - "web/**"
       - ".github/workflows/windows.yml"
   push:
     branches: [master]
     paths:
       - "desktop/**"
+      - "desktop-rs/src/cd.rs"
+      - "desktop-rs/src/disc.rs"
       - "web/**"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
@@ -68,10 +72,19 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop/iphone
+          workspaces: |
+            desktop/iphone
+            desktop/cd
 
       - name: Compiler le module iPhone
         working-directory: desktop/iphone
+        run: |
+          cargo test --release
+          cargo build --release
+
+      # ── Lecteur de CD audio (Rust : lecture du disque, titres MusicBrainz) ──
+      - name: Compiler le lecteur de CD
+        working-directory: desktop/cd
         run: |
           cargo test --release
           cargo build --release
@@ -97,9 +110,9 @@ jobs:
           mv dist/app.sona.remote.streamDeckPlugin ../dist/Sona-StreamDeck.streamDeckPlugin
 
       - name: Décrire la version (latest.json)
-        # Lu par l'app au démarrage puis toutes les 6 h : numéro de version,
-        # adresse de l'installateur et son empreinte SHA-256 (vérifiée avant
-        # de l'exécuter).
+        # Lu par l'app au démarrage puis toutes les 2 minutes : numéro de version,
+        # adresse de l'installateur, son empreinte SHA-256 (vérifiée avant de
+        # l'exécuter) et ce qui change (le message de la fusion, .github/scripts/changelog.cjs).
         shell: bash
         env:
           REPO: ${{ github.repository }}
@@ -116,7 +129,7 @@ jobs:
           const latest = {
             version,
             date: new Date().toISOString(),
-            notes: (process.env.MESSAGE || "").split("\n")[0].slice(0, 300),
+            ...require(require("path").resolve(".github/scripts/changelog.cjs")).parseMessage(process.env.MESSAGE),
             setup: file(`Sona-Setup-${version}.exe`),
             portable: file(`Sona-Portable-${version}.exe`),
             streamdeck: file("Sona-StreamDeck.streamDeckPlugin"),
