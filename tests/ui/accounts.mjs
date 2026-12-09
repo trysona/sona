@@ -616,6 +616,27 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.close();
 }
 
+// ── Exclus : la page PNL et son thème réservé ──────────────────────────────
+
+{
+  const excl = (id, title, artist) => ({ source: "exclusive", source_id: id, title, artist, album: null, year: "2015", duration_seconds: 187, cover_url: null,
+    artist_source: null, artist_source_id: null, tag: "Exclu", persona: null, exclusive: true, artists: [], versions: 1 });
+  const tracks = [excl("a", "Petit Pélican", "PNL"), excl("b", "Cigare de Cuba", "Ademo"), excl("c", "Bientôt", "N.O.S"), excl("d", "Baddack", "DTF, Ademo")];
+  const t = await open({ mock: signedIn(), search: "", hash: "#/exclusives/pnl", music: { "/exclusives": { tracks }, "/exclusives/status": { enabled: true, can_add: false } } });
+  await t.page.waitForSelector(".pnl-head");
+  const secs = await t.page.$$eval(".pnl-sec", (els) => els.map((e) => [e.querySelector("h2").textContent, e.innerText]));
+  ok("PNL : à deux, puis N.O.S et Ademo", secs.map((x) => x[0]).join() === "PNL,N.O.S,Ademo,Les albums" && /Petit Pélican/.test(secs[0][1]) && /Bientôt/.test(secs[1][1]) && /Cigare/.test(secs[2][1]), JSON.stringify(secs));
+  ok("PNL : un titre de DTF n'y entre pas", !/Baddack/.test(secs.join()));
+  const has = (c) => t.page.evaluate((c) => document.documentElement.classList.contains(c), c);
+  ok("PNL : thème actif sur la page", await has("pnl"));
+  await t.page.evaluate(() => { location.hash = "#/exclusives"; });
+  await t.page.waitForSelector(".xa-pnl");
+  await wait(t.page, 400);
+  ok("PNL : thème retiré en quittant la page", !(await has("pnl")));
+  ok("PNL : une seule carte pour les trois noms", (await t.page.locator(".xa-pnl").count()) === 1 && /3 exclus/.test(await text(t.page, ".xa-pnl")));
+  await t.close();
+}
+
 console.log(results.join("\n"));
 if (errors.length) { console.log("\nERREURS JS :\n" + [...new Set(errors)].join("\n")); failed += errors.length; }
 console.log(`\n${results.length - failed < 0 ? 0 : results.filter((r) => r.startsWith("ok")).length}/${results.length} contrôles réussis`);

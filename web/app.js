@@ -38,17 +38,43 @@ const isGtaTrack = (t) => !!t && (gtaName(t.artist) || GTA_ARTISTS.has(`${t.arti
 /** `route` : la page affichée est celle de GTA VI ; `pending` : verdict de la page en cours de chargement ; `on` : thème actif. */
 const gta = { route: false, pending: false, on: false };
 const currentTrackNow = () => { const r = remoteDevice(); return r ? deviceNow(r).track : state.queue[state.index]; };
-/** Allume ou éteint le thème selon la page affichée et le titre en cours. */
+// ── Thème PNL : Que La Famille ────────────────────────────────────────────────
+// Même principe que GTA VI, réservé à PNL, Ademo et N.O.S (classe `pnl` sur <html>).
+const PNL_NAMES = { " pnl ": "PNL", " ademo ": "Ademo", " n o s ": "N.O.S", " nos ": "N.O.S" };
+/** La section d'un crédit : « Ademo » ou « N.O.S » en solo, « PNL » à deux, null si ce n'est pas eux.
+    Seul le premier nom compte : « DTF, Ademo » est un titre de DTF. */
+function pnlMember(credit) {
+  const names = String(credit || "").split(/,|&|\bfeat\b\.?|\bft\b\.?/i).map((n) => PNL_NAMES[words(n)]);
+  if (!names[0]) return null;
+  return names.includes("Ademo") && names.includes("N.O.S") ? "PNL" : names[0];
+}
+const pnl = { route: false, pending: false, on: false };
+// La D.A. de PNL, ce sont leurs pochettes : lues chez Deezer comme toutes les pochettes de Sona, rien n'est copié dans le dépôt.
+const pnlCover = (hash, size) => `https://cdn-images.dzcdn.net/images/cover/${hash}/${size}x${size}-000000-80-0-0.jpg`;
+const PNL_ALBUMS = [ // [identifiant Deezer, titre, année, pochette]
+  [9715130, "Que la famille", 2015, "5e78b468cd3f76c74f29262ec450b472"],
+  [11524812, "Le monde Chico", 2015, "3c0d34f7576d81c8f269570d9806fb88"],
+  [113275592, "Dans la légende", 2016, "3722b6f876813ecf4bdf75443bf02da1"],
+  [116180752, "Deux frères", 2019, "6e14fef7ed2c5684a36badd00b693036"],
+];
+const PNL_ART = PNL_ALBUMS[3][3];
+/** Allume ou éteint les thèmes réservés selon la page affichée et le titre en cours (la page l'emporte). */
 function syncGta(track) {
   const t = track !== undefined ? track : currentTrackNow();
-  // Automatique : le thème se met tout seul (page du jeu, ou titre de l'album en lecture), il ne se choisit pas.
-  const want = gta.route || isGtaTrack(t);
-  if (want === gta.on) return;
+  // Automatique : le thème se met tout seul (page réservée, ou titre en lecture), il ne se choisit pas.
+  const wantPnl = pnl.route || (!gta.route && !!pnlMember(t?.artist));
+  const want = !wantPnl && (gta.route || isGtaTrack(t));
+  // Un titre d'un artiste à identités (FEMTOGO…) : tout Sona prend l'esprit « archive ».
+  document.documentElement.classList.toggle("archive", !!t?.persona && !wantPnl && !want);
+  if (want === gta.on && wantPnl === pnl.on) return;
+  const arrived = wantPnl && !pnl.on ? "Que la famille" : want && !gta.on ? "Bienvenue à Leonida" : "";
   gta.on = want;
+  pnl.on = wantPnl;
   document.documentElement.classList.toggle("gtavi", want);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", want ? "#1b0536" : "#08080a");
+  document.documentElement.classList.toggle("pnl", wantPnl);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", wantPnl ? "#071030" : want ? "#1b0536" : "#08080a");
   applyLook();
-  if (want) toast("Bienvenue à Leonida");
+  if (arrived) toast(arrived);
 }
 const ACCENTS = { neutre: ["Neutre", null], ciel: ["Ciel", "#8cc8ff"], menthe: ["Menthe", "#7ee0b0"], rose: ["Rose", "#ff9bb8"], ambre: ["Ambre", "#ffc46b"], violet: ["Violet", "#b9a4ff"] };
 const LOOK_DEFAULT = { accent: "neutre", tint: true, shape: "arrondi", menu: null, hover: true, lyrAuto: true, lyrBlur: true, lyrOffset: 0 };
@@ -897,11 +923,13 @@ async function route() {
   // Thème GTA VI : la fiche d'artiste est reconnue tout de suite (son identifiant est dans l'adresse),
   // un album seulement une fois chargé (ses pages disent `gta.pending`).
   gta.pending = parts[0] === "artist" && GTA_ARTISTS.has(`${parts[1]}:${parts[2]}`);
-  if (gta.pending && !gta.route) { gta.route = true; syncGta(); }
+  pnl.pending = parts[0] === "exclusives" && parts[1] === "pnl";
+  if ((gta.pending && !gta.route) || (pnl.pending && !pnl.route)) { gta.route = gta.pending; pnl.route = pnl.pending; syncGta(); }
   try {
     const html = await view();
     if (token_ !== route.seq || html == null) return;
     gta.route = gta.pending;
+    pnl.route = pnl.pending;
     syncGta();
     content.innerHTML = html;
     const pageEl = $(".page", content);
@@ -919,7 +947,7 @@ async function route() {
   } catch (e) {
     coverFlight.cancel();
     if (token_ !== route.seq) return;
-    gta.route = false;
+    gta.route = pnl.route = false;
     syncGta();
     content.innerHTML = page(`<div class="empty"><div class="big">${icons.warning}</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
   }
@@ -1268,18 +1296,19 @@ async function viewRadios() {
 function exclusiveGroups(tracks) {
   const groups = new Map();
   for (const t of tracks) {
-    const key = t.artist_source_id ? `${t.artist_source}:${t.artist_source_id}` : `n:${fold(t.artist)}`;
+    const key = pnlMember(t.artist) ? "pnl" : t.artist_source_id ? `${t.artist_source}:${t.artist_source_id}` : `n:${fold(t.artist)}`;
     if (!groups.has(key)) groups.set(key, { key, source: t.artist_source, id: t.artist_source_id, names: new Map(), tracks: [] });
     const g = groups.get(key);
     g.tracks.push(t);
     g.names.set(t.artist, (g.names.get(t.artist) || 0) + 1);
   }
   return [...groups.values()].map((g) => {
-    const archive = g.tracks.some((t) => t.persona);
+    const isPnl = g.key === "pnl";
+    const archive = !isPnl && g.tracks.some((t) => t.persona);
     // Le nom le plus fréquent : chez un artiste à identités, chaque titre porte le nom de son identité.
     const name = [...g.names.entries()].sort((a, b) => b[1] - a[1])[0][0];
     return {
-      ...g, name, archive, label: archive ? ARCHIVE_NAME : name,
+      ...g, name, archive, pnl: isPnl, label: isPnl ? "PNL" : archive ? ARCHIVE_NAME : name,
       tracks: g.tracks.sort((a, b) => (a.persona || "").localeCompare(b.persona || "", "fr") || (a.album || "").localeCompare(b.album || "", "fr")
         || (a.track_number || 0) - (b.track_number || 0) || a.title.localeCompare(b.title, "fr")),
     };
@@ -1296,15 +1325,17 @@ async function viewExclusives(artistKey) {
   $("#content").innerHTML = skeleton("Exclus");
   const [{ tracks }, status] = await Promise.all([api("/exclusives"), api("/exclusives/status").catch(() => ({}))]);
   const artists = exclusiveGroups(tracks);
+  // La carte PNL est toujours là, même avant le premier titre.
+  if (!artists.some((g) => g.pnl)) artists.push({ key: "pnl", pnl: true, name: "PNL", label: "PNL", tracks: [] });
   const sel = artistKey ? artists.find((g) => g.key === artistKey) : null;
-  if (artistKey && sel) return viewExclusivesArtist(sel);
+  if (sel) return sel.pnl ? viewPnl(sel) : viewExclusivesArtist(sel);
   setTimeout(() => $("[data-excl-add]")?.addEventListener("click", () => exclusiveSheet()));
   const playAll = tracks.length ? register(tracks, "Exclus") : "";
   const ui = { q: "", sort: "az" };
   // Artiste d'une plateforme (Saïf, Pato, Chems…) : sa vraie page, où ses exclus sont en haut ; les autres ont leur fiche d'exclus.
   const hrefOf = (g) => (g.source === "deezer" && !g.archive ? `#/artist/deezer/${g.id}` : `#/exclusives/${encodeURIComponent(g.key)}`);
-  const cardHtml = (g) => `<a class="xa ${g.archive ? "xa-archive" : ""}" href="${hrefOf(g)}">
-      <div class="xa-pic"><img src="${esc(g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
+  const cardHtml = (g) => `<a class="xa ${g.archive ? "xa-archive" : g.pnl ? "xa-pnl" : ""}" href="${hrefOf(g)}">
+      <div class="xa-pic"><img src="${esc(g.pnl ? pnlCover(PNL_ART, 500) : g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
       <div class="xa-name">${esc(g.label)}${g.archive ? `<small>(archives)</small>` : ""}</div>
       <div class="xa-count">${plural(g.tracks.length, "exclu")}</div></a>`;
   const draw = () => {
@@ -1329,11 +1360,30 @@ async function viewExclusives(artistKey) {
     <p class="page-sub">Des titres inédits, introuvables ailleurs : choisis un artiste pour voir ses exclus.</p>
     <div class="pill-row tight">${tracks.length ? `<button class="btn" data-play="${playAll}">${icons.play} Tout lire</button>` : ""}
       ${status.can_add ? `<button class="btn ghost" data-excl-add>${icons.plus} Ajouter un exclu</button>` : ""}</div>
-    ${tracks.length ? `<div class="xr-bar"><input class="field" id="xr-q" type="search" placeholder="Chercher un artiste…" autocomplete="off">
+    ${artists.length ? `<div class="xr-bar"><input class="field" id="xr-q" type="search" placeholder="Chercher un artiste…" autocomplete="off">
         <div class="xr-sort"><button class="on" data-xr-sort="az">A–Z</button><button data-xr-sort="count">Plus d'exclus</button></div><span class="muted" id="xr-count"></span></div>
       <div class="xa-grid" id="xa-list"></div>`
       : empty(icons.sparkles, "Aucun exclu pour le moment", status.can_add ? "Ajoute ton premier titre inédit avec le bouton ci-dessus." : "Les titres inédits ajoutés par l'admin apparaîtront ici.")}
     ${status.enabled === false ? `<p class="muted">Stockage non configuré : renseigne DISCORD_STORAGE_WEBHOOK sur le serveur.</p>` : ""}`);
+}
+
+/** La page de PNL : les titres à deux, puis les deux frères côte à côte, N.O.S à gauche et Ademo à droite
+ * comme sur la pochette de « Deux frères » (selon le nom d'artiste du titre). */
+function viewPnl(g) {
+  const all = g.tracks.length ? register(g.tracks, "PNL") : "";
+  const section = (name, side) => {
+    const list = g.tracks.filter((t) => pnlMember(t.artist) === name);
+    return `<section class="section pnl-sec pnl-${side}"><div class="section-head"><h2>${name}</h2><span class="muted">${plural(list.length, "titre")}</span></div>
+      ${list.length ? trackTable(list, name, { showAlbum: false, numbers: false }) : `<p class="muted">Rien ici pour le moment.</p>`}</section>`;
+  };
+  return page(`<header class="pnl-head"><a class="pnl-back" href="#/exclusives">Exclus</a>
+      <img class="pnl-art" src="${pnlCover(PNL_ART, 1000)}" alt="Pochette de Deux frères">
+      <h1 class="page-title">PNL</h1>
+      <small>${plural(g.tracks.length, "exclu")}</small>
+      ${all ? `<div class="pill-row tight"><button class="btn" data-play="${all}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${all}">${icons.shuffle} Aléatoire</button></div>` : ""}
+    </header>${section("PNL", "duo")}<div class="pnl-brothers">${section("N.O.S", "nos")}${section("Ademo", "ademo")}</div>
+    <section class="section pnl-sec"><div class="section-head"><h2>Les albums</h2></div><div class="pnl-albums">${PNL_ALBUMS.map(([id, title, year, art]) =>
+      `<a href="#/album/deezer/${id}"><img src="${pnlCover(art, 500)}" alt="" loading="lazy"><b>${title}</b><small>${year}</small></a>`).join("")}</div></section>`);
 }
 
 /** Les exclus d'un artiste : triés (identité, album, numéro), avec une recherche. */
@@ -1969,6 +2019,7 @@ async function viewAlbum(source, id, isPlaylist = false) {
   $("#content").innerHTML = skeleton("");
   const album = await api(`/${isPlaylist ? "playlists" : "albums"}/${encodeURIComponent(source)}/${encodeURIComponent(id)}`);
   gta.pending = !isPlaylist && isGtaAlbum(album);
+  pnl.pending = !isPlaylist && !!pnlMember(album.artist);
   const tracks = (album.tracks || []).map((t) => isPlaylist ? t : ({ ...t, cover_url: t.cover_url || album.cover_url, album: t.album || album.title, album_source_id: t.album_source_id || album.source_id }));
   const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
   const list = register(tracks, album.title);
@@ -2152,9 +2203,9 @@ async function viewXRelease(source, id, persona, album) {
 /** Profil d'un artiste qui n'existe que dans les exclus (source « exclusive ») : rien à demander à une plateforme. */
 async function viewExclusiveProfile(id) {
   const { tracks } = await api("/exclusives");
-  const g = exclusiveGroups(tracks).find((x) => x.source === "exclusive" && x.id === id);
+  const g = exclusiveGroups(tracks).find((x) => x.tracks.some((t) => t.artist_source === "exclusive" && t.artist_source_id === id));
   if (!g) throw new Error("Cet artiste n'a pas d'exclu (ou plus).");
-  return viewExclusivesArtist(g);
+  return g.pnl ? viewPnl(g) : viewExclusivesArtist(g);
 }
 
 async function viewArtist(source, id) {
@@ -2173,6 +2224,7 @@ async function viewArtist(source, id) {
   const exclusives = (await api(`${base}/exclusives?name=${encodeURIComponent(artist.name)}`).catch(() => ({ tracks: [] }))).tracks;
   const list = register(top, artist.name);
   gta.pending = isGtaArtist(artist);
+  pnl.pending = !!pnlMember(artist.name);
   // Discographie : filtre (tout / albums / singles) et tri (récent / ancien / A-Z).
   const disco = { filter: "all", sort: "recent" };
   const year = (a) => a.year || "0";
@@ -3163,8 +3215,6 @@ function renderMini() {
   const rnow = deviceNow(remote);
   const t = remote ? rnow.track : state.queue[state.index];
   document.body.classList.toggle("has-mini", !!t);
-  // Un titre d'un artiste à identités (FEMTOGO…) : tout Sona prend l'esprit « archive ».
-  document.documentElement.classList.toggle("archive", !!(t && t.persona));
   syncGta(t);
   if (!t) { mp.innerHTML = ""; return; }
   const paused = remote ? rnow.paused : audio.paused;
