@@ -12,7 +12,7 @@ const SonaAdmin = (() => {
   const h = (s) => esc(s);
   const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
   const date = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
-  const TABS = [["dashboard", "Tableau de bord"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
+  const TABS = [["dashboard", "Tableau de bord"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["community", "Idées et avis"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
   const STATUS_LABEL = { active: "Actif", quarantined: "Quarantaine", suspended: "Suspendu", banned: "Banni" };
   const ROLE_LABEL = { user: "Utilisateur", moderator: "Modérateur", admin: "Admin" };
   const KIND_LABEL = { warning: "Avertissement", suspension: "Suspension", ban: "Bannissement", quarantine: "Quarantaine" };
@@ -26,7 +26,7 @@ const SonaAdmin = (() => {
     "account.delete": "Compte supprimé", "account.delete_self": "Compte supprimé par la personne", "identifier.ban": "Identifiant bloqué", "forbidden_term.add": "Mot interdit ajouté",
     "report.open": "Signalement rouvert ou annoté", "report.in_progress": "Signalement pris en charge", "report.resolved": "Signalement résolu", "report.dismissed": "Signalement rejeté",
     "appeal.accept": "Contestation acceptée", "appeal.reject": "Contestation refusée", "sessions.revoke": "Appareils déconnectés",
-    "content.hide": "Playlist masquée", "content.delete": "Playlist supprimée", "session.close": "Session fermée", "session.kick": "Expulsion d'une session", "session.delete_message": "Message supprimé",
+    "content.hide": "Playlist masquée", "content.delete": "Playlist supprimée", "idea.status": "Statut d'une idée", "community.hide": "Idée ou avis masqué", "community.restore": "Idée ou avis rétabli", "community.delete": "Idée ou avis supprimé", "session.close": "Session fermée", "session.kick": "Expulsion d'une session", "session.delete_message": "Message supprimé",
   };
   const isAdmin = () => !!account?.is_admin;
   const allowed = (tab) => (tab === "audit" ? isAdmin() : tab === "news" ? isOwner() : true);
@@ -37,7 +37,7 @@ const SonaAdmin = (() => {
     if (!TABS.some(([t]) => t === tab) || !allowed(tab)) tab = "dashboard";
     $("#content").innerHTML = skeleton("Administration");
     const tabs = `<nav class="admin-tabs" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
-    const body = await ({ dashboard, users, reports, appeals, content, news, rules, audit }[tab])();
+    const body = await ({ dashboard, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news, rules, audit }[tab])();
     return cpage(`<h1 class="page-title">Administration</h1>${tabs}<div class="admin set-body">${body}</div>`);
   }
 
@@ -189,7 +189,8 @@ const SonaAdmin = (() => {
 
   const REPORT_FILTER = { status: "todo" };
   const REASON_LABEL = { spam: "Spam", harassment: "Harcèlement", inappropriate: "Contenu inapproprié", impersonation: "Usurpation", other: "Autre" };
-  const TYPE_LABEL = { profile: "Profil", playlist: "Playlist", username: "Pseudo", avatar: "Photo", session: "Session", message: "Message" };
+  const TYPE_LABEL = { profile: "Profil", playlist: "Playlist", username: "Pseudo", avatar: "Photo", session: "Session", message: "Message", idea: "Idée", idea_comment: "Commentaire d'idée", review: "Avis" };
+  const COMMUNITY = ["idea", "idea_comment", "review"];
 
   async function reports() {
     let q = social.table("reports").select("*, reporter:profiles!reports_reporter_id_fkey(username), target:profiles!reports_target_user_id_fkey(id,username,avatar_url,status), notes:report_notes(id)").order("created_at", { ascending: false }).limit(50);
@@ -200,7 +201,7 @@ const SonaAdmin = (() => {
     setTimeout(() => bindReports(data));
     return `<div class="segmented small admin-seg">${[["todo", "À traiter"], ["in_progress", "En cours"], ["resolved", "Résolus"], ["dismissed", "Rejetés"], ["", "Tous"]].map(([v, l]) => `<button data-rfilter="${v}" class="${REPORT_FILTER.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="set-group">${data.map((r) => `<a class="set-row user-row" data-report="${r.id}"><span class="set-text"><b>${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]} <span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></b>
-        <small>${r.target ? `contre @${h(r.target.username)}` : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}</small></span>${icons.right}</a>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
+        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}</small></span>${icons.right}</a>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
   }
 
   function bindReports(data) {
@@ -208,7 +209,7 @@ const SonaAdmin = (() => {
     $$("[data-report]").forEach((r) => (r.onclick = guard(async () => reportSheet(data.find((x) => x.id === r.dataset.report)))));
   }
 
-  const PROOF_LABEL = { username: "Pseudo", display_name: "Nom affiché", name: "Nom", bio: "Bio", text: "Message", by: "Auteur", session: "Session", title: "Titre", description: "Description", avatar_url: "Photo" };
+  const PROOF_LABEL = { username: "Pseudo", display_name: "Nom affiché", name: "Nom", bio: "Bio", text: "Message", rating: "Note", by: "Auteur", session: "Session", title: "Titre", description: "Description", avatar_url: "Photo" };
 
   /** La copie conservée au moment du signalement, en clair. Seules les vraies adresses https deviennent des images. */
   function proof(snapshot) {
@@ -220,7 +221,9 @@ const SonaAdmin = (() => {
 
   async function reportSheet(r) {
     const { data: notes } = await social.table("report_notes").select("note, created_at").eq("report_id", r.id).order("created_at");
-    const t = r.target;
+    // Idée, commentaire ou avis : l'auteur d'un contenu anonyme n'est connu que par cette fonction réservée à l'équipe.
+    const piece = COMMUNITY.includes(r.target_type) ? await social.rpc("staff_content", { p_kind: r.target_type, p_id: r.target_ref }) : null;
+    const t = r.target || (piece?.anonymous ? { id: piece.author_id, username: null } : null);
     const todo = r.status === "open" || r.status === "in_progress";
     // Un message signalé porte « code:numéro » ; une session, son code.
     const [code, messageId] = String(r.target_ref || "").split(":");
@@ -237,11 +240,12 @@ const SonaAdmin = (() => {
       todo && { label: "Résoudre sans sanction", run: () => update(r.id, "resolved") },
       todo && { label: "Rejeter", run: () => update(r.id, "dismissed") },
       !todo && { label: "Rouvrir", run: () => update(r.id, "open") },
-      t && { label: "Voir le compte", run: () => userSheet(t.id) },
+      t?.username && { label: "Voir le compte", run: () => userSheet(t.id) },
+      ...(piece ? SonaCommunityAdmin.actions(piece) : []),
     ].filter(Boolean);
     const wrap = openSheet(`<h2 class="sheet-title">${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]}</h2>
       <p><span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></p>
-      <dl class="facts"><div><dt>Cible</dt><dd>${t ? `@${h(t.username)} (${STATUS_LABEL[t.status]})` : "supprimée"}${r.target_ref ? ` · réf. ${h(r.target_ref)}` : ""}</dd></div>
+      <dl class="facts"><div><dt>Cible</dt><dd>${t ? (t.username ? `@${h(t.username)} (${STATUS_LABEL[t.status]})` : "Auteur anonyme") : "supprimée"}${piece ? (piece.hidden ? " · contenu masqué" : "") : r.target_ref ? ` · réf. ${h(r.target_ref)}` : ""}</dd></div>
         <div><dt>Signalé par</dt><dd>${r.reporter ? `@${h(r.reporter.username)}` : "—"}</dd></div><div><dt>Date</dt><dd>${date(r.created_at)}</dd></div>
         ${r.details ? `<div><dt>Précisions</dt><dd>${h(r.details)}</dd></div>` : ""}${r.resolution ? `<div><dt>Résolution</dt><dd>${h(r.resolution.replace(/^sanction:(\w+)$/, (_, k) => KIND_LABEL[k] || k))}</dd></div>` : ""}</dl>${proof(r.snapshot)}
       <h3 class="set-head">Notes internes</h3><div class="set-group">${(notes || []).map((n) => `<div class="set-row"><span class="set-text"><b>${h(n.note)}</b><small>${date(n.created_at)}</small></span></div>`).join("") || `<p class="set-row muted">Aucune note.</p>`}</div>
@@ -415,5 +419,5 @@ const SonaAdmin = (() => {
     return `<p class="muted">Non modifiable, non supprimable. Conservation : 12 mois.</p><div class="set-group">${data.map((a) => `<div class="set-row audit"><span class="set-text"><b>${h(AUDIT_LABEL[a.action] || a.action)}</b><small>${date(a.at)} · par ${a.actor_id ? who(a.actor_id) : "le système"}${a.actor_role ? ` (${h(ROLE_LABEL[a.actor_role] || a.actor_role)})` : ""}${a.target_user_id ? ` · sur ${who(a.target_user_id)}` : ""}</small>${a.reason ? `<small class="quote">${h(a.reason)}</small>` : ""}</span></div>`).join("") || `<p class="set-row muted">Vide.</p>`}</div>`;
   }
 
-  return { view, sanction, userSheet };
+  return { view, sanction, userSheet, reasonSheet };
 })();

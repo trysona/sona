@@ -24,6 +24,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../../../../supabase/migrations/20261126000900_name_owners.sql"),
     include_str!("../../../../supabase/migrations/20261128000100_moderation_fixes.sql"),
     include_str!("../../../../supabase/migrations/20261208000100_sosie.sql"),
+    include_str!("../../../../supabase/migrations/20261209000100_sonabox_sonavis.sql"),
 ];
 
 #[derive(Clone, Copy)]

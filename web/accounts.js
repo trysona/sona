@@ -381,6 +381,13 @@
       const m = error.message || "";
       let text = friendly(error);
       if (/rate_limited/.test(m)) text = "Trop de demandes pour le moment : réessaie plus tard.";
+      else if (/offensive_text/.test(m)) text = "Ce texte contient des termes interdits.";
+      else if (/guest/.test(m)) text = "Crée un compte pour participer.";
+      else if (/bad_title/.test(m)) text = "Le titre doit faire entre 4 et 80 caractères.";
+      else if (/bad_text|too_long/.test(m)) text = "Texte vide ou trop long.";
+      else if (/rating_required|bad_rating/.test(m)) text = "Choisis d'abord une note.";
+      // Migration pas encore appliquée sur la base : la fonction n'existe pas.
+      else if (error.code === "PGRST202") text = "Cette fonction arrive bientôt.";
       else if (/friends_limit/.test(m)) text = "Limite d'amis atteinte.";
       else if (/forbidden/.test(m) || error.code === "42501") text = "Action impossible avec ce compte.";
       else if (/cannot_report_self/.test(m)) text = "Tu ne peux pas te signaler toi-même.";

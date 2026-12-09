@@ -90,7 +90,7 @@ const MOCK_SUPABASE = `
       case "admin_dashboard": return ok(M.dashboard);
       case "admin_list_users": return ok(M.users);
       case "admin_user_detail": return ok(M.userDetail);
-      default: return ok(null);
+      default: return ok(M.rpcData?.[name] ?? null);
     }
   };
 
