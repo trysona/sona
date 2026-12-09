@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+<!-- Pochette de « Titres favoris » : un grand cœur, la marque de Sona découpée dedans, des ondes qui en partent. Couleurs : les accents de l'app. -->
+<defs>
+  <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5c7a"/><stop offset=".46" stop-color="#c3247f"/><stop offset="1" stop-color="#2b1164"/></linearGradient>
+  <radialGradient id="jour" cx=".22" cy=".12" r=".72"><stop offset="0" stop-color="#ffb08f" stop-opacity=".8"/><stop offset="1" stop-color="#ffb08f" stop-opacity="0"/></radialGradient>
+  <radialGradient id="halo"><stop offset="0" stop-color="#ff9ec4" stop-opacity=".6"/><stop offset="1" stop-color="#ff9ec4" stop-opacity="0"/></radialGradient>
+  <radialGradient id="ombre"><stop offset="0" stop-color="#16032f" stop-opacity=".6"/><stop offset="1" stop-color="#16032f" stop-opacity="0"/></radialGradient>
+  <linearGradient id="coeur" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#fdf6fb"/><stop offset="1" stop-color="#e3d3f0"/></linearGradient>
+  <linearGradient id="marque" gradientUnits="userSpaceOnUse" x1="120" y1="120" x2="280" y2="280"><stop offset="0" stop-color="#fa2d6c"/><stop offset="1" stop-color="#5b1fa8"/></linearGradient>
+</defs>
+<rect width="1000" height="1000" fill="url(#fond)"/>
+<rect width="1000" height="1000" fill="url(#jour)"/>
+<g fill="none" stroke="#fff" stroke-width="3">
+  <circle cx="500" cy="500" r="385" stroke-opacity=".17"/>
+  <circle cx="500" cy="500" r="455" stroke-opacity=".12"/>
+  <circle cx="500" cy="500" r="530" stroke-opacity=".08"/>
+  <circle cx="500" cy="500" r="610" stroke-opacity=".05"/>
+</g>
+<circle cx="500" cy="500" r="430" fill="url(#halo)"/>
+<ellipse cx="500" cy="835" rx="300" ry="80" fill="url(#ombre)"/>
+<path fill="url(#coeur)" d="M500 818C474 800 158 622 158 394C158 273 246 192 350 192C418 192 472 228 500 282C528 228 582 192 650 192C754 192 842 273 842 394C842 622 526 800 500 818Z"/>
+<g transform="translate(500 462) scale(1.7) translate(-200 -200)">
+  <path fill="url(#marque)" d="M271.23,120.00 L133.00,120.00 A15.00,15.00 0 0 0 118.00,135.00 L118.00,146.83 A15.00,15.00 0 0 0 121.19,156.07 L173.56,222.99 A13.00,13.00 0 0 1 163.32,244.00 L133.00,244.00 A15.00,15.00 0 0 0 118.00,259.00 L118.00,265.00 A15.00,15.00 0 0 0 133.00,280.00 L260.23,280.00 A15.00,15.00 0 0 0 274.25,259.66 L269.52,247.24 A212.16,212.16 0 0 0 237.99,191.57 L226.56,177.04 A13.00,13.00 0 0 1 236.77,156.00 L259.97,156.00 A15.00,15.00 0 0 0 272.45,149.32 L280.48,137.28 A11.11,11.11 0 0 0 271.23,120.00 Z"/>
+</g>
+</svg>

@@ -64,7 +64,7 @@ const FICHE = /^#\/(album|dplaylist|playlist|artist|xrelease)\//;
 async function ficheTracks(href) {
   const [kind, source, id, persona, album] = href.slice(2).split("/").map(decodeURIComponent);
   const path = `${encodeURIComponent(source)}/${encodeURIComponent(id ?? "")}`;
-  if (kind === "playlist") return ((await api(`/me/playlists/${encodeURIComponent(source)}`)).entries || []).map((e) => e.track || e);
+  if (kind === "playlist") return source === FAVORITES.id ? favoriteTracks() : ((await api(`/me/playlists/${encodeURIComponent(source)}`)).entries || []).map((e) => e.track || e);
   if (kind === "dplaylist") return (await api(`/playlists/${path}`)).tracks || [];
   if (kind === "album") {
     const a = await api(`/albums/${path}`);

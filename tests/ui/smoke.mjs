@@ -39,6 +39,7 @@ const jsonRoutes = {
     { time: 1, text: "" }, { time: 2, text: "Ligne deux" }] },
   "/search/suggest": [{ kind: "track", text: "Titre propose", subtitle: "Fave", picture_url: null, source: "deezer", source_id: "7" }],
   "/search": { query_id: "q", provider: "deezer", total: 1, tracks: [track(1)] },
+  "/library/track": { items: [{ source: "deezer", source_id: "1", track: track(1) }] },
   "/me/playlists/5": { id: 5, name: "Importée", description: null, cover_url: null, covers: [], origin: "soundcloud", origin_url: "https://soundcloud.com/a/sets/b",
     track_count: 2, duration_seconds: 6, import_status: "done", import_total: 3, import_done: 3, import_missing: 1, import_uncertain: 1, import_added: 0,
     import_error: null, synced_at: new Date().toISOString(), updated_at: new Date().toISOString(), visibility: "private", is_owner: true, can_edit: true,
@@ -171,6 +172,21 @@ if ((await grids()) !== "caché:13,vu:7") throw new Error(`menu de style, onglet
 out("menu de style: ok");
 await page.click("[data-np-close]");
 await page.keyboard.press("Escape");
+// 7 ter. « Titres favoris » : playlist automatique en tête (bibliothèque et menu), plus d'onglet « Titres »
+await page.goto(`http://localhost:${port}/web/#/library/playlists`);
+await page.waitForSelector('#content a.card[href="#/playlist/favoris"]');
+const fav = await page.evaluate(() => [
+  document.querySelector('#content a.card[href="#/playlist/favoris"]').previousElementSibling === null,
+  document.querySelector("#sb-pl a").getAttribute("href"),
+  [...document.querySelectorAll(".lib-tabs a")].map((a) => a.textContent).join(),
+]);
+if (fav.join("|") !== "true|#/playlist/favoris|Playlists,Albums,Artistes,Mes fichiers,Téléchargés") throw new Error(`favoris : ${fav.join("|")}`);
+await page.click('#content a.card[href="#/playlist/favoris"]');
+await page.waitForSelector("#pl-tracks .tr");
+if ((await page.textContent(".hero h1")) !== "Titres favoris") throw new Error("favoris : titre de la fiche");
+if (!(await page.evaluate(() => document.querySelector(".hero-art").naturalWidth > 0))) throw new Error("favoris : pochette absente");
+out("titres favoris: ok");
+if (process.env.SHOT_FAV) await page.screenshot({ path: process.env.SHOT_FAV });
 // 8. rapport d'import d'une playlist (bandeau, filtres, correction)
 await page.goto(`http://localhost:${port}/web/#/playlist/5`);
 await page.waitForSelector(".import-banner", { timeout: 5000 }).then(() => out("bandeau d'import: ok"), () => out("bandeau d'import: absent"));

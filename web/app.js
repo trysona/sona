@@ -1074,7 +1074,7 @@ function trackTable(tracks, name, { numbers = true, showAlbum = true, ctx = null
       <span class="d">${offlineHas(t) ? `<span class="dl-mark" title="Disponible hors ligne">${icons.download}</span>` : ""}${t.duration_seconds ? fmt(t.duration_seconds) : ""}</span>
       <span class="acts">
         <button data-act="next" title="Lire ensuite">${icons.nextUp}</button>
-        <button data-act="like" class="${liked ? "liked" : ""}" title="${liked ? "Dans ta bibliothèque" : "Ajouter à la bibliothèque"}">${liked ? icons.heartFill : icons.heart}</button>
+        <button data-act="like" class="${liked ? "liked" : ""}" title="${liked ? "Dans tes favoris" : "Ajouter aux favoris"}">${liked ? icons.heartFill : icons.heart}</button>
         <button data-act="more" title="Plus d'options">${icons.more}</button>
       </span></div>`;
   }).join("")}</div>`;
@@ -1204,9 +1204,10 @@ async function viewHome() {
       play: register(m.tracks, m.title),
     })), { kind: "large" }),
     shelf("Écoutés récemment", songs("recent"), { more: `<a class="more" href="#/recent">Tout voir</a>` }),
-    shelf("Tes playlists", mine.map((p) => card({
+    // Compte tout neuf : ni favoris ni playlists, l'accueil garde son message de bienvenue.
+    shelf("Tes playlists", mine.length || state.liked.size ? [favoritesCard(state.liked.size), ...mine.map((p) => card({
       href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name, subtitle: plural(p.track_count, "titre"),
-    }))),
+    }))] : []),
     shelf("Nouvelles sorties", releases.map((r) => card({
       href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
     }))),
@@ -2284,6 +2285,7 @@ const VISIBILITY = {
 };
 
 async function viewUserPlaylist(id) {
+  if (id === FAVORITES.id) return viewFavorites();
   $("#content").innerHTML = skeleton("");
   const p = await api(`/me/playlists/${encodeURIComponent(id)}`);
   const entries = p.entries || [];
@@ -2387,7 +2389,33 @@ async function viewMix(id) {
     + trackTable(mix.tracks, mix.title));
 }
 
-const LIB_KINDS = [["playlists", "Playlists", "list"], ["tracks", "Titres", "note"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
+const LIB_KINDS = [["playlists", "Playlists", "list"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
+
+// « Titres favoris » : la playlist automatique des cœurs, toujours en tête des playlists.
+const FAVORITES = { id: "favoris", name: "Titres favoris", cover_url: "img/favoris.svg" };
+const favoritesCard = (count) => card({ href: `#/playlist/${FAVORITES.id}`, cover: FAVORITES.cover_url, title: FAVORITES.name, subtitle: plural(count, "titre") });
+
+/** Les titres aimés, du serveur. Un échec remonte : il ne doit pas éteindre les cœurs déjà affichés. */
+async function favoriteTracks() {
+  const data = await api("/library/track?limit=500");
+  const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
+  state.liked = new Set(tracks.map(trackKey));
+  return tracks;
+}
+
+async function viewFavorites() {
+  $("#content").innerHTML = skeleton("");
+  const tracks = await favoriteTracks();
+  const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
+  const noun = "tes favoris";
+  setTimeout(() => bindPageSearch({ tracks, name: FAVORITES.name, opts: {}, noun }));
+  return page(hero({
+    cover: FAVORITES.cover_url, kind: "Playlist automatique", title: FAVORITES.name,
+    info: [plural(tracks.length, "titre"), total ? minutesLabel(total / 60) : ""].filter(Boolean).join(" · "),
+    list: tracks.length ? register(tracks, FAVORITES.name) : "",
+  }) + pageSearchBar({ show: tracks.length > 5, noun })
+    + `<div id="pl-tracks">${tracks.length ? trackTable(tracks, FAVORITES.name) : empty(icons.heart, "Aucun favori pour l'instant", "Touche le cœur d'un titre : il arrive ici tout seul.")}</div>`);
+}
 
 /** « Mes fichiers » : ses propres audios, vérifiés par le serveur, écoutables par soi seul. */
 async function myFiles() {
@@ -2448,7 +2476,8 @@ async function viewLibrary(kind) {
   setTimeout(showTab, 400);
   let body = "";
   if (kind === "playlists") {
-    const [playlists, smart] = await Promise.all([api("/me/playlists").catch(() => []), api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => [])]);
+    const [playlists, smart, favorites] = await Promise.all([api("/me/playlists").catch(() => []), api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => []),
+      favoriteTracks().then((t) => t.length, () => state.liked.size)]);
     state.playlists = playlists;
     state.smart = smart;
     renderSidebarLists();
@@ -2463,20 +2492,14 @@ async function viewLibrary(kind) {
     body = `<div class="pill-row"><button class="btn" data-new-pl>${icons.plus} Nouvelle</button><button class="btn ghost" data-import-pl>${icons.download} Importer</button></div>
       ${shelf("Faites pour toi", smart.map((s) => card({ href: `#/smart/${s.id}`, covers: s.covers, cover: s.covers[0], title: s.title, subtitle: plural(s.count, "titre") })))}
       <section class="section"><div class="section-head"><h2>Tes playlists</h2></div>
-      ${playlists.length ? `<div class="grid">${playlists.map((p) => {
+      <div class="grid">${favoritesCard(favorites)}${playlists.map((p) => {
         const importing = p.import_status === "importing";
         return card({
           href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name,
           subtitle: importing ? `Import… ${p.import_done}/${p.import_total ?? "?"}` : p.import_status === "failed" ? "Import impossible" : `${plural(p.track_count, "titre")}${p.is_owner === false ? ` · ${p.owner_name}` : ""}`,
         });
-      }).join("")}</div>` : empty(icons.note, "Aucune playlist", "Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.")}</section>`;
-  } else if (kind === "tracks") {
-    const data = await api("/library/track?limit=500").catch(() => ({ items: [] }));
-    const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
-    state.liked = new Set(tracks.map(trackKey));
-    const list = register(tracks, "Tes titres");
-    body = tracks.length ? `<p class="page-sub">${plural(tracks.length, "titre")}</p><div class="pill-row"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button></div>${trackTable(tracks, "Tes titres")}`
-      : empty(icons.heart, "Rien ici pour l'instant", "Ajoute des titres avec le cœur, ici ou dans l'app.");
+      }).join("")}</div>
+      ${playlists.length ? "" : `<p class="muted">Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.</p>`}</section>`;
   } else if (kind === "files") {
     body = await myFiles();
   } else if (kind === "downloads") {
@@ -3064,11 +3087,11 @@ async function toggleLike(t, button) {
     if (liked) {
       await api(`/library/track/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}`, { method: "DELETE" });
       state.liked.delete(key);
-      toast("Retiré de ta bibliothèque");
+      toast("Retiré de tes favoris");
     } else {
       await api("/library/track", { method: "POST", body: JSON.stringify({ source: t.source, source_id: t.source_id }) });
       state.liked.add(key);
-      toast("Ajouté à ta bibliothèque");
+      toast("Ajouté à tes favoris");
     }
   } catch (e) { toast(e.message); return; }
   if (button) { button.classList.toggle("liked", !liked); button.innerHTML = !liked ? icons.heartFill : icons.heart; }
@@ -6536,7 +6559,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     !playing && !waiting && { icon: icons.queue, label: "Ajouter à la file d'attente", run: () => addToQueue(t) },
     waiting && { icon: icons.close, label: "Retirer de la file d'attente", run: () => requeue(false) },
     { icon: icons.plus, label: "Ajouter à une playlist…", run: () => addToPlaylistSheet([t]) },
-    { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque", run: () => toggleLike(t) },
+    { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer des favoris" : "Ajouter aux favoris", run: () => toggleLike(t) },
     "|",
     t.artist_source_id && { icon: icons.user, label: "Aller à l'artiste", run: () => { closeNowPlaying(); go(`#/artist/${artistSrc(t)}/${t.artist_source_id}`); } },
     t.album_source_id && { icon: icons.note, label: "Aller à l'album", run: () => { closeNowPlaying(); go(`#/album/${t.source}/${t.album_source_id}`); } },
