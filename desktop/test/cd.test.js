@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseLine, target, withUrls } = require("../src/cd");
+const { parseLine, target, withUrls, plan } = require("../src/cd");
 
 test("la première ligne du programme CD donne le port et la clé", () => {
   assert.deepEqual(parseLine('{"ready":true,"port":51234,"token":"abc"}'), { ready: true, port: 51234, token: "abc" });
@@ -20,4 +20,14 @@ test("les pistes d'un disque deviennent des adresses de la page", () => {
   const disc = withUrls({ present: true, tracks: [{ number: 1, url: "audio/E/0/15000" }] });
   assert.equal(disc.tracks[0].url, "app://sona/__cd/audio/E/0/15000");
   assert.deepEqual(withUrls({ present: false }), { present: false, tracks: [] });
+});
+
+test("la page voit la piste entière, jamais une tranche", () => {
+  assert.deepEqual(plan(null, 1000), [0, 999]);
+  assert.deepEqual(plan("bytes=0-", 1000), [0, 999]);
+  assert.deepEqual(plan("bytes=400-", 1000), [400, 999]);
+  assert.deepEqual(plan("bytes=10-99", 1000), [10, 99]);
+  assert.deepEqual(plan("bytes=900-5000", 1000), [900, 999]);
+  for (const bad of ["bytes=1000-", "bytes=500-100"]) assert.equal(plan(bad, 1000), null, bad);
+  assert.equal(plan(null, 0), null);
 });

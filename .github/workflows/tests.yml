@@ -80,7 +80,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Tests d'interface
-        run: node tests/ui/sonadump.mjs && node tests/ui/relais.mjs && node tests/ui/pochettes.mjs && node tests/ui/annonces.mjs && node tests/ui/maj.mjs && node tests/ui/accounts.mjs && node tests/ui/smoke.mjs
+        run: node tests/ui/sonadump.mjs && node tests/ui/relais.mjs && node tests/ui/pochettes.mjs && node tests/ui/annonces.mjs && node tests/ui/maj.mjs && node tests/ui/cd.mjs && node tests/ui/accounts.mjs && node tests/ui/smoke.mjs
 
 
   # Serveur de musique réécrit en Rust.

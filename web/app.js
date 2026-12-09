@@ -8476,16 +8476,21 @@ async function viewIphone() {
 }
 
 // ── CD audio (app Windows) ───────────────────────────────────────────────
-// L'app lit le disque (secteurs bruts) et sert chaque piste à la page (`local_url`) ; MusicBrainz donne les titres.
+// L'app lit le disque (secteurs bruts) et sert chaque piste à la page (`url`) ; MusicBrainz donne les titres quand il
+// connaît le disque. web/cd.js retrouve l'album dans le catalogue (pochette, invités) et le garde sur cet appareil.
 
-/** Disque que MusicBrainz ne connaît pas, nommé à la main : titres et pochette repris du catalogue. */
-const cdNamed = (d) => { try { return JSON.parse(store.get(`sona.cd.${d.id}`)); } catch { return null; } };
+const cdKept = (d) => { try { return JSON.parse(store.get(`sona.cd.${d.id}`)); } catch { return null; } };
+const cdSearching = new Set(); // disques dont l'album se cherche en ce moment
+const cdMissed = new Set(); // disques sans album trouvé, pour cette session
+const cdAsking = new Set(); // disques dont l'utilisateur veut donner l'album lui-même
+/** Pochette d'un disque sans image : un CD, tracé en vecteur. */
+const CD_ART = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#1c1c1e"/><circle cx="100" cy="100" r="86" fill="#2a2a2d"/><circle cx="100" cy="100" r="60" fill="none" stroke="#3a3a3e" stroke-width="1.5"/><circle cx="100" cy="100" r="42" fill="none" stroke="#3a3a3e" stroke-width="1.5"/><circle cx="100" cy="100" r="26" fill="#1c1c1e"/><circle cx="100" cy="100" r="9" fill="#0b0b0c"/></svg>`)}`;
 
+/** Le disque tel que la page le montre : l'album retenu (nom, pochette, invités) par-dessus ce que le lecteur a lu. */
 function cdInfo(d) {
-  const named = d.known ? null : cdNamed(d);
-  return named
-    ? { ...d, album: named.album, artist: named.artist, covers: [named.cover].filter(Boolean), named: true, tracks: d.tracks.map((t, i) => ({ ...t, ...named.tracks[i] })) }
-    : d;
+  const kept = d.id ? cdKept(d) : null;
+  if (!kept) return d;
+  return { ...d, album: kept.album, artist: kept.artist, year: kept.year, covers: [kept.cover, ...(d.covers || [])].filter(Boolean), kept, tracks: SonaCd.merge(d.tracks, kept) };
 }
 
 function cdTracks(d) {
@@ -8493,24 +8498,25 @@ function cdTracks(d) {
   return (d.tracks || []).map((t) => ({
     source: "cd", source_id: `${d.id || d.drive}:${t.number}`, title: t.title, artist: t.artist || d.artist || "", album: d.album || "CD audio",
     cover_url: cover, duration_seconds: t.seconds, track_number: t.number, local_url: t.url,
+    // Invités et fiche de l'artiste : repris du catalogue, comme sur la page d'un album.
+    ...(t.artists?.length ? { artists: t.artists } : {}),
+    ...(t.artist_source_id ? { artist_source_id: t.artist_source_id, artist_source: d.kept?.source || "deezer" } : {}),
   }));
 }
 
-/** Le même album que le disque : autant de pistes, chacune à quelques secondes près (le CD compte les blancs). */
-const cdSameTracks = (disc, tracks) => tracks.length === disc.length && tracks.every((t, i) => Math.abs((t.duration_seconds || 0) - disc[i].seconds) <= 6);
+/** Les artistes que l'utilisateur écoute le plus : le disque qu'il insère est très probablement de l'un d'eux. */
+const cdListening = () => api(`/stats?period=all&offset=0&tz=${encodeURIComponent(tz())}`).then((r) => r.top_artists || []);
 
-async function cdName(d, q) {
-  const found = await api(`/search/albums?q=${encodeURIComponent(q)}&limit=8`);
-  for (const a of found) {
-    const album = await api(`/albums/${encodeURIComponent(a.source)}/${encodeURIComponent(a.source_id)}`).catch(() => null);
-    if (!album || !cdSameTracks(d.tracks, album.tracks || [])) continue;
-    store.set(`sona.cd.${d.id}`, JSON.stringify({
-      album: album.title, artist: album.artist, cover: album.cover_url,
-      tracks: album.tracks.map((t) => ({ title: t.title, artist: t.artist })),
-    }));
-    return true;
-  }
-  return false;
+const cdKeep = (d, hit) => store.set(`sona.cd.${d.id}`, JSON.stringify(hit));
+
+/** Cherche l'album en arrière-plan (une seule fois par disque et par session), puis redessine la page. */
+function cdAuto(d) {
+  if (!d.id || cdSearching.has(d.id) || cdMissed.has(d.id) || cdKept(d)) return;
+  cdSearching.add(d.id);
+  SonaCd.find(api, d, { name: d.known ? `${d.artist} ${d.album}` : "", listening: cdListening })
+    .then((hit) => { if (hit) cdKeep(d, hit); else cdMissed.add(d.id); })
+    .catch(() => cdMissed.add(d.id))
+    .finally(() => { cdSearching.delete(d.id); if (location.hash.startsWith("#/cd")) route(); });
 }
 
 async function cdRefresh() {
@@ -8520,16 +8526,27 @@ async function cdRefresh() {
   if (location.hash.startsWith("#/cd")) route();
 }
 
+/** La ligne sous le titre : où en est la reconnaissance de l'album, et quoi faire si elle a échoué. */
+function cdNote(d) {
+  if (cdSearching.has(d.id)) return `<p class="cd-note"><span class="spinner"></span>Je cherche l'album dans tes artistes…</p>`;
+  if (d.kept) return `<p class="cd-note">Album reconnu <button class="cd-link" id="cd-forget">Pas le bon album ?</button></p>`;
+  if (d.known && !cdAsking.has(d.id)) return `<p class="cd-note">Reconnu par MusicBrainz <button class="cd-link" id="cd-forget">Pas le bon album ?</button></p>`;
+  return `<form class="cd-find" id="cd-find"><label for="cd-q">${d.known ? "Quel est cet album ?" : "Je n'ai pas reconnu ce disque. Quel est-il ?"}</label>
+    <div class="cd-find-row"><input id="cd-q" type="search" placeholder="Artiste et album" autocomplete="off"><button class="btn" type="submit">Chercher</button></div></form>`;
+}
+
 async function viewCd() {
   const read = await desktop.cd(true).catch(() => null);
   const d = read?.present ? cdInfo(read) : read;
   state.cd = d?.present ? d : null;
   Sidebar.renderCd();
   if (!state.cd) return page(`<h1 class="page-title">CD</h1>${empty(icons.disc, "Aucun CD dans le lecteur", "Insère un CD audio : il apparaît ici tout seul.")}`);
+  if (!d.kept && !cdAsking.has(d.id)) cdAuto(d);
   const tracks = cdTracks(d);
   const total = tracks.reduce((n, t) => n + (t.duration_seconds || 0), 0);
+  const name = d.album || "CD audio";
+  const list = register(tracks, name);
   setTimeout(() => {
-    $("#cd-all")?.addEventListener("click", () => playList(tracks, 0, d.album || "CD audio"));
     $("#cd-find")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const q = $("#cd-q").value.trim();
@@ -8537,21 +8554,22 @@ async function viewCd() {
       const button = $("#cd-find button");
       button.disabled = true;
       try {
-        if (await cdName(d, q)) return route();
+        const hit = await SonaCd.byName(api, d.tracks, q);
+        if (hit) { cdKeep(d, hit); cdAsking.delete(d.id); return route(); }
         toast("Aucun album de ce nom n'a les mêmes pistes que ce disque.");
       } catch (err) { toast(err.message); }
       button.disabled = false;
     });
-    $("#cd-forget")?.addEventListener("click", () => { store.set(`sona.cd.${d.id}`, null); route(); });
+    $("#cd-forget")?.addEventListener("click", () => { store.set(`sona.cd.${d.id}`, null); cdAsking.add(d.id); cdMissed.add(d.id); route(); });
     $("#cd-eject")?.addEventListener("click", () => desktop.cdEject(d.drive).catch((e) => toast(String(e))));
   });
-  return page(`<div class="cd-head">${d.covers?.[0] ? `<img class="cd-cover" src="${esc(d.covers[0])}" alt="">` : ""}
-      <div><h1 class="page-title">${esc(d.album || "CD audio")}</h1>
-      <p class="page-sub">${esc(d.artist || (d.known || d.named ? "" : "Disque inconnu de MusicBrainz : les pistes gardent leur numéro."))} ${plural(tracks.length, "piste")} · ${minutesLabel(Math.round(total / 60))}</p>
-      <div class="cd-actions"><button class="btn" id="cd-all">${icons.play} Tout lire</button><button class="btn ghost" id="cd-eject">Éjecter</button>${d.named ? `<button class="btn ghost" id="cd-forget">Pas le bon album ?</button>` : ""}</div></div></div>
-    ${d.known || d.named || !d.id ? "" : `<form class="cd-find" id="cd-find"><label for="cd-q">Quel est ce disque ?</label>
-      <input id="cd-q" type="search" placeholder="Artiste et album" autocomplete="off"><button class="btn ghost" type="submit">Chercher</button></form>`}
-    ${trackTable(tracks, d.album || "CD audio", { showAlbum: false })}`);
+  const artistId = d.kept?.artist_source_id;
+  return page(hero({
+    cover: d.covers?.[0] || CD_ART, kind: "CD audio", title: name, by: d.artist || "",
+    byHref: artistId ? `#/artist/${d.kept.source}/${artistId}` : "",
+    info: [d.year?.slice(0, 4), plural(tracks.length, "piste"), minutesLabel(Math.round(total / 60))].filter(Boolean).join(" · "), list,
+    extra: `<button class="btn ghost" id="cd-eject">Éjecter</button>`,
+  }) + cdNote(d) + trackTable(tracks, name, { showAlbum: false }));
 }
 
 function iphoneTargetDevice(m) {
