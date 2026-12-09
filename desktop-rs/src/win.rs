@@ -193,6 +193,34 @@ fn mic_walk(key: &windows_registry::Key, name: &str, apps: &mut Vec<String>) {
     }
 }
 
+/// Les sorties audio actives (identifiants Windows). Sous WebView2 la page n'en voit qu'une, anonyme :
+/// sans cette liste, un casque débranché passe inaperçu.
+pub fn audio_outputs() -> Vec<String> {
+    use windows::Win32::Media::Audio::{eRender, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE};
+    use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED};
+    let list = || -> windows::core::Result<Vec<String>> {
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let active = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let mut out = Vec::new();
+            for i in 0..active.GetCount()? {
+                let id = active.Item(i)?.GetId()?;
+                out.push(id.to_string().unwrap_or_default());
+                CoTaskMemFree(Some(id.0 as *const _));
+            }
+            Ok(out)
+        }
+    };
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let out = list().unwrap_or_default();
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        out
+    }
+}
+
 /// Apps qui se servent du micro en ce moment (l'icône près de l'horloge).
 pub fn mic_apps() -> Vec<String> {
     let mut apps = Vec::new();

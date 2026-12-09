@@ -180,9 +180,16 @@ pub fn system_event(app: &AppHandle, event: win::Event) {
 /// Surveillance régulière : mode jeu, micro, fenêtre à retenir, statut Discord.
 fn watch(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut outputs = win::audio_outputs();
         for tick in 0u64.. {
             std::thread::sleep(Duration::from_secs(1));
             let state = app.state::<App>();
+            // shortcut: relu chaque seconde ; passer à IMMNotificationClient si cette seconde s'entend.
+            let now = win::audio_outputs();
+            if now != outputs {
+                outputs = now;
+                let _ = app.emit_to("main", "desktop:outputs", ());
+            }
             if tick % 5 == 0 {
                 let busy = state.settings.bool("gameMode") && win::fullscreen_busy();
                 if state.game_active.swap(busy, Ordering::SeqCst) != busy {
@@ -309,6 +316,11 @@ fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str) {
         "devtools" => window.open_devtools(),
         _ => {}
     }
+}
+
+#[tauri::command]
+async fn desktop_outputs() -> Vec<String> {
+    win::audio_outputs()
 }
 
 #[tauri::command]
@@ -812,6 +824,7 @@ fn main() {
             desktop_window, desktop_external, desktop_state, desktop_reply, desktop_settings, desktop_set,
             desktop_status, desktop_iphone, desktop_iphone_state, desktop_iphone_pick, desktop_iphone_logs,
             desktop_updates, desktop_save_track, desktop_auth, mini_command, mini_seek, desktop_cd, desktop_cd_eject,
+            desktop_outputs,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

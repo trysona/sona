@@ -325,6 +325,8 @@ pub fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         .decorations(false)
         .shadow(true)
         .visible(false)
+        // Le fond de Sona avant que la page soit peinte, au lieu d'un éclair blanc.
+        .background_color(tauri::window::Color(11, 11, 16, 255))
         .use_https_scheme(true)
         .additional_browser_args(&browser_args())
         .initialization_script(BRIDGE.replace("__INFO__", &info.to_string()))

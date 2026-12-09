@@ -14,6 +14,13 @@
     ExecWait '"$R0\Uninstall Sona.exe" /currentuser /S _?=$R0'
     Delete "$R0\Uninstall Sona.exe"
     RMDir "$R0"
+    ; Sona reste où il était installé (autre disque compris) au lieu de repartir dans le dossier par défaut.
+    StrCpy $R1 $INSTDIR
+    StrCpy $INSTDIR $R0
+    SetOutPath $INSTDIR
+    ${If} $R1 != $INSTDIR
+      RMDir $R1
+    ${EndIf}
   ${EndIf}
 !macroend
 
