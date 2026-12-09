@@ -161,6 +161,15 @@ await page.evaluate(() => {
 });
 await page.waitForSelector("#np .np-gl.on", { timeout: 5000 }).then(() => out("fond vivant: ok"), () => out("fond vivant: absents"));
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+// 7 bis. menu « Style immersif » : deux onglets, treize dispositions, sept fonds, aperçus peints aux couleurs de la pochette
+await page.evaluate(() => npStyleSheet());
+const grids = () => page.$$eval(".np-style-sheet .np-grid", (g) => g.map((x) => `${x.hidden ? "caché" : "vu"}:${x.children.length}`).join(","));
+if ((await grids()) !== "vu:13,caché:7") throw new Error(`menu de style : ${await grids()}`);
+await page.click('[data-np-pane="shader"]');
+await page.waitForFunction(() => document.querySelector("[data-preview]").getContext("2d").getImageData(144, 90, 1, 1).data[3] > 0, null, { timeout: 5000 });
+if ((await grids()) !== "caché:13,vu:7") throw new Error(`menu de style, onglet des fonds : ${await grids()}`);
+out("menu de style: ok");
+await page.click("[data-np-close]");
 await page.keyboard.press("Escape");
 // 8. rapport d'import d'une playlist (bandeau, filtres, correction)
 await page.goto(`http://localhost:${port}/web/#/playlist/5`);
