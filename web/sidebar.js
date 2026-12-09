@@ -215,6 +215,7 @@ const Sidebar = (() => {
     el.addEventListener("focusin", (e) => { const l = e.target.closest("[data-tip]"); if (l && e.target.matches(":focus-visible")) showTip(l); });
     el.addEventListener("focusout", hideTip);
     el.addEventListener("click", hideTip);
+    el.addEventListener("contextmenu", hideTip);
     el.addEventListener("scroll", () => { hideTip(); placeLiquid(false); }, true);
     liquid.top = null;
     mark();

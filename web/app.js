@@ -2317,12 +2317,18 @@ async function viewUserPlaylist(id) {
 }
 
 function playlistMenu(p) {
+  actionSheet(p.name, playlistItems(p));
+}
+
+/** Les actions sur une playlist : le bouton « … » de sa page et le clic droit. */
+function playlistItems(p) {
   const items = [];
   if (p.can_edit && p.is_owner !== false) {
     items.push({ icon: icons.pencil, label: "Renommer", run: async () => {
       const name = await askText({ title: "Renommer la playlist", value: p.name, confirm: "Renommer" });
       if (!name) return;
       await api(`/me/playlists/${p.id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+      savePins(pinList().map((pin) => (pin.href === `#/playlist/${p.id}` ? { ...pin, name } : pin)));
       loadSidebar(); route();
     } });
   }
@@ -2334,7 +2340,7 @@ function playlistMenu(p) {
     items.push({ icon: VISIBILITY[p.visibility]?.[2] || icons.lock, label: `Visibilité : ${VISIBILITY[p.visibility]?.[0] || "Privée"}`, run: () => actionSheet("Qui peut la voir ?",
       Object.entries(VISIBILITY).map(([key, [label, sub, icon]]) => ({ icon, label, sub, checked: key === p.visibility, run: async () => {
         await api(`/me/playlists/${p.id}`, { method: "PATCH", body: JSON.stringify({ visibility: key }) });
-        toast(`Playlist ${label.toLowerCase()}`); route();
+        toast(`Playlist ${label.toLowerCase()}`); loadSidebar(); route();
       } }))) });
     if (p.origin_url && p.import_status !== "importing") items.push({ icon: icons.repeat, label: `Resynchroniser avec ${sourceName(p.origin)}`, sub: "Ajoute les titres apparus depuis (se fait aussi chaque jour)", run: async () => {
       try { await api(`/me/playlists/${p.id}/sync`, { method: "POST" }); toast("Resynchronisation lancée"); route(); } catch (e) { toast(e.message); }
@@ -2347,10 +2353,12 @@ function playlistMenu(p) {
       if (!(await confirmSheet(`Supprimer « ${p.name} » ?`, "Supprimer"))) return;
       await api(`/me/playlists/${p.id}`, { method: "DELETE" });
       unpin(`#/playlist/${p.id}`);
-      toast("Playlist supprimée"); loadSidebar(); go("#/library/playlists");
+      toast("Playlist supprimée"); loadSidebar();
+      // Supprimée depuis le menu de gauche : la page ouverte reste, sauf si c'était la sienne.
+      if (location.hash === `#/playlist/${p.id}`) go("#/library/playlists"); else route();
     } });
   }
-  actionSheet(p.name, items);
+  return items;
 }
 
 async function viewSmart(id) {
@@ -6346,6 +6354,13 @@ function popFrom(panel, a, neck) {
   const center = a.left + a.width / 2;
   const wanted = !a.width ? a.left : !tab ? a.right - width : center > innerWidth / 2 ? center + 56 - width : center - 56;
   const left = Math.max(6, Math.min(wanted, innerWidth - width - 6));
+  // Clic droit : le menu part du curseur et remonte dans la fenêtre plutôt que d'être rogné.
+  if (!a.width) {
+    Object.assign(panel.style, { left: `${left}px`, right: "auto", bottom: "auto", maxHeight: `${innerHeight - 12}px` });
+    panel.style.top = `${Math.max(6, Math.min(a.top, innerHeight - panel.offsetHeight - 6))}px`;
+    neck.hidden = true;
+    return;
+  }
   Object.assign(panel.style, {
     left: `${left}px`, right: "auto",
     top: up ? "auto" : `${bottom + gap}px`, bottom: up ? `${innerHeight - top + gap}px` : "auto",
@@ -6418,15 +6433,26 @@ function confirmSheet(text, confirm = "Confirmer") {
 
 // ── Menu d'un titre ──────────────────────────────────────────────────────
 
-function trackMenu(t, ctx = null, index = -1) {
+/** `queued` : la place du titre quand on le prend dans la file d'attente. */
+function trackMenu(t, ctx = null, index = -1, queued = -1) {
   if (!t) return;
   const liked = state.liked.has(trackKey(t));
   const playing = sameTrack(t, state.queue[state.index]);
+  const waiting = queued > state.index;
+  // Déjà dans la file : on le déplace ou on le retire, sans en faire une copie.
+  const requeue = (next) => {
+    const i = state.queue.indexOf(t);
+    if (i <= state.index) return;
+    state.queue.splice(i, 1);
+    if (next) state.queue.splice(state.index + 1, 0, t);
+    renderQueue(); startConnect.now?.();
+  };
   const entry = ctx?.entries?.[index];
   const header = `<div class="menu-head"><img src="${esc(big(t.cover_url, 200))}" alt=""><div style="min-width:0"><div class="t">${esc(t.title)}</div><div class="s">${esc([t.artist, t.album].filter(Boolean).join(" · "))}</div></div></div>`;
   actionSheet("", [
-    !playing && { icon: icons.nextUp, label: "Lire ensuite", run: () => playNext(t) },
-    !playing && { icon: icons.queue, label: "Ajouter à la file d'attente", run: () => addToQueue(t) },
+    !playing && { icon: icons.nextUp, label: "Lire ensuite", run: () => (waiting ? requeue(true) : playNext(t)) },
+    !playing && !waiting && { icon: icons.queue, label: "Ajouter à la file d'attente", run: () => addToQueue(t) },
+    waiting && { icon: icons.close, label: "Retirer de la file d'attente", run: () => requeue(false) },
     { icon: icons.plus, label: "Ajouter à une playlist…", run: () => addToPlaylistSheet([t]) },
     { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque", run: () => toggleLike(t) },
     "|",

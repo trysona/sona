@@ -56,6 +56,92 @@ function pinButton(content) {
   actions.append(button);
 }
 
+// ── Clic droit : fiches (épingles, playlists, cartes), file d'attente et lecteur ──
+
+const FICHE = /^#\/(album|dplaylist|playlist|artist|xrelease)\//;
+
+/** Les titres d'une fiche, pour la lire sans l'ouvrir. */
+async function ficheTracks(href) {
+  const [kind, source, id, persona, album] = href.slice(2).split("/").map(decodeURIComponent);
+  const path = `${encodeURIComponent(source)}/${encodeURIComponent(id ?? "")}`;
+  if (kind === "playlist") return ((await api(`/me/playlists/${encodeURIComponent(source)}`)).entries || []).map((e) => e.track || e);
+  if (kind === "dplaylist") return (await api(`/playlists/${path}`)).tracks || [];
+  if (kind === "album") {
+    const a = await api(`/albums/${path}`);
+    return (a.tracks || []).map((t) => ({ ...t, cover_url: t.cover_url || a.cover_url, album: t.album || a.title, album_source_id: t.album_source_id || a.source_id }));
+  }
+  if (kind === "xrelease") return (await api(`/artists/${path}/discography`)).releases.find((r) => r.persona === persona && r.album === album)?.tracks || [];
+  if (source === "exclusive") return (await api("/exclusives")).tracks.filter((t) => t.artist_source === "exclusive" && t.artist_source_id === id);
+  // Artiste à identités : sa page est bâtie sur ses fichiers, pas sur les titres populaires d'une plateforme.
+  const { personas } = await api(`/artists/${path}/personas`).catch(() => ({}));
+  if (personas?.length) return (await api(`/artists/${path}/discography`)).releases.flatMap((r) => r.tracks);
+  return api(`/artists/${path}/top-tracks`);
+}
+
+function queueAll(tracks, next) {
+  if (state.index < 0) return playList(tracks, 0, "");
+  state.queue.splice(next ? state.index + 1 : state.queue.length, 0, ...tracks);
+  toast(`${plural(tracks.length, "titre")} ${next ? "à lire ensuite" : "ajouté(s) à la file"}`);
+  renderQueue();
+  startConnect.now?.();
+}
+
+function movePin(href, step) {
+  const list = pinList();
+  const i = list.findIndex((p) => p.href === href);
+  if (i < 0 || !list[i + step]) return;
+  [list[i], list[i + step]] = [list[i + step], list[i]];
+  savePins(list);
+}
+
+function ficheMenu(link) {
+  const href = link.getAttribute("href");
+  const [kind, source, id] = href.slice(2).split("/").map(decodeURIComponent);
+  const img = $("img", link);
+  const name = (link.dataset.tip || $(".sb-label, .t, .title", link)?.textContent || link.textContent).trim();
+  const cover = img?.getAttribute("src") || "";
+  const pins = pinList();
+  const at = pins.findIndex((p) => p.href === href);
+  const inPins = !!link.closest("#sb-pins");
+  const playlist = kind === "playlist" && (state.playlists || []).find((p) => String(p.id) === source);
+  const withTracks = (fn) => async () => {
+    const tracks = (await ficheTracks(href)).filter((t) => t?.source && t?.source_id);
+    return tracks.length ? fn(tracks) : toast("Aucun titre à lire ici.");
+  };
+  actionSheet(name, [
+    { icon: icons.play, label: "Lecture", run: withTracks((t) => playList(t, 0, name)) },
+    { icon: icons.shuffle, label: "Lecture aléatoire", run: withTracks((t) => { state.shuffle = true; playList(shuffled(t), 0, name); renderTopbar(); }) },
+    { icon: icons.nextUp, label: "Lire ensuite", run: withTracks((t) => queueAll(t, true)) },
+    { icon: icons.queue, label: "Ajouter à la file d'attente", run: withTracks((t) => queueAll(t, false)) },
+    { icon: icons.plus, label: "Ajouter à une playlist…", run: withTracks(addToPlaylistSheet) },
+    "|",
+    desktop && account && name && { icon: icons.tack, label: at < 0 ? "Épingler" : "Retirer des épinglés", run: () => {
+      const next = pinsToggled(pinList(), { href, name, cover, round: !!(link.classList.contains("round") || img?.classList.contains("round")) });
+      if (!next) return toast(`${PIN_MAX} épingles au maximum : détaches-en une d'abord.`);
+      savePins(next);
+      const button = location.hash === href && $("[data-pin]");
+      if (button) { button.remove(); pinButton($("#content")); }
+    } },
+    inPins && at > 0 && { icon: icons.up, label: "Monter", run: () => movePin(href, -1) },
+    inPins && at < pins.length - 1 && { icon: icons.down, label: "Descendre", run: () => movePin(href, 1) },
+    kind === "album" && { icon: icons.share, label: "Partager un lien…", run: () => sonaShareSheet({ kind: "album", source, id, title: name, cover_url: cover }) },
+    "|",
+    ...(playlist ? playlistItems(playlist) : []),
+  ]);
+}
+
+addEventListener("contextmenu", (e) => {
+  if (e.defaultPrevented || e.target.closest("input, textarea, .sheet-wrap")) return;
+  const row = e.target.closest(".qrow");
+  const link = e.target.closest('a[href^="#/"]');
+  if (row?.dataset.q) trackMenu(state.queue[+row.dataset.q], null, -1, +row.dataset.q);
+  else if (row?.dataset.h) trackMenu(cleanTrack(playedCache[+row.dataset.h]));
+  else if (e.target.closest("#topbar .lcd:not(.idle):not(.remote)")) trackMenu(state.queue[state.index]);
+  else if (link && FICHE.test(link.getAttribute("href"))) ficheMenu(link);
+  else return;
+  e.preventDefault();
+});
+
 // ── Image de playlist ────────────────────────────────────────────────────
 
 function coverError(e) {
