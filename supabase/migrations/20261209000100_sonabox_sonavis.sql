@@ -472,10 +472,11 @@ end $$;
 
 -- ── Export des données : les idées, commentaires, votes et avis en font partie ─
 
-alter function private.export_data(uuid) rename to export_data_core;
-create function private.export_data(v_me uuid) returns jsonb
+-- Ajouté chez les deux appelants, sans toucher à `private.export_data` : une autre migration la redéfinit
+-- (sosie), et elle doit pouvoir passer avant ou après celle-ci.
+create function private.export_community(v_me uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select private.export_data_core(v_me) || jsonb_build_object(
+  select jsonb_build_object(
     'ideas', coalesce((select jsonb_agg(to_jsonb(i) - 'author_id') from public.ideas i where i.author_id = v_me), '[]'),
     'idea_comments', coalesce((select jsonb_agg(to_jsonb(c) - 'author_id') from public.idea_comments c where c.author_id = v_me), '[]'),
     'idea_votes', coalesce((select jsonb_agg(jsonb_build_object('idea', i.title, 'at', v.created_at))
@@ -483,12 +484,26 @@ language sql stable security definer set search_path = '' as $$
     'reviews', coalesce((select jsonb_agg(to_jsonb(r) - 'author_id') from public.track_reviews r where r.author_id = v_me), '[]'))
 $$;
 
+create or replace function public.export_my_data() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  return private.export_data(auth.uid()) || private.export_community(auth.uid());
+end $$;
+
+create or replace function public.service_export(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.only_service();
+  return private.export_data(p_user) || private.export_community(p_user);
+end $$;
+
 -- ── Droits : les fonctions créées après « grants » se ferment à la main ──
 
 revoke all on function
   private.require_writer(), private.require_reader(), private.require_staff(), private.content_visible(uuid, uuid, boolean, boolean),
   private.public_author(uuid), private.clean_text(text), private.require_clean(text), private.idea_json(public.ideas, uuid),
-  private.review_json(public.track_reviews, uuid), private.export_data(uuid), private.export_data_core(uuid)
+  private.review_json(public.track_reviews, uuid), private.export_community(uuid)
   from public, anon, authenticated;
 
 revoke all on function
