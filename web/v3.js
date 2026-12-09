@@ -25,7 +25,7 @@ const unpin = (href) => savePins(pinList().filter((p) => p.href !== href));
 function pinsHtml() {
   const pins = desktop && account ? pinList() : [];
   return pins.length ? `<h2 class="sb-title"><span>Épinglés</span></h2><div class="sb-pl">${pins.map((p) =>
-    `<a class="sb-link" href="${esc(p.href)}" data-nav="${esc(p.href.slice(2))}" data-tip="${esc(p.name)}"><img class="thumb ${p.round ? "round" : ""}" src="${esc(big(p.cover, 120))}" alt="" loading="lazy"><span class="sb-label">${esc(p.name)}</span></a>`).join("")}</div>` : "";
+    `<a class="sb-link" href="${esc(p.href)}" data-nav="${esc(p.href.slice(2))}" data-tip="${esc(p.name)}"><img class="thumb ${p.round ? "round" : ""}" src="${esc(p.cover === FAVORITES.cover_url ? FAVORITES.thumb : big(p.cover, 120))}" alt="" loading="lazy"><span class="sb-label">${esc(p.name)}</span></a>`).join("")}</div>` : "";
 }
 
 /** Bouton « Épingler » sur les fiches ; au passage, le nom et l'image d'une épingle sont rafraîchis. */

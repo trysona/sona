@@ -345,6 +345,8 @@ input[type="range"].slider::-moz-range-thumb { width: 12px; height: 12px; border
 .hero-glow { position: absolute; inset: -34px -44px auto; height: 380px; z-index: -1; overflow: hidden; pointer-events: none; }
 .hero-glow img { width: 100%; height: 100%; object-fit: cover; filter: blur(80px) saturate(1.6); opacity: .45; transform: scale(1.3); }
 .hero-glow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, var(--bg)); }
+/* La pochette des favoris est animée : la flouter en grand la redessinerait à chaque image. */
+.hero-glow img[src$="favoris.svg"] { display: none; }
 
 .btn {
   display: inline-flex; align-items: center; gap: 8px; height: 36px; white-space: nowrap; padding: 0 20px; border-radius: 8px;

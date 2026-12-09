@@ -2392,7 +2392,8 @@ async function viewMix(id) {
 const LIB_KINDS = [["playlists", "Playlists", "list"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
 
 // « Titres favoris » : la playlist automatique des cœurs, toujours en tête des playlists.
-const FAVORITES = { id: "favoris", name: "Titres favoris", cover_url: "img/favoris.svg" };
+// La pochette bat : dans le menu et les épingles, sa version fixe (thumb).
+const FAVORITES = { id: "favoris", name: "Titres favoris", cover_url: "img/favoris.svg", thumb: "img/favoris-mini.svg" };
 const favoritesCard = (count) => card({ href: `#/playlist/${FAVORITES.id}`, cover: FAVORITES.cover_url, title: FAVORITES.name, subtitle: plural(count, "titre") });
 
 /** Les titres aimés, du serveur. Un échec remonte : il ne doit pas éteindre les cœurs déjà affichés. */

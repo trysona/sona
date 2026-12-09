@@ -166,7 +166,7 @@ const Sidebar = (() => {
 
   function playlistsHtml() {
     return [FAVORITES, ...(state.playlists || []).slice(0, 40)]
-      .map((p) => `<a class="sb-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}"><img class="thumb" src="${h(p.cover_url || (p.covers || [])[0] || "")}" alt="" loading="lazy"><span class="sb-label">${h(p.name)}</span></a>`).join("");
+      .map((p) => `<a class="sb-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}"><img class="thumb" src="${h(p.thumb || p.cover_url || (p.covers || [])[0] || "")}" alt="" loading="lazy"><span class="sb-label">${h(p.name)}</span></a>`).join("");
   }
 
   function profileHtml() {
