@@ -602,6 +602,22 @@ html.desktop .content .hero-glow, html.desktop .content .profile-head .hero-glow
 .upd-pill { position: fixed; right: 18px; bottom: 18px; z-index: 60; padding: 11px 18px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .upd-pill:disabled { cursor: default; opacity: .85; }
 
+/* Fenêtre « Sona X est là » (maj.js) : la version, ce qui change, un seul bouton qui compte. */
+.upd-sheet .sheet { max-width: 520px; }
+.upd-head { display: flex; gap: 16px; align-items: center; margin-bottom: 18px; }
+.upd-icon { flex: none; width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.upd-icon svg { width: 28px; height: 28px; }
+.upd-head .sheet-title { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.upd-sub { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
+.upd-lead { margin: 0 0 12px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.upd-list { margin: 0 0 22px; padding: 0; list-style: none; display: grid; gap: 10px; max-height: 38vh; overflow-y: auto; }
+.upd-list li { position: relative; padding-left: 20px; font-size: 15px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.upd-list li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.upd-progress { height: 8px; border-radius: 8px; background: var(--fill-strong); overflow: hidden; margin: 8px 0 10px; }
+.upd-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s linear; }
+.upd-error { margin: 0 0 14px; color: #ff6961; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .upd-progress i { transition: none; } }
+
 /* CD audio : pochette à côté du titre de la page. */
 .cd-head { display: flex; gap: 20px; align-items: flex-end; margin-bottom: 12px; }
 .cd-cover { width: 160px; height: 160px; border-radius: 10px; object-fit: cover; flex: none; }

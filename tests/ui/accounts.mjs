@@ -637,6 +637,60 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.close();
 }
 
+// App Windows (faux pont) : la fenêtre « Sona X est là » et l'écran du lecteur de CD.
+{
+  const t = await open({ mock: signedIn(), search: "", music: { "/me/public-link": { __status: 401, __json: { detail: "non" } } } });
+  await t.page.addInitScript(() => {
+    const model = (version, extra = {}) => ({ current: "3.0.248", available: true, checking: false, downloading: null, error: null, portable: false, autoCheck: true, autoInstall: false,
+      latest: { version, date: new Date().toISOString(), notes: "Annonces à l'ouverture (#166)", changelog: ["Les annonces s'affichent à l'ouverture.", "Les fermetures sont animées."], setup: { url: "https://x" } }, ...extra });
+    const track = (n, title) => ({ number: n, seconds: 150 + n, title, artist: "Artiste", url: `app://sona/__cd/audio/E/${n * 10000}/11000` });
+    const disc = { present: true, drive: "E", id: "disc1", known: true, album: "Comme prévu", artist: "Artiste", covers: [], tracks: [track(1, "Un"), track(2, "Deux"), track(3, "Trois")] };
+    window.__installs = 0; window.__ejected = []; window.__model = model; window.__push = null;
+    const known = {
+      server: "", platform: "win32", openExternal() {}, onDeepLink() {},
+      onUpdates: (fn) => { window.__push = fn; }, updates: (action) => { if (action === "install") window.__installs++; return Promise.resolve(model("3.0.250")); },
+      cd: () => Promise.resolve(disc), onCd() {}, cdEject: (drive) => { window.__ejected.push(drive); return Promise.resolve(); },
+    };
+    window.sonaDesktop = new Proxy(known, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve({})) });
+  });
+  await t.page.reload();
+  await t.page.waitForSelector(".upd-sheet.open", { timeout: 9000 });
+  const sheet = await text(t.page, ".upd-sheet");
+  ok("mise à jour : la fenêtre annonce la version, la tienne et ce qui change", /Sona 3\.0\.250 est là/.test(sheet) && /tu as la 3\.0\.248/.test(sheet) && /Annonces à l'ouverture/.test(sheet) && /annonces s'affichent/.test(sheet) && /fermetures sont animées/.test(sheet), sheet);
+  ok("mise à jour : un bouton qui installe, un pour plus tard", /Mettre à jour maintenant/.test(sheet) && /Plus tard/.test(sheet));
+  await t.page.click(".upd-sheet [data-install]");
+  ok("mise à jour : « Mettre à jour maintenant » lance l'installation", (await t.page.evaluate(() => window.__installs)) === 1);
+  await t.page.evaluate(() => window.__push(window.__model("3.0.250", { downloading: 0.42 })));
+  await wait(t.page, 100);
+  ok("mise à jour : la progression du téléchargement s'affiche", (await t.page.locator(".upd-progress").getAttribute("aria-valuenow")) === "42" && /Téléchargement… 42 %/.test(await text(t.page, ".upd-sheet")));
+  await t.page.evaluate(() => window.__push(window.__model("3.0.250", { error: "Fichier de mise à jour illisible." })));
+  await wait(t.page, 100);
+  ok("mise à jour : une erreur se lit et se réessaie", /illisible/.test(await text(t.page, ".upd-sheet")) && /Réessayer/.test(await text(t.page, ".upd-sheet")));
+  await t.page.evaluate(() => window.__push(window.__model("3.0.250", { available: false })));
+  await wait(t.page, 500);
+  ok("mise à jour : installée ailleurs, la fenêtre se ferme", (await t.page.locator(".upd-sheet.open").count()) === 0);
+  await t.page.evaluate(() => window.__push(window.__model("3.0.250")));
+  await wait(t.page, 300);
+  ok("mise à jour : une version déjà montrée ne rouvre pas la fenêtre", (await t.page.locator(".upd-sheet").count()) === 0);
+  await t.page.evaluate(() => window.__push(window.__model("3.0.251")));
+  await t.page.waitForSelector(".upd-sheet.open");
+  ok("mise à jour : une version plus récente rouvre la fenêtre", /3\.0\.251/.test(await text(t.page, ".upd-sheet")));
+  await t.page.click(".upd-sheet [data-later]");
+  await wait(t.page, 500);
+  ok("mise à jour : « Plus tard » ferme la fenêtre, la pastille reste", (await t.page.locator(".upd-sheet.open").count()) === 0 && (await t.page.locator(".upd-pill").count()) === 1);
+
+  ok("CD : les adresses des deux apps sont reconnues, pas les autres", await t.page.evaluate(() => isCdUrl("app://sona/__cd/audio/E/1/2") && isCdUrl("https://cdaudio.localhost/E/1/2") && !isCdUrl("https://exemple.fr/a.mp3") && !isCdUrl(null)));
+  await t.page.click("[data-guest]"); // l'app Windows se connecte par le navigateur : un invité suffit pour voir l'écran
+  await t.page.waitForSelector('.sb-link[data-nav="cd"]');
+  await t.page.evaluate(() => { location.hash = "#/cd"; });
+  await t.page.waitForSelector("#cd-all");
+  const cd = await text(t.page, ".content, main, body");
+  ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd.slice(0, 200));
+  await t.page.click("#cd-eject");
+  ok("CD : « Éjecter » demande le bon lecteur", (await t.page.evaluate(() => window.__ejected))[0] === "E");
+  await t.close();
+}
+
 console.log(results.join("\n"));
 if (errors.length) { console.log("\nERREURS JS :\n" + [...new Set(errors)].join("\n")); failed += errors.length; }
 console.log(`\n${results.length - failed < 0 ? 0 : results.filter((r) => r.startsWith("ok")).length}/${results.length} contrôles réussis`);

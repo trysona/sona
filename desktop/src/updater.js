@@ -2,7 +2,7 @@
 
    Chaque fusion sur master publie la version « windows » du dépôt avec un
    `latest.json` : numéro de version, installateur et son empreinte SHA-256.
-   L'app le lit au démarrage puis toutes les 6 heures :
+   L'app le lit au démarrage, au retour sur la fenêtre puis toutes les 2 minutes :
 
    - « Rechercher automatiquement » (par défaut) : prévient une fois par
      version (notification + Réglages) ;
@@ -22,8 +22,8 @@ const { compareVersions } = require("./iphone");
 
 const MANIFEST_URL = "https://github.com/trysona/sona/releases/download/windows/latest.json";
 const RELEASE_PAGE = "https://github.com/trysona/sona/releases/tag/windows";
-const EVERY = 3_600_000;
-const AGAIN = 15 * 60_000; // au retour sur le PC ou sur la fenêtre : pas plus souvent que ça
+const EVERY = 120_000;
+const AGAIN = 30_000; // au retour sur le PC ou sur la fenêtre : pas plus souvent que ça
 
 const portable = !!process.env.PORTABLE_EXECUTABLE_FILE;
 
@@ -62,7 +62,7 @@ async function check({ manual = false } = {}) {
         install().catch(() => {});
       } else if (settings.get("updatesAnnounced") !== latest.version) {
         settings.set("updatesAnnounced", latest.version);
-        notify(`Sona ${latest.version} est disponible`, portable ? "Télécharge la nouvelle version portable depuis Réglages › Sona pour Windows." : "Réglages › Sona pour Windows › Mettre à jour (une minute, Sona redémarre).");
+        notify(`Sona ${latest.version} est disponible`, latest.notes || (portable ? "Télécharge la nouvelle version portable depuis Réglages › Sona pour Windows." : "Réglages › Sona pour Windows › Mettre à jour (une minute, Sona redémarre)."));
       }
     }
   } catch (e) {
