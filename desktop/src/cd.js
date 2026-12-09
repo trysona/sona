@@ -83,15 +83,50 @@ async function eject(drive) {
   if (!res.ok) throw new Error((await res.text()) || "Éjection impossible.");
 }
 
-/** Réponse à `app://sona/__cd/…` : celle du programme, plages d'octets comprises. */
+/** La plage demandée par la page (`bytes=début-fin`, fin facultative) dans un fichier de `total` octets : [début, fin], ou null
+    si elle est hors du fichier. Sans plage : tout le fichier. */
+function plan(header, total) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(header || "");
+  if (!m) return total > 0 ? [0, total - 1] : null;
+  const from = Number(m[1]), to = Math.min(m[2] === "" ? total - 1 : Number(m[2]), total - 1);
+  return from < total && from <= to ? [from, to] : null;
+}
+
+/** Au plus 384 Ko par demande au programme : le son démarre sans attendre le reste du disque. */
+const SLICE = 384 * 1024;
+
+/** Réponse à `app://sona/__cd/…`. Le programme ne rend que des tranches ; la page, elle, doit voir la piste entière
+    (sinon elle croit qu'elle dure 2 secondes) : on lui répond avec toute la plage demandée, recollée tranche par tranche. */
 async function serve(request) {
   const { net } = require("electron");
   const found = await start().catch(() => null);
   const url = found && target(found.port, found.token, new URL(request.url).pathname);
   if (!url) return new Response("", { status: found ? 404 : 503 });
-  const range = request.headers.get("range");
-  const res = await net.fetch(url, range ? { headers: { Range: range } } : {});
-  return new Response(res.body, { status: res.status, headers: res.headers });
+  const slice = (from, to) => net.fetch(url, { headers: { Range: `bytes=${from}-${to}` } });
+  const asked = request.headers.get("range");
+  const first = await slice(0, 0); // pour connaître la taille
+  const total = Number(/\/(\d+)$/.exec(first.headers.get("content-range") || "")?.[1]);
+  if (first.status !== 206 || !total) return new Response("", { status: first.status === 404 ? 404 : 502 });
+  const range = plan(asked, total);
+  if (!range) return new Response("", { status: 416, headers: { "Content-Range": `bytes */${total}` } });
+  const [from, to] = range;
+  let at = from;
+  let stopped = false;
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (stopped || at > to) return controller.close();
+      const res = await slice(at, Math.min(at + SLICE - 1, to));
+      if (res.status !== 206) return controller.error(new Error("Lecture du CD interrompue."));
+      const data = new Uint8Array(await res.arrayBuffer());
+      if (!data.length) return controller.error(new Error("Lecture du CD interrompue."));
+      at += data.length;
+      controller.enqueue(data);
+    },
+    cancel() { stopped = true; },
+  });
+  const headers = { "Content-Type": "audio/wav", "Accept-Ranges": "bytes", "Content-Length": String(to - from + 1) };
+  if (!asked) return new Response(body, { status: 200, headers });
+  return new Response(body, { status: 206, headers: { ...headers, "Content-Range": `bytes ${from}-${to}/${total}` } });
 }
 
 function init({ onChange }) { changed = onChange; }
@@ -99,4 +134,4 @@ function init({ onChange }) { changed = onChange; }
 /** À la fermeture de l'app : on ferme l'entrée du programme, qui s'arrête avec elle. */
 function stop() { child?.stdin.end(); child?.kill(); }
 
-module.exports = { init, scan, eject, serve, stop, parseLine, target, withUrls, PREFIX };
+module.exports = { init, scan, eject, serve, stop, parseLine, target, withUrls, plan, PREFIX };

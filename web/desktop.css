@@ -618,9 +618,13 @@ html.desktop .content .hero-glow, html.desktop .content .profile-head .hero-glow
 .upd-error { margin: 0 0 14px; color: #ff6961; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .upd-progress i { transition: none; } }
 
-/* CD audio : pochette à côté du titre de la page. */
-.cd-head { display: flex; gap: 20px; align-items: flex-end; margin-bottom: 12px; }
-.cd-cover { width: 160px; height: 160px; border-radius: 10px; object-fit: cover; flex: none; }
-.cd-actions { display: flex; gap: 8px; margin-top: 12px; }
-.cd-find { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.cd-find input { flex: 1; min-width: 180px; max-width: 360px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, .35); background: transparent; color: inherit; font: inherit; }
+/* CD audio : la page d'un album (hero), la ligne de reconnaissance et, au besoin, la recherche à la main. */
+.cd-note { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; font-size: 14px; color: var(--text-2); }
+.cd-note .spinner { width: 14px; height: 14px; flex: none; }
+.cd-link { background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--text-3); cursor: pointer; }
+.cd-link:hover { text-decoration-color: currentColor; }
+.cd-find { margin: 4px 0 18px; max-width: 520px; }
+.cd-find label { display: block; margin-bottom: 8px; font-size: 14px; color: var(--text-2); }
+.cd-find-row { display: flex; gap: 8px; }
+.cd-find input { flex: 1; min-width: 0; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--fill-strong); background: var(--fill); color: inherit; font: inherit; }
+.cd-find input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

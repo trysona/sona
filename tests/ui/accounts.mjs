@@ -683,11 +683,46 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.page.click("[data-guest]"); // l'app Windows se connecte par le navigateur : un invité suffit pour voir l'écran
   await t.page.waitForSelector('.sb-link[data-nav="cd"]');
   await t.page.evaluate(() => { location.hash = "#/cd"; });
-  await t.page.waitForSelector("#cd-all");
+  await t.page.waitForSelector(".hero [data-play]");
   const cd = await text(t.page, ".content, main, body");
   ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd.slice(0, 200));
   await t.page.click("#cd-eject");
   ok("CD : « Éjecter » demande le bon lecteur", (await t.page.evaluate(() => window.__ejected))[0] === "E");
+  await t.close();
+}
+
+// Disque inconnu de MusicBrainz : l'album est retrouvé dans l'écoute, avec ses invités ; sinon, saisie à la main.
+for (const found of [true, false]) {
+  const track = (title, seconds, extra = {}) => ({ source: "deezer", source_id: title, title, artist: "Niska", duration_seconds: seconds, ...extra });
+  const feat = { artists: [{ name: "Niska", source_id: "7", role: "main" }, { name: "Booba", source_id: "9", role: "featured" }], artist_source_id: "7" };
+  const album = { source: "deezer", source_id: "55", title: "Le monde est méchant", artist: "Niska", artist_source_id: "7", year: "2021-04-02", cover_url: "https://example.org/c.jpg", track_count: 3, duration_seconds: 456,
+    tracks: [track("Un", 151, feat), track("Deux", 152), track("Trois", 153)] };
+  const music = { "/me/public-link": { __status: 401, __json: { detail: "non" } }, "/search/albums": found ? [] : [{ ...album, tracks: [] }], "/albums/deezer/55": album,
+    "/stats": { top_artists: found ? [{ source: "deezer", source_id: "7", name: "Niska" }] : [] }, "/artists/deezer/7/albums": { albums: [{ ...album, tracks: [] }], singles: [], other_versions: [] } };
+  const t = await open({ mock: signedIn(), search: "", hash: "#/cd", music });
+  await t.page.addInitScript(() => {
+    const track = (n) => ({ number: n, seconds: 150 + n, title: `Piste ${n}`, artist: "", url: `app://sona/__cd/audio/E/${n * 10000}/11000` });
+    const disc = { present: true, drive: "E", id: "inconnu", known: false, album: null, artist: null, covers: [], tracks: [track(1), track(2), track(3)] };
+    const known = { server: "", platform: "win32", openExternal() {}, onDeepLink() {}, cd: () => Promise.resolve(disc), onCd() {}, cdEject: () => Promise.resolve() };
+    window.sonaDesktop = new Proxy(known, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve({})) });
+  });
+  await t.page.reload();
+  if (found) {
+    await t.page.waitForSelector(".hero h1");
+    await t.page.waitForFunction(() => document.querySelector(".hero h1")?.textContent === "Le monde est méchant", null, { timeout: 8000 });
+    const page = await text(t.page, ".content, main, body");
+    ok("CD inconnu : l'album est reconnu tout seul, avec ses titres", /Album reconnu/.test(page) && /Deux/.test(page) && /Trois/.test(page) && !/Piste 1/.test(page), page.slice(0, 300));
+    ok("CD inconnu : l'invité est affiché et mène à sa fiche", (await t.page.locator('.tracks .feat [data-goartist="deezer/9"]').count()) === 1);
+    ok("CD inconnu : l'artiste de l'album mène à sa fiche", (await t.page.locator('.hero a.by[href="#/artist/deezer/7"]').count()) === 1);
+    ok("CD inconnu : l'album est gardé pour la prochaine fois", await t.page.evaluate(() => JSON.parse(localStorage.getItem("sona.cd.inconnu")).album === "Le monde est méchant"));
+  } else {
+    await t.page.waitForSelector("#cd-find", { timeout: 8000 });
+    ok("CD introuvable : la page propose de saisir l'album", /Je n'ai pas reconnu ce disque/.test(await text(t.page, "#cd-find")));
+    await t.page.fill("#cd-q", "Niska Le monde est méchant");
+    await t.page.click("#cd-find button");
+    await t.page.waitForSelector(".cd-note");
+    ok("CD introuvable : l'album saisi est reconnu s'il a les mêmes durées", /Album reconnu/.test(await text(t.page, ".cd-note")) && /Le monde est méchant/.test(await text(t.page, ".hero h1")));
+  }
   await t.close();
 }
 
