@@ -17,7 +17,7 @@ const Sidebar = (() => {
   const mod = mac ? "⌘" : "Ctrl";
   const alt = mac ? "⌥" : "Alt";
 
-  /** Entrées principales (7 au plus). `key` : Alt + chiffre. */
+  /** Entrées principales. `key` : Alt + chiffre (1 à 7). */
   const MAIN = [
     ["Découvrir", [
       { id: "home", label: "Écouter", icon: "listen", key: 1 },
@@ -31,6 +31,7 @@ const Sidebar = (() => {
     ["Social", [
       { id: "friends", label: "Amis", icon: "friends", key: 6, badge: "friendRequests" },
       { id: "party", label: "Sessions", icon: "headphones", key: 7, badge: "invites" },
+      { id: "ideas", label: "SonaBox", icon: "bulb" },
     ]],
   ];
   const STAFF = { id: "admin", label: "Modération", icon: "lock" };

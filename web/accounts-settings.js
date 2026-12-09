@@ -366,6 +366,7 @@ const SonaSettings = (() => {
     warning: (n) => ["Avertissement", n.payload?.reason || "Un modérateur t'a envoyé un avertissement.", "#/settings/account"],
     moderation: (n) => ["Modération", moderationText(n.payload), "#/settings/account"],
     report_update: () => ["Signalement traité", "Merci : ton signalement a été examiné.", ""],
+    idea_status: (n) => ["SonaBox", `${n.payload?.replied ? "L'équipe a répondu à" : "Du nouveau pour"} « ${n.payload?.title || "ton idée"} » : ${SonaBox.statusLabel(n.payload?.status)}.`, n.payload?.idea_id ? `#/idea/${n.payload.idea_id}` : "#/ideas"],
     appeal_update: (n) => ["Contestation", n.payload?.accepted ? "Ta contestation est acceptée." : `Ta contestation est refusée : ${n.payload?.response || ""}`, ""],
   };
   function moderationText(p = {}) {
@@ -434,8 +435,8 @@ const SonaSettings = (() => {
 
   const REASONS = [["spam", "Spam"], ["harassment", "Harcèlement"], ["inappropriate", "Contenu inapproprié"], ["impersonation", "Usurpation d'identité"], ["other", "Autre"]];
 
-  /** type : profile | playlist | username | avatar | session | message. */
-  function reportSheet({ type, userId, ref, snapshot, title = "Signaler" }) {
+  /** type : profile | playlist | username | avatar | session | message. `send` : autre envoi (idées et avis). */
+  function reportSheet({ type, userId, ref, snapshot, title = "Signaler", send }) {
     if (auth.isGuest()) { toast("Crée un compte pour signaler un contenu."); return; }
     const wrap = openSheet(`<h2 class="sheet-title">${h(title)}</h2>
       <p class="muted">Un modérateur examinera ce signalement. Le contenu signalé est conservé comme preuve.</p>
@@ -447,7 +448,8 @@ const SonaSettings = (() => {
       e.preventDefault();
       const f = new FormData(e.target);
       try {
-        await social.report({ type, userId, ref, reason: f.get("reason"), details: String(f.get("details") || ""), snapshot });
+        const reason = f.get("reason"), details = String(f.get("details") || "");
+        await (send ? send(reason, details) : social.report({ type, userId, ref, reason, details, snapshot }));
         wrap.close();
         toast("Merci, ton signalement a été envoyé");
       } catch (err) { toast(err.message); }

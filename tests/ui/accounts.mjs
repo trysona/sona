@@ -242,7 +242,7 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
   await t.page.waitForSelector("#sb");
   ok("grand écran : ouvert par défaut", (await openState(t.page)) === "true" && (await t.page.getAttribute("html", "data-menu")) === "ouvert");
   const n = await links(t.page).count();
-  ok("6 à 7 entrées principales (Admin absent pour un utilisateur)", n === 7 && (await t.page.locator('#sb [data-nav="admin"]').count()) === 0, String(n));
+  ok("8 entrées principales (Admin absent pour un utilisateur)", n === 8 && (await t.page.locator('#sb [data-nav="admin"]').count()) === 0, String(n));
   const sections = await t.page.locator("#sb .sb-title span").allInnerTexts();
   ok("sections Découvrir, Ma musique, Social", ["découvrir", "ma musique", "social"].every((s) => sections.map((x) => x.toLowerCase()).includes(s)), sections.join(","));
   ok("aria : nav nommée, bascule aria-expanded, page courante", (await t.page.getAttribute("#sb", "aria-label")) === "Navigation principale" && (await t.page.getAttribute("#sb-toggle", "aria-expanded")) === "true" && (await t.page.locator('#sb [aria-current="page"]').count()) === 1);
@@ -363,7 +363,7 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
 {
   const t = await open({ mock: signedIn({ profile: { id: "m1", username: "modo", role: "moderator", status: "active", onboarding_completed: true, force_username_change: false, force_avatar_change: false, friend_code: "x", created_at: "2026-01-01T00:00:00Z" } }) });
   await t.page.waitForSelector("#sb");
-  ok("modérateur : entrée Modération visible", (await t.page.locator('#sb [data-nav="admin"]').count()) === 1 && (await links(t.page).count()) === 8);
+  ok("modérateur : entrée Modération visible", (await t.page.locator('#sb [data-nav="admin"]').count()) === 1 && (await links(t.page).count()) === 9);
   await t.page.evaluate(() => document.dispatchEvent(new CustomEvent("sona:notifications", { detail: { unread: 4, list: [], friendRequests: 3, invites: 1 } })));
   const badge = await t.page.locator('#sb [data-nav="friends"] .sb-badge').innerText();
   ok("pastille : compteur de demandes d'amis", badge === "3" && /3 nouveaux/.test(await t.page.getAttribute('#sb [data-nav="friends"]', "aria-label")), badge);

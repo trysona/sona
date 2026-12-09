@@ -295,6 +295,8 @@ function toast(text) {
 const ic = (d, vb = "0 0 24 24") => `<svg class="icon" viewBox="${vb}" aria-hidden="true"><path d="${d}"/></svg>`;
 const il = (d) => `<svg class="icon line" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const icons = {
+  bulb: il("M9 18h6M10 21.500h4M12 2.500a6.500 6.500 0 0 0-3.800 11.800c.500.400.800 1 .800 1.700h6c0-.700.300-1.300.800-1.700A6.500 6.500 0 0 0 12 2.500z"),
+  sonaStar: `<svg class="icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#sona-star"/></svg>`,
   flame: il("M12 22a7 7 0 0 0 7-7c0-5-4-8-6-13-1 3-1 5-3 7-1-1-1.5-2-1.5-3C6.5 8 5 11.5 5 15a7 7 0 0 0 7 7zm0 0a3 3 0 0 0 3-3c0-2-2-3.5-3-5-1 1.5-3 3-3 5a3 3 0 0 0 3 3z"),
   laugh: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM7 13h10a5 5 0 0 1-10 0zM8 9.5l1.5-1 1.5 1M13 9.5l1.5-1 1.5 1"),
   loveFace: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 15c2.5 2.5 5.5 2.5 8 0M8.5 11 6.8 9.3a1.2 1.2 0 0 1 1.7-1.6 1.2 1.2 0 0 1 1.7 1.6zM15.5 11l-1.7-1.7a1.2 1.2 0 0 1 1.7-1.6 1.2 1.2 0 0 1 1.7 1.6z"),
@@ -669,6 +671,7 @@ const TABS = [
   ["search", "Rechercher", icons.search],
   ["party", "Sessions", icons.headphones],
   ["radios", "Radios", icons.radio],
+  ["ideas", "SonaBox", icons.bulb],
 ];
 function renderShell() {
   const name = account.display_name || account.username;
@@ -913,6 +916,7 @@ async function route() {
     playlist: () => viewUserPlaylist(parts[1]), dplaylist: () => viewAlbum(parts[1], parts[2], true),
     smart: () => viewSmart(parts[1]), mix: () => viewMix(parts[1]),
     friends: () => SonaSocial.viewFriends(), friend: () => viewFriend(parts[1]), blend: () => viewBlend(parts[1]),
+    ideas: () => SonaBox.view(), idea: () => SonaBox.detail(parts[1]),
     stats: viewStats, recent: viewRecent, radios: viewRadios, exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
@@ -1208,6 +1212,8 @@ async function viewHome() {
     }))),
     shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
   ];
+  const quiet = rows.every((r) => !r);
+  rows.splice(3, 0, SonaBox.homeBlock());
   setTimeout(() => {
     $("[data-sonadump]")?.addEventListener("click", (e) => openRecap("year", Number(e.currentTarget.dataset.sonadump)));
     $("[data-install]")?.addEventListener("click", installApp);
@@ -1230,7 +1236,8 @@ async function viewHome() {
       <div class="home-actions"><a class="btn ghost" href="#/party">${icons.headphones} Écoute ensemble</a>
         ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}</div></header>
     ${banners}
-    ${rows.join("") || empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.")}`);
+    ${quiet ? empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.") : ""}
+    ${rows.join("")}`);
 }
 
 /** Gros « pixels » blancs, en trois calques qui respirent à tour de rôle (trois animations par cover,
@@ -3964,7 +3971,7 @@ function renderNowPlayingView() {
         <img class="np-art" ${art(t, 1000)} alt="">
         <div class="np-ctrl">
         <div class="np-meta"><div style="min-width:0"><div class="t">${esc(t.title)}${tagHtml(t)}</div>
-          <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div></div>
+          <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div>${SonaVis.chip(t)}</div>
           <button class="tbtn ${liked ? "on" : ""}" data-np="like" title="Bibliothèque">${liked ? icons.heartFill : icons.heart}</button></div>
         <div class="np-progress"><div class="np-seek-wrap"><input type="range" class="slider" id="np-seek" min="0" max="1000" value="0" aria-label="Position"><div class="moments" id="np-moments"></div></div>
           <div class="np-times"><span id="np-cur">0:00</span><span id="np-rem">-0:00</span></div></div>
@@ -4010,7 +4017,7 @@ function renderNowPlayingMobile(np, t) {
             <button class="tbtn" data-np="more">${icons.more}</button></div>
           <div class="np-stage np-panel" id="np-right"></div>`}
       ${view === "art" ? `<div class="np-meta"><div style="min-width:0"><div class="t">${esc(t.title)}${tagHtml(t)}</div>
-          <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div></div>
+          <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div>${SonaVis.chip(t)}</div>
           <button class="tbtn ${liked ? "on" : ""}" data-np="like" aria-label="J'aime">${liked ? icons.heartFill : icons.heart}</button>
           <button class="tbtn" data-np="more" aria-label="Plus d'options">${icons.more}</button></div>` : ""}
       <div class="np-progress"><div class="np-seek-wrap"><input type="range" class="slider" id="np-seek" min="0" max="1000" value="0" aria-label="Position"><div class="moments" id="np-moments"></div></div>
@@ -4062,6 +4069,7 @@ function bindNowPlaying(np, t) {
     if (act === "shuffle") { state.shuffle = !state.shuffle; renderNowPlaying(); renderTopbar(); }
     if (act === "repeat") { state.repeat = !state.repeat; renderNowPlaying(); renderTopbar(); }
     if (act === "like") { haptic(); toggleLike(t); }
+    if (act === "reviews") { e.stopPropagation(); SonaVis.open(t); }
     if (act === "more") { e.stopPropagation(); trackMenu(t, { nowPlaying: true }); }
     if (act === "artist") { closeNowPlaying(); go(`#/artist/${artistSrc(t)}/${t.artist_source_id}`); }
   };
@@ -6460,6 +6468,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     t.album_source_id && { icon: icons.note, label: "Aller à l'album", run: () => { closeNowPlaying(); go(`#/album/${t.source}/${t.album_source_id}`); } },
     t.artist_source_id && { icon: icons.sparkles, label: "Si tu aimes ce titre…", sub: "Une radio d'artistes proches que tu n'as jamais écoutés", run: () => startDiscoverRadio(t) },
     { icon: icons.quote, label: "Crédits du titre", run: () => creditsSheet(t) },
+    SonaVis.can(t) && { icon: icons.sonaStar, label: "Sonavis : noter ce titre", sub: "Étoiles et avis de la communauté", run: () => SonaVis.open(t) },
     "|",
     playing && { icon: icons.sparkles, label: "Réagir à cet instant", sub: "Tes amis verront ta réaction à ce moment du titre", run: () => addMoment(t) },
     playing && { icon: icons.moon, label: sleep.until ? `Minuteur : ${sleepLabel()}` : "Minuteur de sommeil", run: sleepMenu },
