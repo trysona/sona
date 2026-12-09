@@ -616,7 +616,6 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.close();
 }
 
-<<<<<<< HEAD
 // ── Exclus : la page PNL et son thème réservé ──────────────────────────────
 
 {
@@ -635,7 +634,9 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await wait(t.page, 400);
   ok("PNL : thème retiré en quittant la page", !(await has("pnl")));
   ok("PNL : une seule carte pour les trois noms", (await t.page.locator(".xa-pnl").count()) === 1 && /3 exclus/.test(await text(t.page, ".xa-pnl")));
-=======
+  await t.close();
+}
+
 // App Windows (faux pont) : la fenêtre « Sona X est là » et l'écran du lecteur de CD.
 {
   const t = await open({ mock: signedIn(), search: "", music: { "/me/public-link": { __status: 401, __json: { detail: "non" } } } });
@@ -687,7 +688,6 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd.slice(0, 200));
   await t.page.click("#cd-eject");
   ok("CD : « Éjecter » demande le bon lecteur", (await t.page.evaluate(() => window.__ejected))[0] === "E");
->>>>>>> b4d761d (Mises à jour en grand (changelog GitHub, vérif toutes les 2 min) + lecteur de CD dans l'app Windows)
   await t.close();
 }
 
