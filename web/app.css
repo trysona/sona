@@ -1933,6 +1933,8 @@ html[data-tint="off"] .np-bg img, html[data-tint="off"] .np-gl { display: none; 
    temps apparaissent sur la barre de progression au survol. */
 @media (min-width: 761px) {
   .topbar { isolation: isolate; overflow: hidden; }
+  /* `hidden` se laisse défiler : le halo qui dépasse décalait alors les commandes hors de la barre. */
+  html:not(.desktop) .topbar { overflow: clip; }
   .topbar::before {
     content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none;
     background-image: var(--bar-cover, none); background-size: cover; background-position: center;
