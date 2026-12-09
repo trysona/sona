@@ -47,12 +47,14 @@ struct ExclusiveArtistGroup: Identifiable, Hashable {
     let tracks: [Track]
 
     var label: String { isArchive ? archiveArtistName : name }
+    /// PNL, Ademo et N.O.S partagent une seule carte, et leur page à eux (`PnlView`).
+    var isPnl: Bool { id == "pnl" }
 
     static func groups(from tracks: [Track]) -> [ExclusiveArtistGroup] {
         var order: [String] = []
         var buckets: [String: [Track]] = [:]
         for track in tracks {
-            let key = track.artistSourceId.map { "\(track.artistRouteSource):\($0)" } ?? "n:\(track.artist.folded)"
+            let key: String = Pnl.member(track.artist) != nil ? "pnl" : track.artistSourceId.map { "\(track.artistRouteSource):\($0)" } ?? "n:\(track.artist.folded)"
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(track)
         }
@@ -69,7 +71,7 @@ struct ExclusiveArtistGroup: Identifiable, Hashable {
             }
             return ExclusiveArtistGroup(
                 id: key, source: first.artistSourceId == nil ? nil : first.artistRouteSource, artistId: first.artistSourceId,
-                name: name, isArchive: list.contains { $0.persona != nil }, tracks: sorted
+                name: key == "pnl" ? "PNL" : name, isArchive: key != "pnl" && list.contains { $0.persona != nil }, tracks: sorted
             )
         }
     }
@@ -94,6 +96,7 @@ struct ExclusivesView: View {
         let needle = query.trimmingCharacters(in: .whitespaces).folded
         let shown = ExclusiveArtistGroup.groups(from: tracks).filter {
             needle.isEmpty || $0.name.folded.contains(needle) || $0.label.folded.contains(needle)
+                || ($0.isPnl && $0.tracks.contains { $0.artist.folded.contains(needle) })
         }
         return shown.sorted {
             if sortByCount, $0.tracks.count != $1.tracks.count { return $0.tracks.count > $1.tracks.count }
@@ -154,7 +157,11 @@ struct ExclusivesView: View {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                             ForEach(artists) { group in
                                 NavigationLink {
-                                    ExclusiveArtistView(group: group, path: $path)
+                                    if group.isPnl {
+                                        PnlView(group: group, path: $path)
+                                    } else {
+                                        ExclusiveArtistView(group: group, path: $path)
+                                    }
                                 } label: {
                                     card(group)
                                 }
@@ -186,6 +193,9 @@ struct ExclusivesView: View {
             ZStack {
                 if group.isArchive {
                     SPKSeal().aspectRatio(1, contentMode: .fit)
+                } else if group.isPnl {
+                    Artwork(url: Pnl.cover(Pnl.art, size: 500), cornerRadius: 12)
+                        .aspectRatio(1, contentMode: .fit)
                 } else {
                     Artwork(url: group.tracks.first?.coverURL, cornerRadius: 12, symbol: "person.fill")
                         .aspectRatio(1, contentMode: .fit)

@@ -66,6 +66,8 @@ targets:
         # Pricedown (thème GTA VI) : déclarée ici en plus de l'enregistrement à l'exécution (GtaFont).
         UIAppFonts:
           - Pricedown.otf
+          # Titres du thème PNL.
+          - BricolageGrotesque-ExtraBold.ttf
           # Police du site, pour « ona » dans l'animation d'ouverture.
           - FamiljenGrotesk-Bold.ttf
         # Liens `encre://` : ouverture depuis les widgets (blind test, récap…).

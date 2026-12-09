@@ -44,6 +44,7 @@ struct FullPlayerView: View {
     @ObservedObject private var cast = CastManager.shared
     @ObservedObject private var gta = GtaTheme.shared
     @ObservedObject private var archive = ArchiveTheme.shared
+    @ObservedObject private var pnl = PnlTheme.shared
     @Namespace private var hero
 
     private struct AutoHideKey: Equatable {
@@ -64,7 +65,9 @@ struct FullPlayerView: View {
 
     private var localPlayer: some View {
         ZStack {
-            if gta.on {
+            if pnl.on {
+                PnlBackdrop().transition(.opacity)
+            } else if gta.on {
                 // Thème GTA VI : le coucher de soleil de Vice City à la place du fond vivant.
                 GtaBackdrop(veil: 0.22).transition(.opacity)
             } else if archive.on {

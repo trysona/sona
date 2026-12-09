@@ -67,6 +67,7 @@ final class GtaTheme: ObservableObject {
     @Published private(set) var on = false
     /// Pages GTA VI actuellement affichées (une clé par page : une fiche masquée par une autre se retire).
     private var pages: Set<String> = []
+    var hasPages: Bool { !pages.isEmpty }
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
@@ -90,13 +91,14 @@ final class GtaTheme: ObservableObject {
     /// Une page de la clé `key` est (ou n'est plus) une page GTA VI affichée.
     func setPage(_ key: String, active: Bool) {
         if active { pages.insert(key) } else { pages.remove(key) }
+        PnlTheme.shared.refresh()
         refresh()
     }
 
     /// À rappeler quand le réglage change.
     func refresh() {
         let enabled = UserDefaults.standard.object(forKey: Look.gtaKey) as? Bool ?? true
-        let want = enabled && (!pages.isEmpty || GtaVI.isTrack(Self.listeningTrack))
+        let want = enabled && !PnlTheme.shared.on && (!pages.isEmpty || GtaVI.isTrack(Self.listeningTrack))
         guard want != on else { return }
         withAnimation(.easeInOut(duration: 0.5)) { on = want }
     }
@@ -155,11 +157,17 @@ enum GtaFont {
 private struct ThemeTitleStyle: ViewModifier {
     @ObservedObject private var gta = GtaTheme.shared
     @ObservedObject private var archive = ArchiveTheme.shared
+    @ObservedObject private var pnl = PnlTheme.shared
     let size: CGFloat
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if gta.on {
+        if pnl.on {
+            content
+                .font(PnlFont.title(size))
+                .textCase(.uppercase)
+                .foregroundStyle(.white)
+        } else if gta.on {
             content
                 .font(GtaFont.title(size))
                 .textCase(.uppercase)
@@ -181,12 +189,14 @@ private struct ThemeTitleStyle: ViewModifier {
 private struct PageBackground: ViewModifier {
     @ObservedObject private var gta = GtaTheme.shared
     @ObservedObject private var archive = ArchiveTheme.shared
+    @ObservedObject private var pnl = PnlTheme.shared
 
     func body(content: Content) -> some View {
         content.background {
             ZStack {
                 (archive.on && !gta.on ? ArchiveColor.canvas : Tone.background).ignoresSafeArea()
                 if gta.on { GtaBackdrop().transition(.opacity) }
+                if pnl.on { PnlBackdrop().transition(.opacity) }
             }
         }
     }

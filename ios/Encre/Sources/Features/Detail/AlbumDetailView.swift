@@ -25,6 +25,7 @@ struct AlbumDetailView: View {
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.addToPlaylist) private var addToPlaylist
     @ObservedObject private var gta = GtaTheme.shared
+    @ObservedObject private var pnl = PnlTheme.shared
 
     /// Le titre passe dans la barre de navigation quand il quitte la pochette.
     private var titleOpacity: Double {
@@ -59,6 +60,7 @@ struct AlbumDetailView: View {
         .pageBackground()
         // Album ou single de Grand Theft Auto VI : reconnu une fois chargé.
         .gtaPage("album:\(source):\(id)", active: !isPlaylist && album.map(GtaVI.isAlbum) == true)
+        .pnlPage("album:\(source):\(id)", active: !isPlaylist && Pnl.member(album?.artist) != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -145,7 +147,7 @@ struct AlbumDetailView: View {
             .frame(height: 520)
             .blur(radius: 40)
             .ignoresSafeArea()
-            .opacity(tintOn && !gta.on ? 1 : 0)
+            .opacity(tintOn && !gta.on && !pnl.on ? 1 : 0)
             .animation(.easeInOut(duration: 0.8), value: palette)
     }
 
