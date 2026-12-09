@@ -126,6 +126,9 @@ await page.waitForSelector(".tr.current .bars", { timeout: 5000 });
 out(`barres visibles: ${await page.$eval(".tr.current .bars", (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).display !== "none"; })}`);
 out(`barre de lecture: ${await page.$eval(".lcd .meta .a", (e) => e.textContent.trim())}`);
 out(`liens: artiste=${await page.$$eval(".lcd [data-goartist]", (e) => e.length)} album=${await page.$$eval(".lcd [data-goalbum]", (e) => e.length)}`);
+const slid = await page.$eval("#topbar", (e) => { e.scrollTop = 99; return e.scrollTop; });
+if (slid) throw new Error(`la barre de lecture a défilé de ${slid}px`);
+out("barre de lecture: ne défile pas: true");
 // 4. clic sur l'invité -> page artiste
 await page.click(".lcd [data-goartist='deezer/11']");
 await page.waitForFunction(() => location.hash === "#/artist/deezer/11");
