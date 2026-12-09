@@ -48,9 +48,9 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop:not([data-menu="ouvert"]) .app::after {
     content: ""; position: fixed; z-index: 28; top: 0; left: 0; bottom: var(--bar-h); width: var(--sb-open); pointer-events: none;
     background: var(--bg); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75);
-    visibility: hidden; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0);
+    visibility: hidden; opacity: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0);
   }
-  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { visibility: visible; clip-path: inset(0 -80px 0 0); }
+  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { visibility: visible; opacity: 1; clip-path: inset(0 -80px 0 0); }
   /* Sections : un trait quand le menu est replié, leur nom quand il est ouvert. Hauteur fixe : rien ne bouge. */
   html.desktop .sb-title { height: 26px; padding: 0 12px 5px; }
   html.desktop .sb-title::after { left: 10px; bottom: 12px; width: 26px; background: var(--hairline); }
@@ -179,7 +179,8 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
   html.desktop .sheet .menu-item.danger:is(:hover, :focus-visible) .mi-icon { background: #ff453a; color: #fff; }
   html.desktop .sheet .mi-sub { font-weight: 500; }
   html.desktop .sheet .mi-check { color: var(--text); margin-right: 6px; }
-  html.desktop .sheet-wrap.open .menu-item { animation: v3-rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+  /* Elles descendent en place : venues d'en bas, elles débordaient le temps de l'entrée et la barre de défilement clignotait. */
+  html.desktop .sheet-wrap.open .menu-item { animation: v3-drop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(2) { animation-delay: 30ms; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(3) { animation-delay: 60ms; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(4) { animation-delay: 90ms; }
@@ -200,6 +201,7 @@ html.desktop .app.has-backdrop { background: transparent; }
 html.desktop .v3-back { position: fixed; inset: -35%; z-index: -1; opacity: 0.8; pointer-events: none; will-change: transform; animation: v3-fade 0.6s ease both; }
 html.desktop .v3-back.blur { inset: -180px; opacity: 0.5; background-size: cover; background-position: center; filter: blur(90px) saturate(1.5); }
 @keyframes v3-fade { from { opacity: 0; } }
+@keyframes v3-drop { from { opacity: 0; translate: 0 -10px; } }
 /* La barre du bas laisse passer un peu de couleur. Sans flou : le refaire à chaque image du fond animé coûtait cher. */
 html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(8 8 8 / 0.78); border-top-color: transparent; }
 html.desktop .app.has-backdrop .hero-glow { display: none; }
@@ -304,8 +306,9 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
 }
 
 @media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
-  html.desktop:not([data-menu="ouvert"]) .app::after { transition: clip-path var(--sb-dur) var(--sb-ease) 70ms, visibility 0s linear calc(var(--sb-dur) + 70ms); }
-  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { transition-delay: 0s; }
+  /* Il se déplie avec le menu, mais s'efface avec les noms : replié après eux, il laissait un pan noir sur la page. */
+  html.desktop:not([data-menu="ouvert"]) .app::after { transition: opacity 0.1s linear, visibility 0s 0.1s, clip-path 0s 0.1s; }
+  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { transition: clip-path var(--sb-dur) var(--sb-ease); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
