@@ -726,6 +726,54 @@ for (const found of [true, false]) {
   await t.close();
 }
 
+// Clic droit (app Windows) : épingles du menu, playlists du menu, file d'attente.
+{
+  const playlist = { id: 4, name: "Route", track_count: 1, is_owner: true, can_edit: true, visibility: "private", covers: [] };
+  const music = { "/me/public-link": { __status: 401, __json: { detail: "non" } }, "/me/playlists": [playlist],
+    "/albums/deezer/55": { source: "deezer", source_id: "55", title: "Ipséité", cover_url: "", tracks: [{ source: "deezer", source_id: "1", title: "Un", artist: "Damso" }, { source: "deezer", source_id: "2", title: "Deux", artist: "Damso" }] } };
+  const t = await open({ mock: signedIn(), search: "", music });
+  await t.page.addInitScript(() => {
+    const known = { server: "", platform: "win32", openExternal() {}, onDeepLink() {}, onCd() {} };
+    window.sonaDesktop = new Proxy(known, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve({})) });
+  });
+  await t.page.reload();
+  await t.page.click("[data-guest]");
+  await t.page.waitForSelector('#sb-pl a[href="#/playlist/4"]');
+  await t.page.route("**/stream/**", () => {}); // jamais servi : sans erreur audio, la lecture ne saute pas toute seule au titre suivant
+  await t.page.evaluate(() => savePins([{ href: "#/album/deezer/55", name: "Ipséité", cover: "" }, { href: "#/artist/deezer/7", name: "Damso", cover: "" }]));
+  const labels = async () => { await t.page.waitForSelector(".sheet-wrap.open .mi-label"); return t.page.locator(".sheet-wrap.open .mi-label").allTextContents(); };
+  const pick = async (label) => { await t.page.locator(".sheet-wrap.open .menu-item", { hasText: label }).click(); await t.page.waitForSelector(".sheet-wrap", { state: "detached" }); };
+
+  await t.page.click('#sb-pins a[href="#/album/deezer/55"]', { button: "right" });
+  let menu = await labels();
+  ok("clic droit sur une épingle : retirer, descendre, lire", ["Retirer des épinglés", "Descendre", "Lecture"].every((l) => menu.includes(l)) && !menu.includes("Monter"), menu.join(" | "));
+  await pick("Descendre");
+  ok("l'épingle descend d'un cran", (await t.page.locator("#sb-pins a").last().getAttribute("href")) === "#/album/deezer/55");
+  await t.page.click('#sb-pins a[href="#/album/deezer/55"]', { button: "right" });
+  await pick("Ajouter à la file d'attente");
+  await t.page.waitForFunction(() => state.queue.length === 2);
+  ok("une épingle se met en file sans ouvrir sa page", !/album/.test(await t.page.evaluate(() => location.hash)));
+  await t.page.click('#sb-pins a[href="#/album/deezer/55"]', { button: "right" });
+  await pick("Retirer des épinglés");
+  ok("l'épingle est retirée", (await t.page.locator("#sb-pins a").count()) === 1);
+
+  await t.page.click('#sb-pl a[href="#/playlist/4"]', { button: "right" });
+  menu = await labels();
+  ok("clic droit sur une playlist du menu : épingler, renommer, supprimer", ["Épingler", "Renommer", "Supprimer la playlist"].every((l) => menu.includes(l)), menu.join(" | "));
+  await pick("Épingler");
+  ok("la playlist est épinglée", (await t.page.locator('#sb-pins a[href="#/playlist/4"]').count()) === 1);
+
+  await t.page.click('#topbar [data-act="queue"]');
+  await t.page.waitForSelector(".qrow.next", { timeout: 5000 });
+  await t.page.waitForTimeout(900); // le panneau glisse
+  await t.page.click(".qrow.next", { button: "right" });
+  menu = await labels();
+  ok("clic droit dans la file : retirer, sans « Ajouter à la file »", menu.includes("Retirer de la file d'attente") && !menu.includes("Ajouter à la file d'attente"), menu.join(" | "));
+  await pick("Retirer de la file d'attente");
+  ok("le titre quitte la file", (await t.page.evaluate(() => state.queue.length)) === 1, await t.page.evaluate(() => JSON.stringify([state.index, state.queue.map((x) => x.title)])));
+  await t.close();
+}
+
 console.log(results.join("\n"));
 if (errors.length) { console.log("\nERREURS JS :\n" + [...new Set(errors)].join("\n")); failed += errors.length; }
 console.log(`\n${results.length - failed < 0 ? 0 : results.filter((r) => r.startsWith("ok")).length}/${results.length} contrôles réussis`);
