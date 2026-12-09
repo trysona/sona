@@ -510,6 +510,7 @@ async function startApp() {
     loadSettings();
     route();
     SonaSettings.startNotifications();
+    SonaNews.start();
     SonaSettings.enforce(acc.profile);
     SonaSocial.redeemPendingInvite();
     adoptOldAccount(acc);
@@ -5778,8 +5779,10 @@ function openDevices() {
 
 function closeDevices() {
   state.connect.open = false;
-  $(".devices-pop")?.remove();
-  $("body > .pop-neck")?.remove();
+  for (const el of $$(".devices-pop:not(.closing), body > .pop-neck:not(.closing)")) {
+    el.classList.add("closing");
+    setTimeout(() => el.remove(), 220);
+  }
   document.removeEventListener("click", outsideDevices);
 }
 
@@ -5788,7 +5791,7 @@ function outsideDevices(e) {
 }
 
 function renderDevices() {
-  let pop = $(".devices-pop");
+  let pop = $(".devices-pop:not(.closing)");
   if (!pop) { pop = document.createElement("div"); pop.className = "devices-pop"; document.body.append(pop); }
   pop.classList.toggle("as-sheet", isMobile());
   const devices = state.connect.devices.length ? state.connect.devices : [{ id: deviceId, name: deviceName(), kind: desktop ? "desktop" : "web", is_me: true }];
@@ -5830,7 +5833,7 @@ function renderDevices() {
 function placeDevices(pop) {
   const visible = (selector) => $$(selector).find((e) => e.offsetWidth);
   const button = state.npOpen ? visible('[data-np="devices"]') : visible('.right-tools [data-act="devices"]') || visible("#topbar");
-  let neck = $("body > .pop-neck");
+  let neck = $("body > .pop-neck:not(.closing)");
   const popped = !isMobile() && !!button;
   pop.classList.toggle("popped", popped);
   if (!popped) { pop.removeAttribute("style"); neck?.remove(); return; }
@@ -6219,6 +6222,7 @@ function openSheet(html, { cls = "", onClose } = {}) {
     if (wrap._closed) return;
     wrap._closed = true;
     wrap.classList.remove("open");
+    wrap.classList.add("closing");
     document.removeEventListener("keydown", onKey);
     setTimeout(() => wrap.remove(), 320);
     onClose?.();
@@ -6286,6 +6290,7 @@ function popFrom(panel, a, neck) {
   const tab = a.width > 0 && a.width <= 300;
   const pad = tab ? 3 : 0, gap = tab ? 14 : 8;
   const up = a.top > innerHeight / 2;
+  panel.classList.toggle("from-below", up);
   const top = a.top - pad, bottom = a.bottom + pad;
   const width = panel.offsetWidth;
   const center = a.left + a.width / 2;

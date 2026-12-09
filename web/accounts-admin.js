@@ -12,7 +12,7 @@ const SonaAdmin = (() => {
   const h = (s) => esc(s);
   const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
   const date = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
-  const TABS = [["dashboard", "Tableau de bord"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["rules", "Règles"], ["audit", "Journal"]];
+  const TABS = [["dashboard", "Tableau de bord"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
   const STATUS_LABEL = { active: "Actif", quarantined: "Quarantaine", suspended: "Suspendu", banned: "Banni" };
   const ROLE_LABEL = { user: "Utilisateur", moderator: "Modérateur", admin: "Admin" };
   const KIND_LABEL = { warning: "Avertissement", suspension: "Suspension", ban: "Bannissement", quarantine: "Quarantaine" };
@@ -29,15 +29,16 @@ const SonaAdmin = (() => {
     "content.hide": "Playlist masquée", "content.delete": "Playlist supprimée", "session.close": "Session fermée", "session.kick": "Expulsion d'une session", "session.delete_message": "Message supprimé",
   };
   const isAdmin = () => !!account?.is_admin;
+  const allowed = (tab) => (tab === "audit" ? isAdmin() : tab === "news" ? isOwner() : true);
   const list = { search: "", role: "", status: "", provider: "", offset: 0 };
 
   async function view(tab = "dashboard") {
     if (!account?.is_staff) return cpage(empty(icons.lock, "Accès réservé", "Cette page est réservée à l'équipe de Sona."));
-    if (!TABS.some(([t]) => t === tab) || (tab === "audit" && !isAdmin())) tab = "dashboard";
+    if (!TABS.some(([t]) => t === tab) || !allowed(tab)) tab = "dashboard";
     $("#content").innerHTML = skeleton("Administration");
-    const tabs = `<nav class="admin-tabs" aria-label="Sections de l'administration">${TABS.filter(([t]) => t !== "audit" || isAdmin()).map(([t, l]) => `<a href="#/admin/${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
-    const body = await ({ dashboard, users, reports, appeals, content, rules, audit }[tab])();
-    return cpage(`<h1 class="page-title">Administration</h1>${tabs}<div class="admin">${body}</div>`);
+    const tabs = `<nav class="admin-tabs" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
+    const body = await ({ dashboard, users, reports, appeals, content, news, rules, audit }[tab])();
+    return cpage(`<h1 class="page-title">Administration</h1>${tabs}<div class="admin set-body">${body}</div>`);
   }
 
   // ── Tableau de bord ──────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ const SonaAdmin = (() => {
       const wrap = openSheet(`<h2 class="sheet-title">${h(title)}</h2>${text ? `<p class="muted">${h(text)}</p>` : ""}
         <form class="ask">${extra}<textarea class="field area" name="reason" rows="3" maxlength="1000" placeholder="Motif (obligatoire, visible dans le journal)" aria-label="Motif" required></textarea>
         <div class="pill-row"><button type="button" class="btn ghost" data-cancel>Annuler</button><button class="btn ${danger ? "danger" : ""}" type="submit">${h(confirm)}</button></div></form>`,
-        { onClose: () => { if (!done) { done = true; resolve(null); } } });
+        { cls: "admin-sheet", onClose: () => { if (!done) { done = true; resolve(null); } } });
       onOpen?.(wrap);
       $("[data-cancel]", wrap).onclick = () => wrap.close();
       $("form", wrap).onsubmit = (e) => {
@@ -171,7 +172,7 @@ const SonaAdmin = (() => {
         <div><dt>Activité</dt><dd>${d.friends} ami(s) · ${d.reports_received} signalement(s) reçu(s) · ${d.reports_made} fait(s)</dd></div></dl>
       <h3 class="set-head">Historique des sanctions</h3>
       <div class="set-group">${d.sanctions.length ? d.sanctions.map((s) => `<div class="set-row"><span class="set-text"><b>${KIND_LABEL[s.kind]}${s.revoked_at ? " (levée)" : ""}</b><small>${date(s.created_at)} — ${h(s.reason)}${s.created_by ? "" : " (automatique)"}</small></span></div>`).join("") : `<p class="set-row muted">Aucune.</p>`}</div>
-      <h3 class="set-head">Actions</h3><div class="menu">${target ? items.map((it, i) => `<button class="menu-item ${it.danger ? "danger" : ""}" data-act="${i}"><span class="mi-text"><span class="mi-label">${h(it.label)}</span></span></button>`).join("") : `<p class="muted">Tu ne peux pas agir sur ce compte (rôle égal ou supérieur).</p>`}</div>`);
+      <h3 class="set-head">Actions</h3><div class="menu">${target ? items.map((it, i) => `<button class="menu-item ${it.danger ? "danger" : ""}" data-act="${i}"><span class="mi-text"><span class="mi-label">${h(it.label)}</span></span></button>`).join("") : `<p class="muted">Tu ne peux pas agir sur ce compte (rôle égal ou supérieur).</p>`}</div>`, { cls: "admin-sheet set-body" });
     $$("[data-act]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.act].run(); if (done !== false) { wrap.close(); setTimeout(route, 200); } })));
   }
 
@@ -245,7 +246,7 @@ const SonaAdmin = (() => {
         ${r.details ? `<div><dt>Précisions</dt><dd>${h(r.details)}</dd></div>` : ""}${r.resolution ? `<div><dt>Résolution</dt><dd>${h(r.resolution.replace(/^sanction:(\w+)$/, (_, k) => KIND_LABEL[k] || k))}</dd></div>` : ""}</dl>${proof(r.snapshot)}
       <h3 class="set-head">Notes internes</h3><div class="set-group">${(notes || []).map((n) => `<div class="set-row"><span class="set-text"><b>${h(n.note)}</b><small>${date(n.created_at)}</small></span></div>`).join("") || `<p class="set-row muted">Aucune note.</p>`}</div>
       <form class="ask" data-note><input class="field" name="n" placeholder="Ajouter une note interne" maxlength="2000"><button class="btn small">Ajouter</button></form>
-      <h3 class="set-head">Actions</h3><p class="muted set-note">La personne qui a signalé est prévenue à la clôture.</p><div class="menu">${items.map((it, i) => `<button class="menu-item ${it.danger ? "danger" : ""}" data-ra="${i}"><span class="mi-text"><span class="mi-label">${h(it.label)}</span></span></button>`).join("")}</div>`);
+      <h3 class="set-head">Actions</h3><p class="muted set-note">La personne qui a signalé est prévenue à la clôture.</p><div class="menu">${items.map((it, i) => `<button class="menu-item ${it.danger ? "danger" : ""}" data-ra="${i}"><span class="mi-text"><span class="mi-label">${h(it.label)}</span></span></button>`).join("")}</div>`, { cls: "admin-sheet set-body" });
     $("[data-note]", wrap).onsubmit = guard(async (e) => {
       e.preventDefault();
       const n = String(new FormData(e.target).get("n") || "").trim();
@@ -314,6 +315,63 @@ const SonaAdmin = (() => {
       <section class="section"><div class="section-head"><h2>Session d'écoute</h2></div>
         <form class="admin-filters" id="session-form"><input class="field" name="code" placeholder="Code de la session" required maxlength="16">
         <input class="field" name="user" placeholder="Identifiant à expulser"><input class="field small" name="message" inputmode="numeric" placeholder="N° du message"><select class="field small" name="action"><option value="close">Fermer</option><option value="kick">Expulser</option><option value="delete_message">Supprimer un message</option></select><button class="btn">Appliquer</button></form></section>`;
+  }
+
+  // ── Annonces à l'ouverture de l'app ──────────────────────────────────────
+
+  const NEWS_DUMP = { title: "Il est là", body: "Tes titres, tes artistes, tes minutes : ton année en musique est prête." };
+  const NEWS_LINKS = [["", "Rien (juste le message)"], ["#/stats", "Les stats"], ["#/exclusives", "Les exclus"], ["#/friends", "Les amis"], ["#/library", "La bibliothèque"], ["#/settings", "Les réglages"]];
+
+  async function news() {
+    const sent = await api("/announcements");
+    // La toute première annonce proposée est celle du Sonadump.
+    const first = !sent.length;
+    setTimeout(() => bindNews(sent));
+    return `<form class="news-form" id="news-form">
+        <div class="segmented small" role="group" aria-label="Forme de l'annonce">${[["simple", "Simple"], ["sonadump", "Sonadump 26"]].map(([v, l]) => `<button type="button" data-style="${v}" class="${(v === "sonadump") === first ? "on" : ""}" aria-pressed="${(v === "sonadump") === first}">${l}</button>`).join("")}</div>
+        <label>Titre<input class="field" name="title" maxlength="80" required value="${first ? h(NEWS_DUMP.title) : ""}"></label>
+        <label>Message<textarea class="field area" name="body" maxlength="600" rows="3">${first ? h(NEWS_DUMP.body) : ""}</textarea></label>
+        <label data-link ${first ? "hidden" : ""}>Le bouton « Voir » ouvre<select class="field" name="link">${NEWS_LINKS.map(([v, l]) => `<option value="${v}">${h(l)}</option>`).join("")}</select></label>
+        <div class="pill-row"><button type="button" class="btn ghost" data-preview>Aperçu</button><button class="btn" type="submit">Envoyer à tout le monde</button></div>
+      </form>
+      <p class="muted">Chaque personne la voit une fois par appareil, à l'ouverture de Sona. Seule la plus récente s'affiche.</p>
+      <h3 class="set-head">En ligne</h3>
+      <div class="set-group">${sent.map((n, i) => `<div class="set-row"><span class="set-text"><b>${h(n.title)}</b><small>${n.style === "sonadump" ? "Sonadump 26" : "Simple"} · ${date(n.created_at)}${i ? " · remplacée par une plus récente" : ""}</small></span><button class="btn small ghost" data-withdraw="${n.id}">Retirer</button></div>`).join("") || `<p class="set-row muted">Aucune annonce.</p>`}</div>`;
+  }
+
+  function bindNews() {
+    const form = $("#news-form");
+    if (!form) return;
+    let style = $("[data-style].on", form).dataset.style;
+    const draft = () => ({ title: form.elements.title.value.trim(), body: form.elements.body.value.trim(), style, link: style === "sonadump" ? "" : form.elements.link.value });
+    $$("[data-style]", form).forEach((b) => (b.onclick = () => {
+      style = b.dataset.style;
+      $$("[data-style]", form).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+      $("[data-link]", form).hidden = style === "sonadump";
+      // Le texte proposé suit la forme, sans écraser ce qui a été écrit.
+      for (const key of ["title", "body"]) {
+        const field = form.elements[key];
+        if (style === "sonadump" && !field.value) field.value = NEWS_DUMP[key];
+        else if (style === "simple" && field.value === NEWS_DUMP[key]) field.value = "";
+      }
+    }));
+    $("[data-preview]", form).onclick = () => {
+      if (!draft().title) return form.reportValidity();
+      SonaNews.show(draft());
+    };
+    form.onsubmit = guard(async (e) => {
+      e.preventDefault();
+      if (!draft().title) return toast("Un titre est obligatoire.");
+      if (!(await confirmSheet("Envoyer cette annonce à tout le monde ?", "Envoyer"))) return;
+      await api("/announcements", { method: "POST", body: JSON.stringify(draft()) });
+      toast("Annonce envoyée");
+      route();
+    });
+    $$("[data-withdraw]").forEach((b) => (b.onclick = guard(async () => {
+      if (!(await confirmSheet("Retirer cette annonce ?", "Retirer"))) return;
+      await api(`/announcements/${b.dataset.withdraw}`, { method: "DELETE" });
+      route();
+    })));
   }
 
   // ── Règles : mots interdits, identifiants bannis ─────────────────────────

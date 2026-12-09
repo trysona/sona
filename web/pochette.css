@@ -193,5 +193,40 @@ html body .devices-pop.popped { border-radius: 14px; animation: neck-in .15s eas
 .pop-neck .chip { fill: rgba(255, 255, 255, .045); }
 .pop-neck .f { fill: var(--bg-elevated); }
 .pop-neck .l { fill: none; stroke: var(--hairline); }
-.sheet-wrap:not(.open) .pop-neck { visibility: hidden; }
 @keyframes neck-in { from { opacity: 0; } }
+
+/* ══ Ouvertures et fermetures ══ La sortie est plus brève que l'entrée, et rien ne se clique pendant qu'on sort. */
+.sheet-wrap.closing { pointer-events: none; }
+.sheet-wrap.closing .sheet-backdrop { transition-duration: .22s; }
+html .sheet-wrap.closing .sheet { transition: transform .22s cubic-bezier(.4, 0, 1, 1), opacity .2s ease-in; }
+
+/* Menu sorti d'un bouton : il se déroule depuis la languette et s'y replie (aucun déplacement, il ne s'en détache pas). */
+html body .sheet-wrap.drop .sheet { opacity: 0; clip-path: inset(0 -60px 100% -60px); transition: opacity .14s ease-out, clip-path .3s cubic-bezier(.2, .9, .3, 1); }
+html body .sheet-wrap.drop .sheet.from-below { clip-path: inset(100% -60px 0 -60px); }
+html body .sheet-wrap.drop.open .sheet { opacity: 1; clip-path: inset(-60px); }
+html body .sheet-wrap.drop.closing .sheet { transition: opacity .12s .08s ease-in, clip-path .2s cubic-bezier(.5, 0, .9, .4); }
+.sheet-wrap.closing .pop-neck, .pop-neck.closing { animation: neck-out .1s .12s ease-in forwards; }
+
+/* Relais */
+html body .devices-pop.popped { animation: roll-down .3s cubic-bezier(.2, .9, .3, 1) both; }
+html body .devices-pop.popped.from-below { animation-name: roll-up; }
+html body .devices-pop.popped.closing { animation: roll-down-out .2s cubic-bezier(.5, 0, .9, .4) both; pointer-events: none; }
+html body .devices-pop.popped.from-below.closing { animation-name: roll-up-out; }
+@media (max-width: 760px) { html body .devices-pop.as-sheet.closing { animation: dp-down .22s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; } }
+
+/* Tiroir « Paroles / À suivre » */
+html.desktop.drawer-open .drawer { animation: drawer-in .28s cubic-bezier(.2, .9, .3, 1) both; }
+
+@keyframes neck-out { to { opacity: 0; } }
+@keyframes roll-down { from { opacity: 0; clip-path: inset(0 -60px 100% -60px); } to { opacity: 1; clip-path: inset(-60px); } }
+@keyframes roll-up { from { opacity: 0; clip-path: inset(100% -60px 0 -60px); } to { opacity: 1; clip-path: inset(-60px); } }
+@keyframes roll-down-out { from { clip-path: inset(-60px); } to { opacity: 0; clip-path: inset(0 -60px 100% -60px); } }
+@keyframes roll-up-out { from { clip-path: inset(-60px); } to { opacity: 0; clip-path: inset(100% -60px 0 -60px); } }
+@keyframes dp-down { to { transform: translateY(100%); } }
+@keyframes drawer-in { from { opacity: 0; translate: 28px 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.sheet-wrap .sheet, .sheet-wrap.drop .sheet, .sheet-wrap.closing .sheet, .sheet-backdrop) { transition: none; }
+  html body :is(.sheet-wrap.drop .sheet, .devices-pop.popped, .devices-pop.popped.closing, .devices-pop.as-sheet.closing, .pop-neck, .drawer) { animation: none !important; }
+  html body .sheet-wrap.drop.closing .sheet, html body .devices-pop.closing, html body .sheet-wrap.closing .pop-neck, html body .pop-neck.closing { opacity: 0; }
+}

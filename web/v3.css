@@ -166,6 +166,8 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
   html.desktop .sheet .menu { gap: 2px; }
   html.desktop .sheet .menu-item { grid-template-columns: 40px 1fr auto; gap: 14px; padding: 8px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; transition: background 0.15s; }
   html.desktop .sheet .menu-item:is(:hover, :focus-visible) { background: var(--fill-strong); }
+  /* Sans icône (modération, notifications), pas de case vide qui écrase le texte en colonne. */
+  html.desktop .sheet .menu-item:not(:has(> .mi-icon)) { grid-template-columns: 1fr auto; padding: 11px 10px; }
   html.desktop .sheet .menu-item :is(.mi-icon, .mi-text, .mi-check) { order: 0; }
   html.desktop .sheet .mi-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--fill); font-size: 19px; transition: background 0.15s, color 0.15s, scale 0.25s cubic-bezier(0.34, 1.6, 0.5, 1); }
   html.desktop .sheet .menu-item:is(:hover, :focus-visible) .mi-icon { background: #fff; color: #0a0a0a; scale: 1.06; }

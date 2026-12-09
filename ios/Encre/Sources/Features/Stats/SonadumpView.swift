@@ -109,7 +109,7 @@ private struct SdSticker: View {
     }
 }
 
-private struct SdButtonLabel: View {
+struct SdButtonLabel: View {
     let text: String
     var ghost = false
 

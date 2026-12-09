@@ -107,6 +107,10 @@ struct RootTabView: View {
         .sheet(isPresented: $showingParty) {
             PartyView().environmentObject(player)
         }
+        .modifier(AnnouncementPresenter(
+            busy: showingPlayer || showingSettings || showingDevices || showingParty || recap != nil,
+            go: openAnnouncement
+        ))
         .fullScreenCover(isPresented: $carMode.requested) {
             CarModeView()
         }
@@ -154,6 +158,32 @@ struct RootTabView: View {
             // Le dernier titre, en pause, prêt à reprendre où on l'avait laissé.
             player.restoreSession()
             HeadGestures.shared.startIfEnabled()
+        }
+    }
+
+    /// Bouton d'une annonce : le Sonadump, ou la page que le propriétaire a choisie.
+    private func openAnnouncement(_ news: Announcement) {
+        Task {
+            // La feuille de l'annonce finit de se fermer avant d'ouvrir la suite.
+            try? await Task.sleep(for: .milliseconds(450))
+            if news.style == "sonadump" {
+                if let info = try? await APIClient.shared.sonadumpInfo(), info.available {
+                    recap = RecapLaunch(period: "year", offset: info.offset)
+                } else {
+                    selectedTab = .stats
+                }
+                return
+            }
+            switch news.link {
+            case "#/stats": selectedTab = .stats
+            case "#/friends": selectedTab = .friends
+            case "#/library": selectedTab = .library
+            case "#/settings": showingSettings = true
+            case "#/exclusives":
+                selectedTab = .home
+                homePath.append(Route.exclusives)
+            default: break
+            }
         }
     }
 
