@@ -56,6 +56,19 @@ final class PlayerManager: ObservableObject {
     /// Invité d'une session : la lecture suit l'hôte — pas de titre suivant
     /// ni de lecture automatique de son côté, c'est l'hôte qui enchaîne.
     @Published var followsParty = false
+    /// Quand on suit : pause chez soi seulement (la session ou la station continue).
+    @Published var liveHeld = false
+
+    /// Hôte d'une session : le serveur a changé de titre (vote, commande, absence). La file est gardée.
+    func followServer(_ track: Track, at position: Double) {
+        pendingSeekSeconds = position > 1 ? position : nil
+        var list = context
+        if !list.contains(where: { $0.id == track.id }) {
+            let at = list.firstIndex(where: { $0.id == current?.id }).map { $0 + 1 } ?? list.count
+            list.insert(track, at: at)
+        }
+        start(track, context: list)
+    }
     /// Position où se placer dès que le titre est prêt (rejoindre en cours).
     private var pendingSeekSeconds: Double?
 
@@ -883,6 +896,7 @@ final class PlayerManager: ObservableObject {
             guard let self else { return .noSuchContent }
             if self.startRestored() { return .success }
             guard self.player != nil else { return .noSuchContent }
+            self.liveHeld = false
             self.playAfterPause()
             self.isPlaying = true
             return .success
@@ -891,6 +905,7 @@ final class PlayerManager: ObservableObject {
             if connect.handlesRemoteCommands { connect.remote("pause"); return .success }
             guard let self, self.player != nil else { return .noSuchContent }
             if self.mixTask != nil { self.promoteMix() }
+            if self.followsParty { self.liveHeld = true }
             self.player?.pause()
             self.isPlaying = false
             return .success
@@ -936,6 +951,8 @@ final class PlayerManager: ObservableObject {
             togglePlayPause()
             return
         }
+        // Station publique : choisir un titre à soi, c'est la quitter.
+        if StationManager.shared.isOn { Task { await StationManager.shared.leave(stop: false) } }
         endStation()
         resetQueueState(name: name)
         start(track, context: playbackContext)
@@ -1382,6 +1399,7 @@ final class PlayerManager: ObservableObject {
         if startRestored() { return }
         if mixTask != nil { promoteMix() }
         guard let player else { return }
+        if followsParty { liveHeld = player.timeControlStatus == .playing }
         if player.timeControlStatus == .playing {
             player.pause()
         } else {
@@ -1408,11 +1426,13 @@ final class PlayerManager: ObservableObject {
     /// Repart au début du morceau en cours, ou passe au précédent s'il vient
     /// de démarrer — même règle que le prototype (Encre.dc.html : `prev`).
     func previous() {
+        if refuseWhileFollowing() { return }
         if positionSeconds > 3 { seek(toFraction: 0) } else { previousTrack() }
     }
 
     /// Le titre d'avant, même bien entamé (glissement du mini-lecteur) ; le début de celui-ci s'il n'y en a pas.
     func previousTrack() {
+        if refuseWhileFollowing() { return }
         guard let current, let index = context.firstIndex(where: { $0.id == current.id }), index > 0 else {
             seek(toFraction: 0)
             return
@@ -1421,7 +1441,13 @@ final class PlayerManager: ObservableObject {
     }
 
     func next() {
+        if refuseWhileFollowing() { return }
         advance(by: 1)
+    }
+
+    private func refuseWhileFollowing() -> Bool {
+        if followsParty { errorMessage = "En direct : on ne passe pas tout seul. Vote pour passer !" }
+        return followsParty
     }
 
     /// Saute directement à un morceau de "À suivre" : ne change pas le

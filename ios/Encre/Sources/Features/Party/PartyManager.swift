@@ -25,13 +25,30 @@ final class PartyManager: ObservableObject {
     /// Titre pendant lequel une proposition a déjà été reprise.
     private var takenDuring: String?
     /// Dernier état envoyé par l'hôte.
-    private var sent: (trackId: String?, paused: Bool, position: Double, at: Date)?
+    private var sent: (trackId: String?, paused: Bool, position: Double, at: Date, upcoming: String)?
+    /// Dernier changement du serveur suivi par l'hôte (-1 : à relire).
+    private var seq = -1
+    private var lastCommandId = 0
+    /// Moitié du dernier aller-retour : la position a vieilli d'autant en route.
+    private var latency: Double = 0
 
     private let player = PlayerManager.shared
 
     var isInParty: Bool { state != nil }
     var isHost: Bool { state?.isHost == true }
     var isGuest: Bool { state != nil && state?.isHost == false }
+
+    /// Après un redémarrage de l'app : retour dans la session en cours.
+    func restore() async {
+        guard state == nil, !StationManager.shared.isOn, let code = UserDefaults.standard.string(forKey: "sona.party") else { return }
+        do {
+            enter(try await APIClient.shared.joinParty(code: code))
+        } catch APIError.server(let status, _) where status == 404 || status == 403 {
+            UserDefaults.standard.removeObject(forKey: "sona.party")
+        } catch {
+            // Réseau coupé : on réessaiera à la prochaine ouverture.
+        }
+    }
 
     private init() {}
 
@@ -62,10 +79,17 @@ final class PartyManager: ObservableObject {
         state = nil
         sent = nil
         player.followsParty = false
+        UserDefaults.standard.removeObject(forKey: "sona.party")
         try? await APIClient.shared.leaveParty(code: code)
     }
 
     private func enter(_ fresh: PartyState) {
+        if StationManager.shared.isOn { Task { await StationManager.shared.leave(stop: false) } }
+        UserDefaults.standard.set(fresh.code, forKey: "sona.party")
+        // Session neuve : ce lecteur fait foi. Retour dans une session : c'est le serveur.
+        seq = fresh.track == nil ? (fresh.seq ?? 0) : -1
+        lastCommandId = fresh.commands?.map(\.id).max() ?? 0
+        player.liveHeld = false
         errorMessage = nil
         lastReactionId = fresh.reactions.map(\.id).max() ?? 0
         sent = nil
@@ -87,9 +111,14 @@ final class PartyManager: ObservableObject {
     private func tick() async {
         guard let code = state?.code else { return }
         do {
+            let asked = Date()
             var fresh = try await APIClient.shared.partyState(code: code)
             fetchedAt = Date()
+            latency = min(fetchedAt.timeIntervalSince(asked) / 2, 1)
+            player.followsParty = !fresh.isHost
             if fresh.isHost {
+                if (fresh.seq ?? 0) > seq { applyServer(fresh) }
+                runHostDuties(fresh)
                 fresh = await publishIfNeeded(fresh)
                 fresh = await takeProposals(fresh)
             } else {
@@ -100,6 +129,7 @@ final class PartyManager: ObservableObject {
         } catch APIError.server(let status, _) where status == 404 || status == 403 {
             // Session terminée (l'hôte est parti) ou plus membre.
             errorMessage = "La session est terminée."
+            UserDefaults.standard.removeObject(forKey: "sona.party")
             loop?.cancel()
             state = nil
             player.followsParty = false
@@ -108,20 +138,49 @@ final class PartyManager: ObservableObject {
         }
     }
 
+    /// Hôte : le serveur a changé la lecture (vote, commande d'un invité, ou retour dans la session).
+    private func applyServer(_ fresh: PartyState) {
+        seq = fresh.seq ?? 0
+        guard let track = fresh.track else { return }
+        let target = fresh.position + (fresh.paused ? 0 : latency)
+        if player.current?.id != track.id {
+            player.followServer(track, at: target)
+        } else if abs(player.exactPositionSeconds - target) > 1.5 {
+            player.seek(toSeconds: target)
+        }
+        if fresh.paused { player.pause() } else if player.current?.id == track.id && !player.isPlaying { player.resume() }
+        sent = (track.id, fresh.paused, target, Date(), "")
+    }
+
+    /// Hôte : ce que le serveur ne peut pas faire seul (rien de prévu ensuite) reste à ce lecteur.
+    private func runHostDuties(_ fresh: PartyState) {
+        for command in (fresh.commands ?? []) where command.id > lastCommandId {
+            lastCommandId = command.id
+            if command.action == "next" { player.next() }
+            if command.action == "previous" { player.previous() }
+        }
+        if let skip = fresh.skip, skip.votes >= skip.needed, fresh.track?.id == player.current?.id { player.next() }
+    }
+
     /// Hôte : envoie l'état du lecteur s'il a changé (titre, pause, saut).
     private func publishIfNeeded(_ current: PartyState) async -> PartyState {
         let track = player.current
         // Titre en train de charger : pas une pause, sinon les invités s'arrêtaient à chaque changement.
         let paused = !player.isPlaying && !player.isLoading
-        let position = player.positionSeconds
-        var changed = sent == nil || sent?.trackId != track?.id || sent?.paused != paused
+        let position = player.exactPositionSeconds
+        let upcoming = Array(player.upNext.prefix(30))
+        let next = upcoming.map(\.id).joined(separator: ",")
+        var changed = sent == nil || sent?.trackId != track?.id || sent?.paused != paused || sent?.upcoming != next
         if let sent, !changed, !paused {
             let expected = sent.position + Date().timeIntervalSince(sent.at)
-            changed = abs(expected - position) > 3  // saut dans le titre
+            changed = abs(expected - position) > 1.5  // saut dans le titre
         }
         guard changed else { return current }
-        sent = (track?.id, paused, position, Date())
-        return (try? await APIClient.shared.setPartyState(code: current.code, track: track, position: position, paused: paused)) ?? current
+        sent = (track?.id, paused, position, Date(), next)
+        let reply = try? await APIClient.shared.setPartyState(
+            code: current.code, track: track, position: position, paused: paused, upcoming: upcoming, seq: max(seq, 0), device: ConnectManager.shared.deviceId)
+        if let reply, (reply.seq ?? 0) > seq { applyServer(reply) }
+        return reply ?? current
     }
 
     /// Hôte : les titres proposés passent dans sa file (après ceux déjà prévus).
@@ -142,23 +201,23 @@ final class PartyManager: ObservableObject {
     /// Invité : même titre, même position, même pause que l'hôte.
     private func follow(_ fresh: PartyState) {
         guard let track = fresh.track else { return }
-        let target = fresh.position + (fresh.paused ? 0 : Date().timeIntervalSince(fetchedAt))
+        let target = fresh.position + (fresh.paused ? 0 : latency + Date().timeIntervalSince(fetchedAt))
         if player.current?.id != track.id {
             player.playForParty(track, at: target)
-            if fresh.paused { player.pause() }
+            if fresh.paused || player.liveHeld { player.pause() }
             return
         }
-        if fresh.paused {
+        if fresh.paused || player.liveHeld {
             if player.isPlaying { player.pause() }
-            if abs(player.positionSeconds - target) > 2 { player.seek(toSeconds: target) }
+            if fresh.paused && abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target) }
             driftSeconds = 0
             return
         }
         if !player.isPlaying && !player.isLoading { player.resume() }
         guard !player.isLoading else { return }
-        let drift = player.positionSeconds - target
+        let drift = player.exactPositionSeconds - target
         driftSeconds = drift
-        if abs(drift) > 2.5 { player.seek(toSeconds: target) }
+        if abs(drift) > 1.5 { player.seek(toSeconds: target) }
     }
 
     private func collectReactions(_ fresh: PartyState) {
@@ -189,7 +248,25 @@ final class PartyManager: ObservableObject {
         }
     }
 
-        func react(_ emoji: String) async {
+    func voteSkip() async {
+        guard let code = state?.code else { return }
+        do {
+            state = try await APIClient.shared.skipInParty(code: code)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func say(_ text: String) async {
+        guard let code = state?.code else { return }
+        do {
+            state = try await APIClient.shared.chatInParty(code: code, text: text)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func react(_ emoji: String) async {
         guard let code = state?.code else { return }
         if let fresh = try? await APIClient.shared.reactInParty(code: code, emoji: emoji) {
             collectReactions(fresh)

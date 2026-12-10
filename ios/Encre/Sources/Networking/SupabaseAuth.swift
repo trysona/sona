@@ -123,6 +123,21 @@ final class SupabaseAuth {
         APIConfig.shared.sessionToken = ""
     }
 
+    // MARK: - Fonctions de la base (notes Sonavis, signalements)
+
+    func rpc(_ name: String, _ body: [String: Any]) async throws -> Data {
+        guard let config, let token = await freshAccessToken() else { throw AuthError.notConfigured }
+        var req = URLRequest(url: config.url.appendingPathComponent("rest/v1/rpc/\(name)"))
+        req.httpMethod = "POST"
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw APIError.invalidResponse }
+        return data
+    }
+
     // MARK: - Jeton d'accès
 
     /// Jeton d'accès valable : renouvelé s'il expire dans moins d'une minute. Un seul renouvellement à la fois

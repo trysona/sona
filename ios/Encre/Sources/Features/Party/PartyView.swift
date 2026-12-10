@@ -7,18 +7,28 @@ struct PartyView: View {
     @ObservedObject private var party = PartyManager.shared
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
+    @State private var publicTab = StationManager.shared.isOn
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let state = party.state {
+            VStack(spacing: 0) {
+                Picker("Type de sessions", selection: $publicTab) {
+                    Text("Entre potes").tag(false)
+                    Text("Publiques").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                if publicTab {
+                    StationsView()
+                } else if let state = party.state {
                     PartyRoom(state: state)
                 } else {
                     PartyLobby()
                 }
             }
             .pageBackground()
-            .navigationTitle("Écoute ensemble")
+            .navigationTitle("Sessions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -170,7 +180,19 @@ private struct PartyRoom: View {
                     codeCard
                     members
                     nowPlaying
+                    if let skip = state.skip, !state.isHost, state.track != nil {
+                        Button { Task { await party.voteSkip() } } label: {
+                            Label("Passer ce titre ? \(skip.votes)/\(skip.needed)", systemImage: skip.voted ? "forward.fill" : "forward")
+                                .font(Typo.headline)
+                                .foregroundStyle(Tone.primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 50)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(skip.voted ? Tone.surfaceStrong : Tone.surface))
+                        }
+                        .buttonStyle(.pressable)
+                    }
                     reactionBar
+                    LiveChat(code: state.code, messages: state.messages ?? [], canWrite: true) { await party.say($0) }
                     if !state.isHost { proposeSection }
                     if !state.queue.isEmpty { proposals }
                     Button(role: .destructive) {
@@ -232,12 +254,12 @@ private struct PartyRoom: View {
             Text("\(state.members.count) à l'écoute").font(Typo.headline).foregroundStyle(Tone.primary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
-                    ForEach(state.members, id: \.name) { member in
+                    ForEach(state.members, id: \.self) { member in
                         VStack(spacing: 6) {
                             ZStack(alignment: .bottomTrailing) {
                                 Artwork(url: member.avatarURL, cornerRadius: 26, symbol: "person.fill")
                                     .frame(width: 52, height: 52)
-                                if member.isHost {
+                                if member.isHost == true {
                                     Image(systemName: "crown.fill")
                                         .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(.black)
@@ -248,6 +270,7 @@ private struct PartyRoom: View {
                             Text(member.name).font(Typo.caption).foregroundStyle(Tone.secondary).lineLimit(1)
                         }
                         .frame(width: 64)
+                        .opacity(member.away == true ? 0.4 : 1)
                     }
                 }
             }
@@ -386,7 +409,7 @@ struct FloatingReaction: Identifiable, Equatable {
 }
 
 /// Emoji qui monte en ondulant puis s'efface.
-private struct FloatingEmoji: View {
+struct FloatingEmoji: View {
     let reaction: FloatingReaction
     @State private var rise = false
     @State private var drift = CGFloat.random(in: -120...120)

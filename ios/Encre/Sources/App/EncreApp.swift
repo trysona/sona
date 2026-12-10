@@ -106,6 +106,10 @@ struct AppGate: View {
                 }
                 SmartDownloads.shared.runIfDue()
                 ReleaseActivity.resume()
+                Task {
+                    await StationManager.shared.restore()
+                    await PartyManager.shared.restore()
+                }
             }
             if phase == .background {
                 PlayerManager.shared.saveSession(force: true)

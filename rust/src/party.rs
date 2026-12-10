@@ -1,24 +1,31 @@
-//! « Écouter ensemble » : une session où tout le monde entend le même titre au même moment
-//! (`app/services/party.py`). Tout est en mémoire. L'hôte pilote ; les autres suivent en relisant l'état.
+//! « Écouter ensemble » : une session où tout le monde entend le même titre au même moment.
+//! La lecture appartient au serveur : l'hôte envoie ce qu'il joue et la suite de sa file ; passer, mettre en pause et enchaîner
+//! se font ici (`seq` dit à l'hôte que le serveur a changé la lecture). Quitter l'écran ou perdre le réseau n'éjecte personne.
 //! La position vient d'une « ancre » : l'heure (serveur) à laquelle le titre aurait commencé.
+//! Les sessions sont recopiées dans la base (`live_state`) et reprises au redémarrage. Les stations publiques : `station.rs`.
 //! Les membres et les sessions gardent leur ordre d'arrivée (comme les `dict` de Python).
 
 use std::{collections::HashSet, sync::Mutex, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::RngExt;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::device_login::now;
+use crate::{device_login::now, station::Stations};
 
 /// Sans I ni O (confondus avec 1 et 0).
 const CODE_LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH: usize = 5;
-/// Un membre qui n'a pas relu l'état depuis ce délai n'est plus compté.
-const MEMBER_TIMEOUT: f64 = 30.0;
-/// Hôte silencieux depuis ce délai : la main passe, ou la session est close.
-const HOST_TIMEOUT: f64 = 120.0;
+/// Un membre qui n'a pas relu l'état depuis ce délai est « absent » : il reste membre mais ne compte plus dans les votes.
+pub const PRESENT: f64 = 30.0;
+/// Hôte absent depuis ce délai : tout le monde peut mettre en pause et passer.
+const HOST_AWAY: f64 = 120.0;
+/// Absent depuis ce délai : retiré pour de bon.
+const GONE: f64 = 6.0 * 3600.0;
+/// Suite de la file de l'hôte gardée par le serveur.
+pub const MAX_UPCOMING: usize = 30;
 const REACTION_TTL: f64 = 12.0;
 const MAX_QUEUE: usize = 100;
 const MAX_PER_USER: usize = 5;
@@ -49,17 +56,17 @@ fn err<T>(status: u16, message: impl Into<String>) -> Res<T> {
     Err(PartyError(status, message.into()))
 }
 
-#[derive(Clone)]
-struct Member {
-    user_id: i64,
-    name: String,
-    avatar_url: Option<String>,
-    last_seen: f64,
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Member {
+    pub user_id: i64,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub last_seen: f64,
     /// Identifiant du compte Sona : pour signaler quelqu'un et pour le blocage.
-    uid: Option<String>,
+    pub uid: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct QueueItem {
     id: i64,
     track: Value,
@@ -68,18 +75,18 @@ struct QueueItem {
     by_user_id: i64,
 }
 
-#[derive(Clone)]
-struct Message {
-    id: i64,
-    user_id: i64,
-    by: String,
-    avatar_url: Option<String>,
-    text: String,
-    at: f64,
-    uid: Option<String>,
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Message {
+    pub id: i64,
+    pub user_id: i64,
+    pub by: String,
+    pub avatar_url: Option<String>,
+    pub text: String,
+    pub at: f64,
+    pub uid: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Command {
     id: i64,
     action: String,
@@ -87,15 +94,16 @@ struct Command {
     at: f64,
 }
 
-#[derive(Clone)]
-struct Reaction {
-    id: i64,
-    emoji: String,
-    by: String,
-    at: f64,
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Reaction {
+    pub id: i64,
+    pub emoji: String,
+    pub by: String,
+    pub at: f64,
+    pub user_id: i64,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Party {
     code: String,
     host_user_id: i64,
@@ -117,7 +125,7 @@ pub struct Party {
     chat_enabled: bool,
     max_participants: usize,
     /// (droit, niveau), dans l'ordre de `PERMISSIONS`.
-    permissions: Vec<(&'static str, &'static str)>,
+    permissions: Vec<(String, String)>,
     moderators: HashSet<i64>,
     muted: HashSet<i64>,
     /// Invitation : seule l'empreinte du jeton est gardée ; il expire.
@@ -125,6 +133,12 @@ pub struct Party {
     invite_expires: f64,
     version: i64,
     next_id: i64,
+    /// Ce que l'hôte jouera ensuite : le serveur enchaîne dessus quand on passe ou quand l'hôte est absent.
+    upcoming: Vec<Value>,
+    /// Monte quand le SERVEUR change la lecture : un envoi de l'hôte parti d'avant est ignoré.
+    seq: i64,
+    /// Appareil de l'hôte qui pilote (deux appareils ouverts ne se contredisent pas).
+    device: Option<String>,
 }
 
 impl Party {
@@ -150,7 +164,8 @@ impl Party {
 
     /// La moitié des invités (arrondie au-dessus), au moins un.
     fn skip_needed(&self) -> i64 {
-        let guests = self.members.len() as i64 - 1;
+        let t = now();
+        let guests = self.members.iter().filter(|m| m.user_id != self.host_user_id && t - m.last_seen <= PRESENT).count() as i64;
         1.max((guests + 1) / 2)
     }
 
@@ -175,13 +190,16 @@ impl Party {
             locked: false,
             chat_enabled: true,
             max_participants: DEFAULT_MAX_PARTICIPANTS,
-            permissions: vec![("add_tracks", "everyone"), ("change_track", "moderators"), ("pause", "moderators")],
+            permissions: [("add_tracks", "everyone"), ("change_track", "moderators"), ("pause", "moderators")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec(),
             moderators: HashSet::new(),
             muted: HashSet::new(),
             invite_hash: None,
             invite_expires: 0.0,
             version: 0,
             next_id: 1,
+            upcoming: vec![],
+            seq: 0,
+            device: None,
         }
     }
 
@@ -195,9 +213,16 @@ impl Party {
         }
     }
 
+    fn host_away(&self, t: f64) -> bool {
+        self.member(self.host_user_id).is_none_or(|h| t - h.last_seen > HOST_AWAY)
+    }
+
     fn may(&self, user_id: i64, permission: &str) -> bool {
         let role = self.role_of(user_id);
-        match self.permissions.iter().find(|(k, _)| *k == permission).map_or("moderators", |(_, level)| *level) {
+        if permission != "add_tracks" && self.host_away(now()) {
+            return true;
+        }
+        match self.permissions.iter().find(|(k, _)| k == permission).map_or("moderators", |(_, level)| level.as_str()) {
             "everyone" => true,
             "moderators" => role != "listener",
             _ => role == "host",
@@ -213,7 +238,45 @@ impl Party {
         self.host_user_id = user_id;
         self.skip_votes.remove(&user_id);
         self.commands.clear();
+        self.device = None;
         self.version += 1;
+    }
+
+    /// Change de titre côté serveur.
+    fn put(&mut self, track: Value, t: f64) {
+        self.history.retain(|h| track_key(h) != track_key(&track));
+        self.history.insert(0, track.clone());
+        self.history.truncate(HISTORY_SIZE);
+        self.track = Some(track);
+        self.anchor = Some(t);
+        self.paused = false;
+        self.paused_position = 0.0;
+        self.skip_votes.clear();
+        self.seq += 1;
+        self.version += 1;
+    }
+
+    /// Titre suivant : la proposition la plus votée, sinon la suite de la file de l'hôte.
+    fn advance(&mut self, t: f64) -> bool {
+        let top = self.queue.iter().enumerate().min_by_key(|(_, q)| (-(q.votes.len() as i64), q.id)).map(|(i, _)| i);
+        let next = match top {
+            Some(i) => self.queue.remove(i).track,
+            None if !self.upcoming.is_empty() => self.upcoming.remove(0),
+            None => return false,
+        };
+        let key = track_key(&next);
+        self.upcoming.retain(|u| track_key(u) != key);
+        self.put(next, t);
+        true
+    }
+
+    /// Titre fini et lecteur de l'hôte muet : le serveur enchaîne. Hôte présent, son lecteur a 30 s de marge.
+    fn tick(&mut self, t: f64) {
+        let Some(duration) = self.track.as_ref().and_then(|tr| tr["duration_seconds"].as_f64()).filter(|d| *d > 0.0) else { return };
+        let host_present = self.member(self.host_user_id).is_some_and(|h| t - h.last_seen <= PRESENT);
+        if !self.paused && self.position(t) >= duration + if host_present { 30.0 } else { 1.0 } {
+            self.advance(t);
+        }
     }
 
     fn touch(&mut self, user_id: i64) -> Res {
@@ -237,7 +300,7 @@ impl Party {
     }
 }
 
-fn track_key(track: &Value) -> Option<(Value, String)> {
+pub(crate) fn track_key(track: &Value) -> Option<(Value, String)> {
     if track.is_null() {
         return None;
     }
@@ -260,35 +323,64 @@ fn hash_invite(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
+/// Texte du chat : espaces réduits, longueur bornée, 5 messages au plus en 10 s.
+pub(crate) fn clean_message(sent: &[Message], user_id: i64, text: &str) -> Res<String> {
+    let t = now();
+    if sent.iter().filter(|m| m.user_id == user_id && t - m.at < 10.0).count() >= 5 {
+        return err(429, "Doucement : attends quelques secondes avant de réécrire.");
+    }
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_MESSAGE_LENGTH).collect();
+    if text.is_empty() {
+        return err(400, "Message vide.");
+    }
+    Ok(text)
+}
+
+pub(crate) fn throttle_reaction(sent: &[Reaction], user_id: i64) -> Res {
+    let t = now();
+    if sent.iter().filter(|r| r.user_id == user_id && t - r.at < 3.0).count() >= 6 {
+        return err(429, "Doucement sur les réactions !");
+    }
+    Ok(())
+}
+
+/// D'où vient un envoi de l'hôte. Les anciennes applis n'envoient rien de tout ça et gardent l'ancien comportement.
+#[derive(serde::Deserialize, Default)]
+pub struct Publisher {
+    pub upcoming: Option<Vec<Value>>,
+    pub seq: Option<i64>,
+    pub device: Option<String>,
+    /// La personne reprend la main depuis cet appareil.
+    #[serde(default)]
+    pub take: bool,
+}
+
 #[derive(Default)]
-pub struct Parties(Mutex<Vec<Party>>);
+pub struct Parties {
+    live: Mutex<Vec<Party>>,
+    pub stations: Stations,
+}
 
 fn cleanup(all: &mut Vec<Party>, t: f64) {
     let mut i = 0;
     while i < all.len() {
         let p = &mut all[i];
-        let host_id = p.host_user_id;
-        let stale: Vec<i64> = p.members.iter().filter(|m| m.user_id != host_id && t - m.last_seen > MEMBER_TIMEOUT).map(|m| m.user_id).collect();
+        let stale: Vec<i64> = p.members.iter().filter(|m| t - m.last_seen > GONE).map(|m| m.user_id).collect();
         for id in stale {
             p.remove_member(id);
             p.skip_votes.remove(&id);
             p.version += 1;
         }
-        let host_seen = p.member(host_id).map(|m| m.last_seen);
-        if host_seen.is_none_or(|s| t - s > HOST_TIMEOUT) {
-            // Téléphone de l'hôte éteint ou hors réseau : le membre le plus présent reprend la main.
-            let best = p.members.iter().filter(|m| m.user_id != host_id).fold(None::<&Member>, |b, m| if b.is_none_or(|b| m.last_seen > b.last_seen) { Some(m) } else { b }).map(|m| m.user_id);
-            let Some(new_host) = best else {
+        if p.member(p.host_user_id).is_none() {
+            let Some(new_host) = p.members.iter().max_by(|a, b| a.last_seen.total_cmp(&b.last_seen)).map(|m| m.user_id) else {
                 all.remove(i);
                 continue;
             };
-            if host_seen.is_some() {
-                p.remove_member(host_id);
-            }
             p.set_host(new_host);
         }
         p.reactions.retain(|r| t - r.at <= REACTION_TTL);
         p.commands.retain(|c| t - c.at <= COMMAND_TTL);
+        p.tick(t);
         i += 1;
     }
 }
@@ -333,14 +425,14 @@ impl Parties {
     /// Session `code` après nettoyage, puis `f` ; `404` si elle n'existe plus.
     pub fn with<R>(&self, code: &str, f: impl FnOnce(&mut Party, f64) -> Res<R>) -> Res<R> {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         f(find(&mut all, code)?, t)
     }
 
     pub fn create(&self, user_id: i64, name: &str, avatar_url: Option<String>, uid: Option<String>) -> Value {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         if let Some(p) = all.iter_mut().find(|p| p.host_user_id == user_id) {
             if let Some(m) = p.member_mut(user_id) {
@@ -360,7 +452,7 @@ impl Parties {
     /// Sessions en cours (`/active`), de la plus ancienne à la plus récente.
     pub fn active(&self, user_id: i64, visible_hosts: &HashSet<i64>) -> Vec<Value> {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         all.iter()
             .filter(|p| visible_hosts.contains(&p.host_user_id) || p.member(user_id).is_some())
@@ -379,7 +471,7 @@ impl Parties {
     #[allow(clippy::too_many_arguments)]
     pub fn join(&self, code: &str, user_id: i64, name: &str, avatar_url: Option<String>, uid: Option<String>, is_friend: bool, blocked: bool, invite: Option<&str>) -> Res<Value> {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         let p = find(&mut all, code)?;
         let real = p.code.clone();
@@ -409,19 +501,19 @@ impl Parties {
 
     /// La personne quitte toutes les sessions (compte supprimé).
     pub fn leave_all(&self, user_id: i64) {
-        leave_all(&mut self.0.lock().unwrap(), user_id);
+        leave_all(&mut self.live.lock().unwrap(), user_id);
     }
 
     /// Fermeture par la modération : la session disparaît pour tout le monde.
     pub fn close(&self, code: &str) {
         let wanted = code.to_uppercase();
-        self.0.lock().unwrap().retain(|p| p.code != wanted.trim());
+        self.live.lock().unwrap().retain(|p| p.code != wanted.trim());
     }
 
     /// Action de la modération (`/internal/sessions`) : retirer une personne (par son compte Sona) pour de bon.
     pub fn moderation_kick(&self, code: &str, uid: Option<&str>) -> Res {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         let p = find(&mut all, code)?;
         let real = p.code.clone();
@@ -433,11 +525,26 @@ impl Parties {
 
     pub fn leave(&self, code: &str, user_id: i64) -> Res {
         let t = now();
-        let mut all = self.0.lock().unwrap();
+        let mut all = self.live.lock().unwrap();
         cleanup(&mut all, t);
         let real = find(&mut all, code)?.code.clone();
         leave_in(&mut all, &real, user_id);
         Ok(())
+    }
+
+    /// Copie à écrire dans la base (le nettoyage et l'enchaînement tournent ainsi même sans auditeur).
+    pub fn dump(&self) -> String {
+        let mut all = self.live.lock().unwrap();
+        cleanup(&mut all, now());
+        serde_json::to_string(&*all).unwrap_or_default()
+    }
+
+    /// Reprise après un redémarrage : chacun a de nouveau le délai complet pour revenir.
+    pub fn restore(&self, raw: &str) {
+        let Ok(mut saved) = serde_json::from_str::<Vec<Party>>(raw) else { return };
+        let t = now();
+        saved.iter_mut().flat_map(|p| p.members.iter_mut()).for_each(|m| m.last_seen = m.last_seen.max(t - PRESENT));
+        *self.live.lock().unwrap() = saved;
     }
 
     /// Les invités suivent un changement de titre ou une pause tout de suite, sans relire l'état en boucle.
@@ -445,7 +552,8 @@ impl Parties {
         let deadline = now() + timeout.clamp(0.0, 25.0);
         loop {
             let live = {
-                let all = self.0.lock().unwrap();
+                let mut all = self.live.lock().unwrap();
+                cleanup(&mut all, now());
                 all.iter().find(|p| p.code == code.to_uppercase().trim()).map(|p| p.version)
             };
             if live != Some(since) || now() >= deadline {
@@ -466,7 +574,7 @@ pub fn snapshot(p: &Party, viewer: i64, t: f64) -> Value {
         "code": p.code,
         "is_host": viewer == p.host_user_id,
         "host_name": host.map(|h| h.name.clone()),
-        "members": members.iter().map(|m| json!({"id": m.user_id, "uid": m.uid, "name": m.name, "avatar_url": m.avatar_url, "is_host": m.user_id == p.host_user_id, "is_me": m.user_id == viewer, "role": p.role_of(m.user_id), "muted": p.muted.contains(&m.user_id)})).collect::<Vec<_>>(),
+        "members": members.iter().map(|m| json!({"id": m.user_id, "uid": m.uid, "name": m.name, "avatar_url": m.avatar_url, "is_host": m.user_id == p.host_user_id, "is_me": m.user_id == viewer, "role": p.role_of(m.user_id), "muted": p.muted.contains(&m.user_id), "away": t - m.last_seen > PRESENT})).collect::<Vec<_>>(),
         "track": p.track,
         "paused": p.paused,
         "position": p.position(t),
@@ -486,6 +594,9 @@ pub fn snapshot(p: &Party, viewer: i64, t: f64) -> Value {
         "commands": if viewer == p.host_user_id { p.commands.iter().map(|c| json!({"id": c.id, "action": c.action, "by": c.by})).collect::<Vec<_>>() } else { vec![] },
         "history": p.history,
         "version": p.version,
+        "seq": p.seq,
+        "device": if viewer == p.host_user_id { p.device.clone() } else { None },
+        "host_away": p.host_away(t),
     })
 }
 
@@ -508,9 +619,23 @@ impl Party {
         self.touch(user_id)
     }
 
-    pub fn set_state(&mut self, user_id: i64, track: Option<Value>, position: f64, paused: bool, t: f64) -> Res {
+    pub fn set_state(&mut self, user_id: i64, track: Option<Value>, position: f64, paused: bool, t: f64, from: Publisher) -> Res {
         if user_id != self.host_user_id {
             return err(403, "Seul l'hôte pilote la lecture.");
+        }
+        if let Some(m) = self.member_mut(user_id) {
+            m.last_seen = t;
+        }
+        // Envoi parti avant un changement du serveur (titre passé…), ou d'un second appareil : ignoré, la réponse le recale.
+        if from.seq.is_some_and(|s| s < self.seq) || (!from.take && from.device.is_some() && self.device.is_some() && from.device != self.device) {
+            return Ok(());
+        }
+        if from.device.is_some() {
+            self.device = from.device;
+        }
+        if let Some(mut upcoming) = from.upcoming {
+            upcoming.truncate(MAX_UPCOMING);
+            self.upcoming = upcoming;
         }
         let new_key = track.as_ref().and_then(track_key);
         if new_key != self.track.as_ref().and_then(track_key) {
@@ -525,9 +650,6 @@ impl Party {
         self.paused = paused;
         self.paused_position = position.max(0.0);
         self.anchor = if paused { None } else { Some(t - position.max(0.0)) };
-        if let Some(m) = self.member_mut(user_id) {
-            m.last_seen = t;
-        }
         self.version += 1;
         Ok(())
     }
@@ -592,8 +714,9 @@ impl Party {
 
     pub fn react(&mut self, user_id: i64, emoji: &str) -> Res {
         self.touch(user_id)?;
+        throttle_reaction(&self.reactions, user_id)?;
         let (id, by) = (self.take_id(), self.name_of(user_id));
-        self.reactions.push(Reaction { id, emoji: emoji.chars().take(8).collect(), by, at: now() });
+        self.reactions.push(Reaction { id, emoji: emoji.chars().take(8).collect(), by, at: now(), user_id });
         if self.reactions.len() > 30 {
             self.reactions.drain(..self.reactions.len() - 30);
         }
@@ -609,10 +732,7 @@ impl Party {
         if self.muted.contains(&user_id) {
             return err(403, "Ton chat a été coupé dans cette session.");
         }
-        let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_MESSAGE_LENGTH).collect();
-        if text.is_empty() {
-            return err(400, "Message vide.");
-        }
+        let text = clean_message(&self.messages, user_id, text)?;
         let (id, member) = (self.take_id(), self.member(user_id).cloned().expect("membre"));
         self.messages.push(Message { id, user_id, by: member.name, avatar_url: member.avatar_url, text, at: now(), uid: member.uid });
         if self.messages.len() > MAX_MESSAGES {
@@ -634,6 +754,10 @@ impl Party {
         if !self.skip_votes.remove(&user_id) {
             self.skip_votes.insert(user_id);
         }
+        // Assez de voix : tout le monde passe, tout de suite. Rien de prévu : le lecteur de l'hôte cherchera la suite.
+        if self.skip_votes.len() as i64 >= self.skip_needed() {
+            self.advance(now());
+        }
         self.version += 1;
         Ok(())
     }
@@ -648,8 +772,32 @@ impl Party {
         if user_id != self.host_user_id && !self.open_controls && !self.may(user_id, permission) {
             return err(403, "L'hôte n'a pas ouvert le contrôle aux invités.");
         }
-        let (id, by) = (self.take_id(), self.name_of(user_id));
-        self.commands.push(Command { id, action: action.to_owned(), by, at: now() });
+        let t = now();
+        let done = match action {
+            "play" | "pause" if self.track.is_some() => {
+                let position = self.position(t);
+                self.paused = action == "pause";
+                self.paused_position = position;
+                self.anchor = (!self.paused).then(|| t - position);
+                self.seq += 1;
+                true
+            }
+            "next" => self.advance(t),
+            "previous" if self.history.len() > 1 => {
+                let current = self.history.remove(0);
+                self.upcoming.insert(0, current);
+                self.upcoming.truncate(MAX_UPCOMING);
+                let before = self.history[0].clone();
+                self.put(before, t);
+                true
+            }
+            _ => false,
+        };
+        // Ce que le serveur ne sait pas faire (rien de prévu ensuite) reste demandé au lecteur de l'hôte.
+        if !done {
+            let (id, by) = (self.take_id(), self.name_of(user_id));
+            self.commands.push(Command { id, action: action.to_owned(), by, at: t });
+        }
         self.version += 1;
         Ok(())
     }
@@ -683,8 +831,8 @@ impl Party {
             let (Some(key_at), Some(level_at)) = (PERMISSIONS.iter().position(|p| *p == key), LEVELS.iter().position(|l| level == *l)) else {
                 return err(400, format!("Droit inconnu : {key}={}", level.as_str().map_or_else(|| level.to_string(), str::to_owned)));
             };
-            for slot in self.permissions.iter_mut().filter(|(k, _)| *k == PERMISSIONS[key_at]) {
-                slot.1 = LEVELS[level_at];
+            for slot in self.permissions.iter_mut().filter(|(k, _)| k == PERMISSIONS[key_at]) {
+                slot.1 = LEVELS[level_at].to_owned();
             }
         }
         self.version += 1;
@@ -822,16 +970,57 @@ mod tests {
     }
 
     #[test]
-    fn hote_silencieux_la_main_passe_au_plus_present() {
-        let t = 1000.0;
-        // Hôte muet depuis 200 s ; le membre 3 s'est signalé plus récemment que le 2 : il prend la main, l'hôte part.
-        let mut all = vec![party(1, vec![member(1, t - 200.0), member(2, t - 10.0), member(3, t - 2.0)])];
+    fn personne_n_est_ejecte_en_quittant_l_ecran() {
+        let t = now();
+        let mut all = vec![party(1, vec![member(1, t - 600.0), member(2, t - 90.0), member(3, t - 2.0)])];
         cleanup(&mut all, t);
-        assert_eq!((all[0].host_user_id, all[0].members.len(), all[0].version), (3, 2, 1));
-        // Plus personne d'autre : la session disparaît. Un invité muet depuis plus de 30 s n'est plus compté.
-        let mut all = vec![party(1, vec![member(1, t - 200.0), member(2, t - 40.0)])];
+        assert_eq!((all[0].host_user_id, all[0].members.len()), (1, 3));
+        assert_eq!(all[0].skip_needed(), 1); // seul le 3 est présent
+        assert!(all[0].may(3, "pause")); // hôte parti depuis plus de 2 min
+        let mut all = vec![party(1, vec![member(1, t - GONE - 1.0), member(2, t - 5.0)])];
         cleanup(&mut all, t);
-        assert!(all.is_empty());
+        assert_eq!((all[0].host_user_id, all[0].members.len()), (2, 1));
+    }
+
+    #[test]
+    fn le_serveur_passe_pour_tout_le_monde() {
+        let t = now();
+        let track = |i: i64| json!({"source": "deezer", "source_id": i.to_string(), "duration_seconds": 100});
+        let mut p = party(1, vec![member(1, t), member(2, t)]);
+        let from = |seq| Publisher { upcoming: Some(vec![track(2), track(3)]), seq: Some(seq), ..Default::default() };
+        p.set_state(1, Some(track(1)), 0.0, false, t, from(0)).unwrap();
+        p.vote_skip(2).unwrap();
+        assert_eq!((p.track.clone().unwrap()["source_id"].clone(), p.seq), (json!("2"), 1));
+        // L'envoi de l'hôte parti avant le saut ne revient pas en arrière.
+        p.set_state(1, Some(track(1)), 50.0, false, t, from(0)).unwrap();
+        assert_eq!(p.track.as_ref().unwrap()["source_id"], "2");
+        p.set_moderator(1, 2, true).unwrap();
+        p.command(2, "previous").unwrap();
+        assert_eq!(p.track.as_ref().unwrap()["source_id"], "1");
+        // Hôte absent : à la fin du titre, la suite démarre seule.
+        p.member_mut(1).unwrap().last_seen = t - 60.0;
+        p.tick(t + 102.0);
+        assert_eq!(p.track.as_ref().unwrap()["source_id"], "2");
+        // Un second appareil ne reprend la main que s'il le demande.
+        let other = |take| Publisher { device: Some("b".into()), take, seq: Some(p.seq), ..Default::default() };
+        let (first, second) = (Publisher { device: Some("a".into()), ..Default::default() }, other(false));
+        let third = other(true);
+        p.set_state(1, Some(track(5)), 0.0, false, t, first).unwrap();
+        p.set_state(1, Some(track(6)), 0.0, false, t, second).unwrap();
+        assert_eq!(p.track.as_ref().unwrap()["source_id"], "5");
+        p.set_state(1, Some(track(6)), 0.0, false, t, third).unwrap();
+        assert_eq!(p.track.as_ref().unwrap()["source_id"], "6");
+    }
+
+    #[test]
+    fn une_session_survit_au_redemarrage_et_le_chat_est_limite() {
+        let parties = Parties::default();
+        let code = parties.create(1, "Hote", None, None)["code"].as_str().unwrap().to_owned();
+        parties.with(&code, |p, _| (0..5).try_for_each(|i| p.say(1, &format!("m{i}")))).unwrap();
+        assert_eq!(parties.with(&code, |p, _| p.say(1, "trop")).unwrap_err().0, 429);
+        let again = Parties::default();
+        again.restore(&parties.dump());
+        assert_eq!(again.with(&code, |p, t| Ok(p.view(1, t)["messages"].as_array().unwrap().len())).unwrap(), 5);
     }
 
     #[test]

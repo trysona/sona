@@ -34,6 +34,7 @@ mod limits;
 mod links;
 mod media;
 mod party;
+mod station;
 mod musicbrainz;
 mod models;
 mod playback;
@@ -135,6 +136,9 @@ async fn main() -> anyhow::Result<()> {
         lyrics,
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
+    // Sessions et stations : reprise après redémarrage, puis sauvegarde et répertoire.
+    routes::station_restore(&state).await;
+    tokio::spawn(routes::station_task(state.clone()));
     // Une session YouTube morte se voit au démarrage plutôt qu'au premier téléchargement raté.
     youtube_session::schedule_check(&state, "démarrage");
     tasks::spawn_all(&state);

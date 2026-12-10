@@ -24,6 +24,8 @@ mod moments;
 mod lyrics;
 mod plays;
 mod party;
+mod station;
+pub use station::{restore as station_restore, run as station_task};
 mod playlist_import;
 mod playlists;
 mod public;
@@ -80,6 +82,7 @@ pub fn router() -> Router<AppState> {
         .merge(lyrics::routes())
         .merge(moments::routes())
         .merge(party::routes())
+        .merge(station::routes())
         .merge(playlist_import::routes())
         .merge(playlists::routes())
         .merge(plays::routes())

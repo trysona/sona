@@ -160,7 +160,8 @@ final class ConnectManager: ObservableObject {
                 }
                 RemoteFlag.shared.update(!playing && self.remoteTarget != nil)
                 // Lecture/pause ici : les autres appareils le savent tout de suite.
-                if playing, Date() > self.remoteStartUntil { self.claimPending = true }
+                // Suivre une session ou une station n'est pas un transfert : mes autres appareils continuent.
+                if playing, Date() > self.remoteStartUntil, !PlayerManager.shared.followsParty { self.claimPending = true }
                 self.syncSoon()
             }
             .store(in: &cancellables)
