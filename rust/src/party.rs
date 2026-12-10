@@ -353,6 +353,8 @@ pub struct Publisher {
     /// La personne reprend la main depuis cet appareil.
     #[serde(default)]
     pub take: bool,
+    /// Heure du serveur (estimée par l'appareil) à laquelle la position a été lue : le trajet ne retarde pas les autres.
+    pub at: Option<f64>,
 }
 
 #[derive(Default)]
@@ -649,7 +651,8 @@ impl Party {
         self.track = track;
         self.paused = paused;
         self.paused_position = position.max(0.0);
-        self.anchor = if paused { None } else { Some(t - position.max(0.0)) };
+        let read_at = from.at.filter(|at| (-1.0..=5.0).contains(&(t - at))).unwrap_or(t);
+        self.anchor = if paused { None } else { Some(read_at - position.max(0.0)) };
         self.version += 1;
         Ok(())
     }
@@ -1021,6 +1024,19 @@ mod tests {
         let again = Parties::default();
         again.restore(&parties.dump());
         assert_eq!(again.with(&code, |p, t| Ok(p.view(1, t)["messages"].as_array().unwrap().len())).unwrap(), 5);
+    }
+
+    #[test]
+    fn le_trajet_de_l_hote_ne_retarde_personne() {
+        let t = now();
+        let mut p = party(1, vec![member(1, t)]);
+        let track = json!({"source": "deezer", "source_id": "1"});
+        let sent = |at| Publisher { at: Some(at), ..Default::default() };
+        p.set_state(1, Some(track.clone()), 10.0, false, t, sent(t - 2.0)).unwrap();
+        assert!((p.position(t) - 12.0).abs() < 1e-6);
+        // Une heure fantaisiste est ignorée.
+        p.set_state(1, Some(track), 10.0, false, t, sent(t - 600.0)).unwrap();
+        assert!((p.position(t) - 10.0).abs() < 1e-6);
     }
 
     #[test]
