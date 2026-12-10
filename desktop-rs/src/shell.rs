@@ -318,13 +318,23 @@ pub fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         "deviceName": device_name(app),
         "dark": true,
     });
-    let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    // Premier démarrage après l'app Electron : sa session et ses réglages sont repris avant que la page se lance.
+    let old_storage = (crate::released(app) && !state.settings.bool("storageImported"))
+        .then(|| crate::legacy::read(&crate::data_dir(app).join("Local Storage").join("leveldb")))
+        .filter(|values| !values.is_empty());
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+    if let Some(values) = old_storage {
+        builder = builder.initialization_script(crate::legacy::script(&values));
+    }
+    let win = builder
         .title("Sona")
         .inner_size(1320.0, 860.0)
         .center()
         .decorations(false)
         .shadow(true)
         .visible(false)
+        // Le fond de Sona avant que la page soit peinte, au lieu d'un éclair blanc.
+        .background_color(tauri::window::Color(11, 11, 16, 255))
         .use_https_scheme(true)
         .additional_browser_args(&browser_args())
         .initialization_script(BRIDGE.replace("__INFO__", &info.to_string()))

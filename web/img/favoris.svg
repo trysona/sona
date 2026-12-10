@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="62 87 876 876" width="1000" height="1000">
+<!-- Pochette de « Titres favoris » : un cœur au repos qui bat doucement, la marque de Sona découpée dedans ; à chaque battement, son contour s'éloigne. -->
+<style>
+  .bat, .echo { transform-origin: 500px 500px; }
+  .echo { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .e1 { transform: scale(1.2); opacity: .13; }
+  .e2 { transform: scale(1.44); opacity: .06; }
+  .bat { animation: bat 3.4s ease-in-out infinite; }
+  .echo { animation: echo 3.4s cubic-bezier(.2,.6,.35,1) infinite backwards; }
+  .e2 { animation-delay: .5s; }
+  @keyframes bat { 0%, 32%, 100% { transform: scale(1); } 8% { transform: scale(1.045); } 16% { transform: scale(.995); } 23% { transform: scale(1.025); } }
+  @keyframes echo { 0% { transform: scale(1); opacity: 0; } 12% { opacity: .34; } 85%, 100% { transform: scale(1.62); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .bat, .echo { animation: none; } }
+</style>
+<defs>
+  <radialGradient id="jour" cx=".5" cy=".1" r=".95"><stop offset="0" stop-color="#2e2e35"/><stop offset=".55" stop-color="#17171b"/><stop offset="1" stop-color="#0b0b0d"/></radialGradient>
+  <linearGradient id="argent" x1=".25" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#bfbec8"/></linearGradient>
+  <path id="coeur" d="M500 756C481 743 250 613 250 446C250 358 314 298 390 298C440 298 480 325 500 364C520 325 560 298 610 298C686 298 750 358 750 446C750 613 519 743 500 756Z"/>
+</defs>
+<rect width="1000" height="1000" fill="url(#jour)"/>
+<use class="echo e1" xlink:href="#coeur"/>
+<use class="echo e2" xlink:href="#coeur"/>
+<g class="bat">
+  <use xlink:href="#coeur" fill="url(#argent)"/>
+  <g transform="translate(500 495) scale(1.28) translate(-200 -200)">
+    <path fill="#141418" d="M271.23,120.00 L133.00,120.00 A15.00,15.00 0 0 0 118.00,135.00 L118.00,146.83 A15.00,15.00 0 0 0 121.19,156.07 L173.56,222.99 A13.00,13.00 0 0 1 163.32,244.00 L133.00,244.00 A15.00,15.00 0 0 0 118.00,259.00 L118.00,265.00 A15.00,15.00 0 0 0 133.00,280.00 L260.23,280.00 A15.00,15.00 0 0 0 274.25,259.66 L269.52,247.24 A212.16,212.16 0 0 0 237.99,191.57 L226.56,177.04 A13.00,13.00 0 0 1 236.77,156.00 L259.97,156.00 A15.00,15.00 0 0 0 272.45,149.32 L280.48,137.28 A11.11,11.11 0 0 0 271.23,120.00 Z"/>
+  </g>
+</g>
+</svg>

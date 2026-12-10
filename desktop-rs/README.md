@@ -1,6 +1,6 @@
 # Sona pour Windows, en Rust (Tauri)
 
-Remplacera `desktop/` (Electron). L'interface reste `web/`, sans modification : seul le programme autour change.
+A remplacé `desktop/` (Electron). L'interface reste `web/`, sans modification : seul le programme autour change.
 Ce que fait l'appli : voir `desktop/README.md`.
 
 ```powershell
@@ -28,6 +28,7 @@ Avec `--features inspect` : `SONA_CDP_PORT` ouvre l'inspection de la page, `SONA
 | `src/win.rs`, `src/wallpaper.rs` | Appels directs à Windows (plus de scripts PowerShell) |
 | `src/remote.rs`, `src/discord.rs` | Plugin Stream Deck, statut Discord |
 | `src/iphone.rs`, `src/updater.rs` | Onglet iPhone (pilote `desktop/iphone`), mises à jour |
+| `src/legacy.rs` | Reprise du stockage de l'app Electron |
 
 ## Installateur et reprise
 
@@ -36,5 +37,8 @@ Avec `--features inspect` : `SONA_CDP_PORT` ouvre l'inspection de la page, `SONA
 quand c'est une mise à jour (`/S --force-run`, la commande que l'ancienne appli sait déjà envoyer).
 `--features embed_iphone` embarque le module iPhone (compilé avant dans `desktop/iphone`) : installateur et version portable l'ont.
 
-Fabrication et publication : `.github/workflows/windows-rust.yml`. Rien n'est publié tant que la variable du dépôt
-`WINDOWS_RUST_PUBLIE` n'est pas « oui » ; à ce moment-là, supprimer `windows.yml` (même version « windows »).
+Au premier démarrage, la session et les préférences de l'app Electron (son localStorage) sont reprises (`src/legacy.rs`) ;
+les titres téléchargés hors ligne sont à retélécharger.
+
+Fabrication et publication : `.github/workflows/windows-rust.yml`, à chaque fusion sur `master` tant que la variable du
+dépôt `WINDOWS_RUST_PUBLIE` vaut « oui ».

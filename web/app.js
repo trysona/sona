@@ -1076,7 +1076,7 @@ function trackTable(tracks, name, { numbers = true, showAlbum = true, ctx = null
       <span class="d">${offlineHas(t) ? `<span class="dl-mark" title="Disponible hors ligne">${icons.download}</span>` : ""}${t.duration_seconds ? fmt(t.duration_seconds) : ""}</span>
       <span class="acts">
         <button data-act="next" title="Lire ensuite">${icons.nextUp}</button>
-        <button data-act="like" class="${liked ? "liked" : ""}" title="${liked ? "Dans ta bibliothèque" : "Ajouter à la bibliothèque"}">${liked ? icons.heartFill : icons.heart}</button>
+        <button data-act="like" class="${liked ? "liked" : ""}" title="${liked ? "Dans tes favoris" : "Ajouter aux favoris"}">${liked ? icons.heartFill : icons.heart}</button>
         <button data-act="more" title="Plus d'options">${icons.more}</button>
       </span></div>`;
   }).join("")}</div>`;
@@ -1206,9 +1206,10 @@ async function viewHome() {
       play: register(m.tracks, m.title),
     })), { kind: "large" }),
     shelf("Écoutés récemment", songs("recent"), { more: `<a class="more" href="#/recent">Tout voir</a>` }),
-    shelf("Tes playlists", mine.map((p) => card({
+    // Compte tout neuf : ni favoris ni playlists, l'accueil garde son message de bienvenue.
+    shelf("Tes playlists", mine.length || state.liked.size ? [favoritesCard(state.liked.size), ...mine.map((p) => card({
       href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name, subtitle: plural(p.track_count, "titre"),
-    }))),
+    }))] : []),
     shelf("Nouvelles sorties", releases.map((r) => card({
       href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
     }))),
@@ -2286,6 +2287,7 @@ const VISIBILITY = {
 };
 
 async function viewUserPlaylist(id) {
+  if (id === FAVORITES.id) return viewFavorites();
   $("#content").innerHTML = skeleton("");
   const p = await api(`/me/playlists/${encodeURIComponent(id)}`);
   const entries = p.entries || [];
@@ -2389,7 +2391,34 @@ async function viewMix(id) {
     + trackTable(mix.tracks, mix.title));
 }
 
-const LIB_KINDS = [["playlists", "Playlists", "list"], ["tracks", "Titres", "note"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
+const LIB_KINDS = [["playlists", "Playlists", "list"], ["albums", "Albums", "disc"], ["artists", "Artistes", "mic"], ["files", "Mes fichiers", "share"], ["downloads", "Téléchargés", "download"]];
+
+// « Titres favoris » : la playlist automatique des cœurs, toujours en tête des playlists.
+// La pochette bat : dans le menu et les épingles, sa version fixe (thumb).
+const FAVORITES = { id: "favoris", name: "Titres favoris", cover_url: "img/favoris.svg", thumb: "img/favoris-mini.svg" };
+const favoritesCard = (count) => card({ href: `#/playlist/${FAVORITES.id}`, cover: FAVORITES.cover_url, title: FAVORITES.name, subtitle: plural(count, "titre") });
+
+/** Les titres aimés, du serveur. Un échec remonte : il ne doit pas éteindre les cœurs déjà affichés. */
+async function favoriteTracks() {
+  const data = await api("/library/track?limit=500");
+  const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
+  state.liked = new Set(tracks.map(trackKey));
+  return tracks;
+}
+
+async function viewFavorites() {
+  $("#content").innerHTML = skeleton("");
+  const tracks = await favoriteTracks();
+  const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
+  const noun = "tes favoris";
+  setTimeout(() => bindPageSearch({ tracks, name: FAVORITES.name, opts: {}, noun }));
+  return page(hero({
+    cover: FAVORITES.cover_url, kind: "Playlist automatique", title: FAVORITES.name,
+    info: [plural(tracks.length, "titre"), total ? minutesLabel(total / 60) : ""].filter(Boolean).join(" · "),
+    list: tracks.length ? register(tracks, FAVORITES.name) : "",
+  }) + pageSearchBar({ show: tracks.length > 5, noun })
+    + `<div id="pl-tracks">${tracks.length ? trackTable(tracks, FAVORITES.name) : empty(icons.heart, "Aucun favori pour l'instant", "Touche le cœur d'un titre : il arrive ici tout seul.")}</div>`);
+}
 
 /** « Mes fichiers » : ses propres audios, vérifiés par le serveur, écoutables par soi seul. */
 async function myFiles() {
@@ -2450,7 +2479,8 @@ async function viewLibrary(kind) {
   setTimeout(showTab, 400);
   let body = "";
   if (kind === "playlists") {
-    const [playlists, smart] = await Promise.all([api("/me/playlists").catch(() => []), api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => [])]);
+    const [playlists, smart, favorites] = await Promise.all([api("/me/playlists").catch(() => []), api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => []),
+      favoriteTracks().then((t) => t.length, () => state.liked.size)]);
     state.playlists = playlists;
     state.smart = smart;
     renderSidebarLists();
@@ -2465,20 +2495,14 @@ async function viewLibrary(kind) {
     body = `<div class="pill-row"><button class="btn" data-new-pl>${icons.plus} Nouvelle</button><button class="btn ghost" data-import-pl>${icons.download} Importer</button></div>
       ${shelf("Faites pour toi", smart.map((s) => card({ href: `#/smart/${s.id}`, covers: s.covers, cover: s.covers[0], title: s.title, subtitle: plural(s.count, "titre") })))}
       <section class="section"><div class="section-head"><h2>Tes playlists</h2></div>
-      ${playlists.length ? `<div class="grid">${playlists.map((p) => {
+      <div class="grid">${favoritesCard(favorites)}${playlists.map((p) => {
         const importing = p.import_status === "importing";
         return card({
           href: `#/playlist/${p.id}`, cover: p.cover_url || (p.covers || [])[0], covers: p.cover_url ? null : p.covers, title: p.name,
           subtitle: importing ? `Import… ${p.import_done}/${p.import_total ?? "?"}` : p.import_status === "failed" ? "Import impossible" : `${plural(p.track_count, "titre")}${p.is_owner === false ? ` · ${p.owner_name}` : ""}`,
         });
-      }).join("")}</div>` : empty(icons.note, "Aucune playlist", "Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.")}</section>`;
-  } else if (kind === "tracks") {
-    const data = await api("/library/track?limit=500").catch(() => ({ items: [] }));
-    const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
-    state.liked = new Set(tracks.map(trackKey));
-    const list = register(tracks, "Tes titres");
-    body = tracks.length ? `<p class="page-sub">${plural(tracks.length, "titre")}</p><div class="pill-row"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button></div>${trackTable(tracks, "Tes titres")}`
-      : empty(icons.heart, "Rien ici pour l'instant", "Ajoute des titres avec le cœur, ici ou dans l'app.");
+      }).join("")}</div>
+      ${playlists.length ? "" : `<p class="muted">Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music, Deezer, YouTube ou SoundCloud.</p>`}</section>`;
   } else if (kind === "files") {
     body = await myFiles();
   } else if (kind === "downloads") {
@@ -3072,11 +3096,11 @@ async function toggleLike(t, button) {
     if (liked) {
       await api(`/library/track/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}`, { method: "DELETE" });
       state.liked.delete(key);
-      toast("Retiré de ta bibliothèque");
+      toast("Retiré de tes favoris");
     } else {
       await api("/library/track", { method: "POST", body: JSON.stringify({ source: t.source, source_id: t.source_id }) });
       state.liked.add(key);
-      toast("Ajouté à ta bibliothèque");
+      toast("Ajouté à tes favoris");
     }
   } catch (e) { toast(e.message); return; }
   if (button) { button.classList.toggle("liked", !liked); button.innerHTML = !liked ? icons.heartFill : icons.heart; }
@@ -3356,6 +3380,7 @@ function openNowPlaying(tab, toggleIfSame) {
 
 function closeNowPlaying() {
   state.npOpen = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
   document.body.classList.remove("np-open");
@@ -3375,10 +3400,9 @@ function closeNowPlaying() {
 const livingBg = (() => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const bins = new Uint8Array(256);
-  let gl = null, canvas = null, texA = null, texB = null;
+  let main = null, canvas = null, palette = null, mini = null;
   let raf = 0, lastFrame = 0, fadeStart = 0, key = "", energy = 0;
-  let hasColors = false, kickUntil = 0;
-  const born = performance.now();
+  let shown = "", kickUntil = 0, drawn = 0, time = 0, flow = 0;
 
   const VERT = "attribute vec2 p; varying vec2 uv; void main() { uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }";
   // Tout ce que partagent les fonds : la palette de la pochette (grille 4 × 4 de
@@ -3392,7 +3416,7 @@ const livingBg = (() => {
     #endif
     varying vec2 uv;
     uniform sampler2D a, b;
-    uniform float t, energy, mixv;
+    uniform float t, flow, energy, mixv;
     uniform vec2 res;
     // Grille 4 × 4 lissée : interpolation douce entre cases (le filtrage
     // linéaire de la texture fait le reste).
@@ -3405,7 +3429,8 @@ const livingBg = (() => {
     }
     // Couleur de la pochette à un endroit de la grille (en haut : y = 0).
     vec3 pal(vec2 p) { return mix(grid(b, p), grid(a, p), mixv); }
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    // Sans sinus : après quelques minutes, l'ancien hasard perdait sa précision et dessinait des blocs.
+    float hash(vec2 p) { vec3 q = fract(vec3(mod(p, 289.).xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float noise(vec2 p) {
       vec2 i = floor(p), f = fract(p);
       f = f * f * (3. - 2. * f);
@@ -3456,43 +3481,44 @@ const livingBg = (() => {
         }
         gl_FragColor = finish(c);
       }` },
-    // Liquide : un bruit déformé sur lui-même, comme de l'encre dans l'eau.
+    // Liquide : un bruit déformé sur lui-même, comme de l'encre dans l'eau. Quatre couleurs prises aux
+    // quatre coins de la pochette : sans elles, tout vire à la teinte dominante.
     liquid: { div: 3, src: `
       void main() {
         float asp = res.x / res.y;
-        vec2 q = vec2(uv.x * asp, uv.y) * 1.5;
-        float tt = t * .055 + energy * .15;
-        vec2 w = vec2(fbm(q + tt), fbm(q + vec2(5.2, 1.3) - tt));
-        vec2 r = vec2(fbm(q + 3. * w + vec2(1.7, 9.2) + tt * 1.5), fbm(q + 3. * w + vec2(8.3, 2.8) - tt * 1.2));
-        float f = fbm(q + 3. * r);
-        vec3 c = pal(vec2(f * 1.15, clamp(length(w) * .9, 0., 1.)));
-        c = mix(c, pal(vec2(.8, f)), smoothstep(.4, .9, length(r)) * .5);
-        c *= .30 + 1.25 * f * f + .22 * energy;
-        gl_FragColor = finish(pow(c, vec3(.88)) * 1.2);
+        vec2 q = vec2(uv.x * asp, uv.y) * 1.35;
+        float tt = flow * .045;
+        vec2 w = vec2(fbm(q + vec2(0., tt)), fbm(q + vec2(5.2, 1.3) - tt));
+        vec2 r = vec2(fbm(q + 2.6 * w + vec2(1.7, 9.2) + tt * 1.4), fbm(q + 2.6 * w + vec2(8.3, 2.8) - tt));
+        float f = fbm(q + 2.8 * r);
+        vec3 c = mix(pal(vec2(.1, .1)), pal(vec2(.9, .2)), smoothstep(.3, .66, f));
+        c = mix(c, pal(vec2(.15, .9)), smoothstep(.4, .72, w.x));
+        c = mix(c, pal(vec2(.85, .85)), smoothstep(.46, .76, r.y));
+        // Les plis : de l'ombre dans les creux, un fil de lumière sur les crêtes.
+        c *= .42 + 1.15 * smoothstep(.22, .8, f);
+        c += pow(1. - abs(sin((f + r.x) * 8.)), 7.) * .09 * (1. + energy);
+        gl_FragColor = finish(c * (1.08 + .18 * energy));
       }` },
-    // Orbes : de grosses gouttes de lumière fusionnent en dérivant ; elles gonflent sur les basses.
+    // Orbes : de grosses bulles de lumière qui dérivent et se recouvrent ; elles gonflent sur les basses.
     orbs: { div: 2, src: `
       void main() {
         float asp = res.x / res.y;
         vec2 q = (uv - .5) * vec2(asp, 1.);
-        float field = 0.;
-        vec3 acc = vec3(0.);
-        for (int i = 0; i < 6; i++) {
+        vec3 c = pal(vec2(.5, .95)) * .2;
+        for (int i = 0; i < 7; i++) {
           float fi = float(i);
-          vec2 c0 = vec2(sin(t * (.13 + fi * .04) + fi * 1.7) * .52 * asp, cos(t * (.11 + fi * .05) + fi * 2.3) * .36);
-          float rad = .12 + .04 * sin(t * .3 + fi) + .07 * energy;
-          float d = length(q - c0);
-          float f = rad * rad / (d * d + .002);
-          field += f;
-          acc += f * pal(vec2(fi / 6. + .06, .25 + .5 * fract(fi * .37)));
+          vec2 o = vec2(sin(t * (.09 + fi * .021) + fi * 1.9) * .40 * asp, cos(t * (.07 + fi * .026) + fi * 2.7) * .34);
+          float rad = .17 + .07 * hash(vec2(fi, 3.)) + .05 * energy + .015 * sin(t * .4 + fi);
+          float d = length(q - o) / rad;
+          vec3 col = pal(vec2(fract(fi * .31 + .08), fract(fi * .57 + .1)));
+          // Cœur plein, bord fondu, halo, et un reflet en haut à gauche.
+          c = mix(c, col * 1.3, smoothstep(1.3, .45, d) * .78);
+          c += col * exp(-d * d * .9) * .13;
+          c += vec3(smoothstep(.6, 0., length(q - o - rad * vec2(-.33, .33)) / rad) * .09);
         }
-        vec3 blob = acc / max(field, .001) * 1.7;
-        float m = smoothstep(.5, 1.3, field);
-        vec3 bg = pal(vec2(.5, .95)) * .22;
-        vec3 c = mix(bg, blob, m) + acc * .07;
         gl_FragColor = finish(c);
       }` },
-    // Ondes : des cercles qui partent du centre, un battement à chaque basse, et une seconde source qui se promène.
+    // Ondes : des cercles qui partent du centre et d'une seconde source qui se promène ; les basses les poussent.
     ripples: { div: 2, src: `
       void main() {
         float asp = res.x / res.y;
@@ -3500,78 +3526,46 @@ const livingBg = (() => {
         float d = length(q);
         vec2 s2 = vec2(.42 * sin(t * .2) * asp, .22 * cos(t * .17));
         float d2 = length(q - s2);
-        float h = sin(d * 22. - t * 1.6 - energy * 5.) * exp(-d * 2.4)
-                + .8 * sin(d2 * 30. - t * 1.1) * .5 * exp(-d2 * 3.);
-        vec3 base = pal(vec2(uv.x, 1. - uv.y) + .04 * h);
-        vec3 c = base * 1.25 * (.45 + .9 * h * (.6 + energy)) + pal(vec2(.7, .3)) * pow(max(h, 0.), 2.) * 1.1;
+        float h = sin(d * 20. - flow * 1.7) * exp(-d * 1.7) + .5 * sin(d2 * 27. - flow * 1.2) * exp(-d2 * 2.6);
+        // Les creux restent colorés : ils tombaient au noir et trouaient le milieu de l'écran.
+        vec3 base = pal(vec2(uv.x, 1. - uv.y) + .05 * h);
+        vec3 c = base * (.82 + .34 * h) + pal(vec2(.2, .15)) * pow(max(h, 0.), 3.) * (.45 + .5 * energy);
         gl_FragColor = finish(c);
       }` },
-    // Étoiles : trois plans de poussière d'étoiles qui défilent et scintillent, plus vite sur les basses.
+    // Étoiles : trois plans de poussière qui défilent et scintillent devant une nébuleuse, plus vite sur les basses.
     stars: { div: 1, src: `
       void main() {
         float asp = res.x / res.y;
         vec2 p = vec2(uv.x * asp, uv.y);
-        vec3 c = pal(vec2(.5, .9 - .5 * uv.y)) * .32;
+        vec3 c = pal(vec2(.5, .9 - .5 * uv.y)) * .2;
+        float neb = fbm(p * 1.7 + vec2(t * .012, 0.));
+        c += pal(vec2(neb, uv.y)) * smoothstep(.4, .82, neb) * .42;
         for (int l = 0; l < 3; l++) {
           float fl = float(l);
-          float s = 16. + fl * 13.;
-          vec2 g = p * s + vec2(t * (.35 + .22 * fl) * (1. + energy * 1.5), fl * 7.3);
+          float s = 9. + fl * 11.;
+          vec2 g = p * s + vec2(flow * (.12 + .11 * fl), fl * 7.3);
           vec2 cell = floor(g);
           vec2 f = fract(g) - .5;
           float h = hash(cell + fl * 17.);
-          vec2 off = (vec2(hash(cell + 3.1), hash(cell + 7.7)) - .5) * .7;
+          vec2 off = (vec2(hash(cell + 3.1), hash(cell + 7.7)) - .5) * .6;
           float dd = length(f - off);
-          float tw = .55 + .45 * sin(t * (1. + h * 3.) + h * 40.);
-          float star = smoothstep(.10 + .04 * fl, .0, dd) * step(.62, h) * tw;
-          c += star * mix(vec3(1.), pal(vec2(h, .4 + h * .3)), .6) * (1.1 + energy);
+          float lit = step(.68, h) * (.6 + .4 * sin(t * (1. + h * 3.) + h * 40.));
+          float glow = smoothstep(.075 - .012 * fl, 0., dd) + exp(-dd * (12. + 3. * fl)) * (.5 - .12 * fl);
+          c += glow * lit * mix(vec3(1.), pal(vec2(h, .4 + h * .3)), .55) * (1. + .8 * energy);
         }
         gl_FragColor = finish(c);
       }` },
   };
-  const programs = {};
-  let current = "";
   const npShaderKey = () => (typeof npShader === "function" ? npShader() : "mesh");
 
-  function compile(key) {
-    const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const prog = gl.createProgram();
-    gl.bindAttribLocation(prog, 0, "p");
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, PRELUDE + SHADERS[key].src));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-    const loc = {};
-    for (const name of ["a", "b", "t", "energy", "mixv", "res"]) loc[name] = gl.getUniformLocation(prog, name);
-    return { prog, loc };
-  }
-
-  /** Active le fond choisi (compilé au premier usage). Un fond que la carte graphique refuse retombe sur le maillage. */
-  function useShader(key) {
-    if (!SHADERS[key]) key = "mesh";
-    if (!programs[key]) programs[key] = compile(key) || { failed: true };
-    if (programs[key].failed) {
-      if (key === "mesh") return false;
-      return useShader("mesh");
-    }
-    const entry = programs[key];
-    gl.useProgram(entry.prog);
-    gl.uniform1i(entry.loc.a, 0);
-    gl.uniform1i(entry.loc.b, 1);
-    current = key;
-    return true;
-  }
-
-  function init() {
-    canvas = document.createElement("canvas");
-    canvas.className = "np-gl";
-    canvas.setAttribute("aria-hidden", "true");
-    gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" });
-    if (!gl) return false;
+  /** Un moteur de dessin sur un canevas : le lecteur en a un, les aperçus du menu un autre. */
+  function engine(target) {
+    const gl = target.getContext("webgl", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" });
+    if (!gl) return null;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    if (!useShader(npShaderKey())) { gl = null; return false; }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     const texture = () => {
       const tex = gl.createTexture();
@@ -3579,19 +3573,72 @@ const livingBg = (() => {
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       return tex;
     };
-    texA = texture();
-    texB = texture();
-    canvas.addEventListener("webglcontextlost", (e) => {
-      e.preventDefault(); stop(); canvas.remove(); gl = null; canvas = null; key = ""; hasColors = false;
-      for (const k of Object.keys(programs)) delete programs[k];
-      current = "";
-    });
-    return true;
+    let texA = texture(), texB = texture();
+    const upload = (tex, rgb) => {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 4, 4, 0, gl.RGB, gl.UNSIGNED_BYTE, rgb);
+    };
+    const compile = (name) => {
+      const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      const prog = gl.createProgram();
+      gl.bindAttribLocation(prog, 0, "p");
+      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, PRELUDE + SHADERS[name].src));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+      const loc = {};
+      for (const u of ["a", "b", "t", "flow", "energy", "mixv", "res"]) loc[u] = gl.getUniformLocation(prog, u);
+      return { prog, loc };
+    };
+    const programs = {};
+    /** Compilé au premier usage ; un fond que la carte graphique refuse retombe sur le maillage. */
+    const program = (name) => {
+      if (!SHADERS[name]) name = "mesh";
+      programs[name] ||= compile(name) || { failed: true };
+      if (!programs[name].failed) return programs[name];
+      return name === "mesh" ? null : program("mesh");
+    };
+    return {
+      /** Nouvelle pochette : l'ancienne palette reste pour le fondu (sauf au premier affichage). */
+      colors(rgb, first) {
+        [texA, texB] = [texB, texA];
+        upload(texA, rgb);
+        if (first) upload(texB, rgb);
+      },
+      draw(name, w, h, { t, flow, energy = 0, mixv = 1 }) {
+        const entry = program(name);
+        if (!entry) return false;
+        if (target.width !== w || target.height !== h) { target.width = w; target.height = h; }
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(entry.prog);
+        const { loc } = entry;
+        gl.uniform1i(loc.a, 0);
+        gl.uniform1i(loc.b, 1);
+        gl.uniform1f(loc.t, t);
+        gl.uniform1f(loc.flow, flow);
+        gl.uniform1f(loc.energy, energy);
+        gl.uniform1f(loc.mixv, mixv);
+        gl.uniform2f(loc.res, w, h);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texA);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texB);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        return true;
+      },
+    };
   }
 
-  function upload(tex, rgb) {
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 4, 4, 0, gl.RGB, gl.UNSIGNED_BYTE, rgb);
+  function init() {
+    canvas = document.createElement("canvas");
+    canvas.className = "np-gl";
+    canvas.setAttribute("aria-hidden", "true");
+    main = engine(canvas);
+    if (!main) return false;
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault(); stop(); canvas.remove(); main = null; canvas = null; key = ""; palette = null;
+    });
+    return true;
   }
 
   /** Teinte de la pochette (`--np-tint`, « r, g, b ») : sa couleur la plus vive,
@@ -3669,80 +3716,89 @@ const livingBg = (() => {
   }
 
   function draw(now) {
-    const div = SHADERS[current]?.div || 3;
-    const w = Math.max(64, Math.ceil(canvas.clientWidth / div));
-    const h = Math.max(64, Math.ceil(canvas.clientHeight / div));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
     const still = reduce.matches;
     if (!still) measure();
-    const { loc } = programs[current];
-    gl.uniform1f(loc.t, still ? 0 : (now - born) / 1000);
-    gl.uniform1f(loc.energy, still ? 0 : energy);
-    gl.uniform1f(loc.mixv, still ? 1 : Math.min(1, (now - fadeStart) / 1200));
-    gl.uniform2f(loc.res, w, h);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texA);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, texB);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Une horloge à elle : une pause ne fait pas sauter l'image, et les basses accélèrent le mouvement
+    // sans jamais le faire reculer.
+    const dt = Math.min(0.05, Math.max(0, (now - drawn) / 1000));
+    drawn = now;
+    if (!still) { time += dt; flow += dt * (1 + 2.2 * energy); }
+    const div = SHADERS[shown]?.div || 3;
+    main.draw(shown, Math.max(64, Math.ceil(canvas.clientWidth / div)), Math.max(64, Math.ceil(canvas.clientHeight / div)),
+      { t: time, flow, energy: still ? 0 : energy, mixv: still ? 1 : Math.min(1, (now - fadeStart) / 1200) });
   }
 
-  const running = () => gl && canvas?.isConnected && state.npOpen && !document.hidden && !reduce.matches
+  const live = () => main && canvas?.isConnected && SHADERS[shown] && palette;
+  const running = () => live() && state.npOpen && !document.hidden && !reduce.matches
     && (!audio.paused || performance.now() - fadeStart < 1300 || performance.now() < kickUntil);
   function frame(now) {
     raf = 0;
     if (!running()) return;
-    // 60 images/s au plus, même sur un écran 120 / 144 Hz.
-    if (now - lastFrame >= 15.5) { lastFrame = now; draw(now); }
+    // 60 à 75 images/s au plus, même sur un écran 144 Hz.
+    if (now - lastFrame >= 13) { lastFrame = now; draw(now); }
     raf = requestAnimationFrame(frame);
   }
   function kick() {
-    if (!gl || !canvas?.isConnected) return;
+    if (!live()) return;
     if (reduce.matches) return draw(performance.now());
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  /** Une image au moins, même en pause : lecteur rouvert, fond changé, fenêtre redimensionnée. */
+  function refresh() { kickUntil = Math.max(kickUntil, performance.now() + 150); kick(); }
 
   /** Lecteur plein écran (re)dessiné, titre changé, lecture reprise. */
   function sync() {
     const bg = $("#np .np-bg");
     const t = state.queue[state.index];
     if (!bg || !t || !state.npOpen || look.game) return stop();
-    if (!gl && !init()) return;
+    if (!main && !init()) return;
     if (canvas.parentNode !== bg) bg.append(canvas);
     // Le fond choisi dans le menu « Style immersif » ; « none » : la pochette floue seule.
     const want = npShaderKey();
     $("#np").dataset.shader = want;
-    if (want === "none") { canvas.classList.remove("on"); stop(); return; }
-    if (want !== current) {
-      if (!useShader(want)) return;
-      kickUntil = performance.now() + 1500;
-    }
-    if (hasColors) canvas.classList.add("on");
+    if (want !== shown) { shown = want; kickUntil = performance.now() + 1500; }
     const url = t.cover_url ? big(t.cover_url, 300) : "";
     if (url !== key) {
       key = url;
-      if (!url) { hasColors = false; canvas.classList.remove("on"); return; }
-      extract(url).then((colors) => {
-        if (key !== url || !gl) return;
+      if (!url) palette = null;
+      else extract(url).then((colors) => {
+        if (key !== url || !main) return;
         setTint(colors);
-        if (!colors) { hasColors = false; canvas.classList.remove("on"); return; }
-        const first = !canvas.classList.contains("on");
-        [texA, texB] = [texB, texA];
-        upload(texA, colors);
-        if (first) upload(texB, colors);
-        fadeStart = performance.now();
-        hasColors = true;
-        if (npShaderKey() !== "none") canvas.classList.add("on");
+        if (colors) {
+          main.colors(colors, !palette);
+          fadeStart = performance.now();
+        }
+        palette = colors;
+        canvas.classList.toggle("on", !!colors && npShaderKey() !== "none");
         kick();
       });
     }
-    kick();
+    canvas.classList.toggle("on", !!palette && want !== "none");
+    if (want === "none") return stop();
+    refresh();
+  }
+
+  /** Aperçus du menu : le même dessin en petit, aux couleurs du titre en cours. */
+  function preview(targets, t) {
+    if (!palette) return;
+    if (!mini) {
+      const small = document.createElement("canvas");
+      const draws = engine(small);
+      if (!draws) return;
+      small.addEventListener("webglcontextlost", () => (mini = null));
+      mini = { canvas: small, draws, colors: null };
+    }
+    if (mini.colors !== palette) { mini.draws.colors(palette, true); mini.colors = palette; }
+    for (const target of targets) {
+      if (mini.draws.draw(target.dataset.preview, target.width, target.height, { t, flow: t })) target.getContext("2d").drawImage(mini.canvas, 0, 0);
+    }
   }
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
+  addEventListener("resize", refresh);
   reduce.addEventListener?.("change", kick);
-  return { sync, extract };
+  return { sync, extract, preview };
 })();
 
 // ── Styles immersifs : réservés à l'app Sona pour Windows ───────────────────
@@ -3787,48 +3843,88 @@ const npCinemaOn = () => store.get("sona.npCinema") !== "0";
 
 function npStyleSheet() {
   const locked = !desktop;
-  const wrap = openSheet(`<h2 class="sheet-title">Style immersif</h2>
-    ${locked ? `<p class="np-style-pitch"><b>Disponible dans l'app Sona pour Windows.</b> Treize dispositions plein écran et sept fonds animés en temps réel qui prennent les couleurs de ta pochette et battent avec la musique.
-      <a class="btn" href="${WINDOWS_PAGE}" target="_blank" rel="noopener">${icons.download} Télécharger Sona</a></p>` : ""}
-    <h3 class="np-sec">Disposition <small>V pour changer</small></h3>
-    <div class="np-styles ${locked ? "locked" : ""}">${NP_STYLES.map(([key, name, hint]) => `
-      <button class="np-style-opt ${key === npStyle() ? "on" : ""}" data-np-style="${key}">
-        <span class="np-style-thumb np-style-thumb-${key}"><i></i><i></i><i></i></span>
-        <span class="np-style-text"><b>${esc(name)}</b><small>${esc(hint)}</small></span>
-        ${locked && key !== "classic" ? `<span class="np-style-lock">App Windows</span>` : ""}
-      </button>`).join("")}</div>
-    <h3 class="np-sec">Fond animé <small>B pour changer</small></h3>
-    <div class="np-styles np-shaders ${locked ? "locked" : ""}">${NP_SHADERS.map(([key, name, hint]) => `
-      <button class="np-style-opt ${key === npShader() ? "on" : ""}" data-np-shader="${key}">
-        <span class="np-shader-thumb np-shader-thumb-${key}"><i></i><i></i><i></i></span>
-        <span class="np-style-text"><b>${esc(name)}</b><small>${esc(hint)}</small></span>
-        ${locked && key !== "mesh" ? `<span class="np-style-lock">App Windows</span>` : ""}
-      </button>`).join("")}</div>
-    ${locked ? "" : `<div class="set-group">
-      ${toggleRow("np-cinema", "Mode cinéma", "Les commandes s'effacent après quelques secondes sans bouger la souris.", npCinemaOn())}
-      ${toggleRow("np-reactive", "Fond qui bat au son", "Le fond animé suit les basses de la musique.", sound.reactiveBg)}
-    </div>`}`, { cls: "np-style-sheet" });
-  // La teinte de la pochette en cours colore les aperçus.
+  const t = state.queue[state.index];
+  const card = (kind, free, [key, name, hint]) => `
+    <button class="np-card" data-np-${kind}="${key}" data-hint="${esc(hint)}" aria-pressed="false">
+      <span class="np-view">${kind === "style" || key === "none"
+        ? `<span class="np-mini np-mini-${key}" aria-hidden="true"><i class="bg"></i>${kind === "style" ? `<i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i>` : ""}</span>`
+        : `<span class="np-mini" aria-hidden="true"><i class="bg"></i></span><canvas width="288" height="180" data-preview="${key}" aria-hidden="true"></canvas>`}
+        <span class="np-check">${icons.check}</span></span>
+      <span class="np-name">${esc(name)}${locked && key !== free ? `<small>App Windows</small>` : ""}</span>
+    </button>`;
+  const wrap = openSheet(`
+    <header class="np-panel-head"><h2 class="sheet-title">Style immersif</h2><button class="tbtn" data-np-close aria-label="Fermer">${icons.close}</button></header>
+    <div class="segmented" role="tablist">
+      <button role="tab" data-np-pane="style">Disposition <kbd>V</kbd></button>
+      <button role="tab" data-np-pane="shader">Fond animé <kbd>B</kbd></button>
+    </div>
+    <div class="np-panel-scroll">
+      ${locked ? `<p class="np-style-pitch"><b>Disponible dans l'app Sona pour Windows.</b> Treize dispositions plein écran et sept fonds animés en temps réel qui prennent les couleurs de ta pochette et battent avec la musique.
+        <a class="btn" href="${WINDOWS_PAGE}" target="_blank" rel="noopener">${icons.download} Télécharger Sona</a></p>` : ""}
+      <div class="np-grid ${locked ? "locked" : ""}" data-pane="style">${NP_STYLES.map((s) => card("style", "classic", s)).join("")}</div>
+      <div class="np-grid np-grid-bg ${locked ? "locked" : ""}" data-pane="shader">${NP_SHADERS.map((s) => card("shader", "mesh", s)).join("")}</div>
+    </div>
+    <footer class="np-panel-foot">
+      <p class="np-hint"></p>
+      ${locked ? "" : `${toggleRow("np-cinema", "Mode cinéma", "Les commandes s'effacent quand la souris ne bouge plus.", npCinemaOn())}
+      ${toggleRow("np-reactive", "Fond qui bat au son", "Le fond animé suit les basses.", sound.reactiveBg)}`}
+    </footer>`, { cls: "np-style-sheet" });
+  // La pochette et sa teinte habillent les aperçus.
   const tint = $("#np")?.style.getPropertyValue("--np-tint");
   if (tint) wrap.style.setProperty("--np-tint", tint);
+  if (t?.cover_url) wrap.style.setProperty("--np-cover", `url("${big(t.cover_url, 300).replace(/"/g, "%22")}")`);
+
+  let pane = store.get("sona.npPane") === "shader" ? "shader" : "style";
+  const picked = () => $(`[data-np-${pane}="${pane === "style" ? npStyle() : npShader()}"]`, wrap);
+  const hint = (card) => { $(".np-hint", wrap).textContent = card?.dataset.hint || ""; };
+  const paint = () => {
+    $$("[data-np-pane]", wrap).forEach((b) => { b.classList.toggle("on", b.dataset.npPane === pane); b.setAttribute("aria-selected", b.dataset.npPane === pane); });
+    $$("[data-pane]", wrap).forEach((g) => (g.hidden = g.dataset.pane !== pane));
+    $$(".np-card", wrap).forEach((b) => {
+      const on = b.dataset.npStyle ? b.dataset.npStyle === npStyle() : b.dataset.npShader === npShader();
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    hint(picked());
+  };
+  wrap.paint = paint;
+  paint();
+
+  wrap.addEventListener("pointerover", (e) => { const c = e.target.closest(".np-card"); if (c) hint(c); });
+  wrap.addEventListener("focusin", (e) => { const c = e.target.closest(".np-card"); if (c) hint(c); });
+  $(".np-panel-scroll", wrap).addEventListener("pointerleave", () => hint(picked()));
   wrap.addEventListener("click", (e) => {
+    if (e.target.closest("[data-np-close]")) return wrap.close();
+    const tab = e.target.closest("[data-np-pane]")?.dataset.npPane;
+    if (tab) {
+      pane = tab;
+      store.set("sona.npPane", tab);
+      $(".np-panel-scroll", wrap).scrollTop = 0;
+      return paint();
+    }
     const layout = e.target.closest("[data-np-style]")?.dataset.npStyle;
     const shader = e.target.closest("[data-np-shader]")?.dataset.npShader;
     if (!layout && !shader) return;
     if (locked) { if ((layout && layout !== "classic") || (shader && shader !== "mesh")) toast("Réservé à l'app Sona pour Windows"); return; }
-    if (layout) {
-      store.set("sona.npStyle", layout);
-      $$("[data-np-style]", wrap).forEach((b) => b.classList.toggle("on", b.dataset.npStyle === layout));
-    } else {
-      store.set("sona.npShader", shader);
-      $$("[data-np-shader]", wrap).forEach((b) => b.classList.toggle("on", b.dataset.npShader === shader));
-    }
+    if (layout) store.set("sona.npStyle", layout);
+    else store.set("sona.npShader", shader);
+    paint();
     renderNowPlaying();
   });
   if (!locked) {
     $('[data-setting="np-cinema"]', wrap).onchange = (e) => { store.set("sona.npCinema", e.target.checked ? null : "0"); npCinema.sync(); };
     $('[data-setting="np-reactive"]', wrap).onchange = (e) => setReactiveBg(e.target.checked);
   }
+  // Les fonds s'animent dans leur vignette tant que l'onglet est affiché.
+  const previews = $$("[data-preview]", wrap);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = 0;
+  const animate = (now) => {
+    if (wrap._closed || !wrap.isConnected) return;
+    if (pane === "shader" && now - last > 32) { last = now; livingBg.preview(previews, still ? 6 : now / 1000); }
+    requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
 }
 
 /** Cover Flow : les pochettes de la file autour de celle qui joue (touche une voisine : on y saute). */
@@ -3845,7 +3941,7 @@ function npFlowHtml() {
 function toggleNpFullscreen() {
   try {
     if (document.fullscreenElement) document.exitFullscreen();
-    else $("#np")?.requestFullscreen?.();
+    else document.documentElement.requestFullscreen?.();
   } catch { /* plein écran refusé : le lecteur reste en fenêtre */ }
 }
 
@@ -3854,6 +3950,7 @@ function cycleNpStyle() {
   const next = keys[(keys.indexOf(npStyle()) + 1) % keys.length];
   store.set("sona.npStyle", next);
   renderNowPlaying();
+  $(".np-style-sheet")?.paint?.();
   toast(`Style : ${NP_STYLES.find(([k]) => k === next)[1]}`);
 }
 
@@ -3862,6 +3959,7 @@ function cycleNpShader() {
   const next = keys[(keys.indexOf(npShader()) + 1) % keys.length];
   store.set("sona.npShader", next);
   renderNowPlaying();
+  $(".np-style-sheet")?.paint?.();
   toast(`Fond : ${NP_SHADERS.find(([k]) => k === next)[1]}`);
 }
 
@@ -6470,7 +6568,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     !playing && !waiting && { icon: icons.queue, label: "Ajouter à la file d'attente", run: () => addToQueue(t) },
     waiting && { icon: icons.close, label: "Retirer de la file d'attente", run: () => requeue(false) },
     { icon: icons.plus, label: "Ajouter à une playlist…", run: () => addToPlaylistSheet([t]) },
-    { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque", run: () => toggleLike(t) },
+    { icon: liked ? icons.heartFill : icons.heart, label: liked ? "Retirer des favoris" : "Ajouter aux favoris", run: () => toggleLike(t) },
     "|",
     t.artist_source_id && { icon: icons.user, label: "Aller à l'artiste", run: () => { closeNowPlaying(); go(`#/artist/${artistSrc(t)}/${t.artist_source_id}`); } },
     t.album_source_id && { icon: icons.note, label: "Aller à l'album", run: () => { closeNowPlaying(); go(`#/album/${t.source}/${t.album_source_id}`); } },

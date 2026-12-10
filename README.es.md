@@ -12,7 +12,7 @@ Letras palabra por palabra, tus propios archivos sin pérdida, escucha en grupo 
 
 [![Tests](https://github.com/trysona/sona/actions/workflows/tests.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/tests.yml)
 [![iOS](https://github.com/trysona/sona/actions/workflows/ios.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/ios.yml)
-[![Windows](https://github.com/trysona/sona/actions/workflows/windows.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/windows.yml)
+[![Windows](https://github.com/trysona/sona/actions/workflows/windows-rust.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/windows-rust.yml)
 
 </div>
 

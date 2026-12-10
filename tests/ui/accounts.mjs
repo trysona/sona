@@ -3,6 +3,7 @@
 //   node tests/ui/accounts.mjs          (playwright ou playwright-core installé ; CHROMIUM_PATH facultatif)
 // Sort avec un code non nul au moindre échec ou à la moindre erreur JavaScript.
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { startServer, routeApi } from "./support.mjs";
 
 const require = createRequire(import.meta.url);
@@ -732,10 +733,15 @@ for (const found of [true, false]) {
   const music = { "/me/public-link": { __status: 401, __json: { detail: "non" } }, "/me/playlists": [playlist],
     "/albums/deezer/55": { source: "deezer", source_id: "55", title: "Ipséité", cover_url: "", tracks: [{ source: "deezer", source_id: "1", title: "Un", artist: "Damso" }, { source: "deezer", source_id: "2", title: "Deux", artist: "Damso" }] } };
   const t = await open({ mock: signedIn(), search: "", music });
-  await t.page.addInitScript(() => {
-    const known = { server: "", platform: "win32", openExternal() {}, onDeepLink() {}, onCd() {} };
-    window.sonaDesktop = new Proxy(known, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve({})) });
-  });
+  // Le vrai pont de l'appli Windows en Rust, devant un faux Tauri : ce qu'il bloque ou remplace est essayé aussi.
+  const bridge = readFileSync(new URL("../../desktop-rs/src/bridge.js", import.meta.url), "utf8")
+    .replace('location.host !== "tauri.localhost"', "false").replace("__INFO__", JSON.stringify({ server: "", platform: "win32" }));
+  await t.page.addInitScript(`window.__outputs = ["haut-parleurs", "casque"];
+    window.__TAURI__ = {
+      core: { invoke: (name) => Promise.resolve(name === "desktop_outputs" ? window.__outputs : {}) },
+      event: { listen: (name, run) => { (window.__events ||= {})[name] = run; return Promise.resolve(() => {}); } },
+    };
+    ${bridge}`);
   await t.page.reload();
   await t.page.click("[data-guest]");
   await t.page.waitForSelector('#sb-pl a[href="#/playlist/4"]');
@@ -771,6 +777,9 @@ for (const found of [true, false]) {
   ok("clic droit dans la file : retirer, sans « Ajouter à la file »", menu.includes("Retirer de la file d'attente") && !menu.includes("Ajouter à la file d'attente"), menu.join(" | "));
   await pick("Retirer de la file d'attente");
   ok("le titre quitte la file", (await t.page.evaluate(() => state.queue.length)) === 1, await t.page.evaluate(() => JSON.stringify([state.index, state.queue.map((x) => x.title)])));
+  await t.page.evaluate(() => { window.__outputs = ["haut-parleurs"]; window.__events["desktop:outputs"]({}); });
+  await t.page.waitForFunction(() => audio.paused, null, { timeout: 5000 }).catch(() => {});
+  ok("appli Rust : casque débranché, la musique se met en pause", await t.page.evaluate(() => audio.paused));
   await t.close();
 }
 

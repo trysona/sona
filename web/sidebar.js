@@ -26,6 +26,8 @@ const Sidebar = (() => {
     ]],
     ["Ma musique", [
       { id: "library", label: "Bibliothèque", icon: "library", key: 4 },
+      // Une entrée fixe : la section « Playlists » est cachée quand le menu est replié.
+      { id: "playlist/favoris", label: "Titres favoris", icon: "heartFill" },
       { id: "stats", label: "Stats", icon: "stats", key: 5 },
     ]],
     ["Social", [
