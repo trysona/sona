@@ -414,6 +414,16 @@ impl Deezer {
         .await
     }
 
+    /// L'identifiant de l'album `title` d'un artiste, dès qu'il a au moins `min` titres. Sans cache : une soirée d'écoute
+    /// guette sa sortie, une réponse gardée 6 h la ferait rater.
+    pub async fn find_release(&self, artist_id: &str, title: &str, min: usize) -> Result<Option<String>> {
+        let list = self.get(&format!("/artist/{}/albums", segment(artist_id)), &[("limit", "100".into())]).await?;
+        let wanted = |a: &&Value| text(a, "record_type").as_deref() == Some("album") && text(a, "title").is_some_and(|t| t.eq_ignore_ascii_case(title));
+        let Some(id) = data(&list).find(wanted).and_then(|a| int(a, "id")) else { return Ok(None) };
+        let tracks = self.get(&format!("/album/{id}/tracks"), &[("limit", "100".into())]).await?;
+        Ok((data(&tracks).count() >= min).then(|| id.to_string()))
+    }
+
     /// (albums, singles et EP). `/artist/{id}/albums` ne dit pas de qui sont les albums : l'artiste (le nom de l'appelant, sinon
     /// (demandé à Deezer au besoin) est reporté sur chacun.
     pub async fn artist_albums(&self, id: &str, known_name: Option<&str>) -> Result<(Vec<AlbumInfo>, Vec<AlbumInfo>)> {

@@ -1398,6 +1398,30 @@ struct StationChoice: Codable, Hashable, Identifiable {
     var id: String { key }
 }
 
+/// Soirée d'écoute : un album, à l'heure dite, pour tout le monde. Avant l'heure, `tracks` est la liste annoncée.
+struct Soiree: Codable, Hashable, Identifiable {
+    struct Item: Codable, Hashable {
+        var key: String?
+        var title: String
+        var playing: Bool?
+        var played: Bool?
+        var mine: Int?
+        var average: Double?
+        var count: Int?
+    }
+
+    var code: String?
+    /// avant, attente, direct ou finie.
+    var state: String
+    var title: String
+    var artist: String
+    var cover: String
+    var opens: Double
+    var tracks: [Item]
+    var listeners: Int?
+    var id: String { code ?? title }
+}
+
 struct StationState: Codable, Equatable {
     var code: String
     var name: String
@@ -1411,9 +1435,10 @@ struct StationState: Codable, Equatable {
     var reactions: [PartyReaction]
     var messages: [LiveMessage]
     var canParticipate: Bool
+    var soiree: Soiree?
 
     enum CodingKeys: String, CodingKey {
-        case code, name, track, position, listeners, choices, wildcard, next, skip, reactions, messages
+        case code, name, track, position, listeners, choices, wildcard, next, skip, reactions, messages, soiree
         case canParticipate = "can_participate"
     }
 }

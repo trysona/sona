@@ -18,7 +18,7 @@ use crate::{
     device_login::now,
     models::Track,
     party::{MAX_MESSAGE_LENGTH, Member},
-    station::{STATIONS, key},
+    station::{SOIREES, STATIONS, key, rehearsal},
 };
 
 /// PNL chez Deezer, et les noms sous lesquels les exclus les créditent.
@@ -28,6 +28,9 @@ const PNL_CREDITS: [&str; 3] = ["pnl", "ademo", "nos"];
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/stations", get(list))
+        // Liste à part : les applis pas encore à jour ne montrent pas une soirée comme une station.
+        .route("/soirees", get(events))
+        .route("/stations/{code}/rate", post(rate))
         .route("/stations/{code}", get(state))
         .route("/stations/{code}/catalog", get(catalog))
         .route("/stations/{code}/leave", post(leave))
@@ -42,6 +45,12 @@ pub fn routes() -> Router<AppState> {
 #[derive(Deserialize)]
 struct VoteIn {
     key: String,
+}
+
+#[derive(Deserialize)]
+struct RateIn {
+    key: String,
+    score: u8,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +119,24 @@ async fn list(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
     let mut out = Value::Array(out);
     absolute_covers(&mut out, &request_base(&headers));
     Ok(Json(out))
+}
+
+async fn events(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Value>, ApiError> {
+    let mut out = Vec::new();
+    for e in &SOIREES {
+        let view = s.parties.stations.with(e.code, |st, t| Ok(st.view(c.user_id, t)))?;
+        let mut item = view["soiree"].clone();
+        item["code"] = json!(e.code);
+        item["listeners"] = view["listeners"].clone();
+        out.push(item);
+    }
+    Ok(Json(Value::Array(out)))
+}
+
+async fn rate(State(s): State<AppState>, Approved(c): Approved, headers: HeaderMap, Path(code): Path<String>, ApiJson(b): ApiJson<RateIn>) -> Result<Json<Value>, ApiError> {
+    account_only(&c)?;
+    check_len("key", &b.key, 1, 200)?;
+    act(&s, &c, &headers, &code, |st, t| st.rate(c.user_id, &b.key, b.score, t))
 }
 
 async fn state(State(s): State<AppState>, Approved(c): Approved, headers: HeaderMap, Path(code): Path<String>, RawQuery(q): RawQuery) -> Result<Json<Value>, ApiError> {
@@ -245,6 +272,35 @@ pub async fn refresh_catalog(s: &AppState) -> bool {
     ok
 }
 
+/// Charge l'album d'une soirée à partir de dix minutes avant son ouverture, dès qu'il paraît chez Deezer.
+async fn watch_releases(s: AppState) {
+    loop {
+        for e in &SOIREES {
+            let essai = rehearsal();
+            let opens = essai.as_ref().map_or(e.opens, |(at, _)| *at);
+            let late = now() - opens;
+            let empty = s.parties.stations.with(e.code, |st, _| Ok(st.catalog.is_empty())).unwrap_or(false);
+            if !empty || late < -600.0 {
+                continue;
+            }
+            let found = match essai {
+                Some((_, album)) => Some(album),
+                // Une demi-heure après l'ouverture, une liste plus courte que l'annonce est acceptée.
+                None => s.deezer.find_release(e.deezer_artist, e.title, if late < 1800.0 { e.tracks.len() } else { 8 }).await.ok().flatten(),
+            };
+            let Some(id) = found else { continue };
+            let Ok(album) = s.deezer.album(&id).await else { continue };
+            let tracks: Vec<Value> = album.tracks.into_iter().filter_map(|t| serde_json::to_value(Track::from(t)).ok()).collect();
+            tracing::info!("Soirée « {} » : {} titres prêts.", e.title, tracks.len());
+            let _ = s.parties.stations.with(e.code, |st, _| {
+                st.catalog = tracks;
+                Ok(())
+            });
+        }
+        tokio::time::sleep(Duration::from_secs(20)).await;
+    }
+}
+
 // ── Sauvegarde ───────────────────────────────────────────────────────────
 
 async fn load(s: &AppState, name: &str) -> Option<String> {
@@ -281,6 +337,7 @@ pub async fn run(s: AppState) {
             tokio::time::sleep(Duration::from_secs(if ok { 3600 } else { 60 })).await;
         }
     });
+    tokio::spawn(watch_releases(s.clone()));
     let (mut parties, mut stations) = (String::new(), String::new());
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;

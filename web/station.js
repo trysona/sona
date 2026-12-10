@@ -12,7 +12,7 @@ async function stationEnter(code) {
   station.gen++;
   live.offsets = [];
   liveSample(fresh.server_time);
-  Object.assign(station, { state: fresh, localPause: false, tab: "vote", catalog: null, ownReactions: 0, lastReaction: Math.max(0, ...fresh.reactions.map((r) => r.id)) });
+  Object.assign(station, { state: fresh, at: Date.now(), localPause: false, tab: fresh.soiree ? "album" : "vote", catalog: null, ownReactions: 0, lastReaction: Math.max(0, ...fresh.reactions.map((r) => r.id)) });
   store.set("sona.station", code);
   clearInterval(station.timer);
   station.timer = setInterval(stationClock, 1000);
@@ -24,11 +24,12 @@ async function stationEnter(code) {
 function stationLeave(silent = false) {
   if (!station.state) return;
   const path = stationPath("/leave");
+  const playing = !!station.state.track;
   station.gen++;
   clearInterval(station.timer);
   station.state = null;
   audio.playbackRate = 1;
-  audio.pause();
+  if (playing) audio.pause();
   store.set("sona.station", null);
   if (!silent) api(path, { method: "POST" }).catch(() => {});
   renderStation();
@@ -57,6 +58,7 @@ async function stationLoop(gen) {
 function stationHandle(fresh) {
   if (!station.state || fresh.code !== station.state.code || fresh.server_time < station.state.server_time) return;
   station.state = fresh;
+  station.at = Date.now();
   liveSample(fresh.server_time);
   for (const r of fresh.reactions.filter((x) => x.id > station.lastReaction)) {
     if (station.ownReactions > 0 && r.by === myName()) { station.ownReactions--; continue; }
@@ -237,11 +239,13 @@ function renderLobby(root) {
       <div class="lobby-start"><button class="btn big" data-party-create>${icons.plus} Lancer une session</button>
         <form class="lobby-join"><input class="field" name="code" maxlength="5" placeholder="CODE" aria-label="Code de la session" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn big ghost" type="submit">Rejoindre</button></form></div>
       <div class="lobby-friends"></div>
+      <div class="soiree-slot"></div>
       <p class="muted lobby-how">Tu lances, tu choisis la musique. Tes amis proposent des titres, votent, discutent et réagissent. Tu peux leur ouvrir les commandes ou passer la main.</p></div>`;
     $("[data-party-create]", root).onclick = async () => {
       unlockAudio();
       try { await partyEnter(await api("/party", { method: "POST" })); } catch (e) { toast(e.message); }
     };
+    soireeSlot($(".soiree-slot", root));
     $(".lobby-join", root).onsubmit = (e) => {
       e.preventDefault();
       const code = e.target.elements.code.value.toUpperCase().replace(/[^A-Z]/g, "");
@@ -394,14 +398,119 @@ function partyTick() {
 // ── Stations publiques ──
 
 async function viewStations() {
-  const list = await api("/stations").catch(() => null);
+  const [list, soirees] = await Promise.all([api("/stations").catch(() => null), api("/soirees").catch(() => [])]);
   return page(`${sessionTabs("public")}
-    <p class="lobby-pitch">Des stations ouvertes à tous, en direct 24 h/24. On n'y passe pas les titres tout seul&nbsp;: on vote.</p>
-    ${list ? list.map((x) => `<a class="live-row" href="#/party/${esc(x.code.toLowerCase())}">
-        <img src="${esc(x.track ? big(x.track.cover_url, 200) : "icons/icon-192.png")}" alt="">
-        <span class="pt"><b>${esc(x.name)}</b><small>${x.track ? `${esc(x.track.title)} · ${esc(x.track.artist)}` : "Ouverture du répertoire…"}</small></span>
-        <span class="live-count">${icons.headphones} ${x.listeners}</span><span class="btn small">${station.state?.code === x.code ? "Ouvrir" : "Écouter"}</span></a>`).join("")
+    ${soirees.map(soireeCard).join("")}
+    <h2 class="sessions-h">Stations en direct</h2>
+    <p class="lobby-pitch">Ouvertes à tous, 24 h/24. On n'y passe pas les titres tout seul&nbsp;: on vote.</p>
+    ${list ? `<div class="station-cards">${list.map((x) => `<a class="station-card" href="#/party/${esc(x.code.toLowerCase())}">
+        <img src="${esc(x.track ? big(x.track.cover_url, 500) : "icons/icon-192.png")}" alt="">
+        <span class="on-air">En direct</span>
+        <span class="pt"><b>${esc(x.name)}</b><small>${x.track ? `${esc(x.track.title)} · ${esc(x.track.artist)}` : "Ouverture du répertoire…"}</small>
+          <small class="live-count">${icons.headphones} ${plural(x.listeners, "auditeur")} · ${plural(x.catalog_size, "titre")}</small></span></a>`).join("")}</div>`
       : `<p class="muted">Les stations sont injoignables pour le moment.</p>`}`);
+}
+
+// ── Soirées d'écoute : un album, à l'heure dite, pour tout le monde ──
+
+const soireeDate = (opens) => new Date(opens * 1000).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const countParts = (left) => [[Math.floor(left / 86400), "jours"], [Math.floor((left % 86400) / 3600), "heures"], [Math.floor((left % 3600) / 60), "min"], [Math.floor(left % 60), "s"]];
+/** « 49 jours et 3 heures » : les deux plus grandes unités qui restent. */
+const countIn = (left) => countParts(left).filter(([n]) => n > 0).slice(0, 2).map(([n, u]) => `${n} ${n > 1 ? u : u.replace(/(jour|heure)s$/, "$1")}`).join(" et ") || "un instant";
+const countdown = (left) => `<div class="countdown" role="timer">${countParts(left).map(([n, unit]) => `<span><b>${n}</b><small>${unit}</small></span>`).join("")}</div>`;
+
+function soireeCard(e) {
+  const when = { avant: soireeDate(e.opens), attente: "L'album arrive…", direct: "En ce moment", finie: "Terminée, le classement est là" }[e.state];
+  const action = { avant: "Entrer dans la salle", attente: "Entrer", direct: "Rejoindre l'écoute", finie: "Voir le verdict" }[e.state];
+  return `<a class="soiree-card" href="#/party/${esc(e.code.toLowerCase())}" style="--soiree:url('${esc(e.cover)}')">
+    <img src="${esc(e.cover)}" alt="Pochette de ${esc(e.title)}">
+    <span class="pt"><small class="soiree-kicker">Soirée d'écoute</small><b>${esc(e.artist)} · ${esc(e.title)}</b><small>${esc(when)}</small>
+      ${e.state === "avant" ? `<small>Dans ${countIn(e.starts_in)}</small>` : ""}
+      <span class="btn small">${action}</span></span></a>`;
+}
+
+async function soireeSlot(slot) {
+  const list = await api("/soirees").catch(() => []);
+  slot.innerHTML = list.map(soireeCard).join("");
+}
+
+const stars = (k, mine) => `<span class="stars" role="group" aria-label="Ta note">${[1, 2, 3, 4, 5].map((n) =>
+  `<button data-rate="${esc(k)}" data-score="${n}" class="${mine >= n ? "on" : ""}" aria-pressed="${mine === n}" aria-label="${n} sur 5">★</button>`).join("")}</span>`;
+const bindStars = (el) => onAll(el, "[data-rate]", (b) => {
+  const now = station.state.soiree.tracks.find((x) => x.key === b.dataset.rate);
+  const score = Number(b.dataset.score);
+  stationPost("/rate", { key: b.dataset.rate, score: now?.mine === score ? 0 : score });
+});
+
+/** Les titres notés, du mieux au moins bien (à égalité : le plus de votants). */
+const soireeRanking = (tracks) => tracks.filter((x) => x.average).sort((a, b) => b.average - a.average || b.count - a.count);
+
+function soireeShare({ soiree: e, code }) {
+  const url = `https://trysona.fr/#/party/${code.toLowerCase()}`;
+  const best = soireeRanking(e.tracks).slice(0, 3);
+  const text = e.state === "finie" && best.length ? `${e.artist} · ${e.title}, notre podium : ${best.map((x, i) => `${i + 1}. ${x.title} (${x.average}/5)`).join(", ")}`
+    : `Soirée d'écoute ${e.artist} · ${e.title} sur Sona, ${soireeDate(e.opens)}`;
+  navigator.share ? navigator.share({ text, url }).catch(() => {}) : navigator.clipboard?.writeText(`${text} ${url}`).then(() => toast("Copié")).catch(() => toast(url));
+}
+
+function renderSoiree(root, s) {
+  const e = s.soiree, t = s.track, zone = roomShell(root, s.code);
+  const current = e.tracks.find((x) => x.playing);
+  const label = { avant: `Ouverture ${soireeDate(e.opens)}`, attente: "C'est l'heure : on attend l'album", direct: "En direct", finie: "Terminée" }[e.state];
+  paintHtml(zone.head, `<div class="rh-title"><h1>${esc(e.artist)} · ${esc(e.title)}</h1><p class="muted">${esc(label)} · ${plural(s.listeners, "personne")} dans la salle</p></div>
+    <div class="rh-actions"><button class="btn ghost small" data-soiree-share>${icons.share} Partager</button><a class="btn ghost small" href="#/party/publiques">Sessions</a><button class="btn ghost small danger" data-station-leave>Quitter</button></div>`, (el) => {
+    onAll(el, "[data-soiree-share]", () => soireeShare(station.state));
+    onAll(el, "[data-station-leave]", () => { stationLeave(); go("#/party/publiques"); });
+  });
+
+  if (t) roomNow(zone, t, "", "");
+  else {
+    const best = soireeRanking(e.tracks).slice(0, 3);
+    const album = s.history[0]?.album_source_id;
+    paint(zone.now, `soiree:${e.state}:${best.map((x) => x.key + x.average).join()}`, () => `<img src="${esc(e.cover)}" alt="Pochette de ${esc(e.title)}"><div class="rs-text">${
+      e.state === "avant" ? `${countdown(e.starts_in)}<p class="muted">${plural(e.tracks.length, "titre")}, dans l'ordre, tous en même temps.</p>`
+      : e.state === "attente" ? `<h2>L'album arrive…</h2><p class="muted">Il démarre tout seul dès qu'il est disponible.</p>`
+      : `<h2>Le verdict</h2>${best.length ? `<ol class="podium">${best.map((x) => `<li><b>${esc(x.title)}</b><span>${x.average}/5</span></li>`).join("")}</ol>` : `<p class="muted">Personne n'a noté de titre.</p>`}
+        ${album ? `<a class="btn small" href="#/album/deezer/${esc(album)}">${icons.play} Réécouter l'album</a>` : ""}`}</div>`);
+    zone.live.hidden = true;
+    zone.react.hidden = false;
+  }
+
+  paintHtml(zone.actions, !t || !current ? "" : `<div class="rs-rate"><small class="muted">Ta note pour ce titre${current.average ? ` · la salle : ${current.average}/5` : ""}</small>${s.can_participate ? stars(current.key, current.mine) : `<p class="muted">Crée un compte pour noter.</p>`}</div>
+    <div class="rs-mine"><button class="btn ghost small ${station.localPause ? "on" : ""}" data-local>${station.localPause ? `${icons.play} Revenir au direct` : `${icons.pause} Couper chez moi`}</button></div>`, (el) => {
+    onAll(el, "[data-local]", stationToggle);
+    bindStars(el);
+  });
+
+  onAll(zone.react, "[data-react]", (b) => { floatReaction(b.dataset.react); station.ownReactions++; stationPost("/react", { emoji: b.dataset.react }); });
+  roomTabs(zone, [["album", "L'album"], ["chat", "Discussion"], ["people", `Dans la salle <i class="tab-n">${s.listeners}</i>`]], station.tab, (tab) => { station.tab = tab; renderStation(); });
+  stationChatForm(zone, s);
+  zone.panel.dataset.tab = station.tab;
+  if (station.tab === "chat") stationChat(zone.panel, s);
+  else if (station.tab === "people") paintHtml(zone.panel, `<div class="people">${s.members.map((m) => `<div class="person">${avatar(m.avatar_url, m.name)}<span class="pt"><b>${esc(m.name)}${m.is_me ? " (toi)" : ""}</b></span></div>`).join("")}</div>`);
+  else paintHtml(zone.panel, `<ol class="soiree-tracks">${e.tracks.map((x, i) => `<li class="${x.playing ? "playing" : ""} ${x.played ? "" : "later"}"><span class="n">${i + 1}</span>
+      <span class="pt"><b>${esc(x.title)}</b><small>${x.average ? `${x.average}/5 · ${plural(x.count, "note")}` : x.playing ? "En train de passer" : x.duration_seconds ? fmt(x.duration_seconds) : ""}</small></span>
+      ${x.played && s.can_participate ? stars(x.key, x.mine) : ""}</li>`).join("")}</ol>`, bindStars);
+  stationTick();
+}
+
+function stationChatForm(zone, s) {
+  zone.form.hidden = station.tab !== "chat" || !s.can_participate;
+  roomForm(zone, async (text) => {
+    try { stationHandle(await api(stationPath("/chat"), { method: "POST", body: JSON.stringify({ text }) })); return true; }
+    catch (e) { toast(e.message); return false; }
+  });
+}
+
+function stationChat(panel, s) {
+  roomChat(panel, s.messages, (m) => !m.mine || s.is_staff, (el) => onAll(el, "[data-msg-act]", (b) => {
+    const now = station.state, m = now.messages[Number(b.dataset.msgAct)];
+    actionSheet("Message", [
+      !m.mine && { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(now, m, m.id) },
+      now.is_staff && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => stationPost(`/chat/${m.id}`, null, "DELETE") },
+      now.is_staff && !m.mine && { icon: icons.mic, label: `Couper le chat de ${m.by}`, sub: "Et retirer ses messages", danger: true, run: () => stationPost("/mute", { member_id: m.user_id, muted: true }) },
+    ]);
+  }));
 }
 
 async function viewStation(code) {
@@ -426,6 +535,7 @@ function renderStation() {
   if (!root) return;
   const s = station.state;
   if (!s) { delete root.dataset.room; root.innerHTML = `<p class="muted">Tu n'écoutes plus la station. <a href="#/party/publiques">Revenir aux stations</a></p>`; return; }
+  if (s.soiree) return renderSoiree(root, s);
   const zone = roomShell(root, s.code);
   const t = s.track;
 
@@ -447,22 +557,10 @@ function renderStation() {
 
   roomTabs(zone, [["vote", "Prochain titre"], ["chat", "Discussion"], ["history", "Passés"]], station.tab, (tab) => { station.tab = tab; renderStation(); });
 
-  const chatting = station.tab === "chat";
-  zone.form.hidden = !chatting || !s.can_participate;
-  roomForm(zone, async (text) => {
-    try { stationHandle(await api(stationPath("/chat"), { method: "POST", body: JSON.stringify({ text }) })); return true; }
-    catch (e) { toast(e.message); return false; }
-  });
+  stationChatForm(zone, s);
   zone.panel.dataset.tab = station.tab;
-  if (chatting) {
-    roomChat(zone.panel, s.messages, (m) => !m.mine || s.is_staff, (el) => onAll(el, "[data-msg-act]", (b) => {
-      const now = station.state, m = now.messages[Number(b.dataset.msgAct)];
-      actionSheet("Message", [
-        !m.mine && { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(now, m, m.id) },
-        now.is_staff && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => stationPost(`/chat/${m.id}`, null, "DELETE") },
-        now.is_staff && !m.mine && { icon: icons.mic, label: `Couper le chat de ${m.by}`, sub: "Et retirer ses messages", danger: true, run: () => stationPost("/mute", { member_id: m.user_id, muted: true }) },
-      ]);
-    }));
+  if (station.tab === "chat") {
+    stationChat(zone.panel, s);
   } else if (station.tab === "history") roomHistory(zone.panel, s.history.slice(0, 12), s.name);
   else {
     paintHtml(zone.panel, `<p class="muted station-closes" id="station-closes"></p>
@@ -500,8 +598,13 @@ async function stationPicker() {
 
 function stationTick() {
   const s = station.state;
+  const count = $(".countdown");
+  if (count && s?.soiree) {
+    const parts = countParts(Math.max(0, s.soiree.starts_in - (Date.now() - station.at) / 1000));
+    $$("b", count).forEach((el, i) => (el.textContent = parts[i][0]));
+  }
   if (!s?.track) return;
-  roomTick(s, { guest: true, held: station.localPause, who: "la station" });
+  roomTick(s, { guest: true, held: station.localPause, who: s.soiree ? "la salle" : "la station" });
   const closes = $("#station-closes");
   if (closes) {
     const left = Math.max(0, Math.round(s.closes_in - (liveTarget(s) - s.position)));

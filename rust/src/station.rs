@@ -7,6 +7,9 @@
 //! - le suivant : trois titres tirés au sort, plus un « titre au choix » qui ne gagne qu'avec deux voix au moins ET plus que
 //!   chacun des trois ; égalité entre les trois, ou aucune voix : tirage au sort ;
 //! - le vote se ferme 10 s avant la fin du titre.
+//!
+//! Une soirée d'écoute est une station à rendez-vous : elle ouvre à `opens`, joue un album une fois, dans l'ordre, sans
+//! vote ni saut ; chacun note les titres (1 à 5) et le classement reste affiché à la fin.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -24,6 +27,40 @@ use crate::{
 
 /// (identifiant, nom affiché). Le répertoire de chaque station est chargé par `routes/station.rs`.
 pub const STATIONS: [(&str, &str); 1] = [("PNL", "100 % PNL")];
+/// Une soirée d'écoute annoncée. La liste des titres sert à l'affichage avant la sortie ; l'audio vient de l'album Deezer.
+pub struct Soiree {
+    pub code: &'static str,
+    pub title: &'static str,
+    pub artist: &'static str,
+    pub deezer_artist: &'static str,
+    /// Heure d'ouverture (Unix).
+    pub opens: f64,
+    pub cover: &'static str,
+    /// (titre, durée en secondes), tels qu'annoncés.
+    pub tracks: &'static [(&'static str, u32)],
+}
+
+pub const SOIREES: [Soiree; 1] = [Soiree {
+    code: "HRD",
+    title: "hard",
+    artist: "Ziak",
+    deezer_artist: "7668530",
+    opens: 1_801_177_200.0, // vendredi 29 janvier 2027, minuit à Paris
+    cover: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/55/b6/a4/55b6a490-4afa-cf85-494b-8bf07abfd9b5/ticket.vppoodhc.jpg/1000x1000bb.jpg",
+    tracks: &[("CATWALK", 201), ("ZIAKZER", 120), ("NELLY & KELLY", 155), ("POISON", 164), ("IDF", 139), ("C ROCK", 173), ("TAUREAU", 137), ("COUPÉ", 189), ("KARTEL", 138), ("ÉMEUTE", 132), ("TROP PRÈS DE LA LUMIÈRE", 150), ("SKORPION", 131), ("AURA", 182)],
+}];
+
+pub fn soiree(code: &str) -> Option<&'static Soiree> {
+    SOIREES.iter().find(|e| e.code.eq_ignore_ascii_case(code.trim()))
+}
+
+/// Heure d'ouverture, remplaçable pour une répétition en local : `SONA_SOIREE_ESSAI=<heure Unix>:<album Deezer>`.
+pub fn rehearsal() -> Option<(f64, String)> {
+    let raw = std::env::var("SONA_SOIREE_ESSAI").ok()?;
+    let (at, album) = raw.split_once(':')?;
+    Some((at.parse().ok()?, album.to_owned()))
+}
+
 const CHOICES: usize = 3;
 const LOCK_BEFORE_END: f64 = 10.0;
 const NO_SKIP_BEFORE: f64 = 20.0;
@@ -67,6 +104,12 @@ pub struct Station {
     muted: HashSet<i64>,
     next_id: i64,
     version: i64,
+    /// Soirée d'écoute : heure d'ouverture (0 pour une station permanente), reprise du code à chaque démarrage.
+    #[serde(skip)]
+    opens: f64,
+    finished: bool,
+    /// Soirée : notes de 1 à 5, par titre puis par personne.
+    scores: HashMap<String, HashMap<i64, u8>>,
     #[serde(skip)]
     listeners: Vec<Member>,
     #[serde(skip)]
@@ -154,8 +197,83 @@ impl Station {
         self.next = None;
         self.votes.clear();
         self.skip_votes.clear();
-        self.choices = self.draw(CHOICES);
+        self.choices = if self.is_soiree() { Vec::new() } else { self.draw(CHOICES) };
         self.version += 1;
+    }
+
+    pub fn is_soiree(&self) -> bool {
+        self.opens > 0.0
+    }
+
+    /// Soirée : l'album dans l'ordre, une seule fois.
+    fn tick_soiree(&mut self, t: f64) {
+        if self.finished || t < self.opens || self.catalog.is_empty() {
+            return;
+        }
+        if self.current.is_none() {
+            // Album paru en retard : on commence maintenant, au premier titre, sans rien sauter.
+            let at = if t - self.opens > 5.0 { t } else { self.opens };
+            self.play(self.catalog[0].clone(), at);
+        }
+        loop {
+            let current = self.current.as_ref().expect("titre");
+            let end = self.started + duration(current);
+            if t < end {
+                return;
+            }
+            let after = self.catalog.iter().position(|tr| key(tr) == key(current)).map_or(self.catalog.len(), |i| i + 1);
+            match self.catalog.get(after).cloned() {
+                Some(next) => self.play(next, end),
+                None => {
+                    self.current = None;
+                    self.finished = true;
+                    self.version += 1;
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Noter un titre déjà entendu ; 0 retire sa note.
+    pub fn rate(&mut self, user_id: i64, wanted: &str, score: u8, t: f64) -> Res {
+        self.require_listener(user_id, t)?;
+        if !self.is_soiree() || !self.history.iter().any(|tr| key(tr) == wanted) {
+            return err(409, "Ce titre n'est pas encore passé.");
+        }
+        if score > 5 {
+            return err(422, "La note va de 1 à 5.");
+        }
+        let scores = self.scores.entry(wanted.to_owned()).or_default();
+        if score == 0 {
+            scores.remove(&user_id);
+        } else {
+            scores.insert(user_id, score);
+        }
+        self.version += 1;
+        Ok(())
+    }
+
+    /// La soirée vue par `viewer` : état, compte à rebours et titres avec leurs notes.
+    fn soiree_view(&self, viewer: i64, t: f64) -> Value {
+        let Some(e) = soiree(&self.id) else { return Value::Null };
+        let state = if self.finished { "finie" } else if self.current.is_some() { "direct" } else if t < self.opens { "avant" } else { "attente" };
+        let playing = self.current.as_ref().map(key);
+        // Avant le début : la liste annoncée ; ensuite : les titres réellement joués.
+        let tracks: Vec<Value> = if self.current.is_none() && !self.finished {
+            e.tracks.iter().map(|(title, d)| json!({"title": title, "duration_seconds": d})).collect()
+        } else {
+            self.catalog.iter().map(|tr| {
+                let k = key(tr);
+                let notes = self.scores.get(&k);
+                let count = notes.map_or(0, HashMap::len);
+                let sum: u32 = notes.map_or(0, |n| n.values().map(|v| u32::from(*v)).sum());
+                json!({"key": k, "title": tr["title"], "duration_seconds": tr["duration_seconds"], "playing": playing.as_ref() == Some(&k),
+                    "played": self.history.iter().any(|h| key(h) == k), "mine": notes.and_then(|n| n.get(&viewer)), "count": count,
+                    "average": (count > 0).then(|| (f64::from(sum) / count as f64 * 10.0).round() / 10.0)})
+            }).collect()
+        };
+        json!({"state": state, "title": e.title, "artist": e.artist, "cover": e.cover, "opens": self.opens, "starts_in": (self.opens - t).max(0.0), "tracks": tracks,
+            "last": self.catalog.last()})
     }
 
     /// Met le programme à l'heure : ferme le vote, enchaîne, rattrape un arrêt du serveur.
@@ -165,6 +283,9 @@ impl Station {
         self.listeners.retain(|m| t - m.last_seen <= PRESENT);
         if self.listeners.len() != before {
             self.version += 1;
+        }
+        if self.is_soiree() {
+            return self.tick_soiree(t);
         }
         if self.catalog.is_empty() {
             return;
@@ -221,6 +342,9 @@ impl Station {
     /// Voter pour le suivant ; revoter pour le même titre retire sa voix.
     pub fn vote(&mut self, user_id: i64, wanted: &str, t: f64) -> Res {
         self.require_listener(user_id, t)?;
+        if self.is_soiree() {
+            return err(409, "Pendant une soirée, l'album passe dans l'ordre : pas de vote.");
+        }
         if self.next.is_some() {
             return err(409, "Le vote est fermé : le titre suivant est choisi.");
         }
@@ -243,6 +367,9 @@ impl Station {
 
     pub fn vote_skip(&mut self, user_id: i64, t: f64) -> Res {
         self.require_listener(user_id, t)?;
+        if self.is_soiree() {
+            return err(409, "Pendant une soirée, on écoute l'album en entier.");
+        }
         if !self.skip_votes.remove(&user_id) {
             self.skip_votes.insert(user_id);
         }
@@ -322,7 +449,7 @@ impl Station {
         let choice = |tr: &Value| json!({"key": key(tr), "track": tr, "votes": count.get(key(tr).as_str()).copied().unwrap_or(0), "voted": mine == Some(&key(tr))});
         json!({
             "code": self.id,
-            "name": STATIONS.iter().find(|(id, _)| *id == self.id).map(|(_, n)| *n),
+            "name": STATIONS.iter().find(|(id, _)| *id == self.id).map(|(_, n)| (*n).to_owned()).or_else(|| soiree(&self.id).map(|e| format!("{} · {}", e.artist, e.title))),
             "track": self.current,
             "position": if self.current.is_some() { (t - self.started).max(0.0) } else { 0.0 },
             "server_time": t,
@@ -338,6 +465,7 @@ impl Station {
             "history": self.history.iter().skip(1).collect::<Vec<_>>(),
             "catalog_size": self.catalog.len(),
             "version": self.version,
+            "soiree": self.is_soiree().then(|| self.soiree_view(viewer, t)),
         })
     }
 }
@@ -346,13 +474,16 @@ pub struct Stations(Mutex<Vec<Station>>);
 
 impl Default for Stations {
     fn default() -> Self {
-        Stations(Mutex::new(STATIONS.iter().map(|(id, _)| Station { id: (*id).to_owned(), ..Default::default() }).collect()))
+        let rehearsal = rehearsal();
+        let permanent = STATIONS.iter().map(|(id, _)| Station { id: (*id).to_owned(), ..Default::default() });
+        let events = SOIREES.iter().map(|e| Station { id: e.code.to_owned(), opens: rehearsal.as_ref().map_or(e.opens, |(at, _)| *at), ..Default::default() });
+        Stations(Mutex::new(permanent.chain(events).collect()))
     }
 }
 
 impl Stations {
     pub fn exists(&self, code: &str) -> bool {
-        STATIONS.iter().any(|(id, _)| id.eq_ignore_ascii_case(code.trim()))
+        STATIONS.iter().any(|(id, _)| id.eq_ignore_ascii_case(code.trim())) || soiree(code).is_some()
     }
 
     /// La station mise à l'heure, puis `f` ; `404` si elle n'existe pas.
@@ -370,6 +501,9 @@ impl Stations {
         for s in self.0.lock().unwrap().iter_mut() {
             s.leave(user_id);
             s.messages.retain(|m| m.user_id != user_id);
+            s.scores.values_mut().for_each(|n| {
+                n.remove(&user_id);
+            });
         }
     }
 
@@ -385,7 +519,9 @@ impl Stations {
         let mut all = self.0.lock().unwrap();
         for old in saved {
             if let Some(s) = all.iter_mut().find(|s| s.id == old.id) {
+                let opens = s.opens;
                 *s = old;
+                s.opens = opens;
             }
         }
     }
@@ -439,6 +575,38 @@ mod tests {
         s.apply_skip(1030.0);
         assert_ne!(s.current, first);
         assert_eq!(s.started, 1030.0);
+    }
+
+    #[test]
+    fn la_soiree_ouvre_a_l_heure_joue_l_album_une_fois_et_classe_les_titres() {
+        let catalog: Vec<Value> = (0..3).map(|i| json!({"source": "deezer", "source_id": i.to_string(), "title": format!("t{i}"), "duration_seconds": 100})).collect();
+        let mut s = Station { id: "HRD".into(), opens: 1000.0, catalog, ..Default::default() };
+        s.tick(900.0);
+        assert!(s.current.is_none());
+        let before = s.view(1, 900.0);
+        assert_eq!((before["soiree"]["state"].as_str(), before["soiree"]["starts_in"].as_f64()), (Some("avant"), Some(100.0)));
+        s.tick(1003.0);
+        assert_eq!(s.started, 1000.0); // à l'heure pile
+        join(&mut s, &[1, 2], 1003.0);
+        assert_eq!(s.vote_skip(1, 1003.0).unwrap_err().0, 409);
+        assert_eq!(s.vote(1, "deezer:1", 1003.0).unwrap_err().0, 409);
+        assert_eq!(s.rate(1, "deezer:2", 5, 1003.0).unwrap_err().0, 409); // pas encore passé
+        s.rate(1, "deezer:0", 4, 1003.0).unwrap();
+        s.rate(2, "deezer:0", 5, 1003.0).unwrap();
+        assert_eq!(s.view(1, 1003.0)["soiree"]["tracks"][0]["average"].as_f64(), Some(4.5));
+        s.tick(1150.0);
+        assert_eq!(key(s.current.as_ref().unwrap()), "deezer:1");
+        s.tick(1301.0);
+        s.tick(5000.0); // ne recommence pas
+        assert!(s.current.is_none() && s.finished);
+        assert_eq!(s.view(1, 5000.0)["soiree"]["state"], "finie");
+
+        let mut late = Station { id: "HRD".into(), opens: 1000.0, ..Default::default() };
+        late.tick(1200.0);
+        assert_eq!(late.view(1, 1200.0)["soiree"]["state"], "attente");
+        late.catalog = s.catalog.clone();
+        late.tick(1900.0);
+        assert_eq!((key(late.current.as_ref().unwrap()), late.started), ("deezer:0".to_owned(), 1900.0));
     }
 
     #[test]
