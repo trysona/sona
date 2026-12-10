@@ -128,6 +128,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
         }
     }
     LoginRequestDialog()
+    PartyInviteBanner { showPlayer = false; if (stacks.getValue(tab).lastOrNull() != Dest.Party) nav.party() }
     BackHandler(showPlayer) { showPlayer = false }
     BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
 

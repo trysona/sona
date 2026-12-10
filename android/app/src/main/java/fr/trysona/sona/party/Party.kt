@@ -35,7 +35,11 @@ data class PartyState(
     val queue: List<PartyQueueItem> = emptyList(),
     val reactions: List<PartyReaction> = emptyList(),
     val version: Int = 0,
+    /** `host`, `moderator` ou `listener`. */
+    val role: String? = null,
 )
+
+@Serializable data class PartyInvite(val code: String, val from: String = "", @SerialName("avatar_url") val avatarUrl: String? = null)
 
 @Serializable
 data class PartySummary(
@@ -58,6 +62,9 @@ object PartyManager {
     private val seenReactions = mutableSetOf<Int>()
 
     suspend fun active(): List<PartySummary> = Api.get("/party/active")
+    suspend fun invites(): List<PartyInvite> = Api.get("/party/invites")
+    suspend fun invite(code: String, accountId: Int) { Api.post<kotlinx.serialization.json.JsonObject>("/party/$code/invite-friend", Api.json.encodeToString(buildJsonObject { put("account_id", accountId) })) }
+    suspend fun decline(code: String) { Api.post<kotlinx.serialization.json.JsonObject>("/party/$code/decline") }
 
     fun create() = enter { Api.post("/party") }
     fun join(code: String) = enter { Api.post("/party/${code.trim().uppercase()}/join") }

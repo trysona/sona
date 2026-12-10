@@ -37,6 +37,8 @@ fun PartyScreen(nav: Nav) {
     val error by PartyManager.error.collectAsState()
     val player by PlayerManager.state.collectAsState()
     var code by remember { mutableStateOf("") }
+    var inviting by remember { mutableStateOf(false) }
+    state?.code?.let { if (inviting) PartyInviteDialog(it) { inviting = false } }
     val active by load(state == null) { runCatching { PartyManager.active() }.getOrDefault(emptyList()) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -67,6 +69,7 @@ fun PartyScreen(nav: Nav) {
                     Text(s.members.joinToString(", ") { it.name }, style = Typo.rowSubtitle, color = Tone.tertiary, modifier = Modifier.padding(top = 4.dp))
                 }
             }
+            if (s.isHost || s.role == "moderator") item { PillButton("Inviter un ami", { inviting = true }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
             s.track?.let { t -> item { SectionTitle("En cours"); TrackRow(t, {}, onArtist = nav::artist, onAlbum = nav::album) } }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
