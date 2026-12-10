@@ -310,8 +310,9 @@ fn start_remote(app: &AppHandle) {
 // ── Pont avec la page ──────────────────────────────────────────────────
 
 #[tauri::command]
-fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str) {
+fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str, text: Option<String>) {
     match action {
+        "invite" => shell::notify(&app, "Invitation à écouter", text.as_deref().unwrap_or("Un ami t'invite sur Sona.")),
         "minimize" => drop(window.minimize()),
         // En plein écran (F11), le bouton en sort au lieu d'agrandir par-dessus.
         "maximize" if window.is_fullscreen().unwrap_or(false) => shell::toggle_fullscreen(&app),

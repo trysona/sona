@@ -107,6 +107,7 @@ struct RootTabView: View {
         .sheet(isPresented: $showingParty) {
             PartyView().environmentObject(player)
         }
+        .modifier(PartyInviteBanner { showingParty = true })
         .modifier(AnnouncementPresenter(
             busy: showingPlayer || showingSettings || showingDevices || showingParty || recap != nil,
             go: openAnnouncement
