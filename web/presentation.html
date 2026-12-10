@@ -119,6 +119,15 @@ section { padding-top: var(--gap); }
 .os > span { color: var(--mid); font-size: 17px; }
 .os .btn { min-height: 46px; min-width: 150px; }
 .os .soon { min-width: 150px; text-align: center; font: 500 13px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.tuto { width: min(540px, calc(100vw - 28px)); max-height: 88dvh; overflow: auto; padding: 28px 24px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--fg); text-align: start; }
+.tuto::backdrop { background: rgba(0, 0, 0, .72); }
+.tuto h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.15; letter-spacing: -.03em; }
+.tuto p { margin: 0 0 6px; color: var(--mid); font-size: 16px; }
+.tuto ol { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.tuto li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.45; }
+.tuto li::before { content: counter(step); font: 500 15px/1.5 var(--mono); color: var(--grey); }
+.tuto-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.tuto-end .btn { min-height: 46px; border: 0; cursor: pointer; }
 .more { margin-top: 20px; color: var(--dim); font-size: 16px; }
 .faq details { border-top: 1px solid var(--line); }
 .faq details:last-child { border-bottom: 1px solid var(--line); }
@@ -266,7 +275,7 @@ html:lang(ja) h2, html:lang(zh) h2, html:lang(ko) h2, html:lang(ar) h2, html:lan
   </nav>
   <div class="top-end">
     <div class="lang" id="lang"></div>
-    <a class="btn small" href="#installer" data-i18n="nav_dl">Télécharger</a>
+    <a class="btn small" href="#installer" data-get data-i18n="nav_dl">Télécharger</a>
     <button type="button" class="burger" id="burger" aria-expanded="false" aria-controls="nav" data-i18n="menu">Menu</button>
   </div>
 </div></header>
@@ -381,6 +390,7 @@ html:lang(ja) h2, html:lang(zh) h2, html:lang(ko) h2, html:lang(ar) h2, html:lan
 </div></footer>
 
 <script src="/presentation-i18n.js"></script>
+<script src="/installer.js"></script>
 <script src="/telecharger.js"></script>
 <script>
 // Système détecté : met en avant la bonne plateforme et adapte le bouton principal.
@@ -389,10 +399,6 @@ const os = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(plat) && navigator.maxTouc
 const names = { mac: "macOS", linux: "Linux" };
 const you = document.querySelector(`.os[data-os="${os}"]`);
 if (you) you.classList.add("you");
-// Android/Chrome : vrai bouton d'installation quand le navigateur le propose.
-let installEvt = null;
-addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
-document.querySelectorAll("[data-install]").forEach((a) => a.addEventListener("click", (e) => { if (installEvt) { e.preventDefault(); installEvt.prompt(); } }));
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Menu (petits écrans) et repère « tu es ici » dans l'en-tête.
