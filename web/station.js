@@ -288,10 +288,7 @@ function renderParty() {
       ${host && SonaParty.supported(s) ? `<button class="btn ghost small" data-party-settings aria-label="Réglages">${icons.gear}</button>` : ""}
       <button class="btn ghost small danger" data-party-leave>${host ? "Terminer" : "Quitter"}</button></div>`, (el) => {
     onAll(el, "[data-party-copy]", () => navigator.clipboard?.writeText(party.state.code).then(() => toast("Code copié")).catch(() => toast(party.state.code)));
-    onAll(el, "[data-party-share]", () => {
-      const url = `${location.origin}${location.pathname}?party=${party.state.code}`;
-      navigator.share ? navigator.share({ text: `Écoute avec moi sur Sona ! Code : ${party.state.code}`, url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
-    });
+    onAll(el, "[data-party-share]", () => partyInviteSheet(party.state));
     onAll(el, "[data-party-settings]", () => SonaParty.settingsSheet(party.state));
     onAll(el, "[data-party-leave]", partyAskLeave);
   });
@@ -391,6 +388,54 @@ function partyAskLeave() {
     { icon: icons.close, label: "Terminer pour tout le monde", danger: true, run: () => partyLeave() },
   ]);
 }
+
+// Adresse publique : dans l'application, location.origin n'est pas partageable.
+function partyShareLink(code) {
+  const url = `https://trysona.fr/?party=${code}`;
+  navigator.share ? navigator.share({ text: `Écoute avec moi sur Sona ! Code : ${code}`, url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
+}
+
+/** « Inviter » : les amis, qui reçoivent l'invitation dans leur application ; sinon le lien. */
+function partyInviteSheet(s) {
+  if (!s.is_host && s.role !== "moderator") return partyShareLink(s.code);
+  const wrap = openSheet(`<h2 class="sheet-title">Inviter</h2><div class="invite-list" data-friends><p class="muted">Chargement de tes amis…</p></div>
+    <div class="pill-row"><button class="btn ghost" data-link>${icons.share} Partager le lien</button></div>`);
+  $("[data-link]", wrap).onclick = () => partyShareLink(s.code);
+  const list = $("[data-friends]", wrap);
+  api("/friends").then((friends) => {
+    list.innerHTML = friends.map((f) => `<button class="invite-row" data-id="${f.account_id}">${avatar(f.avatar_url, f.display_name || f.username)}<b>${esc(f.display_name || f.username)}</b><span class="invite-do">Inviter</span></button>`).join("") || `<p class="muted">Aucun ami pour l'instant : ajoute-en depuis l'onglet Amis.</p>`;
+    $$("[data-id]", list).forEach((b) => (b.onclick = async () => {
+      try {
+        await api(`/party/${encodeURIComponent(s.code)}/invite-friend`, { method: "POST", body: JSON.stringify({ account_id: Number(b.dataset.id) }) });
+        $(".invite-do", b).textContent = "Invité ✓";
+        b.disabled = true;
+      } catch (e) { toast(e.message); }
+    }));
+  }).catch((e) => (list.innerHTML = `<p class="muted">${esc(e.message)}</p>`));
+}
+
+// Invitations reçues : un bandeau sur toutes les pages, tant qu'elles sont valables.
+// shortcut: relecture toutes les 5 s, passer à une attente longue si le serveur peine.
+async function partyInvitesPoll() {
+  if (!account) return;
+  let invites;
+  try { invites = await api("/party/invites"); } catch { return; }
+  const invite = invites.find((i) => i.code !== party.state?.code);
+  let bar = document.querySelector(".party-invite");
+  if (bar && bar.dataset.code !== invite?.code) { bar.remove(); bar = null; }
+  if (!invite || bar) return;
+  bar = document.body.appendChild(document.createElement("div"));
+  bar.className = "party-invite";
+  bar.dataset.code = invite.code;
+  bar.setAttribute("role", "alertdialog");
+  bar.innerHTML = `${avatar(invite.avatar_url, invite.from)}<span class="pt"><b>${esc(invite.from)}</b><small>t'invite à écouter ensemble</small></span>
+    <button class="btn small" data-yes>Rejoindre</button><button class="btn ghost small" data-no aria-label="Ignorer">${icons.close}</button>`;
+  $("[data-yes]", bar).onclick = () => { bar.remove(); go(`#/party/${invite.code}`); };
+  $("[data-no]", bar).onclick = async () => {
+    try { await api(`/party/${invite.code}/decline`, { method: "POST" }); bar.remove(); } catch (e) { toast(e.message); }
+  };
+}
+setInterval(partyInvitesPoll, 5000);
 
 function partyTick() {
   const s = party.state;
