@@ -125,7 +125,7 @@ async def import_playlist(payload: PlaylistImportRequest, deps: ApiDeps = Depend
     """Lance l'import en tâche de fond ; l'app suit ensuite la playlist
     (`import_status`, `import_done` / `import_total`) jusqu'à « done »."""
     try:
-        playlist_id = await playlist_import.start_import(deps, deps.user_id, payload.url, payload.name)
+        playlist_id = await playlist_import.start_import(deps, deps.user_id, payload.url, payload.name, payload.playlist_id)
     except playlist_import.PlaylistImportError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(deps, await _owned(deps, playlist_id))

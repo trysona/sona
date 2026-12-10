@@ -471,6 +471,10 @@ async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, rep
     if incremental && removed > 0 {
         notes.push(format!("{removed} titre(s) retiré(s) de la playlist d'origine restent ici."));
     }
+    // Complétée par un fichier : le lien, coupé à 100 titres, n'a rien à en redire.
+    if playlist.note.is_some() && known.len() > playlist.tracks.len() {
+        notes.clear();
+    }
     repo::playlist_update_fields(
         &s.db,
         playlist_id,

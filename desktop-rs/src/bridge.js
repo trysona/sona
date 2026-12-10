@@ -31,6 +31,7 @@
     set: (key, value) => invoke("desktop_set", { key, value }),
     status: () => invoke("desktop_status"),
     openAuth: (url) => invoke("desktop_auth", { url }),
+      spotifyExport: (id) => invoke("desktop_spotify_export", { id }),
     iphone: (name, args) => invoke("desktop_iphone", { name, args: args ?? null }),
     iphoneState: () => invoke("desktop_iphone_state"),
     iphonePick: () => invoke("desktop_iphone_pick"),

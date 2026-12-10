@@ -389,3 +389,5 @@ class PlaylistImportRequest(BaseModel):
     url: str = Field(min_length=1, max_length=3_000_000)
     # Nom à donner (celui du fichier) quand la source n'en a pas.
     name: str | None = Field(default=None, max_length=300)
+    # Fichier Exportify complet d'une playlist Spotify déjà importée par son lien : la compléter.
+    playlist_id: int | None = None

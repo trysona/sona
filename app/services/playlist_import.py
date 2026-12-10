@@ -402,10 +402,28 @@ def _spawn(coro) -> None:
     task.add_done_callback(_running.discard)
 
 
-async def start_import(deps, user_id: int, text: str, name: str | None = None) -> int:
-    """Crée la playlist (import en cours) et lance l'import ; renvoie son id."""
+async def start_import(deps, user_id: int, text: str, name: str | None = None, playlist_id: int | None = None) -> int:
+    """Crée la playlist (import en cours) et lance l'import ; renvoie son id.
+    `playlist_id` : le fichier complète cette playlist Spotify (son lien
+    s'arrête à 100 titres), sans toucher à ce qui y est déjà."""
     link = await detect_playlist_link(text)
     link.name = (name or "").strip()[:200] or None
+    if playlist_id is not None:
+        target = await deps.repo.playlist_get(user_id, playlist_id)
+        if target is None or target.origin != "spotify" or link.kind != "csv":
+            raise PlaylistImportError("Cette playlist ne peut pas être complétée avec ce fichier.")
+        if target.import_status == "importing":
+            raise PlaylistImportError("Import déjà en cours.")
+        # Un autre export choisi par erreur ne doit pas se mélanger à celle-ci.
+        inside = {track.source_id for track in parse_exportify(link.ref)}
+        known = [item.original.source_id for item in await deps.repo.import_items(playlist_id)]
+        if not known or 2 * sum(k in inside for k in known) < len(known):
+            raise PlaylistImportError("Ce fichier n'est pas celui de cette playlist.")
+        await deps.repo.playlist_update(
+            playlist_id, import_status="importing", import_total=None, import_done=0, import_error=None,
+        )
+        _spawn(run_import(deps, playlist_id, link, replace=True))
+        return playlist_id
     playlist_id = await deps.repo.playlist_create(
         user_id, "Import en cours…", origin=link.source, origin_url=link.url or None, import_status="importing"
     )
@@ -541,7 +559,7 @@ async def run_import(
         }
         if not replace:
             details["name"] = playlist.name[:200]
-        if link is None:  # envoyée par l'app : ce qu'elle ne sait pas ne s'efface pas
+        if link is None or link.kind == "csv":  # envoyée par l'app, ou fichier : ce qu'ils ignorent ne s'efface pas
             details = {key: value for key, value in details.items() if value is not None}
         current = await repo.playlist_by_id(playlist_id) if replace else None
         if current is not None and current.custom_cover:
@@ -569,6 +587,9 @@ async def run_import(
             playlist.note,
             f"{removed} titre(s) retiré(s) de la playlist d'origine restent ici." if incremental and removed else None,
         ) if n]
+        # Complétée par un fichier : le lien, coupé à 100 titres, n'a rien à en redire.
+        if playlist.note and len(known) > len(playlist.tracks):
+            notes = []
         await repo.playlist_update(
             playlist_id, import_uncertain=counts.get("uncertain", 0),
             import_added=len(kept) if incremental else 0, synced_at=_now(),
