@@ -700,6 +700,16 @@ final class APIClient {
         try await send(try request("/stations/\(code)/\(action)", method: "POST", bodyData: try encode(body)))
     }
 
+    func soirees() async throws -> [Soiree] {
+        try await send(try request("/soirees"))
+    }
+
+    /// Note de 1 à 5 ; 0 la retire.
+    func stationRate(code: String, key: String, score: Int) async throws -> StationState {
+        struct Body: Encodable { let key: String; let score: Int }
+        return try await send(try request("/stations/\(code)/rate", method: "POST", bodyData: try encode(Body(key: key, score: score))))
+    }
+
     func stationCatalog(code: String) async throws -> [StationChoice] {
         try await send(try request("/stations/\(code)/catalog"))
     }

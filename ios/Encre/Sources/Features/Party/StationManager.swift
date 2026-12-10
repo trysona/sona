@@ -25,7 +25,6 @@ final class StationManager: ObservableObject {
             let fresh = try await APIClient.shared.stationState(code: code)
             errorMessage = nil
             lastReactionId = fresh.reactions.map(\.id).max() ?? 0
-            player.followsParty = true
             player.liveHeld = false
             UserDefaults.standard.set(code, forKey: "sona.station")
             apply(fresh, asked: asked)
@@ -44,12 +43,13 @@ final class StationManager: ObservableObject {
     /// `stop` : couper aussi le son (faux quand la personne lance un titre à elle).
     func leave(stop: Bool = true) async {
         guard let code = state?.code else { return }
+        let playing = state?.track != nil
         loop?.cancel()
         loop = nil
         state = nil
         player.followsParty = false
         player.liveHeld = false
-        if stop { player.pause() }
+        if stop && playing { player.pause() }
         UserDefaults.standard.removeObject(forKey: "sona.station")
         try? await APIClient.shared.leaveStation(code: code)
     }
@@ -69,7 +69,8 @@ final class StationManager: ObservableObject {
 
     private func apply(_ fresh: StationState, asked: Date) {
         state = fresh
-        player.followsParty = true
+        // Sans titre en direct, le lecteur reste libre.
+        player.followsParty = fresh.track != nil
         let new = fresh.reactions.filter { $0.id > lastReactionId }
         if !new.isEmpty {
             lastReactionId = new.map(\.id).max() ?? lastReactionId
@@ -85,6 +86,17 @@ final class StationManager: ObservableObject {
         } else if !player.isLoading {
             if !player.isPlaying { player.resume() }
             if abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target) }
+        }
+    }
+
+    func rate(key: String, score: Int) async {
+        guard let code = state?.code else { return }
+        do {
+            let asked = Date()
+            apply(try await APIClient.shared.stationRate(code: code, key: key, score: score), asked: asked)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

@@ -2769,7 +2769,7 @@ function playList(tracks, index, name, { keepStation = false } = {}) {
   // Invité d'une écoute ensemble : un titre touché se propose à la session
   // (ou on quitte la session pour l'écouter seul).
   // Station publique : choisir un titre à soi, c'est la quitter.
-  if (station.state) stationLeave();
+  if (station.state?.track) stationLeave();
   if (partyGuest()) {
     const t = queue[index] || queue[0];
     return actionSheet(t.title, [
@@ -2832,7 +2832,7 @@ async function personalMix(seed, size = 24) {
 /** Radio (station Deezer, radio DJ, radio d'artiste…) : la file se recharge
     d'elle-même quand elle se vide. */
 async function playStation(name, loader) {
-  if (station.state) stationLeave();
+  if (station.state?.track) stationLeave();
   if (partyGuest()) return toast("Tu es dans une écoute ensemble : c'est l'hôte qui choisit la musique");
   const tracks = await loader();
   if (!tracks?.length) throw new Error("Rien à jouer pour cette radio.");
@@ -3290,7 +3290,7 @@ function renderMini() {
   mp.innerHTML = `<div class="mp-inner" data-mp="open" style="--mp-cover:url('${esc(big(t.cover_url, 120))}')">
     <img ${art(t, 120)} alt="">
     <div class="mp-meta"><div class="t">${esc(t.title)}</div>
-      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : station.state ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
+      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : station.state?.track ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
     <button class="mp-btn" data-mp="toggle" aria-label="Lecture/Pause">${paused ? icons.play : icons.pause}</button>
     <button class="mp-btn" data-mp="next" aria-label="Suivant">${icons.next}</button>
     <div class="mp-progress"><div class="fill" id="mp-fill"></div></div></div>`;
@@ -7201,7 +7201,7 @@ const station = { state: null, gen: 0, localPause: false, timer: null, rendered:
 const PARTY_EMOJIS = ["🔥", "❤️", "😂", "🙌", "💃", "🎉"];
 const partyPilot = () => !!party.state?.is_host && (!party.state.device || party.state.device === deviceId);
 /** Vrai quand ce lecteur suit quelqu'un d'autre : station publique, invité, ou second appareil de l'hôte. */
-const partyGuest = () => !!station.state || (!!party.state && !partyPilot());
+const partyGuest = () => !!station.state?.track || (!!party.state && !partyPilot());
 /** Ce que la session me laisse faire (mêmes règles que le serveur). */
 function partyMay(right) {
   const s = party.state;
@@ -7529,7 +7529,7 @@ function partyFollow() {
 
 /** Invité : pause/lecture chez soi seulement (la session ou la station continue). */
 function partyToggleLocal() {
-  if (station.state) return stationToggle();
+  if (station.state?.track) return stationToggle();
   // Son bloqué par le navigateur (retour après rechargement) : ce toucher le lance, sans mettre en pause.
   if (!party.localPause && audio.paused && !party.state.paused) { unlockAudio(); return livePlay(); }
   party.localPause = !party.localPause;
@@ -7557,7 +7557,7 @@ async function partyPropose(t) {
 function partyIntercept(action) {
   if (!partyGuest()) return false;
   if (action === "toggle") { partyToggleLocal(); return true; }
-  if (station.state) { toast("En direct : on ne passe pas tout seul. Vote pour passer !"); return true; }
+  if (station.state?.track) { toast("En direct : on ne passe pas tout seul. Vote pour passer !"); return true; }
   if (partyMay("change_track")) { partyCommand(action === "prev" ? "previous" : action); return true; }
   toast("C'est l'hôte qui choisit la musique : propose un titre ou vote pour passer");
   return true;
@@ -8031,6 +8031,8 @@ audio.addEventListener("loadedmetadata", renderMoments);
 audio.addEventListener("ended", () => {
   if (isSilence()) return;
   if (sleep.endOfTrack) { setSleep(0); toast("Bonne nuit"); return; }
+  // Fin du dernier titre d'une soirée : on reste sur le verdict, sans enchaîner.
+  if (station.state?.soiree && sameTrack(state.queue[state.index], station.state.soiree.last)) return;
   next(true);
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
