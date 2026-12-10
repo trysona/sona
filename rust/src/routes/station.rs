@@ -17,8 +17,8 @@ use crate::{
     auth::{Admin, ApiError, Approved, Caller},
     device_login::now,
     models::Track,
-    party::{MAX_MESSAGE_LENGTH, Member},
-    station::{SOIREES, STATIONS, key, rehearsal},
+    party::{MAX_MESSAGE_LENGTH, Member, PartyError},
+    station::{STATIONS, Soiree, key, rehearsal},
 };
 
 /// PNL chez Deezer, et les noms sous lesquels les exclus les créditent.
@@ -29,7 +29,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/stations", get(list))
         // Liste à part : les applis pas encore à jour ne montrent pas une soirée comme une station.
-        .route("/soirees", get(events))
+        .route("/soirees", get(events).post(create))
+        .route("/soirees/{code}", axum::routing::patch(edit).delete(remove))
         .route("/stations/{code}/rate", post(rate))
         .route("/stations/{code}", get(state))
         .route("/stations/{code}/catalog", get(catalog))
@@ -121,16 +122,92 @@ async fn list(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
     Ok(Json(out))
 }
 
-async fn events(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Value>, ApiError> {
+fn soirees(s: &AppState, user_id: i64) -> Result<Json<Value>, ApiError> {
     let mut out = Vec::new();
-    for e in &SOIREES {
-        let view = s.parties.stations.with(e.code, |st, t| Ok(st.view(c.user_id, t)))?;
+    for (code, _, _) in s.parties.stations.events() {
+        let view = s.parties.stations.with(&code, |st, t| Ok(st.view(user_id, t)))?;
         let mut item = view["soiree"].clone();
-        item["code"] = json!(e.code);
+        item["code"] = json!(code);
         item["listeners"] = view["listeners"].clone();
         out.push(item);
     }
     Ok(Json(Value::Array(out)))
+}
+
+async fn events(State(s): State<AppState>, Approved(c): Approved) -> Result<Json<Value>, ApiError> {
+    soirees(&s, c.user_id)
+}
+
+// ── Programmer (administration) ──
+
+#[derive(Deserialize)]
+struct NewEvent {
+    artist: String,
+    title: String,
+    opens: f64,
+}
+
+#[derive(Deserialize)]
+struct EditEvent {
+    /// Nouvel horaire (passé = tout de suite) : la soirée repart de zéro.
+    opens: Option<f64>,
+    #[serde(default)]
+    stop: bool,
+}
+
+fn check_opens(opens: f64) -> Result<(), ApiError> {
+    if opens > 0.0 && opens < now() + 2.0 * 366.0 * 86400.0 { Ok(()) } else { Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "Date impossible.")) }
+}
+
+/// Pochette et titres d'un album déjà paru, pour l'affiche.
+async fn announce(s: &AppState, event: &mut Soiree, album_id: &str) -> Option<Vec<Value>> {
+    let album = s.deezer.album(album_id).await.ok()?;
+    event.title = album.title.clone();
+    event.cover = album.cover_url.clone().unwrap_or_else(|| event.cover.clone());
+    event.tracks = album.tracks.iter().map(|t| (t.title.clone(), t.duration_seconds.unwrap_or(0).try_into().unwrap_or(0))).collect();
+    Some(album.tracks.into_iter().filter_map(|t| serde_json::to_value(Track::from(t)).ok()).collect())
+}
+
+async fn create(State(s): State<AppState>, Admin(c): Admin, ApiJson(b): ApiJson<NewEvent>) -> Result<Json<Value>, ApiError> {
+    check_len("artist", &b.artist, 1, 100)?;
+    check_len("title", &b.title, 1, 150)?;
+    check_opens(b.opens)?;
+    let found = s.deezer.search_artists(b.artist.trim(), 5).await.map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, &e.to_string()))?;
+    let wanted = b.artist.trim().to_lowercase();
+    let Some(artist) = found.into_iter().find(|a| a.name.to_lowercase() == wanted) else {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Artiste introuvable : écris son nom exactement."));
+    };
+    let mut event = Soiree { title: b.title.trim().to_owned(), artist: artist.name.clone(), deezer_artist: artist.source_id.clone(), opens: b.opens, cover: artist.picture_url.clone().unwrap_or_default(), ..Default::default() };
+    // Album déjà sorti : l'affiche est complète tout de suite. Sinon il sera guetté à l'heure dite.
+    if let Ok(Some(id)) = s.deezer.find_release(&event.deezer_artist, &event.title, 1).await {
+        announce(&s, &mut event, &id).await;
+    }
+    s.parties.stations.add_event(event);
+    soirees(&s, c.user_id)
+}
+
+async fn edit(State(s): State<AppState>, Admin(c): Admin, Path(code): Path<String>, ApiJson(b): ApiJson<EditEvent>) -> Result<Json<Value>, ApiError> {
+    if let Some(opens) = b.opens {
+        check_opens(opens)?;
+    }
+    s.parties.stations.with(&code, |st, _| {
+        if !st.is_soiree() {
+            return Err(PartyError(404, "Soirée introuvable.".into()));
+        }
+        if let Some(opens) = b.opens {
+            st.reschedule(opens);
+        }
+        if b.stop {
+            st.stop();
+        }
+        Ok(())
+    })?;
+    soirees(&s, c.user_id)
+}
+
+async fn remove(State(s): State<AppState>, Admin(c): Admin, Path(code): Path<String>) -> Result<Json<Value>, ApiError> {
+    s.parties.stations.with(&code, |st, _| if st.hide() { Ok(()) } else { Err(PartyError(404, "Soirée introuvable.".into())) })?;
+    soirees(&s, c.user_id)
 }
 
 async fn rate(State(s): State<AppState>, Approved(c): Approved, headers: HeaderMap, Path(code): Path<String>, ApiJson(b): ApiJson<RateIn>) -> Result<Json<Value>, ApiError> {
@@ -275,25 +352,25 @@ pub async fn refresh_catalog(s: &AppState) -> bool {
 /// Charge l'album d'une soirée à partir de dix minutes avant son ouverture, dès qu'il paraît chez Deezer.
 async fn watch_releases(s: AppState) {
     loop {
-        for e in &SOIREES {
-            let essai = rehearsal();
-            let opens = essai.as_ref().map_or(e.opens, |(at, _)| *at);
-            let late = now() - opens;
-            let empty = s.parties.stations.with(e.code, |st, _| Ok(st.catalog.is_empty())).unwrap_or(false);
+        for (code, mut event, empty) in s.parties.stations.events() {
+            let late = now() - event.opens;
             if !empty || late < -600.0 {
                 continue;
             }
-            let found = match essai {
+            let found = match rehearsal() {
                 Some((_, album)) => Some(album),
-                // Une demi-heure après l'ouverture, une liste plus courte que l'annonce est acceptée.
-                None => s.deezer.find_release(e.deezer_artist, e.title, if late < 1800.0 { e.tracks.len() } else { 8 }).await.ok().flatten(),
+                None => {
+                    // Une demi-heure après l'ouverture, une liste plus courte que l'annonce est acceptée.
+                    let announced = event.tracks.len().max(1);
+                    let min = if late < 1800.0 { announced } else { announced.min(8) };
+                    s.deezer.find_release(&event.deezer_artist, &event.title, min).await.ok().flatten()
+                }
             };
             let Some(id) = found else { continue };
-            let Ok(album) = s.deezer.album(&id).await else { continue };
-            let tracks: Vec<Value> = album.tracks.into_iter().filter_map(|t| serde_json::to_value(Track::from(t)).ok()).collect();
-            tracing::info!("Soirée « {} » : {} titres prêts.", e.title, tracks.len());
-            let _ = s.parties.stations.with(e.code, |st, _| {
-                st.catalog = tracks;
+            let Some(tracks) = announce(&s, &mut event, &id).await else { continue };
+            tracing::info!("Soirée « {} » : {} titres prêts.", event.title, tracks.len());
+            let _ = s.parties.stations.with(&code, |st, _| {
+                st.load(tracks, event);
                 Ok(())
             });
         }

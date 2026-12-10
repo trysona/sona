@@ -2996,6 +2996,9 @@ html:fullscreen :is(.wctl, .drag-top) { display: none !important; }
 .soiree-tracks .pt { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .soiree-tracks .pt > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .soiree-tracks small { color: var(--text-2); }
+.soiree-form { display: flex; flex-direction: column; gap: 12px; }
+.soiree-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.soiree-form .field { margin: 0; }
 .rs-rate { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .stars { display: inline-flex; flex: none; }
 .stars button { min-width: 30px; min-height: 34px; color: var(--text-3); font-size: 19px; transition: color .12s, transform .15s var(--spring); }
