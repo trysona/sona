@@ -29,6 +29,7 @@ Avec `--features inspect` : `SONA_CDP_PORT` ouvre l'inspection de la page, `SONA
 | `src/remote.rs`, `src/discord.rs` | Plugin Stream Deck, statut Discord |
 | `src/iphone.rs`, `src/updater.rs` | Onglet iPhone (pilote `desktop/iphone`), mises à jour |
 | `src/legacy.rs` | Reprise du stockage de l'app Electron |
+| `src/spotify.rs`, `spotify.js` | Playlist Spotify de plus de 100 titres : Exportify dans sa fenêtre, export lancé et fichier intercepté |
 
 ## Installateur et reprise
 

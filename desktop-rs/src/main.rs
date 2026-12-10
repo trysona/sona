@@ -13,6 +13,7 @@ mod media;
 mod remote;
 mod settings;
 mod shell;
+mod spotify;
 mod updater;
 mod wallpaper;
 mod win;
@@ -829,7 +830,7 @@ fn main() {
             desktop_window, desktop_external, desktop_state, desktop_reply, desktop_settings, desktop_set,
             desktop_status, desktop_iphone, desktop_iphone_state, desktop_iphone_pick, desktop_iphone_logs,
             desktop_updates, desktop_save_track, desktop_auth, mini_command, mini_seek, desktop_cd, desktop_cd_eject,
-            desktop_outputs,
+            desktop_outputs, spotify::desktop_spotify_export,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

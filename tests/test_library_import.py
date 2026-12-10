@@ -467,3 +467,40 @@ def test_fichier_exportify_net():
     first = tracks[0]
     assert (first.source_id, first.title, first.artist, first.album, first.duration_seconds, first.isrc) == (
         "0" * 22, "Titre 0", "Tyler, The Creator, SCH", "Album, vol. 2", 201, "FR0")
+
+
+def test_completer_une_playlist_spotify_avec_son_fichier(client):
+    """Le lien n'a donné que le début : le fichier d'Exportify ajoute la suite à la même playlist,
+    la synchro quotidienne (toujours coupée) ne s'en plaint pas, et le fichier d'une autre est refusé."""
+    class Deezer(CatalogDeezer):
+        async def search_tracks(self, query, index=0, limit=25):
+            n = next((i for i in range(1, 6) if f"Titre {i}" in query), None)
+            return ([TrackInfo("deezer", f"d{n}", f"Titre {n}", "Compte", "Album", None, 200, None)], 1) if n else ([], 0)
+
+    def sp(i):
+        return TrackInfo("spotify", f"{i:022d}", f"Titre {i}", "Compte", None, None, 200, None)
+
+    class Spotify:
+        async def get_playlist(self, ref):
+            return ExternalPlaylist("Ma liste", None, "https://pochette", [sp(1), sp(2)], note="Spotify ne donne que les 2 premiers titres.")
+
+    def csv_file(numbers):
+        rows = [f'spotify:track:{i:022d},,"Titre {i}","Album","Compte",2024-01-01,200000' for i in numbers]
+        return "\n".join(["Track URI,ISRC,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms)", *rows]) + "\n"
+
+    deps = client.app_state.deps
+    deps.deezer, deps.spotify = Deezer(), Spotify()
+    pid = client.post("/me/playlists/import", headers=AUTH, json={"url": "https://open.spotify.com/playlist/abc123"}).json()["id"]
+    assert "premiers titres" in wait_done(client, pid)["import_error"]
+
+    wrong = client.post("/me/playlists/import", headers=AUTH, json={"url": csv_file([4, 5]), "playlist_id": pid})
+    assert wrong.status_code == 400
+
+    assert client.post("/me/playlists/import", headers=AUTH, json={"url": csv_file([1, 2, 3, 4]), "playlist_id": pid}).json()["id"] == pid
+    done = wait_done(client, pid)
+    assert [e["track"]["source_id"] for e in done["entries"]] == ["d1", "d2", "d3", "d4"]
+    assert (done["name"], done["cover_url"], done["import_error"]) == ("Ma liste", "https://pochette", None)
+
+    client.post(f"/me/playlists/{pid}/sync", headers=AUTH)
+    synced = wait_done(client, pid)
+    assert len(synced["entries"]) == 4 and synced["import_error"] is None

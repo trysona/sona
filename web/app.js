@@ -2310,6 +2310,11 @@ async function viewUserPlaylist(id) {
       art.onclick = () => pickPlaylistCover(p);
     }
     $("[data-import-report]")?.addEventListener("click", () => importReport(p));
+    $("[data-pl-full]")?.addEventListener("click", () => completeSpotify(p));
+    if (state.completeSpotify === p.id && !importing) {
+      state.completeSpotify = null;
+      if (cappedSpotify(p)) completeSpotify(p);
+    }
   });
   const synced = p.origin_url && p.synced_at && SOURCE_NAMES[p.origin] ? `Synchronisée avec ${SOURCE_NAMES[p.origin]} ${since(p.synced_at)}` : "";
   const progress = importing ? `<div class="import-progress"><div class="bar"><i style="width:${p.import_total ? Math.round((100 * p.import_done) / p.import_total) : 4}%"></i></div>
@@ -2322,7 +2327,8 @@ async function viewUserPlaylist(id) {
     list: tracks.length ? register(tracks, p.name, ctx) : "",
     extra: `<button class="btn ghost icon-only" data-pl-menu title="Options">${icons.more}</button>`,
   }) + progress + importBanner(p)
-    + (p.import_error ? `<p class="${p.import_status === "failed" ? "error-text" : "muted"}">${esc(p.import_error)}</p>` : "")
+    + (cappedSpotify(p) ? `<p class="muted">Spotify ne donne que 100 titres par lien.</p><div class="pill-row"><button class="btn" data-pl-full>Récupérer tous les titres</button></div>`
+      : p.import_error ? `<p class="${p.import_status === "failed" ? "error-text" : "muted"}">${esc(p.import_error)}</p>` : "")
     + pageSearchBar({ show: tracks.length > 5, noun: "cette playlist", canAdd })
     + `<div id="pl-tracks">${tracks.length ? trackTable(tracks, p.name, { ctx }) : empty(icons.note, "Playlist vide", "Ajoute des titres avec « Ajouter des morceaux », le bouton … d'un titre, ou depuis le lecteur.")}</div>`);
 }
@@ -2550,8 +2556,23 @@ async function importPlaylist() {
       : { url: await picked.text(), name: picked.name.replace(/\.csv$/i, "").replace(/_/g, " ") };
     const created = await api("/me/playlists/import", { method: "POST", body: JSON.stringify(body) });
     toast("Import lancé");
+    state.completeSpotify = created.id; // appli Windows : s'il en manque, la suite se fait toute seule
     go(`#/playlist/${created.id}`);
   } catch (e) { toast(e.message); }
+}
+
+/** La playlist Spotify dont le lien n'a donné que les 100 premiers titres (appli Windows seulement). */
+const cappedSpotify = (p) => !!desktop?.spotifyExport && p.is_owner && p.origin === "spotify" && p.import_status === "done"
+  && /premiers titres/.test(p.import_error || "") && /playlist\/[A-Za-z0-9]+/.test(p.origin_url || "");
+
+/** Exportify, dans sa fenêtre, donne le fichier complet : le reste s'ajoute à la même playlist. */
+async function completeSpotify(p) {
+  try {
+    const csv = await desktop.spotifyExport(p.origin_url.match(/playlist\/([A-Za-z0-9]+)/)[1]);
+    if (!csv) return;
+    await api("/me/playlists/import", { method: "POST", body: JSON.stringify({ url: csv, playlist_id: p.id }) });
+    if (location.hash === `#/playlist/${p.id}`) route(); else go(`#/playlist/${p.id}`);
+  } catch (e) { toast(e.message || String(e)); }
 }
 
 // ── Rapport d'import (trouvés, à vérifier, introuvables) ──────────────────
