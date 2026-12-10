@@ -7202,44 +7202,92 @@ const PARTY_EMOJIS = ["🔥", "❤️", "😂", "🙌", "💃", "🎉"];
 const partyPilot = () => !!party.state?.is_host && (!party.state.device || party.state.device === deviceId);
 /** Vrai quand ce lecteur suit quelqu'un d'autre : station publique, invité, ou second appareil de l'hôte. */
 const partyGuest = () => !!station.state || (!!party.state && !partyPilot());
+/** Ce que la session me laisse faire (mêmes règles que le serveur). */
+function partyMay(right) {
+  const s = party.state;
+  if (!s) return false;
+  if (s.is_host || (right !== "add_tracks" && (s.open_controls || s.host_away))) return true;
+  const level = s.permissions?.[right] || (right === "add_tracks" ? "everyone" : "moderators");
+  return level === "everyone" || (level === "moderators" && s.role === "moderator");
+}
 const liveHeld = () => (station.state ? station.localPause : party.localPause);
 
 // ── Synchro commune ──
 // Horloge du serveur : la plus grande différence vue (la réponse qui a le moins traîné) parmi les dernières.
-const live = { offsets: [], seekedAt: 0 };
+// `lead` : le temps que ce lecteur perd à sauter, visé d'avance la fois suivante. `arriving` : à recaler dès que le son sort.
+// `blocked` : le navigateur refuse de lancer le son sans un toucher.
+const live = { offsets: [], seekedAt: 0, lead: 0, arriving: false, measuring: false, blocked: false };
 function liveSample(serverTime) {
   live.offsets.push(serverTime - Date.now() / 1000);
   if (live.offsets.length > 8) live.offsets.shift();
 }
+const liveNow = () => Date.now() / 1000 + Math.max(...live.offsets);
 /** Où en est le titre de `s` maintenant. */
-const liveTarget = (s) => s.position + (s.paused ? 0 : Math.max(0, Date.now() / 1000 + Math.max(...live.offsets) - s.server_time));
+const liveTarget = (s) => s.position + (s.paused ? 0 : Math.max(0, liveNow() - s.server_time));
+const liveState = () => station.state || party.state;
 
-/** Cale le lecteur sur un titre en direct. Petit écart : on ralentit ou accélère un peu ; au-delà de 2 s : on saute. */
+function livePlay() {
+  audio.play().then(() => { live.blocked = false; }).catch((e) => {
+    if (e.name !== "NotAllowedError") return;
+    live.blocked = live.arriving = true;
+    liveTickPage();
+  });
+}
+
+function liveSeek(s) {
+  live.seekedAt = Date.now();
+  live.measuring = true;
+  audio.playbackRate = 1;
+  audio.currentTime = liveTarget(s) + live.lead;
+}
+
+/** Cale le lecteur sur un titre en direct. Petit écart : on ralentit ou accélère un peu ; au-delà : on saute. */
 function liveFollow(s, held, name) {
   const target = liveTarget(s);
   if (!sameTrack(s.track, state.queue[state.index])) {
     state.station = null;
     state.queue = [s.track];
     state.name = name;
-    live.seekedAt = Date.now();
-    playAt(0, { position: target });
-    if (s.paused || held) audio.pause();
+    live.arriving = true;
+    live.measuring = false;
+    playAt(0, { position: target + live.lead });
+    if (s.paused || held) audio.pause(); else livePlay();
     return;
   }
-  if (audio.readyState < 2 || isSilence()) return;  // encore en chargement
+  if (isSilence()) return;
   if (s.paused || held) {
     if (!audio.paused) audio.pause();
-    if (s.paused && Math.abs(audio.currentTime - target) > 1.5) audio.currentTime = target;
+    if (s.paused && audio.readyState >= 2 && Math.abs(audio.currentTime - target) > 0.2) audio.currentTime = target;
     return;
   }
   const dur = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
   // Fin du titre chez soi avant les autres : on attend le suivant, sans boucler.
   if (audio.ended || (dur && target >= dur - 0.5)) return;
-  if (audio.paused) audio.play().catch(() => {});
+  if (audio.paused) livePlay();
+  if (audio.readyState < 2 || audio.paused) return;  // encore en chargement
   const drift = audio.currentTime - target;
-  audio.playbackRate = Math.abs(drift) > 0.3 && Math.abs(drift) <= 2 ? (drift > 0 ? 0.95 : 1.05) : 1;
-  if (Math.abs(drift) > 2 && Date.now() - live.seekedAt > 4000) { live.seekedAt = Date.now(); audio.currentTime = target; }
+  const off = Math.abs(drift);
+  if (off > 1.5) { if (Date.now() - live.seekedAt > 4000) liveSeek(s); return; }
+  audio.playbackRate = off > 0.12 || (audio.playbackRate !== 1 && off > 0.04) ? 1 - Math.max(-0.05, Math.min(0.05, drift / 8)) : 1;
 }
+
+// Un titre qui vient de charger a pris du retard : on le rattrape aussitôt.
+audio.addEventListener("playing", () => {
+  if (isSilence()) return;
+  live.blocked = false;
+  const s = liveState();
+  if (!live.arriving || !partyGuest() || !s?.track) return;
+  live.arriving = false;
+  if (Math.abs(liveTarget(s) - audio.currentTime) > 0.5) liveSeek(s);
+});
+// Ce que le saut a coûté, visé d'avance la prochaine fois (borné : un gros trou n'est pas une habitude).
+audio.addEventListener("seeked", () => {
+  const s = liveState();
+  if (!live.measuring || !partyGuest() || !s?.track) return;
+  live.measuring = false;
+  const late = liveTarget(s) - audio.currentTime;
+  if (Math.abs(late) < 4) live.lead = Math.max(0, Math.min(2, live.lead + late * 0.7));
+});
 const partyPath = (suffix = "") => `/party/${encodeURIComponent(party.state.code)}${suffix}`;
 
 // Lecture lancée sans geste de l'utilisateur (suivre l'hôte) : sur iPhone,
@@ -7260,7 +7308,7 @@ async function partyEnter(fresh) {
   live.offsets = [];
   liveSample(fresh.server_time);
   Object.assign(party, {
-    state: fresh, sent: null, takenDuring: null, skippedFor: null, localPause: false, unread: 0, renderedVersion: null,
+    state: fresh, sent: null, takenDuring: null, skippedFor: null, localPause: false, unread: 0, loadingSince: 0,
     // Session neuve : ce lecteur fait foi. Retour dans une session : c'est le serveur.
     seq: fresh.is_host && !fresh.track ? fresh.seq : -1, armed: !audio.paused, resync: false,
     lastReaction: Math.max(0, ...fresh.reactions.map((r) => r.id)),
@@ -7334,7 +7382,7 @@ function partyHandle(fresh) {
   if (!partyPilot()) partyFollow();
   else {
     // La main vient d'arriver ici : on part de ce que joue la session, et la file se complète.
-    if (!wasPilot) { party.seq = -1; partyApply(fresh); extendQueue(); }
+    if (!wasPilot) { party.seq = -1; audio.playbackRate = 1; partyApply(fresh); extendQueue(); }
     else if (fresh.seq > party.seq) partyApply(fresh);
     partyHostDuties();
   }
@@ -7361,7 +7409,7 @@ function partyNotify() {
 }
 // `armed` : le titre en cours a vraiment démarré. Avant ça, un lecteur « en pause » est un lecteur qui charge
 // (ou une lecture bloquée par le navigateur) : l'annoncer mettait tout le monde en pause à chaque titre.
-audio.addEventListener("loadstart", () => { party.armed = false; });
+audio.addEventListener("loadstart", () => { party.armed = false; party.loadingSince = Date.now(); });
 audio.addEventListener("playing", () => {
   party.armed = true;
   if (party.resync && partyPilot()) {
@@ -7389,24 +7437,28 @@ function partyApply(s) {
     return;
   }
   if (Math.abs(audio.currentTime - target) > 1.5) audio.currentTime = target;
-  if (s.paused) audio.pause(); else audio.play().catch(() => {});
+  if (s.paused) audio.pause(); else livePlay();
 }
 
 async function partyPublish(force, take = false) {
   if (!party.state || !(partyPilot() || take) || isSilence() || party.seq < 0) return;
   const t = state.queue[state.index] || null;
   const id = t ? trackKey(t) : null;
-  if (!force && !party.armed && party.sent?.id === id) return;
+  // Titre qui charge encore : on l'annonce quand il démarre, sinon les invités le commencent avant l'hôte puis
+  // reviennent au début. Au bout de 8 s on l'annonce quand même.
+  if (!force && t && !party.armed && (party.sent?.id === id || Date.now() - party.loadingSince < 8000)) return;
   const paused = audio.paused && party.armed;
   const position = audio.currentTime || 0;
   const upcoming = state.queue.slice(state.index + 1, state.index + 31);
   const next = upcoming.map(trackKey).join();
   let changed = force || !party.sent || party.sent.id !== id || party.sent.paused !== paused || party.sent.next !== next;
-  if (!changed && !paused) changed = Math.abs(party.sent.position + (Date.now() - party.sent.at) / 1000 - position) > 1.5;
+  if (!changed && !paused) changed = Math.abs(party.sent.position + (Date.now() - party.sent.at) / 1000 - position) > 0.4;
   if (!changed) return;
   party.sent = { id, paused, position, at: Date.now(), next };
   try {
-    partyHandle(await api(partyPath("/state"), { method: "POST", body: JSON.stringify({ track: t ? cleanTrack(t) : null, position, paused, upcoming: upcoming.map(cleanTrack), seq: party.seq, device: deviceId, take }) }));
+    // La durée réelle du fichier (le catalogue se trompe parfois), et l'heure à laquelle la position a été lue.
+    const track = t && { ...cleanTrack(t), ...(party.armed && isFinite(audio.duration) && { duration_seconds: Math.round(audio.duration) }) };
+    partyHandle(await api(partyPath("/state"), { method: "POST", body: JSON.stringify({ track, position, paused, upcoming: upcoming.map(cleanTrack), seq: party.seq, device: deviceId, take, at: liveNow() }) }));
   } catch { party.sent = null; }
 }
 
@@ -7478,6 +7530,8 @@ function partyFollow() {
 /** Invité : pause/lecture chez soi seulement (la session ou la station continue). */
 function partyToggleLocal() {
   if (station.state) return stationToggle();
+  // Son bloqué par le navigateur (retour après rechargement) : ce toucher le lance, sans mettre en pause.
+  if (!party.localPause && audio.paused && !party.state.paused) { unlockAudio(); return livePlay(); }
   party.localPause = !party.localPause;
   if (party.localPause) audio.pause();
   else { unlockAudio(); partyFollow(); toast("De retour en synchro"); }
@@ -7504,218 +7558,9 @@ function partyIntercept(action) {
   if (!partyGuest()) return false;
   if (action === "toggle") { partyToggleLocal(); return true; }
   if (station.state) { toast("En direct : on ne passe pas tout seul. Vote pour passer !"); return true; }
-  if (party.state.is_host || party.state.open_controls || party.state.host_away) { partyCommand(action === "prev" ? "previous" : action); return true; }
+  if (partyMay("change_track")) { partyCommand(action === "prev" ? "previous" : action); return true; }
   toast("C'est l'hôte qui choisit la musique : propose un titre ou vote pour passer");
   return true;
-}
-
-// ── Page ──
-
-/** Les deux parties de l'écran « Sessions ». */
-const sessionTabs = (on) => `<nav class="segmented session-tabs" aria-label="Type de sessions"><a href="#/party" class="${on === "friends" ? "on" : ""}">Entre potes</a><a href="#/party/publiques" class="${on === "public" ? "on" : ""}">Publiques</a></nav>`;
-
-async function viewParty(code) {
-  if (code === "publiques") return viewStations();
-  if (code?.length === 3) return viewStation(code.toUpperCase());
-  if (code && party.state?.code !== code.toUpperCase()) {
-    try {
-      // Invitation privée (lien à durée limitée) : le serveur la vérifie ; elle ne sert qu'une fois ici.
-      const invite = store.get("sona.partyInvite");
-      store.set("sona.partyInvite", null);
-      const fresh = await api(`/party/${encodeURIComponent(code.toUpperCase())}/join`, { method: "POST", body: JSON.stringify(invite ? { invite } : {}) });
-      if (party.state) partyStop();
-      await partyEnter(fresh);
-    } catch (e) { toast(e.message); }
-  }
-  const active = party.state ? [] : await api("/party/active").catch(() => []);
-  party.renderedVersion = null;
-  onLeave(() => { party.renderedVersion = null; });
-  setTimeout(renderParty);
-  return page(`<h1 class="page-title">Sessions</h1>${sessionTabs("friends")}<p class="page-sub">Le même son, au même moment, chacun sur son téléphone.</p>
-    <div id="party-root" data-active='${esc(JSON.stringify(active))}'></div>`);
-}
-
-async function partyJoinAsk() {
-  unlockAudio();
-  const code = await askText({ title: "Rejoindre une session", placeholder: "Code (5 lettres)", confirm: "Rejoindre" });
-  if (code) go(`#/party/${code.toUpperCase().replace(/[^A-Z]/g, "")}`);
-}
-
-function renderParty() {
-  renderMini();
-  const root = $("#party-root");
-  if (!root) return;
-  const s = party.state;
-  if (!s) {
-    party.renderedVersion = null;
-    const active = JSON.parse(root.dataset.active || "[]").filter((p) => !p.joined);
-    root.innerHTML = `<div class="pill-row"><button class="btn" data-party-create>${icons.plus} Lancer</button><button class="btn ghost" data-party-join>Rejoindre</button></div>
-      ${active.map((p) => `<button class="live-pill" data-party-code="${esc(p.code)}">${icons.headphones} <b>${esc(p.host_name || "Un ami")}</b> · ${plural(p.members, "personne")}${p.track ? ` · ${esc(p.track.title)}` : ""} — rejoindre</button>`).join("")}
-      <div class="party-how">
-        <p><b>Toi</b>, tu lances la session et tu choisis la musique : tout le monde l'entend en même temps, chacun sur son téléphone.</p>
-        <p><b>Tes amis</b> proposent des titres, votent, discutent, réagissent et peuvent voter pour passer un titre.</p>
-        <p>Tu peux leur ouvrir les commandes (pause, suivant) ou passer la main à quelqu'un.</p></div>`;
-    $("[data-party-create]", root).onclick = async () => {
-      unlockAudio();
-      try { await partyEnter(await api("/party", { method: "POST" })); } catch (e) { toast(e.message); }
-    };
-    $("[data-party-join]", root).onclick = partyJoinAsk;
-    $$("[data-party-code]", root).forEach((b) => (b.onclick = () => { unlockAudio(); go(`#/party/${b.dataset.partyCode}`); }));
-    return;
-  }
-  // Pas de nouveau rendu sans changement (le champ de discussion garde son texte).
-  const key = `${s.version}|${party.tab}|${party.localPause}|${party.unread}|${partyPilot()}`;
-  if (party.renderedVersion === key) return;
-  party.renderedVersion = key;
-  const draft = $("#party-msg", root)?.value || "";
-  const hadFocus = document.activeElement?.id === "party-msg";
-  const t = s.track;
-  const host = s.is_host, pilot = partyPilot();
-  const canControl = host || s.open_controls || s.host_away || s.role === "moderator";
-  const tabs = [["queue", `Propositions${s.queue.length ? ` (${s.queue.length})` : ""}`], ["chat", `Discussion${party.unread ? ` · ${party.unread}` : ""}`], ["history", "Déjà joués"]];
-  root.innerHTML = `<div class="live-code"><span class="muted">${host ? "Ta session" : `Session de ${esc(s.host_name || "un ami")}`}</span><b>${esc(s.code)}</b>
-      <div class="pill-row center tight"><button class="btn ghost small" data-party-share>${icons.share} Inviter</button><button class="btn ghost small" data-party-copy>Copier le code</button>${host && SonaParty.supported(s) ? `<button class="btn ghost small" data-party-settings>${icons.gear} Réglages</button>` : ""}</div>
-      ${SonaParty.supported(s) && (s.locked || s.access) ? `<p class="muted small-note party-badges">${{ friends: "Amis seulement", invite: "Sur invitation", link: "Ouverte avec le code" }[s.access] || ""}${s.locked ? " · Verrouillée" : ""}${s.chat_enabled === false ? " · Chat coupé" : ""}</p>` : ""}</div>
-    ${t ? `<div class="party-now">
-        <img src="${esc(big(t.cover_url, 300))}" alt="">
-        <div class="pn-text"><span class="eyebrow">${s.paused ? "En pause" : `${bars()} En cours`}</span><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}</span>
-          ${pilot ? "" : `<span class="pn-sync" id="party-sync"></span>`}</div>
-        <div class="pn-progress"><i id="party-progress"></i></div>
-        <div class="pn-actions">
-          ${canControl ? `<button class="btn ghost small" data-pc="${s.paused ? "play" : "pause"}">${s.paused ? icons.play : icons.pause} ${host ? (s.paused ? "Lecture" : "Pause") : (s.paused ? "Lecture pour tous" : "Pause pour tous")}</button><button class="btn ghost small" data-pc="next">${icons.next} ${host ? "Suivant" : "Suivant pour tous"}</button>` : ""}
-          ${pilot ? "" : `<button class="btn ghost small ${party.localPause ? "on" : ""}" data-local>${party.localPause ? `${icons.play} Reprendre chez moi` : `${icons.pause} Pause chez moi`}</button>`}
-          ${host ? "" : `<button class="btn ghost small ${s.skip?.voted ? "on" : ""}" data-skip>${icons.next} Passer ${s.skip ? `${s.skip.votes}/${s.skip.needed}` : ""}</button>`}
-        </div></div>`
-      : `<p class="muted party-wait">${host ? "Lance un titre (recherche, playlist, radio…) : il démarre chez tout le monde." : `En attente du premier titre de ${esc(s.host_name || "l'hôte")}…`}</p>`}
-    ${host && !pilot ? `<p class="muted">Ta session est pilotée par un autre appareil. <button class="btn ghost small" data-take>Piloter depuis celui-ci</button></p>` : ""}
-    ${!host && s.host_away ? `<p class="muted">${esc(s.host_name || "L'hôte")} n'est plus là : la musique continue et chacun peut mettre en pause ou passer.</p>` : ""}
-    ${host && s.skip?.votes ? `<p class="muted">${icons.next} ${s.skip.votes} vote${s.skip.votes > 1 ? "s" : ""} pour passer (${s.skip.needed} nécessaire${s.skip.needed > 1 ? "s" : ""}).</p>` : ""}
-    <div class="emoji-row">${PARTY_EMOJIS.map((e) => `<button data-react="${e}" aria-label="${e}">${emo(e)}</button>`).join("")}</div>
-    ${host ? `<label class="switch-row card-row"><span><b>Les invités contrôlent la lecture</b><small>Pause, reprise et titre suivant pour tout le monde</small></span><input type="checkbox" data-open ${s.open_controls ? "checked" : ""}><i></i></label>` : ""}
-    <div class="segmented party-tabs">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="${party.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div id="party-tab">${partyTabHtml(s)}</div>
-    <section class="section"><div class="section-head"><h2>À l'écoute (${s.members.length})</h2></div>
-      <div class="members">${s.members.map((m) => `<button class="member ${m.away ? "away" : ""}" data-member="${m.id ?? ""}" ${m.away ? 'title="Absent pour le moment"' : ""}>${avatar(m.avatar_url, m.name)}${esc(m.name)}${m.is_host ? ` ${icons.crown}` : ""}${m.is_me ? " (toi)" : ""}</button>`).join("")}</div>
-      ${host && s.members.length > 1 ? `<p class="muted small-note">Touche un ami pour lui passer la main ou le retirer.</p>` : ""}</section>
-    <button class="btn ghost danger" data-party-leave>${host ? "Terminer la session" : "Quitter la session"}</button>`;
-  bindParty(root, s);
-  const input = $("#party-msg", root);
-  if (input) { input.value = draft; if (hadFocus) input.focus(); }
-  const list = $(".chat-list", root);
-  if (list) list.scrollTop = list.scrollHeight;
-  partyTick();
-}
-
-function partyTabHtml(s) {
-  if (party.tab === "chat") {
-    party.unread = 0;
-    return `<div class="chat-list">${(s.messages || []).map((m, i) => `<div class="msg ${m.mine ? "mine" : ""}">${m.mine ? "" : avatar(m.avatar_url, m.by)}
-        <div class="bubble">${m.mine ? "" : `<b>${esc(m.by)}</b>`}${esc(m.text)}</div>
-        ${m.mine ? "" : `<button class="msg-flag" data-msg-act="${i}" aria-label="Signaler ou supprimer ce message">${icons.flag}</button>`}</div>`).join("") || `<p class="muted">Pas encore de message. Lance la discussion !</p>`}</div>
-      ${s.chat_enabled === false ? `<p class="muted">Le chat est coupé par l'hôte.</p>` : ""}
-      <form class="chat-form" ${s.chat_enabled === false || s.can_chat === false ? "hidden" : ""}><input class="field" id="party-msg" maxlength="300" placeholder="Écris un message…" autocomplete="off" enterkeyhint="send"><button class="btn" type="submit">Envoyer</button></form>`;
-  }
-  if (party.tab === "history") {
-    return s.history?.length ? trackTable(s.history, "Écoute ensemble", { numbers: false }) : `<p class="muted">Les titres joués pendant la session apparaîtront ici.</p>`;
-  }
-  return `<button class="btn ghost small" data-party-add>${icons.plus} ${s.is_host ? "Ajouter un titre" : "Proposer un titre"}</button>
-    ${s.queue.length ? `<div class="party-queue">${s.queue.map((q) => `<div class="pq"><img src="${esc(big(q.track.cover_url, 120))}" alt=""><span class="pt"><b>${esc(q.track.title)}</b><small>${esc(q.track.artist)} · par ${esc(q.by)}</small></span>
-      <span class="pq-acts">${s.is_host ? `<button class="vote" data-playnow="${q.id}" title="Jouer maintenant">${icons.play}</button>` : ""}
-        <button class="vote ${q.voted ? "on" : ""}" data-vote="${q.id}" aria-label="Voter (${q.votes})">${icons.up} ${q.votes}</button>
-        ${s.is_host || q.mine ? `<button class="vote" data-unpropose="${q.id}" title="Retirer">${icons.close}</button>` : ""}</span></div>`).join("")}</div>`
-      : `<p class="muted">Aucune proposition. ${s.is_host ? "Tes amis peuvent en faire depuis leur téléphone." : "Propose un titre : la plus votée passe après le titre en cours."}</p>`}`;
-}
-
-function bindParty(root, s) {
-  const post = async (path, body) => {
-    try { partyHandle(await api(partyPath(path), { method: "POST", body: body ? JSON.stringify(body) : undefined })); }
-    catch (e) { toast(e.message); }
-  };
-  $$("[data-react]", root).forEach((b) => (b.onclick = () => {
-    haptic(); floatReaction(b.dataset.react);
-    party.ownReactions++;
-    post("/react", { emoji: b.dataset.react });
-  }));
-  $$("[data-vote]", root).forEach((b) => (b.onclick = () => { haptic(); post(`/queue/${b.dataset.vote}/vote`); }));
-  $$("[data-unpropose]", root).forEach((b) => (b.onclick = async () => {
-    try { partyHandle(await api(partyPath(`/queue/${b.dataset.unpropose}`), { method: "DELETE" })); } catch (e) { toast(e.message); }
-  }));
-  $$("[data-playnow]", root).forEach((b) => (b.onclick = () => { const item = s.queue.find((q) => String(q.id) === b.dataset.playnow); if (item) partyPlayNow(item); }));
-  $$("[data-pc]", root).forEach((b) => (b.onclick = () => {
-    haptic();
-    const action = b.dataset.pc;
-    if (partyPilot()) { if (action === "next") next(); else if (audio.src) action === "play" ? audio.play().catch(() => {}) : audio.pause(); }
-    else partyCommand(action);
-  }));
-  $("[data-local]", root)?.addEventListener("click", partyToggleLocal);
-  $("[data-take]", root)?.addEventListener("click", partyTake);
-  $("[data-skip]", root)?.addEventListener("click", () => { haptic(); post("/skip"); });
-  $("[data-open]", root)?.addEventListener("change", (e) => post("/settings", { open_controls: e.target.checked }));
-  $$("[data-ptab]", root).forEach((b) => (b.onclick = () => { party.tab = b.dataset.ptab; party.renderedVersion = null; renderParty(); }));
-  $("[data-party-add]", root)?.addEventListener("click", () => partyPicker());
-  const form = $(".chat-form", root);
-  if (form) form.onsubmit = async (e) => {
-    e.preventDefault();
-    const input = $("#party-msg", root);
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-    await post("/chat", { text });
-    $("#party-msg")?.focus();
-  };
-  $$("[data-member]", root).forEach((b) => (b.onclick = () => {
-    const m = s.members.find((x) => String(x.id) === b.dataset.member);
-    if (!m || m.is_me || m.id == null) return;
-    // Serveur à jour : rôles, expulsion, bannissement, signalement. Sinon : l'ancien menu de l'hôte.
-    if (SonaParty.supported(s) || !s.is_host) return SonaParty.memberSheet(s, m);
-    actionSheet(m.name, [
-      { icon: icons.crown, label: "Lui passer la main", sub: "Il ou elle choisira la musique", run: () => post("/transfer", { member_id: m.id }) },
-      { icon: icons.close, label: "Retirer de la session", danger: true, run: async () => {
-        if (await confirmSheet(`Retirer ${m.name} de la session ?`, "Retirer")) post("/kick", { member_id: m.id });
-      } },
-    ]);
-  }));
-  $("[data-party-settings]", root)?.addEventListener("click", () => SonaParty.settingsSheet(s));
-  $$("[data-msg-act]", root).forEach((b) => (b.onclick = () => {
-    const i = Number(b.dataset.msgAct);
-    const m = s.messages[i];
-    actionSheet("Message", [
-      { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(s, m, i) },
-      (s.is_host || s.role === "moderator") && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => SonaParty.deleteMessage(s, m, i) },
-    ]);
-  }));
-  $("[data-party-leave]", root).onclick = () => {
-    const others = s.members.filter((m) => !m.is_me);
-    if (!s.is_host || !others.length) return partyLeave();
-    const heir = others.find((m) => !m.away) || others[0];
-    actionSheet("Quitter la session", [
-      { icon: icons.crown, label: `Partir et laisser la main à ${heir.name}`, sub: "La session continue", run: async () => {
-        try { await api(partyPath("/transfer"), { method: "POST", body: JSON.stringify({ member_id: heir.id }) }); partyLeave(); } catch (e) { toast(e.message); }
-      } },
-      { icon: icons.close, label: "Terminer pour tout le monde", danger: true, run: () => partyLeave() },
-    ]);
-  };
-  const url = `${location.origin}${location.pathname}?party=${s.code}`;
-  $("[data-party-share]", root).onclick = () => {
-    const text = `Écoute avec moi sur Sona ! Code : ${s.code}`;
-    navigator.share ? navigator.share({ text, url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
-  };
-  $("[data-party-copy]", root).onclick = () => navigator.clipboard?.writeText(s.code).then(() => toast("Code copié")).catch(() => toast(s.code));
-}
-
-/** Barre de progression et état de synchro (chaque seconde, sans tout redessiner). */
-function partyTick() {
-  const s = party.state;
-  if (!s?.track) return;
-  const dur = s.track.duration_seconds || (sameTrack(s.track, state.queue[state.index]) && isFinite(audio.duration) ? audio.duration : 0);
-  const bar = $("#party-progress");
-  if (bar && dur) bar.style.width = `${Math.min(100, (liveTarget(s) / dur) * 100)}%`;
-  const sync = $("#party-sync");
-  if (!sync) return;
-  const drift = Math.abs(audio.currentTime - liveTarget(s));
-  const ok = sameTrack(s.track, state.queue[state.index]) && (s.paused || party.localPause || (!audio.paused && drift <= 2));
-  sync.className = `pn-sync ${ok ? "ok" : ""}`;
-  sync.textContent = party.localPause ? "En pause chez toi" : ok ? `Synchronisé avec ${s.host_name || "l'hôte"}` : "Synchronisation…";
 }
 
 /** Après un rechargement de la page : retour dans la session en cours. */
@@ -8211,10 +8056,11 @@ audio.addEventListener("error", async () => {
   // le titre au même endroit, deux fois au plus, avant d'afficher une erreur ou
   // de passer au suivant.
   const current = state.queue[state.index];
-  if (current && !partyGuest() && !audio.src.startsWith("blob:") && audioRetry.count < 2) {
+  const guest = partyGuest();
+  if (current && !audio.src.startsWith("blob:") && audioRetry.count < (guest ? 5 : 2)) {
     audioRetry.count++;
-    const at = audio.currentTime, playing = !audio.paused;
-    await new Promise((r) => setTimeout(r, 600 * audioRetry.count));
+    const at = audio.currentTime, playing = guest || !audio.paused;
+    await new Promise((r) => setTimeout(r, (guest ? 2000 : 600) * audioRetry.count));
     if (state.queue[state.index] !== current) return; // le titre a changé entre-temps
     reloadAudio(at, playing);
     return;
@@ -8259,8 +8105,8 @@ if ("mediaSession" in navigator) {
     pause: () => (partyGuest() ? !liveHeld() && partyToggleLocal() : audio.pause()),
     nexttrack: () => next(), previoustrack: () => prev(),
     seekto: (d) => { if (!partyGuest()) audio.currentTime = d.seekTime; },
-    seekbackward: (d) => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); },
-    seekforward: (d) => { audio.currentTime += d.seekOffset || 10; },
+    seekbackward: (d) => { if (!partyGuest()) audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); },
+    seekforward: (d) => { if (!partyGuest()) audio.currentTime += d.seekOffset || 10; },
   };
   for (const [action, handler] of Object.entries(handlers)) {
     try { navigator.mediaSession.setActionHandler(action, handler); } catch {}

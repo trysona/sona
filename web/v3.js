@@ -297,8 +297,19 @@ const BAR_SHAPES = [
 function barShapeSheet() {
   actionSheet("Forme du lecteur", BAR_SHAPES.map(([id, label, sub]) => ({
     icon: icons.miniPlayer, label, sub, checked: (look.bar || "plein") === id,
-    run: () => { setLook({ bar: id }); dispatchEvent(new Event("resize")); },
+    // Le menu se ferme d'abord, sinon il est pris dans l'animation.
+    run: () => setTimeout(() => switchBar(id), 220),
   })));
+}
+
+/** Change la forme du lecteur : le navigateur anime chaque morceau de son ancienne place à la nouvelle (voir v3.css). */
+function switchBar(id) {
+  if ((look.bar || "plein") === id) return;
+  const apply = () => { setLook({ bar: id }); dispatchEvent(new Event("resize")); };
+  if (!document.startViewTransition || look.game || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply();
+  const root = document.documentElement;
+  root.classList.add("bar-morph");
+  document.startViewTransition(apply).finished.finally(() => root.classList.remove("bar-morph"));
 }
 
 // ── Mode jeu : tout ce qui bouge ou se calcule en continu s'arrête ───────
