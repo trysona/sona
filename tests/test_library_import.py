@@ -449,3 +449,21 @@ def test_fichier_exportify():
     [track] = parse_exportify(text)
     assert (track.source_id, track.title, track.artist, track.album, track.duration_seconds, track.isrc) == (
         "abc", 'Le "titre"', "Tyler, The Creator, SCH", "Album, vol. 2", 201, "FR123")
+
+
+def test_fichier_exportify_net():
+    """Le CSV d'exportify.net tel que son code l'écrit : en-têtes et URI sans guillemets, artistes
+    séparés par « ; ». Lu comme un fichier, pas comme des liens collés (lents, et coupés par Spotify)."""
+    from app.services.playlist_import import parse_exportify
+
+    header = "Track URI,ISRC,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms),Popularity"
+    rows = [f'spotify:track:{i:022d},FR{i},"Titre {i}","Album, vol. 2","Tyler, The Creator;SCH",2024-01-01,201500,5' for i in range(150)]
+    # Titre devenu indisponible chez Spotify : ligne sans URI, à ignorer, même en tête.
+    text = "\ufeff" + "\n".join([header, ',,"undefined","undefined","undefined",,,', *rows]) + "\n"
+    link = run(detect_playlist_link(text))
+    assert (link.source, link.kind) == ("spotify", "csv")
+    tracks = parse_exportify(text)
+    assert len(tracks) == 150
+    first = tracks[0]
+    assert (first.source_id, first.title, first.artist, first.album, first.duration_seconds, first.isrc) == (
+        "0" * 22, "Titre 0", "Tyler, The Creator, SCH", "Album, vol. 2", 201, "FR0")

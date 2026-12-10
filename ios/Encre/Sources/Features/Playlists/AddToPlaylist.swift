@@ -234,7 +234,7 @@ struct ImportPlaylistSheet: View {
                 .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
 
                 // Spotify ne donne que 100 titres par lien : le fichier d'Exportify les a tous.
-                Button("Spotify, plus de 100 titres : importer un fichier exportify.app (.csv)") { pickingFile = true }
+                Button("Spotify, plus de 100 titres : importer un fichier exportify.net (.csv)") { pickingFile = true }
                     .font(Typo.caption)
                     .foregroundStyle(Tone.secondary)
                     .disabled(isSending)
