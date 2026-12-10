@@ -248,9 +248,7 @@ pub fn save_bounds(app: &AppHandle) {
     if !state.bounds_dirty.swap(false, Ordering::SeqCst) {
         return;
     }
-    let maximized = win.is_maximized().unwrap_or(false);
-    state.settings.set("maximized", maximized);
-    if maximized || win.is_minimized().unwrap_or(true) || win.is_fullscreen().unwrap_or(true) || !win.is_visible().unwrap_or(false) {
+    if win.is_maximized().unwrap_or(false) || win.is_minimized().unwrap_or(true) || win.is_fullscreen().unwrap_or(true) || !win.is_visible().unwrap_or(false) {
         return;
     }
     if let (Ok(scale), Ok(pos), Ok(size)) = (win.scale_factor(), win.outer_position(), win.inner_size()) {
@@ -368,11 +366,10 @@ pub fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         let _ = win.set_size(LogicalSize::new(bounds.2, bounds.3));
     }
     fit_minimum(&win);
-    if state.settings.bool("maximized") {
-        let _ = win.maximize();
-        if hidden {
-            let _ = win.hide();
-        }
+    // Sona s'ouvre toujours en grand ; la taille notée sert quand on la réduit.
+    let _ = win.maximize();
+    if hidden {
+        let _ = win.hide();
     }
 
     let handle = app.clone();
