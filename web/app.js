@@ -391,6 +391,16 @@ const bars = () => `<span class="bars ${audio.paused ? "paused" : ""}"><i></i><i
 
 // ── Connexion ──────────────────────────────────────────────────────────────
 
+/** Onglet de navigateur sur le site : on n'y écoute plus rien. Restent le compte et le jumelage d'une TV, dont les applis
+    ont besoin. L'application ajoutée à l'écran d'accueil et le développement local ne sont pas concernés. */
+const webOnly = !(standalone || desktop || ["localhost", "127.0.0.1"].includes(location.hostname));
+function viewAppOnly(parts) {
+  const code = parts[0] === "party" && /^[A-Za-z]{3,5}$/.test(parts[1] || "") ? parts[1].toUpperCase() : "";
+  return page(`<div class="app-only"><h1>Sona s'écoute dans l'application</h1>
+    <p>${code ? `Ouvre Sona, va dans Sessions et entre le code <b>${esc(code)}</b>.` : "Sur Windows, Android, iPhone et iPad."}</p>
+    <p><a class="btn" href="presentation#installer">Télécharger Sona</a> <a class="btn ghost" href="#/settings/account">Mon compte</a></p></div>`);
+}
+
 /** Sona ne s'utilise plus dans un onglet : il faut l'installer (app Windows, ou ajout à l'écran d'accueil).
     Passent quand même : l'app installée et l'app Windows, le développement local, et les liens techniques
     dont les apps ont besoin (retour d'un fournisseur de connexion, lien de confirmation, jumelage d'une TV,
@@ -531,6 +541,7 @@ async function startApp() {
     document.body.style.overflow = "";
     renderShell();
     bindDrawer();
+    if (webOnly) return startWebOnly(acc);
     restoreResume();
     startConnect();
     loadSidebar();
@@ -551,6 +562,23 @@ async function startApp() {
     else if (store.get("sona.station")) stationRestore();
     else partyRestore();
   } finally { startApp.running = false; }
+}
+
+/** Dans le navigateur : seulement ce qui touche au compte. Ni lecteur, ni appareil Connect, ni session. */
+function startWebOnly(acc) {
+  document.documentElement.classList.add("web-only");
+  SonaSettings.enforce(acc.profile);
+  SonaSocial.redeemPendingInvite();
+  adoptOldAccount(acc);
+  const lfm = store.get("sona.lastfmToken");
+  if (lfm) { store.set("sona.lastfmToken", null); SonaSettings.finishLastfm(lfm); }
+  const linkCode = store.get("sona.linkCode");
+  const joinCode = store.get("sona.joinParty");
+  store.set("sona.linkCode", null);
+  store.set("sona.joinParty", null);
+  if (linkCode) location.hash = `#/link/${encodeURIComponent(linkCode)}`;
+  else if (joinCode) location.hash = `#/party/${joinCode}`;
+  else route();
 }
 
 /** Déconnexion locale : le jeton est déjà invalide ou supprimé. */
@@ -924,7 +952,7 @@ async function route() {
     ...(desktop ? { iphone: viewIphone } : {}),
     ...(desktop?.cd ? { cd: viewCd } : {}),
   };
-  const view = views[parts[0]] || viewHome;
+  const view = webOnly && !["link", "settings"].includes(parts[0]) ? () => viewAppOnly(parts) : views[parts[0]] || viewHome;
   const token_ = (route.seq = (route.seq || 0) + 1);
   // Thème GTA VI : la fiche d'artiste est reconnue tout de suite (son identifiant est dans l'adresse),
   // un album seulement une fois chargé (ses pages disent `gta.pending`).

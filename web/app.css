@@ -3085,3 +3085,10 @@ html:fullscreen :is(.wctl, .drag-top) { display: none !important; }
 /* Un message long (discussion) tient sur deux lignes au lieu d'une bulle géante au milieu de l'écran. */
 .toast { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: max-content; max-width: min(460px, calc(100vw - 32px)); border-radius: 18px; text-align: center; }
 html.desktop .toast { border-radius: 10px; }
+
+/* Navigateur : plus d'appli, seulement le compte (voir `webOnly` dans app.js). */
+html.web-only :is(.topbar, .mhead, .drawer, .mp, .tabbar, .sb, .sb-spacer, .sb-bridge, .sb-glow, .content-glow, .np) { display: none !important; }
+html.web-only .app { display: block; }
+html.web-only .content { position: fixed; inset: 0; margin: 0; overflow-y: auto; }
+.app-only { max-width: 46ch; margin: 18vh auto 0; padding: 0 20px; text-align: center; }
+.app-only .btn { text-decoration: none; margin: 4px; }
