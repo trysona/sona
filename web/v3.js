@@ -99,7 +99,7 @@ function ficheMenu(link) {
   const [kind, source, id] = href.slice(2).split("/").map(decodeURIComponent);
   const img = $("img", link);
   const name = (link.dataset.tip || $(".sb-label, .t, .title", link)?.textContent || link.textContent).trim();
-  const cover = img?.getAttribute("src") || "";
+  const cover = source === FAVORITES.id ? FAVORITES.cover_url : img?.getAttribute("src") || "";
   const pins = pinList();
   const at = pins.findIndex((p) => p.href === href);
   const inPins = !!link.closest("#sb-pins");

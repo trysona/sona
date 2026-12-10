@@ -110,10 +110,13 @@
 .sb-pl { display: none; }
 @media (min-width: 761px) {
   .sb-pl { display: block; }
+  .sb-empty { opacity: 0; transition: opacity 90ms; }
+  .sb[data-open="true"] .sb-empty { opacity: 1; transition: opacity 150ms 100ms; }
 }
 .sb-pl .sb-link { height: 44px; margin-bottom: 2px; }
 .sb-pl .thumb { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; background: var(--fill); margin: 0 8px 0 8px; flex: none; }
 .sb-pl .sb-label { padding-left: 0; }
+.sb-empty { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--text-3); }
 
 .sb-foot { flex: none; padding-top: 8px; }
 .sb-profile { display: flex; align-items: center; width: 100%; height: 56px; border-radius: 16px; text-align: left; transition: background 150ms; }
@@ -151,12 +154,13 @@
 .more-sheet .sb-title span { opacity: 1; }
 .more-sheet .sb-label { opacity: 1; transform: none; pointer-events: auto; }
 .more-sheet .sb-pl { display: block; }
+.more-sheet .sb-empty { opacity: 1; }
 .more-sheet .sb-link.active::before { display: none; }
 .more-sheet .more-profile { display: flex; align-items: center; gap: 12px; padding: 12px 8px; margin-bottom: 4px; }
 .more-sheet .more-profile .avatar { width: 44px; height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sb, .sb-face, .sb-label, .sb-name, .sb-title span, .sb-title::after, .sb-gear, .sb-word, .sb-tip, .sb-link { transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
+  .sb, .sb-face, .sb-label, .sb-name, .sb-title span, .sb-title::after, .sb-gear, .sb-word, .sb-empty, .sb-tip, .sb-link { transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
 }
 
 /* Le halo de couleur des pages dépasse de quelques pixels : on le rogne à la fenêtre (aucun défilement horizontal). */

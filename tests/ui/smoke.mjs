@@ -172,15 +172,15 @@ if ((await grids()) !== "caché:13,vu:7") throw new Error(`menu de style, onglet
 out("menu de style: ok");
 await page.click("[data-np-close]");
 await page.keyboard.press("Escape");
-// 7 ter. « Titres favoris » : playlist automatique en tête (bibliothèque et menu), plus d'onglet « Titres »
+// 7 ter. « Titres favoris » : playlist automatique en tête (bibliothèque), entrée fixe du menu, plus d'onglet « Titres »
 await page.goto(`http://localhost:${port}/web/#/library/playlists`);
 await page.waitForSelector('#content a.card[href="#/playlist/favoris"]');
 const fav = await page.evaluate(() => [
   document.querySelector('#content a.card[href="#/playlist/favoris"]').previousElementSibling === null,
-  document.querySelector("#sb-pl a").getAttribute("href"),
+  !!document.querySelector('#sb .sb-group[aria-label="Ma musique"] a[href="#/playlist/favoris"]'),
   [...document.querySelectorAll(".lib-tabs a")].map((a) => a.textContent).join(),
 ]);
-if (fav.join("|") !== "true|#/playlist/favoris|Playlists,Albums,Artistes,Mes fichiers,Téléchargés") throw new Error(`favoris : ${fav.join("|")}`);
+if (fav.join("|") !== "true|true|Playlists,Albums,Artistes,Mes fichiers,Téléchargés") throw new Error(`favoris : ${fav.join("|")}`);
 await page.click('#content a.card[href="#/playlist/favoris"]');
 await page.waitForSelector("#pl-tracks .tr");
 if ((await page.textContent(".hero h1")) !== "Titres favoris") throw new Error("favoris : titre de la fiche");

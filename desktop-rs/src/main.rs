@@ -8,6 +8,7 @@ mod disc;
 mod discord;
 mod glyphs;
 mod iphone;
+mod legacy;
 mod media;
 mod remote;
 mod settings;
@@ -127,6 +128,10 @@ pub fn page_loaded(app: &AppHandle) {
         tokio::time::sleep(Duration::from_millis(600)).await;
         let state = app.state::<App>();
         state.page_ready.store(true, Ordering::SeqCst);
+        // La page a tourné : la reprise de l'ancienne appli est faite (ou il n'y avait rien à reprendre).
+        if !state.settings.bool("storageImported") {
+            state.settings.set("storageImported", true);
+        }
         let link = lock(&state.pending_link).take();
         if let Some(link) = link {
             deliver_link(&app, &link);

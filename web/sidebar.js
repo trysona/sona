@@ -26,6 +26,8 @@ const Sidebar = (() => {
     ]],
     ["Ma musique", [
       { id: "library", label: "Bibliothèque", icon: "library", key: 4 },
+      // Une entrée fixe : la section « Playlists » est cachée quand le menu est replié.
+      { id: "playlist/favoris", label: "Titres favoris", icon: "heartFill" },
       { id: "stats", label: "Stats", icon: "stats", key: 5 },
     ]],
     ["Social", [
@@ -165,8 +167,10 @@ const Sidebar = (() => {
   }
 
   function playlistsHtml() {
-    return [FAVORITES, ...(state.playlists || []).slice(0, 40)]
-      .map((p) => `<a class="sb-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}"><img class="thumb" src="${h(p.thumb || p.cover_url || (p.covers || [])[0] || "")}" alt="" loading="lazy"><span class="sb-label">${h(p.name)}</span></a>`).join("");
+    const list = (state.playlists || []).slice(0, 40);
+    return list.length
+      ? list.map((p) => `<a class="sb-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}"><img class="thumb" src="${h(p.cover_url || (p.covers || [])[0] || "")}" alt="" loading="lazy"><span class="sb-label">${h(p.name)}</span></a>`).join("")
+      : `<p class="sb-empty">Aucune playlist pour l'instant</p>`;
   }
 
   function profileHtml() {
