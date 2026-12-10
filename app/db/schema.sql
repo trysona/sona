@@ -464,6 +464,12 @@ CREATE TABLE IF NOT EXISTS sosie_matches (
 
 -- Annonces affichées à l'ouverture de l'app. AUTOINCREMENT : un numéro retiré ne resert jamais, les appareils
 -- retiennent le dernier qu'ils ont montré.
+-- Sessions et stations publiques en cours (écrites par le serveur Rust), reprises après un redémarrage.
+CREATE TABLE IF NOT EXISTS live_state (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,

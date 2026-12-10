@@ -52,6 +52,7 @@ async fn export(State(s): State<AppState>, _: Internal, Path(uid): Path<String>)
 async fn remove(State(s): State<AppState>, _: Internal, Path(uid): Path<String>) -> Result<StatusCode, ApiError> {
     if let Some(user_id) = user_of(&s, &uid).await? {
         s.parties.leave_all(user_id);
+        s.parties.stations.forget(user_id);
         // Les fichiers eux-mêmes, avant leurs fiches.
         for row in repo::upload_list(&s.db, user_id).await.map_err(ApiError::internal)? {
             super::uploads::erase(&s, &row).await;

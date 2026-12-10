@@ -1312,12 +1312,14 @@ struct DeviceTrack: Codable {
 // MARK: - Écoute ensemble
 
 struct PartyMember: Codable, Hashable {
+    var id: Int?
     var name: String
     var avatarURL: String?
-    var isHost: Bool
+    var isHost: Bool?
+    var away: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case id, name, away
         case avatarURL = "avatar_url"
         case isHost = "is_host"
     }
@@ -1350,13 +1352,78 @@ struct PartyState: Codable, Equatable {
     var queue: [PartyQueueItem]
     var reactions: [PartyReaction]
     var version: Int
+    var seq: Int?
+    var device: String?
+    var hostAway: Bool?
+    var skip: LiveSkip?
+    var messages: [LiveMessage]?
+    var commands: [PartyCommand]?
 
     enum CodingKeys: String, CodingKey {
-        case code, members, track, paused, position, queue, reactions, version
+        case code, members, track, paused, position, queue, reactions, version, seq, device, skip, messages, commands
+        case hostAway = "host_away"
         case isHost = "is_host"
         case hostName = "host_name"
         case serverTime = "server_time"
     }
+}
+
+struct PartyCommand: Codable, Hashable, Identifiable {
+    var id: Int
+    var action: String
+    var by: String
+}
+
+struct LiveSkip: Codable, Hashable {
+    var votes: Int
+    var needed: Int
+    var voted: Bool
+}
+
+struct LiveMessage: Codable, Hashable, Identifiable {
+    var id: Int
+    var uid: String?
+    var by: String
+    var text: String
+    var mine: Bool
+}
+
+// MARK: - Stations publiques
+
+struct StationChoice: Codable, Hashable, Identifiable {
+    var key: String
+    var track: Track
+    var votes: Int?
+    var voted: Bool?
+    var id: String { key }
+}
+
+struct StationState: Codable, Equatable {
+    var code: String
+    var name: String
+    var track: Track?
+    var position: Double
+    var listeners: Int
+    var choices: [StationChoice]
+    var wildcard: StationChoice?
+    var next: Track?
+    var skip: LiveSkip
+    var reactions: [PartyReaction]
+    var messages: [LiveMessage]
+    var canParticipate: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case code, name, track, position, listeners, choices, wildcard, next, skip, reactions, messages
+        case canParticipate = "can_participate"
+    }
+}
+
+struct StationSummary: Codable, Hashable, Identifiable {
+    var code: String
+    var name: String
+    var listeners: Int
+    var track: Track?
+    var id: String { code }
 }
 
 struct PartySummary: Codable, Hashable, Identifiable {

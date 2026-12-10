@@ -652,9 +652,10 @@ final class APIClient {
         try await sendNoContent(try request("/party/\(code)/leave", method: "POST"))
     }
 
-    func setPartyState(code: String, track: Track?, position: Double, paused: Bool) async throws -> PartyState {
-        struct Body: Encodable { let track: Track?; let position: Double; let paused: Bool }
-        let data = try encode(Body(track: track, position: position, paused: paused))
+    func setPartyState(code: String, track: Track?, position: Double, paused: Bool, upcoming: [Track], seq: Int, device: String) async throws -> PartyState {
+        struct Body: Encodable { let track: Track?; let position: Double; let paused: Bool; let upcoming: [Track]; let seq: Int; let device: String; let take: Bool }
+        // L'iPhone qui pilote est celui que la personne a en main : il reprend la main s'il le faut.
+        let data = try encode(Body(track: track, position: position, paused: paused, upcoming: upcoming, seq: seq, device: device, take: true))
         return try await send(try request("/party/\(code)/state", method: "POST", bodyData: data))
     }
 
@@ -674,6 +675,37 @@ final class APIClient {
         struct Body: Encodable { let emoji: String }
         let data = try encode(Body(emoji: emoji))
         return try await send(try request("/party/\(code)/react", method: "POST", bodyData: data))
+    }
+
+    func skipInParty(code: String) async throws -> PartyState {
+        try await send(try request("/party/\(code)/skip", method: "POST"))
+    }
+
+    func chatInParty(code: String, text: String) async throws -> PartyState {
+        try await send(try request("/party/\(code)/chat", method: "POST", bodyData: try encode(["text": text])))
+    }
+
+    // MARK: - Stations publiques
+
+    func stations() async throws -> [StationSummary] {
+        try await send(try request("/stations"))
+    }
+
+    func stationState(code: String) async throws -> StationState {
+        try await send(try request("/stations/\(code)"))
+    }
+
+    /// `action` : vote, skip, react ou chat.
+    func stationAction(code: String, _ action: String, body: [String: String] = [:]) async throws -> StationState {
+        try await send(try request("/stations/\(code)/\(action)", method: "POST", bodyData: try encode(body)))
+    }
+
+    func stationCatalog(code: String) async throws -> [StationChoice] {
+        try await send(try request("/stations/\(code)/catalog"))
+    }
+
+    func leaveStation(code: String) async throws {
+        try await sendNoContent(try request("/stations/\(code)/leave", method: "POST"))
     }
 
     /// Analyse audio pour l'AutoMix ; nil tant qu'elle n'est pas prête.

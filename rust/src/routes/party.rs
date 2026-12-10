@@ -19,7 +19,7 @@ use crate::{
     app::AppState,
     auth::{ApiError, Approved, Caller},
     models::Track,
-    party::{INVITE_DEFAULT_TTL, INVITE_MAX_TTL, MAX_MESSAGE_LENGTH, MAX_PARTICIPANTS_LIMIT, Party, PartyError, Settings},
+    party::{INVITE_DEFAULT_TTL, INVITE_MAX_TTL, MAX_MESSAGE_LENGTH, MAX_PARTICIPANTS_LIMIT, MAX_UPCOMING, Party, PartyError, Publisher, Settings},
     social::{self, Permission},
 };
 
@@ -58,6 +58,8 @@ struct StateIn {
     position: Number,
     #[serde(default)]
     paused: bool,
+    #[serde(flatten)]
+    from: Publisher,
 }
 
 fn zero() -> Number {
@@ -145,14 +147,14 @@ impl From<PartyError> for ApiError {
 }
 
 /// Nom et photo affichés dans la session : le compte, ou « Admin » pour l'ancien jeton.
-fn identity(c: &Caller) -> (String, Option<String>) {
+pub(super) fn identity(c: &Caller) -> (String, Option<String>) {
     match &c.account {
         None => ("Admin".into(), None),
         Some(a) => (a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.username()), a.avatar_url.clone()),
     }
 }
 
-fn uid(c: &Caller) -> Option<String> {
+pub(super) fn uid(c: &Caller) -> Option<String> {
     c.account.as_ref().and_then(|a| a.supabase_uid.clone())
 }
 
@@ -247,14 +249,22 @@ async fn leave(State(s): State<AppState>, Approved(c): Approved, Path(code): Pat
     Ok(Json(json!({"left": true})))
 }
 
-async fn set_state(State(s): State<AppState>, Approved(c): Approved, Path(code): Path<String>, ApiJson(b): ApiJson<StateIn>) -> Result<Json<Value>, ApiError> {
+async fn set_state(State(s): State<AppState>, Approved(c): Approved, Path(code): Path<String>, ApiJson(mut b): ApiJson<StateIn>) -> Result<Json<Value>, ApiError> {
+    // La suite de la file est renvoyée à tout le monde : mêmes champs qu'un titre, rien d'autre.
+    if let Some(upcoming) = &mut b.from.upcoming {
+        upcoming.truncate(MAX_UPCOMING);
+        *upcoming = upcoming.drain(..).filter_map(|v| serde_json::from_value::<Track>(v).ok()).map(|t| dump(&t)).collect();
+    }
+    if let Some(d) = &b.from.device {
+        check_len("device", d, 1, 100)?;
+    }
     let position = b.position.as_f64().unwrap_or(0.0);
     if position < 0.0 {
         return Err(body_error(vec![json!("body"), json!("position")], "greater_than_equal", "Input should be greater than or equal to 0".into(), json!(b.position), json!({ "ge": 0.0 })));
     }
     let track = b.track.as_ref().map(dump);
     Ok(Json(s.parties.with(&code, |p, t| {
-        p.set_state(c.user_id, track, position, b.paused, t)?;
+        p.set_state(c.user_id, track, position, b.paused, t, b.from)?;
         Ok(p.view(c.user_id, t))
     })?))
 }
@@ -390,6 +400,19 @@ async fn moderation(State(s): State<AppState>, headers: HeaderMap, Path((code, a
     let given = headers.get("x-sona-internal").map_or(&b""[..], |v| v.as_bytes());
     if !bool::from(given.ct_eq(secret.as_bytes())) {
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Refusé."));
+    }
+    // Station publique : un message signalé se supprime, une personne « expulsée » perd le chat.
+    if s.parties.stations.exists(&code) {
+        s.parties.stations.with(&code, |st, _| match action.as_str() {
+            "delete_message" => st.delete_message(b.message_id.unwrap_or(-1)),
+            "kick" => {
+                let user = st.user_of(b.user.as_deref()).ok_or(PartyError(404, "Membre introuvable.".into()))?;
+                st.mute(user, true);
+                Ok(())
+            }
+            _ => Err(PartyError(400, "Une station publique ne se ferme pas.".into())),
+        })?;
+        return Ok(Json(json!({"ok": true})));
     }
     s.parties.with(&code, |_, _| Ok(()))?;
     match action.as_str() {

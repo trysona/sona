@@ -356,3 +356,25 @@ form[data-note] .field { margin: 0; flex: 1; }
 .auth .ob-group + .auth-hint { font-size: 12.5px; margin: 0 4px; }
 /* Un choix long passe à la ligne au lieu de déborder du bouton (téléphone). */
 .set-row select.field.small { height: auto; min-height: 38px; padding-top: 6px; padding-bottom: 6px; white-space: normal; text-align: left; line-height: 1.3; overflow: hidden; }
+
+/* Sessions : deux parties, stations publiques */
+.session-tabs a { text-decoration: none; }
+.member.away { opacity: .45; }
+.station-card { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px; background: var(--fill); color: inherit; text-decoration: none; max-width: 640px; margin-bottom: 10px; }
+.station-card img { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
+.station-card .pt, .station-choice .pt { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
+.station-card .pt > *, .station-choice .pt > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.station-card small, .station-choice small { color: var(--text-2); }
+.station-choices { display: flex; flex-direction: column; gap: 8px; max-width: 640px; margin-bottom: 10px; }
+.station-choice { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; background: var(--fill); border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer; }
+.station-choice img { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; }
+.station-choice.on { border-color: var(--accent); }
+.station-choice.wildcard { border-style: dashed; border-color: var(--text-2); }
+.station-choice.wildcard.on { border-color: var(--accent); }
+.station-choice:disabled { cursor: default; opacity: .7; }
+.station-choice .n { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+.station-pick { max-height: 50vh; overflow-y: auto; margin-top: 10px; }
+.station-rules { color: var(--text-2); font-size: 13px; margin-top: 12px; max-width: 640px; }
+.station-rules summary { cursor: pointer; }
+/* « Voté » restait illisible (fond du thème transparent) */
+.party-now .pn-actions .btn.on { background: var(--fill-strong); color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
