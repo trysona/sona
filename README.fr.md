@@ -11,7 +11,7 @@ Recherche, écoute instantanée, paroles synchronisées, karaoké, mix automatiq
 
 [![Tests](https://github.com/trysona/sona/actions/workflows/tests.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/tests.yml)
 [![iOS](https://github.com/trysona/sona/actions/workflows/ios.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/ios.yml)
-[![Windows](https://github.com/trysona/sona/actions/workflows/windows.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/windows.yml)
+[![Windows](https://github.com/trysona/sona/actions/workflows/windows-rust.yml/badge.svg)](https://github.com/trysona/sona/actions/workflows/windows-rust.yml)
 ![Python](https://img.shields.io/badge/python-3.11–3.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-iOS_26-F05138?logo=swift&logoColor=white)
