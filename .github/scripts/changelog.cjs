@@ -1,6 +1,6 @@
 // Le message de la fusion qui publie une version Windows → ce que l'app affiche dans « Sona X est là ».
 // `notes` : la première ligne ; `changelog` : les puces (une puce coupée sur plusieurs lignes est recollée).
-// Utilisé par windows.yml et windows-rust.yml pour écrire latest.json ; testé par tests/ui/maj.mjs.
+// Utilisé par windows-rust.yml pour écrire latest.json ; testé par tests/ui/maj.mjs.
 
 function parseMessage(message) {
   const [first = "", ...rest] = String(message || "").replace(/\r/g, "").split("\n");

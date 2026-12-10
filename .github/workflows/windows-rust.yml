@@ -1,12 +1,11 @@
 name: Windows (Rust)
 
 # Sona pour Windows en Rust (dossier desktop-rs/, Tauri) : installateur, version portable
-# et plugin Stream Deck. Remplacera « Windows » (desktop/, Electron).
+# et plugin Stream Deck. A remplacé l'app Electron (desktop/) : ses copies se mettent à jour
+# vers celle-ci (voir desktop-rs/installer-hooks.nsh).
 #
-# Tant que la variable du dépôt WINDOWS_RUST_PUBLIE n'est pas « oui », rien n'est publié :
-# les fichiers restent dans les artefacts du workflow. Pour passer à la nouvelle appli :
-# 1. mettre WINDOWS_RUST_PUBLIE=oui et supprimer windows.yml (les deux écrivent dans la même version « windows ») ;
-# 2. fusionner : les copies de l'ancienne appli se mettent à jour vers celle-ci (voir desktop-rs/installer-hooks.nsh).
+# Chaque fusion sur master publie, tant que la variable du dépôt WINDOWS_RUST_PUBLIE vaut « oui » ;
+# sinon les fichiers restent dans les artefacts du workflow.
 on:
   pull_request:
     paths:

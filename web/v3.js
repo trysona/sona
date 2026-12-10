@@ -25,7 +25,7 @@ const unpin = (href) => savePins(pinList().filter((p) => p.href !== href));
 function pinsHtml() {
   const pins = desktop && account ? pinList() : [];
   return pins.length ? `<h2 class="sb-title"><span>Épinglés</span></h2><div class="sb-pl">${pins.map((p) =>
-    `<a class="sb-link" href="${esc(p.href)}" data-nav="${esc(p.href.slice(2))}" data-tip="${esc(p.name)}"><img class="thumb ${p.round ? "round" : ""}" src="${esc(big(p.cover, 120))}" alt="" loading="lazy"><span class="sb-label">${esc(p.name)}</span></a>`).join("")}</div>` : "";
+    `<a class="sb-link" href="${esc(p.href)}" data-nav="${esc(p.href.slice(2))}" data-tip="${esc(p.name)}"><img class="thumb ${p.round ? "round" : ""}" src="${esc(p.cover === FAVORITES.cover_url ? FAVORITES.thumb : big(p.cover, 120))}" alt="" loading="lazy"><span class="sb-label">${esc(p.name)}</span></a>`).join("")}</div>` : "";
 }
 
 /** Bouton « Épingler » sur les fiches ; au passage, le nom et l'image d'une épingle sont rafraîchis. */
@@ -64,7 +64,7 @@ const FICHE = /^#\/(album|dplaylist|playlist|artist|xrelease)\//;
 async function ficheTracks(href) {
   const [kind, source, id, persona, album] = href.slice(2).split("/").map(decodeURIComponent);
   const path = `${encodeURIComponent(source)}/${encodeURIComponent(id ?? "")}`;
-  if (kind === "playlist") return ((await api(`/me/playlists/${encodeURIComponent(source)}`)).entries || []).map((e) => e.track || e);
+  if (kind === "playlist") return source === FAVORITES.id ? favoriteTracks() : ((await api(`/me/playlists/${encodeURIComponent(source)}`)).entries || []).map((e) => e.track || e);
   if (kind === "dplaylist") return (await api(`/playlists/${path}`)).tracks || [];
   if (kind === "album") {
     const a = await api(`/albums/${path}`);
@@ -99,7 +99,7 @@ function ficheMenu(link) {
   const [kind, source, id] = href.slice(2).split("/").map(decodeURIComponent);
   const img = $("img", link);
   const name = (link.dataset.tip || $(".sb-label, .t, .title", link)?.textContent || link.textContent).trim();
-  const cover = img?.getAttribute("src") || "";
+  const cover = source === FAVORITES.id ? FAVORITES.cover_url : img?.getAttribute("src") || "";
   const pins = pinList();
   const at = pins.findIndex((p) => p.href === href);
   const inPins = !!link.closest("#sb-pins");

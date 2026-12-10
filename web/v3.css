@@ -24,7 +24,7 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   /* ── Menu : une colonne plate, la page active sur un carré gris ── */
   html.desktop .sb { top: 0; bottom: var(--bar-h); left: 0; padding: 12px 19px; background: transparent; border-radius: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0); }
   html.desktop .sb-face { inset: 0; border-radius: 0; background: transparent; clip-path: none; }
-  html.desktop .sb[data-open="true"] { clip-path: inset(0); background: var(--bg); box-shadow: 1px 0 0 var(--hairline); }
+  html.desktop .sb[data-open="true"] { clip-path: inset(0); }
   html.desktop .sb-scroll { margin: 0 -19px; padding-left: 19px; padding-right: 19px; }
   html.desktop .sb-link, html.desktop .sb-profile { height: 46px; margin-bottom: 1px; border-radius: 12px; clip-path: inset(0 calc(100% - 46px) 0 0 round 12px); }
   html.desktop .sb[data-open="true"] :is(.sb-link, .sb-profile) { clip-path: inset(0 round 12px); }
@@ -35,18 +35,22 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .sb .sb-link.active { background: var(--fill-strong); color: var(--text); }
   html.desktop .sb[data-liquid="on"] .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: transparent; color: var(--text); }
   /* Sonami rangée dans l'icône : celle-ci passe en noir, sans fond, pour rester lisible sur le chrome. */
-  /* Seulement tant qu'on la voit : un menu ouvert au survol la recouvre, l'icône et le carré gris reviennent. */
-  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.active.holds { background: transparent; }
-  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
+  html.desktop .sb .sb-link.active.holds { background: transparent; }
+  html.desktop .sb .sb-link.holds .sb-ico { color: #0a0a0a; }
   /* Le chrome de Sonami est sombre en bas : une pastille blanche sous l'icône la garde lisible. */
-  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico { position: relative; isolation: isolate; text-shadow: none; }
-  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb .sb-link.holds .sb-ico::before {
+  html.desktop .sb .sb-link.holds .sb-ico { position: relative; isolation: isolate; text-shadow: none; }
+  html.desktop .sb .sb-link.holds .sb-ico::before {
     content: ""; position: absolute; z-index: -1; inset: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0a0a0a, 0 3px 10px rgb(0 0 0 / 0.45); animation: v3-pop 0.25s cubic-bezier(0.34, 1.6, 0.5, 1) backwards;
   }
-  /* Ouvert au survol, il passe par-dessus la page : une ombre le détache (le rognage la laisse dépasser). */
-  html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75); }
-  /* Menu épinglé ouvert : il ne recouvre pas la page, il reste transparent pour laisser voir Sonami. */
-  html.desktop[data-menu="ouvert"] .sb[data-open="true"] { background: transparent; box-shadow: none; }
+  /* Ouvert au survol, il passe par-dessus la page. Son fond est peint sous Sonami (29) et le menu (30), transparent,
+     reste au-dessus d'elle : elle ne disparaît plus. L'ombre le détache de la page. */
+  html.desktop:not([data-menu="ouvert"]) .sb[data-open="true"] { clip-path: inset(0 -80px 0 0); }
+  html.desktop:not([data-menu="ouvert"]) .app::after {
+    content: ""; position: fixed; z-index: 28; top: 0; left: 0; bottom: var(--bar-h); width: var(--sb-open); pointer-events: none;
+    background: var(--bg); box-shadow: 1px 0 0 var(--hairline), 24px 0 48px rgb(0 0 0 / 0.75);
+    visibility: hidden; opacity: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0);
+  }
+  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { visibility: visible; opacity: 1; clip-path: inset(0 -80px 0 0); }
   /* Sections : un trait quand le menu est replié, leur nom quand il est ouvert. Hauteur fixe : rien ne bouge. */
   html.desktop .sb-title { height: 26px; padding: 0 12px 5px; }
   html.desktop .sb-title::after { left: 10px; bottom: 12px; width: 26px; background: var(--hairline); }
@@ -98,7 +102,7 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 38px); }
   html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 12px; }
   html.desktop .sb-liquid i::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--text); }
-  html.desktop:is([data-menu="ouvert"], :has(.sb[data-open="false"])) .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
+  html.desktop .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
   /* Au survol, rien ne se déplace dans le menu : seul le clic enfonce un peu l'icône. */
   html.desktop .sb-ico .icon { transition: transform 0.2s; }
   html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.88); }
@@ -175,7 +179,8 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
   html.desktop .sheet .menu-item.danger:is(:hover, :focus-visible) .mi-icon { background: #ff453a; color: #fff; }
   html.desktop .sheet .mi-sub { font-weight: 500; }
   html.desktop .sheet .mi-check { color: var(--text); margin-right: 6px; }
-  html.desktop .sheet-wrap.open .menu-item { animation: v3-rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+  /* Elles descendent en place : venues d'en bas, elles débordaient le temps de l'entrée et la barre de défilement clignotait. */
+  html.desktop .sheet-wrap.open .menu-item { animation: v3-drop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(2) { animation-delay: 30ms; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(3) { animation-delay: 60ms; }
   html.desktop .sheet-wrap.open .menu-item:nth-child(4) { animation-delay: 90ms; }
@@ -196,6 +201,7 @@ html.desktop .app.has-backdrop { background: transparent; }
 html.desktop .v3-back { position: fixed; inset: -35%; z-index: -1; opacity: 0.8; pointer-events: none; will-change: transform; animation: v3-fade 0.6s ease both; }
 html.desktop .v3-back.blur { inset: -180px; opacity: 0.5; background-size: cover; background-position: center; filter: blur(90px) saturate(1.5); }
 @keyframes v3-fade { from { opacity: 0; } }
+@keyframes v3-drop { from { opacity: 0; translate: 0 -10px; } }
 /* La barre du bas laisse passer un peu de couleur. Sans flou : le refaire à chaque image du fond animé coûtait cher. */
 html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(8 8 8 / 0.78); border-top-color: transparent; }
 html.desktop .app.has-backdrop .hero-glow { display: none; }
@@ -297,6 +303,12 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   html.desktop[data-menu="ouvert"] .app .sb .sb-link:is(:hover, .active) { color: #fff; }
   html.desktop[data-menu="ouvert"] .app .sb :is(.sb-title, .sb-name small) { color: #9a9a9a; }
   html.desktop[data-menu="ouvert"] .app.has-backdrop .sb :is(.sb-title, .sb-name small) { color: rgb(255 255 255 / 0.7); }
+}
+
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  /* Il se déplie avec le menu, mais s'efface avec les noms : replié après eux, il laissait un pan noir sur la page. */
+  html.desktop:not([data-menu="ouvert"]) .app::after { transition: opacity 0.1s linear, visibility 0s 0.1s, clip-path 0s 0.1s; }
+  html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { transition: clip-path var(--sb-dur) var(--sb-ease); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

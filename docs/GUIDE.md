@@ -403,9 +403,9 @@ panneaux translucides). En plus du site :
 - recherche de mises à jour (Windows et iPhone) et **plugin Stream Deck**.
 
 L'installateur `.exe` est fabriqué par GitHub Actions (workflow
-`windows.yml`) et publié dans la version « Sona pour Windows » du dépôt.
+`windows-rust.yml`) et publié dans la version « Sona pour Windows » du dépôt.
 Détails, sécurité de la télécommande et développement :
-[desktop/README.md](../desktop/README.md).
+[desktop/README.md](../desktop/README.md) et [desktop-rs/README.md](../desktop-rs/README.md).
 
 ## API (backend pour une app iPhone)
 

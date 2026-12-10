@@ -8,6 +8,7 @@ mod disc;
 mod discord;
 mod glyphs;
 mod iphone;
+mod legacy;
 mod media;
 mod remote;
 mod settings;
@@ -127,6 +128,10 @@ pub fn page_loaded(app: &AppHandle) {
         tokio::time::sleep(Duration::from_millis(600)).await;
         let state = app.state::<App>();
         state.page_ready.store(true, Ordering::SeqCst);
+        // La page a tourné : la reprise de l'ancienne appli est faite (ou il n'y avait rien à reprendre).
+        if !state.settings.bool("storageImported") {
+            state.settings.set("storageImported", true);
+        }
         let link = lock(&state.pending_link).take();
         if let Some(link) = link {
             deliver_link(&app, &link);
@@ -180,9 +185,16 @@ pub fn system_event(app: &AppHandle, event: win::Event) {
 /// Surveillance régulière : mode jeu, micro, fenêtre à retenir, statut Discord.
 fn watch(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut outputs = win::audio_outputs();
         for tick in 0u64.. {
             std::thread::sleep(Duration::from_secs(1));
             let state = app.state::<App>();
+            // shortcut: relu chaque seconde ; passer à IMMNotificationClient si cette seconde s'entend.
+            let now = win::audio_outputs();
+            if now != outputs {
+                outputs = now;
+                let _ = app.emit_to("main", "desktop:outputs", ());
+            }
             if tick % 5 == 0 {
                 let busy = state.settings.bool("gameMode") && win::fullscreen_busy();
                 if state.game_active.swap(busy, Ordering::SeqCst) != busy {
@@ -309,6 +321,11 @@ fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str) {
         "devtools" => window.open_devtools(),
         _ => {}
     }
+}
+
+#[tauri::command]
+async fn desktop_outputs() -> Vec<String> {
+    win::audio_outputs()
 }
 
 #[tauri::command]
@@ -812,6 +829,7 @@ fn main() {
             desktop_window, desktop_external, desktop_state, desktop_reply, desktop_settings, desktop_set,
             desktop_status, desktop_iphone, desktop_iphone_state, desktop_iphone_pick, desktop_iphone_logs,
             desktop_updates, desktop_save_track, desktop_auth, mini_command, mini_seek, desktop_cd, desktop_cd_eject,
+            desktop_outputs,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

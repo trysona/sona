@@ -57,5 +57,15 @@
     else if (e.ctrlKey && e.shiftKey && key === "i") { e.preventDefault(); invoke("desktop_window", { action: "devtools" }); }
     else if (e.ctrlKey && (key === "f" || key === "p" || key === "g")) e.preventDefault();
   });
-  addEventListener("contextmenu", (e) => e.preventDefault());
+  // Branché après les scripts de la page : posé avant eux, il leur cachait le clic droit
+  // (ils laissent de côté un clic déjà annulé).
+  addEventListener("DOMContentLoaded", () => addEventListener("contextmenu", (e) => e.preventDefault()));
+
+  // « Casque débranché : pause » : WebView2 ne montre à la page qu'une sortie anonyme.
+  // Elle lit la liste de Windows, et apprend ses changements comme d'habitude.
+  const media = navigator.mediaDevices;
+  if (media) {
+    media.enumerateDevices = async () => (await invoke("desktop_outputs")).map((deviceId) => ({ kind: "audiooutput", deviceId, label: "" }));
+    listen("desktop:outputs", () => media.dispatchEvent(new Event("devicechange")));
+  }
 })();
