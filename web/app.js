@@ -6435,7 +6435,8 @@ async function refreshStatus() {
 
 function openSheet(html, { cls = "", onClose } = {}) {
   const wrap = document.createElement("div");
-  wrap.className = `sheet-wrap ${cls}`;
+  // Tous les menus ouverts depuis Sessions partagent le même habillage.
+  wrap.className = `sheet-wrap ${cls}${location.hash.startsWith("#/party") ? " ss" : ""}`;
   wrap.innerHTML = `<div class="sheet-backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab"><span></span></div><div class="sheet-body">${html}</div></div>`;
   document.body.append(wrap);
   requestAnimationFrame(() => wrap.classList.add("open"));

@@ -347,7 +347,7 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop .track-grid .mini { padding-block: 10px; padding-inline: 12px; gap: 16px; border-radius: 16px; }
 
   html.desktop .drawer-head { padding: 14px 14px 12px; gap: 8px; }
-  html.desktop .queue { padding-inline: 14px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+  html.desktop .queue { padding-inline: 14px; }
   html.desktop .queue .q-switch { margin: 4px 0 22px; gap: 8px; }
   html.desktop .queue .q-head { margin: 0 0 0 12px; align-items: center; min-height: 36px; }
   /* « À suivre » est déjà écrit sur l'onglet et sur la bascule : le titre, c'est la liste en cours. */
