@@ -219,7 +219,7 @@ def parse_embed_playlist(page: str) -> ExternalPlaylist:
         tracks=tracks[:PLAYLIST_MAX_TRACKS],
         note=(
             f"Spotify ne donne que les {EMBED_PLAYLIST_LIMIT} premiers titres de cette playlist. "
-            "Pour tout avoir : exporte-la en fichier sur exportify.app, puis choisis ce fichier dans « Importer une playlist »."
+            "Pour tout avoir : exporte-la en fichier sur exportify.net, puis choisis ce fichier dans « Importer une playlist »."
         ) if capped else None,
     )
 

@@ -89,32 +89,41 @@ _SPOTIFY_TRACK_RE = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z-]+/)?track/|
 
 
 def _is_exportify(text: str) -> bool:
-    """Fichier CSV d'exportify.app : une ligne d'en-têtes (traduits selon la
-    langue de la personne), puis une ligne par titre qui commence par son URI."""
+    """Fichier CSV d'Exportify : une ligne d'en-têtes puis une ligne par titre.
+    exportify.net écrit « Track URI,ISRC,… » sans guillemets ; exportify.app met
+    tout entre guillemets, avec des en-têtes traduits."""
     lines = text.lstrip("\ufeff \r\n").split("\n", 2)
-    return len(lines) > 1 and lines[0].startswith('"') and lines[1].startswith('"spotify:')
+    if len(lines) < 2:
+        return False
+    return lines[0].startswith("Track URI,ISRC,") or (lines[0].startswith('"') and lines[1].startswith('"spotify:'))
 
 
 def parse_exportify(text: str) -> list[TrackInfo]:
-    """Titres d'un fichier Exportify, lus par position : 0 URI, 1 titre,
-    3 artistes (virgules d'un nom notées « \\, »), 5 album, 12 durée en ms,
-    16 ISRC."""
+    """Titres d'un fichier Exportify, lus par position. exportify.net : URI, ISRC,
+    titre, album, artistes (séparés par « ; »), date, durée en ms. exportify.app :
+    0 URI, 1 titre, 3 artistes (virgules d'un nom notées « \\, »), 5 album,
+    12 durée en ms, 16 ISRC."""
     rows = csv.reader(text.lstrip("\ufeff \r\n").splitlines(keepends=True))
-    next(rows, None)  # en-têtes
+    net = next(rows, [])[:2] == ["Track URI", "ISRC"]
     tracks = []
     for row in rows:
-        if len(row) < 17 or not row[0].startswith(("spotify:track:", "spotify:local:")) or not row[1]:
+        if len(row) < (7 if net else 17):
             continue
-        artists = [a.replace("\\,", ",").strip() for a in re.split(r"(?<!\\),", row[3])]
-        artist = ", ".join(a for a in artists if a)
-        if not artist:
+        if net:
+            uri, isrc, title, album, names, _, ms = row[:7]
+            artists = names.split(";")
+        else:
+            uri, title, album, ms, isrc = row[0], row[1], row[5], row[12], row[16]
+            artists = [a.replace("\\,", ",") for a in re.split(r"(?<!\\),", row[3])]
+        artist = ", ".join(a.strip() for a in artists if a.strip())
+        if not uri.startswith(("spotify:track:", "spotify:local:")) or not title or not artist:
             continue
-        duration = int(row[12]) if row[12].isdigit() else 0
+        duration = int(ms) if ms.isdigit() else 0
         tracks.append(TrackInfo(
             source="spotify",
-            source_id=row[0].rsplit(":", 1)[-1] if row[0].startswith("spotify:track:") else "",
-            title=row[1], artist=artist, album=row[5] or None, year=None,
-            duration_seconds=duration // 1000 or None, cover_url=None, isrc=row[16] or None,
+            source_id=uri.rsplit(":", 1)[-1] if uri.startswith("spotify:track:") else "",
+            title=title, artist=artist, album=album or None, year=None,
+            duration_seconds=duration // 1000 or None, cover_url=None, isrc=isrc or None,
         ))
     return tracks
 
