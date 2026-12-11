@@ -333,6 +333,7 @@ await page.evaluate(() => { audio.currentTime = 2; });
 await tap(centre.x + centre.w / 4, centre.y); await tap(centre.x + centre.w / 4, centre.y);
 check(await page.waitForFunction(() => audio.currentTime > 11 && audio.currentTime < 13.6, null, { timeout: 2000 }).then(() => true, () => false), "téléphone : double toucher à droite = +10 s");
 check(!!(await page.waitForSelector(".np-tap-ripple.fwd", { timeout: 1000 }).then(() => true, () => false)), "téléphone : l'indication +10 s s'affiche");
+await page.evaluate(() => { audio.currentTime = 2; });   // le clip ne dure que 14 s : on l'éloigne de sa fin pour la suite
 await page.waitForTimeout(500);
 check(!(await hidden()), "téléphone : un double toucher ne masque pas l'interface");
 await tap(centre.x, centre.y);
@@ -346,7 +347,7 @@ await page.waitForTimeout(450);
 check(!(await hidden()), "téléphone : un balayage n'est pas un toucher");
 
 // 11 ter. qualité de l'image et infos du clip : l'image se recharge à la hauteur choisie, le son ne bouge pas
-await page.evaluate(() => { audio.currentTime = 1; audio.play(); });   // les gestes ont mené le clip (14 s) presque à sa fin
+await page.evaluate(() => { audio.currentTime = 1; audio.play(); });
 await page.waitForSelector(".np-clip.live", { timeout: 8000 });
 const audioBefore = await page.evaluate(() => audio.src);
 await page.evaluate(() => npClip.setQuality(720));
