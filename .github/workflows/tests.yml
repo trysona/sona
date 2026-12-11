@@ -81,7 +81,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Tests d'interface
-        run: node tests/ui/sonadump.mjs && node tests/ui/relais.mjs && node tests/ui/pochettes.mjs && node tests/ui/annonces.mjs && node tests/ui/maj.mjs && node tests/ui/cd.mjs && node tests/ui/accounts.mjs && node tests/ui/idees.mjs && node tests/ui/spotify.mjs && node tests/ui/salons.mjs && node tests/ui/installer.mjs && node tests/ui/clips.mjs && node tests/ui/smoke.mjs
+        run: node tests/ui/sonadump.mjs && node tests/ui/relais.mjs && node tests/ui/pochettes.mjs && node tests/ui/annonces.mjs && node tests/ui/maj.mjs && node tests/ui/cd.mjs && node tests/ui/accounts.mjs && node tests/ui/idees.mjs && node tests/ui/spotify.mjs && node tests/ui/salons.mjs && node tests/ui/installer.mjs && node tests/ui/clips.mjs && node tests/ui/lecteur.mjs && node tests/ui/paroles.mjs && node tests/ui/smoke.mjs
 
 
   # Serveur de musique réécrit en Rust.

@@ -17,11 +17,17 @@ const npClip = (() => {
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
   // Le serveur relaie toute la vidéo : le maximum (1080p, le plus haut format lu partout), 480p en économiseur de données.
-  const HEIGHT = () => (navigator.connection?.saveData ? 480 : 1080);
+  const QUALITIES = [360, 480, 720, 1080];
+  const quality = () => { const q = Number(store.get("sona.clipQuality")); return QUALITIES.includes(q) ? q : 0; };   // 0 : automatique
+  const HEIGHT = () => quality() || (navigator.connection?.saveData ? 480 : 1080);
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
   let stage = null, video = null, poster = null, note = null;
   let key = "", live = false, lastSeek = 0, ticker = 0, bound = false, srcFor = "";
+  // Ambiance : la lumière de l'image (voir sample).
+  const AMBIENT_MS = 250;        // 4 échantillons par seconde : de quoi suivre une scène, presque rien en calcul
+  let glow = null, glowCtx = null, lastSample = 0, ambientBlocked = false, lowPower = false;
+  const scrim = { top: 0.6, mid: 0.33, end: 0.9 };
   let engaged = "";              // clé du titre dont le clip joue (image ET son)
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
 
@@ -39,7 +45,22 @@ const npClip = (() => {
     const e = entryOf(t);
     return !e?.info || available(t);
   };
+  // Format de l'image : « auto » remplit l'écran sauf quand l'image est trop différente (clip vertical, ultra-large, 4:3).
+  const FITS = [
+    ["auto", "Auto", "Remplit l'écran, sauf si l'image est très différente de l'écran"],
+    ["contain", "Adapter", "L'image entière, avec des bandes sur les côtés"],
+    ["cover", "Remplir", "Plein écran, les bords sont rognés"],
+    ["fill", "Étirer", "Déformé pour remplir l'écran"],
+  ];
+  const FIT_AUTO_MAX = 1.3;      // rapport maximal entre l'écran et l'image pour remplir sans trop rogner
+  const ambientOn = () => store.get("sona.ambient") !== "0" && !ambientBlocked && !lowPower && !navigator.connection?.saveData && !isMobile();
+  const fitSetting = () => { const f = store.get("sona.clipFit"); return FITS.some(([k]) => k === f) ? f : "auto"; };
+  const pipOn = () => !!video && document.pictureInPictureElement === video;
+  // Pas sur téléphone : la disposition y est refaite à chaque rendu, ce qui retirerait la vidéo de la page (et fermerait la fenêtre).
+  const pipOK = () => !!document.pictureInPictureEnabled && !isIOS && !isMobile();
   const icon = () => il("M3 7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM10 9.2v5.6l4.8-2.8z");
+  const fitIcon = () => il("M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M9 10h6v4H9z");
+  const pipIcon = () => il("M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 6v10a2 2 0 0 0 2 2h6M13 14h8v6h-8z");
 
   // ── Réseau ──────────────────────────────────────────────────────────────────────────────────────
   async function fetchInfo(t) {
@@ -80,8 +101,10 @@ const npClip = (() => {
   function sound(t) {
     const e = entryOf(t);
     if (!t || engaged !== trackKey(t) || !e?.info?.available || e.failed) return "";
-    // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux.
-    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${HEIGHT()}`;
+    // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux. Fixée au premier appel : changer la qualité
+    // en cours de titre ne relance pas le son (seule l'image est rechargée), le titre suivant prend la nouvelle.
+    e.audioH ??= HEIGHT();
+    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${e.audioH}`;
   }
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
@@ -132,14 +155,25 @@ const npClip = (() => {
     if (stage) return;
     stage = document.createElement("div");
     stage.className = "np-clip";
-    stage.innerHTML = `<img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
+    stage.innerHTML = `<canvas class="np-clip-glow" width="32" height="18" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
       <div class="np-clip-scrim" aria-hidden="true"></div><div class="np-clip-note" role="status" aria-live="polite"></div>`;
+    glow = stage.querySelector(".np-clip-glow");
+    glowCtx = glow.getContext("2d", { willReadFrequently: true });
     video = stage.querySelector("video");
+    // Lue « en CORS » pour que le navigateur laisse échantillonner ses couleurs (le serveur répond déjà aux deux) ; sinon, voir onVideoError.
+    video.crossOrigin = "anonymous";
     poster = stage.querySelector(".np-clip-poster");
     note = stage.querySelector(".np-clip-note");
     video.disableRemotePlayback = true;
+    video.disablePictureInPicture = !pipOK();
     video.addEventListener("error", onVideoError);
-    video.addEventListener("loadedmetadata", () => tick(true));
+    video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
+    video.addEventListener("enterpictureinpicture", () => {
+      // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
+      if (state.npTab === "clip") state.npTab = "lyrics";
+      renderNowPlaying();
+    });
+    video.addEventListener("leavepictureinpicture", () => { paint(); tick(true); });
     video.addEventListener("canplay", () => tick(true));
   }
 
@@ -148,13 +182,24 @@ const npClip = (() => {
     bound = true;
     // `waiting` : l'audio charge, l'image attend avec lui plutôt que de prendre de l'avance.
     for (const ev of ["play", "pause", "seeked", "ratechange", "waiting", "playing", "stalled"]) audio.addEventListener(ev, () => tick(true));
-    document.addEventListener("visibilitychange", () => { if (document.hidden) pauseVideo(); else tick(true); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden && !pipOn()) pauseVideo(); else tick(true); });
+    addEventListener("resize", () => applyFit());
+    // Batterie faible (et pas branchée) : plus d'ambiance, l'image seule.
+    navigator.getBattery?.().then((b) => {
+      const update = () => { lowPower = !b.charging && b.level < 0.2; };
+      update();
+      b.addEventListener("chargingchange", update);
+      b.addEventListener("levelchange", update);
+    }).catch(() => {});
+    // Chrome propose lui-même l'image dans l'image quand on quitte l'onglet pendant la lecture, si la page sait la faire.
+    try { navigator.mediaSession.setActionHandler("enterpictureinpicture", () => { if (live && pipOK()) togglePip(); }); } catch { /* action inconnue de ce navigateur */ }
   }
 
   /** Place la scène : plein écran derrière les commandes (ordinateur), ou à la place de la pochette (téléphone). */
   function mount() {
     const np = $("#np");
     if (!np) return;
+    stage.classList.remove("held");
     const host = np.classList.contains("mobile") ? $(".np-stage", np) : np;
     if (!host) return;
     if (host === np) { const bg = $(".np-bg", np); if (stage.parentNode !== np || stage.previousElementSibling !== bg) bg?.after(stage); }
@@ -162,10 +207,17 @@ const npClip = (() => {
   }
 
   function unmount() {
+    stage?.classList.remove("held");
     stage?.remove();
     pauseVideo();
     setLive(false);
   }
+
+  /** Image dans l'image : la scène reste là où elle est (la déplacer fermerait la fenêtre flottante), mais invisible. */
+  function hold() { stage.classList.add("held"); }
+
+  /** La scène à ne pas retirer de la page quand le lecteur se redessine (voir setNpHtml). */
+  const kept = (np) => (pipOn() && stage?.parentNode === np ? stage : null);
 
   function setLive(on) {
     if (on === live) return;
@@ -194,9 +246,16 @@ const npClip = (() => {
       b.classList.toggle("on", state.npTab === "clip");
       b.setAttribute("aria-pressed", String(state.npTab === "clip"));
     });
+    // Image dans l'image : les boutons n'existent que devant un clip, et seulement là où le navigateur sait le faire.
+    $$('[data-np="fit"]', np).forEach((b) => { b.hidden = !on; });
+    $$('[data-np="pip"]', np).forEach((b) => { b.hidden = !on || !pipOK(); b.classList.toggle("on", pipOn()); b.setAttribute("aria-pressed", String(pipOn())); });
     np.classList.toggle("np-clip-on", !!on);
-    if (!on) { unmount(); return; }
-    mount();
+    npSubs.sync();   // le bouton et les sous-titres suivent le clip (il peut arriver après le rendu du lecteur)
+    const e0 = entryOf(t);
+    // Le clip n'est plus celui qui joue (titre sans clip, clip quitté) : l'image dans l'image n'a plus rien à montrer.
+    if (pipOn() && e0?.info && !e0.loading && !(available(t) && engaged === trackKey(t))) document.exitPictureInPicture().catch(() => {});
+    if (!on && !pipOn()) { unmount(); return; }
+    if (on) mount(); else hold();
     const cover = t.cover_url ? big(t.cover_url, 600) : "";
     if (poster.dataset.src !== cover) { poster.dataset.src = cover; if (cover) poster.src = cover; else poster.removeAttribute("src"); }
     const e = entryOf(t);
@@ -212,7 +271,7 @@ const npClip = (() => {
   /** Branche la vidéo sur le clip du titre (une seule fois par clip : un nouveau rendu ne la recharge pas). */
   function attach(t, e) {
     if (!e?.info?.available || e.failed || e.videoFailed || engaged !== trackKey(t)) { resetVideo(); return; }
-    const want = `${trackKey(t)}|${e.info.video_id}`;
+    const want = `${trackKey(t)}|${e.info.video_id}|${HEIGHT()}`;
     if (srcFor === want) return;
     srcFor = want;
     setLive(false);
@@ -229,11 +288,83 @@ const npClip = (() => {
     video.load();
   }
 
+  /** Format de l'image. En « auto », on remplit l'écran sauf si l'image est trop différente de lui (vertical, ultra-large, 4:3) :
+      on la montre alors entière. Un clip dont l'image est volontairement renversée ou tournée reste tel que le clip l'a voulu. */
+  function applyFit() {
+    if (!stage || !video) return;
+    let f = fitSetting();
+    const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
+    if (f === "auto") f = vr > 0 && cr > 0 && Math.max(vr / cr, cr / vr) > FIT_AUTO_MAX ? "contain" : "cover";
+    stage.dataset.fit = f;
+    // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
+    if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
+  }
+
+  function cycleFit() {
+    const keys = FITS.map(([k]) => k);
+    const next = keys[(keys.indexOf(fitSetting()) + 1) % keys.length];
+    store.set("sona.clipFit", next === "auto" ? null : next);
+    applyFit();
+    toast(`Image : ${FITS.find(([k]) => k === next)[1]}`);
+  }
+
+  /** Image dans l'image : la vidéo (muette) flotte au-dessus des autres fenêtres ; le son reste celui de l'appli. */
+  async function togglePip() {
+    if (!video || !pipOK()) return;
+    try {
+      if (pipOn()) await document.exitPictureInPicture();
+      else if (video.readyState < 1) toast("L'image du clip n'est pas encore prête");
+      else await video.requestPictureInPicture();
+    } catch { toast("L'image dans l'image n'est pas disponible ici"); }
+  }
+
+  /** La lumière de l'image : 32 × 18 pixels de la vidéo, 4 fois par seconde. Elle sert à deux choses : le halo flou
+      qui remplit les bandes quand l'image est adaptée, et la force du voile derrière les textes (plus fort sur une
+      scène claire, plus léger sur une scène sombre). Rien n'est lu si l'ambiance est coupée, l'onglet caché ou
+      la vidéo à l'arrêt, et tout s'éteint si le navigateur refuse de lire les pixels. */
+  function sample(now) {
+    if (now - lastSample < AMBIENT_MS) return;
+    lastSample = now;
+    if (!ambientOn() || video.readyState < 2 || video.paused || !glowCtx) { stage.classList.remove("lit"); return; }
+    try {
+      glowCtx.drawImage(video, 0, 0, 32, 18);
+      const px = glowCtx.getImageData(0, 0, 32, 18).data;
+      const luma = (from, to) => {
+        let sum = 0, n = 0;
+        for (let i = from * 32 * 4; i < to * 32 * 4; i += 4) { sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++; }
+        return sum / n / 255;
+      };
+      const top = luma(0, 4), bottom = luma(9, 18);
+      // Lissé : le voile ne doit pas clignoter d'une scène à l'autre.
+      const ease = (cur, goal) => cur + (goal - cur) * 0.4;
+      scrim.top = ease(scrim.top, Math.min(0.8, 0.28 + top * 0.6));
+      scrim.mid = ease(scrim.mid, Math.min(0.55, 0.22 + bottom * 0.35));
+      scrim.end = ease(scrim.end, Math.min(0.94, 0.62 + bottom * 0.4));
+      stage.style.setProperty("--scrim-top", scrim.top.toFixed(2));
+      stage.style.setProperty("--scrim-mid", scrim.mid.toFixed(2));
+      stage.style.setProperty("--scrim-end", scrim.end.toFixed(2));
+      stage.classList.add("lit");
+    } catch {
+      // Image « tainted » (le serveur n'envoie pas les en-têtes CORS) : on renonce à l'ambiance, le reste marche.
+      ambientBlocked = true;
+      stage.classList.remove("lit");
+    }
+  }
+
   function pauseVideo() { if (video && !video.paused) video.pause(); }
 
   function onVideoError() {
     const t = trackOf(), e = entryOf(t);
     if (!e || !srcFor) return;
+    // Le serveur n'a pas répondu en CORS (proxy, ancienne version) : l'image se lit sans, l'ambiance de couleurs s'éteint.
+    if (video.crossOrigin) {
+      video.removeAttribute("crossorigin");
+      ambientBlocked = true;
+      stage.classList.remove("lit");
+      srcFor = "";
+      paint();
+      return;
+    }
     // Jeton ou adresse expirés en cours de route : une nouvelle adresse, deux fois au plus.
     if ((e.retries || 0) < 2) {
       e.retries = (e.retries || 0) + 1;
@@ -251,11 +382,13 @@ const npClip = (() => {
   function tick(force) {
     if (!video || !stage?.isConnected) return;
     const t = trackOf(), e = entryOf(t);
-    if (!state.npOpen) { clearInterval(ticker); ticker = 0; pauseVideo(); return; }  // relancée à la prochaine ouverture
-    if (state.npTab !== "clip" || document.hidden || !available(t) || engaged !== trackKey(t) || e.videoFailed) { pauseVideo(); return; }
+    const pip = pipOn();
+    if (!state.npOpen && !pip) { clearInterval(ticker); ticker = 0; pauseVideo(); return; }  // relancée à la prochaine ouverture
+    if ((state.npTab !== "clip" && !pip) || (document.hidden && !pip) || !available(t) || engaged !== trackKey(t) || e.videoFailed) { pauseVideo(); return; }
     // L'image peut mettre un moment à arriver (le serveur la télécharge la première fois) : la pochette reste, avec un message.
     const waiting = video.readyState < 2 && !!video.getAttribute("src");
     const text = noteText(e) || (waiting ? "Chargement du clip…" : "");
+    if (!note) return;
     if (note.textContent !== text) note.textContent = text;
     stage.classList.toggle("has-note", !!text);
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
@@ -277,6 +410,8 @@ const npClip = (() => {
     if (audio.paused || audio.readyState < 3 || isSilence()) pauseVideo();
     else if (video.paused && video.readyState >= 2) video.play().catch(() => {});
     setLive(video.readyState >= 2 && !video.seeking);
+    if (stage.classList.contains("held") || !live) return;
+    sample(now);
   }
 
   function loop() {
@@ -303,7 +438,7 @@ const npClip = (() => {
       const next = state.queue[state.index + 1];
       if (catalogue(next)) ensure(next);
     }
-    if (!t || !state.npOpen) { paint(); return; }
+    if (!t || (!state.npOpen && !pipOn())) { paint(); return; }
     ensure(t);
     const e = entryOf(t);
     const known = !!e?.info && !e.loading;
@@ -326,6 +461,7 @@ const npClip = (() => {
   function open() {
     const t = trackOf();
     if (!available(t) || !controls()) return;
+    if (pipOn()) document.exitPictureInPicture().catch(() => {});   // le clip revient dans la page
     shown = trackKey(t);
     state.npTab = "clip";
     if (!state.npOpen) return openNowPlaying("clip");  // le rendu relance la lecture sur le clip (voir sync)
@@ -384,6 +520,29 @@ const npClip = (() => {
   }
 
   /** Lignes du menu d'un titre (⋯), pour le titre en cours seulement. */
+  function qualitySheet() {
+    const real = video?.videoHeight ? `${video.videoHeight}p reçus` : "";
+    actionSheet("Qualité de l'image", [0, ...QUALITIES.slice().reverse()].map((q) => ({
+      icon: icon(), label: q ? `${q}p` : "Automatique", sub: q ? "" : `${navigator.connection?.saveData ? "480p (économiseur de données)" : "la plus haute"}${real ? ` · ${real}` : ""}`,
+      checked: quality() === q,
+      run: () => { q ? store.set("sona.clipQuality", String(q)) : store.set("sona.clipQuality", null); toast(`Image : ${q ? `${q}p` : "automatique"}`); const t = trackOf(); if (t) attach(t, entryOf(t)); },
+    })));
+  }
+
+  const KINDS = { clip: "Clip officiel", live: "Version live", visualizer: "Visualizer", lyrics: "Vidéo de paroles", audio: "Audio officiel" };
+  function infoSheet(t) {
+    const i = entryOf(t)?.info;
+    if (!i?.available) return;
+    const row = (k, v) => v ? `<div class="cr"><span class="cl">${esc(k)}</span><span class="cv">${v}</span></div>` : "";
+    const res = video?.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "";
+    const wrap = openSheet(`<h2 class="sheet-title">Infos sur le clip</h2><div class="credits light">
+      ${row("Titre de la vidéo", esc(i.title))}${row("Chaîne", esc(i.channel))}${row("Type", esc(KINDS[i.kind] || i.kind || ""))}
+      ${row("Durée", i.duration_seconds ? esc(fmt(i.duration_seconds)) : "")}${row("Image reçue", esc(res))}${row("Qualité demandée", esc(quality() ? `${quality()}p` : "automatique"))}
+      ${row("Identifiant", esc(i.video_id))}</div>
+      <div class="share-result"><button class="btn wide" data-clip-open>Voir sur YouTube</button></div>`);
+    $("[data-clip-open]", wrap).onclick = () => window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(i.video_id)}`, "_blank", "noopener");
+  }
+
   function menu(t) {
     if (!sameTrack(t, trackOf())) return [];
     if (!available(t)) {
@@ -395,12 +554,14 @@ const npClip = (() => {
     if (!controls()) return [];
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
+      { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: quality() ? `${quality()}p` : "Automatique", run: () => qualitySheet() },
+      { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
     ];
   }
 
   return {
-    sync, toggle, open, menu, icon, layout, sound, prepare, fallback,
-    has: (t) => available(t),
+    sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept,
+    has: (t) => available(t), quality, QUALITIES, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
   };
 })();

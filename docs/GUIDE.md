@@ -457,6 +457,72 @@ Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule in
 envoyés, de la musique locale et des exclus (aucun clip à retrouver), ni le 4K (YouTube ne le sert pas en H.264). Le
 serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
 
+### Lecteur plein écran : immersion et raccourcis
+
+Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`, comme `clips.js`).
+
+- **Mode immersif** : touche `H`, bouton « œil barré » en haut à droite, ou double clic sur l'image. Tout s'efface en fondu
+  (barre du haut, onglets, titre, barre de lecture, boutons, curseur de la souris et boutons de la fenêtre de l'app Windows) :
+  il ne reste que le clip, ou les paroles. Il se cache tout de suite quand on l'allume, puis revient au moindre mouvement de
+  souris (plus de 4 px), à un appui sur une touche ou à un toucher, et se recache après 3 s de lecture. **Jamais en pause**.
+  Sur ordinateur il passe aussi la page en plein écran (API Fullscreen) ; sans cette API (iPhone) seule l'interface se
+  cache. `Échap` sort d'abord de l'immersion, puis ferme le lecteur ; sortir du plein écran avec `Échap` sort aussi de l'immersion.
+- **Titre qui s'annonce** : quand le morceau change pendant que tout est caché, son titre et sa pochette s'affichent quelques
+  secondes en bas à gauche (en haut sur téléphone), sans ramener l'interface.
+- **Mode cinéma** (réglage du style immersif, app Windows) : dans les styles immersifs et devant un clip, les commandes
+  s'effacent après 4 s sans mouvement. C'est la même mécanique, sans le plein écran.
+- **Format de l'image du clip** : bouton « format » en haut à droite ou touche `Z` ; *Auto* (défaut), *Adapter*, *Remplir*,
+  *Étirer*, gardé d'une fois sur l'autre (`sona.clipFit`). En *Auto*, l'image remplit l'écran sauf si sa forme s'en écarte de
+  plus de 30 % (clip vertical, ultra-large, 4:3) : on la voit alors entière. Les bandes ne sont pas noires : elles
+  prennent les couleurs de l'image (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+  Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
+- **Ambiance** : 4 fois par seconde, 32 × 18 pixels de l'image sont lus (rien de plus) pour deux choses : le halo flou qui
+  remplit les bandes, et la force du voile derrière les textes, plus marqué sur une scène claire que sur une scène sombre.
+  Coupée quand l'onglet est caché, en pause, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
+  branchée ; coupée à la main avec `sona.ambient = "0"` (le réglage « Lecteur » viendra). L'image est lue en CORS pour que le
+  navigateur laisse lire ses couleurs ; si le serveur ne répondait pas en CORS, elle se lit sans et l'ambiance s'éteint.
+  Rien ne quitte l'appareil. La couleur d'accent des commandes reste blanche : lisibilité d'abord.
+- **Image dans l'image** : bouton ou touche `I` (ordinateur, navigateurs qui savent le faire ; masqué sinon). La vidéo (muette)
+  flotte au-dessus des autres fenêtres, le son reste celui de l'appli et ses commandes (lecture, suivant, précédent, saut) sont
+  celles de `mediaSession`. Le lecteur peut être fermé : la fenêtre continue, et change de clip avec le titre ; elle se ferme
+  quand le titre n'a plus de clip. Chrome la propose aussi tout seul quand on quitte l'onglet (action `enterpictureinpicture`).
+  Pas sur téléphone (la disposition y est refaite à chaque rendu, ce qui retirerait la vidéo de la page).
+- **Gestes sur le clip (téléphone)** : un toucher masque l'interface (immersif), un second la ramène ; un double toucher à gauche
+  / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
+  le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
+  (et iOS ne laisse pas la page régler le volume).
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (1080p, 480p en économiseur de données), 360p, 480p, 720p, 1080p.
+  Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
+- **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
+- **Réglages › Lecture › Lecteur plein écran** : clip d'office, sous-titres, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
+  (tout reste sur l'appareil ; les décalages par titre ne sont pas touchés).
+- **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
+  `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
+  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` sous-titres du clip, `H` immersif, `F` plein écran.
+  `C` reste réservé aux crédits : le clip a `K`.
+
+### Paroles : sous-titres du clip, romanisation, traduction, extrait à partager
+
+Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Sous-titres du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
+
+- **Sous-titres sur le clip** : la ligne en cours des paroles synchronisées s'affiche sur l'image (touche `T`, bouton « sous-titres »),
+  remontée au-dessus des commandes et redescendue quand l'interface se cache. Le son du clip n'a pas la chronologie du titre
+  (intro, version différente) : un **décalage propre au clip**, par pas de 0,5 s, est gardé par titre (`sona.clipLyrOffset.<titre>`) et ne touche
+  pas au décalage de l'onglet « Paroles ». Une ligne ne reste pas plus de 9 s à l'écran (passage instrumental). Ni lecture ni calcul
+  quand le clip ne joue pas ou que l'onglet est caché.
+- **Romanisation** (hangul, cyrillique, kana sans kanji) : calculée sur l'appareil. Approximative (pas d'assimilation entre syllabes en coréen) ;
+  une ligne avec des kanji n'est pas romanisée plutôt que fausse. Proposée seulement si 40 % des lignes s'y prêtent.
+- **Traduction** : par le traducteur intégré du navigateur (API `Translator` + `LanguageDetector`, Chrome / Edge récents), donc sur l'appareil :
+  les paroles ne sont envoyées à aucun service. Masquée ailleurs. La langue cible est celle du navigateur ; le modèle peut se télécharger la première fois.
+  Le choix (`sona.lyrAlt`) vaut pour le panneau et les sous-titres, où la seconde ligne s'affiche sous la première.
+- **Carte d'un extrait** : jusqu'à 6 lignes au choix, image 1080 × 1350 dessinée sur l'appareil (pochette, titre, artiste, signature),
+  partagée par le menu de partage du système, sinon enregistrée. Sans accès à la pochette (CORS), la carte est faite sans elle.
+- **Chercher avec un autre titre** : quand aucune parole n'est trouvée, on peut relancer la recherche avec un titre ou un artiste
+  réécrit ; le résultat est gardé sur l'appareil.
+
+Le serveur n'a pas changé : l'analyse des LRC (`tests/test_lrc_formats.py`) couvre minutes sans zéro, fractions à 3 chiffres ou avec `:`,
+fins de ligne Windows, BOM, métadonnées, lignes vides et `[offset:]`.
+
 ## API (backend pour une app iPhone)
 
 En plus du bot Telegram, Sona expose une API HTTP privée qui réutilise les

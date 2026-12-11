@@ -1,0 +1,55 @@
+/* Paroles : seconde ligne (romanisation, traduction), sous-titres du clip, carte d'extrait, recherche manuelle. */
+
+/* Seconde ligne sous chaque ligne des paroles */
+.lyrics p .lyr-alt { display: block; margin-top: .3em; font-size: .5em; font-weight: 500; letter-spacing: 0; line-height: 1.3; opacity: .78; }
+.lyrics p.on .lyr-alt { opacity: .9; }
+
+/* Outils du panneau : décalage + « ⋯ » */
+.lyr-tools .lyr-off { display: inline-flex; align-items: center; gap: 6px; }
+.lyr-tools [data-lyr-more] { display: grid; place-items: center; }
+.lyr-tools [data-lyr-more] .icon { width: 14px; height: 14px; }
+.lyr-tools [data-lyr-more]:focus-visible, .lyr-tools button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; opacity: 1; }
+.lyrics [data-lyr-manual] { margin-top: 14px; filter: none; }
+
+/* Sous-titres sur le clip */
+.np [data-np="subs"][hidden] { display: none !important; }
+.np-top .tbtn[data-np="subs"].on { background: #fff; color: #000; }
+.np-top .tbtn[data-np="subs"].on:hover { background: rgba(255, 255, 255, .86); }
+.np-subs {
+  position: absolute; left: 50%; bottom: var(--subs-bottom, 40vh); z-index: 2; width: min(92vw, 1100px);
+  transform: translateX(-50%); text-align: center; pointer-events: none;
+  transition: bottom .5s var(--ease, ease), opacity .25s;
+}
+.np-subs[hidden] { display: none; }
+.np-subs b {
+  display: inline; padding: .08em .5em; border-radius: 12px; font: 700 clamp(22px, 3vw, 42px)/1.55 var(--font, system-ui, sans-serif);
+  color: #fff; background: rgba(0, 0, 0, .62); -webkit-box-decoration-break: clone; box-decoration-break: clone; text-wrap: balance;
+}
+.np-subs i { display: block; margin-top: .5em; font: 500 clamp(15px, 1.8vw, 24px)/1.4 var(--font, system-ui, sans-serif); font-style: normal; color: rgba(255, 255, 255, .9); text-shadow: 0 1px 8px rgba(0, 0, 0, .85), 0 0 2px rgba(0, 0, 0, .8); }
+/* Interface cachée : les sous-titres descendent au bas de l'image */
+.np.np-idle .np-subs { bottom: 8vh; }
+/* Téléphone : dans la carte du clip */
+.np.mobile .np-subs { bottom: 5%; width: 94%; }
+.np.mobile .np-subs b { font-size: clamp(13px, 4vw, 17px); line-height: 1.5; border-radius: 8px; }
+.np.mobile .np-subs i { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .np-subs { transition: none; } }
+
+/* Carte d'extrait à partager */
+.sheet-wrap.lyr-share .lyr-card { display: block; width: min(100%, 260px); aspect-ratio: 1080 / 1350; margin: 4px auto 10px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.lyr-pick { display: flex; flex-direction: column; gap: 4px; max-height: 28vh; overflow-y: auto; margin: 8px 0 14px; padding-right: 4px; }
+.lyr-pick-row { text-align: left; padding: 8px 12px; border-radius: 10px; font-size: 14px; background: var(--fill); color: inherit; }
+.lyr-pick-row:hover { background: var(--fill-strong); }
+.lyr-pick-row.on { background: var(--accent, #fff); color: var(--on-accent, #000); font-weight: 600; }
+.lyr-pick-row:focus-visible { outline: 2px solid var(--accent, #fff); outline-offset: 2px; }
+.sheet-wrap.lyr-share .share-result { display: flex; flex-direction: column; gap: 8px; }
+
+/* Recherche manuelle */
+.lyr-manual { display: flex; flex-direction: column; gap: 12px; }
+.lyr-manual label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.lyr-manual input { padding: 10px 12px; border-radius: 10px; background: var(--fill); color: var(--text, inherit); font-size: 15px; }
+.lyr-manual input:focus-visible { outline: 2px solid var(--accent, #fff); outline-offset: 1px; }
+
+/* Feuille « Paroles » : les pastilles passent à la ligne au lieu d'être coupées */
+.sheet .chips[data-modes], .sheet .chips[data-subs], .sheet .chips[data-shift] { flex-wrap: wrap; margin-top: 8px; margin-bottom: 4px; }
+.sheet .chips[data-shift] .chip { white-space: nowrap; }
+.sheet .chips + .small-note { margin: 6px 0 4px; }

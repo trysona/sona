@@ -1,0 +1,185 @@
+// Test d'interface des paroles « au-delà de l'onglet » (navigateur réel, faux serveur) : romanisation, traduction (traducteur
+// intégré simulé), sous-titres sur le clip (calage, décalage propre au clip, touche T), carte d'extrait, recherche manuelle.
+//   npm i playwright-core && CHROMIUM_PATH=/chemin/vers/chrome node tests/ui/paroles.mjs
+// Sort avec un code non nul au moindre échec ou à la moindre erreur JavaScript. Les vidéos de l'essai sont faites avec ffmpeg
+// (WebM : le Chromium de Playwright n'a pas H.264) ; sans ffmpeg le test est ignoré en local et refusé en CI.
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require("playwright-core")); }
+import { startServer } from "./support.mjs";
+
+function wav(sec) {
+  const rate = 8000, n = rate * sec, buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVEfmt ", 8); buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+  return buf;
+}
+let clipFile = null;
+try {
+  const file = join(mkdtempSync(join(tmpdir(), "sona-paroles-")), "clip.webm");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=30:size=320x180:rate=15", "-c:v", "libvpx", "-b:v", "150k", "-an", file]);
+  clipFile = readFileSync(file);
+} catch {
+  if (process.env.CI) { console.error("ffmpeg est requis pour ce test (installé par la CI)"); process.exit(1); }
+  console.log("paroles : ignoré, ffmpeg absent");
+  process.exit(0);
+}
+
+const audioBody = wav(40), clipSound = wav(30);
+const { port, close: closeServer } = startServer();
+const track = (i) => ({ source: "deezer", source_id: String(i), title: `Titre ${i}`, artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null,
+  artist_source_id: "10", album_source_id: "99", artists: [{ name: "Favé", source_id: "10", role: "main" }] });
+const clip = (i) => ({ available: true, video_id: `v${i}`, title: `Favé - Titre ${i} (Clip officiel)`, channel: "Favé", kind: "clip", duration_seconds: 30,
+  video_path: `/stream/deezer/${i}/clip.mp4`, audio_path: `/stream/deezer/${i}/clip-audio` });
+const lyrics = {
+  synced: true, instrumental: false, sync: "line", source: "lrclib", approximate: false,
+  lines: [{ time: 1, text: "사랑해" }, { time: 4, text: "안녕하세요" }, { time: 7, text: "" }, { time: 8, text: "Hello" }, { time: 12, text: "Привет" }],
+};
+
+const errors = [];
+const check = (ok, what) => { console.log(`${what}: ${!!ok}`); if (!ok) errors.push(`échec : ${what}`); };
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "fr-FR" });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|404|MEDIA_ELEMENT_ERROR|Cannot load/.test(m.text())) errors.push(`console: ${m.text()}`); });
+await ctx.addInitScript(() => {
+  window.__mock = { session: true, profile: { id: "u1", username: "t", display_name: "Test", avatar_url: null, bio: null, role: "user", status: "active", onboarding_completed: true, force_username_change: false, force_avatar_change: false, friend_code: "x", created_at: "2026-01-01T00:00:00Z" } };
+  // Le traducteur du navigateur, simulé : détecte du coréen, « traduit » en préfixant.
+  window.LanguageDetector = { create: async () => ({ detect: async () => [{ detectedLanguage: "ko", confidence: 0.9 }] }) };
+  window.Translator = { availability: async () => "available", create: async () => ({ translate: async (t) => `FR ${t}` }) };
+});
+const ranged = (route, body, type) => {
+  const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range || "");
+  if (!range) return route.fulfill({ status: 200, contentType: type, headers: { "accept-ranges": "bytes" }, body });
+  const from = +range[1], to = range[2] ? Math.min(+range[2], body.length - 1) : body.length - 1;
+  return route.fulfill({ status: 206, contentType: type, headers: { "accept-ranges": "bytes", "content-range": `bytes ${from}-${to}/${body.length}` }, body: body.subarray(from, to + 1) });
+};
+await page.route("**/*", async (route) => {
+  const url = new URL(route.request().url());
+  const method = route.request().method();
+  if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return route.fulfill({ status: 200, body: "" });
+  if (url.pathname.startsWith("/web")) return route.continue();
+  if (url.pathname === "/lyrics" && method === "GET") {
+    const title = url.searchParams.get("title");
+    if (title === "Titre 1" || title === "Retrouvé") return route.fulfill({ json: lyrics });
+    return route.fulfill({ status: 404, json: { detail: "nope" } });
+  }
+  const clipInfo = url.pathname.match(/^\/tracks\/deezer\/(\d+)\/clip$/);
+  if (clipInfo && method === "GET") return route.fulfill({ json: clipInfo[1] === "1" ? clip(1) : { available: false, reason: "not_found", notes: [] } });
+  if (/^\/stream\/deezer\/\d+\/clip\.mp4$/.test(url.pathname)) return ranged(route, clipFile, "video/webm");
+  if (/^\/stream\/deezer\/\d+\/clip-audio$/.test(url.pathname)) return ranged(route, clipSound, "audio/wav");
+  if (url.pathname.startsWith("/stream/")) return ranged(route, audioBody, "audio/wav");
+  const json = {
+    "/auth/me": { status: "approved", username: "t", display_name: "Test", id: 1, is_owner: true, is_admin: true },
+    "/settings": { autoplay: false }, "/health": { version: "x", streaming: "ok" },
+  }[url.pathname];
+  if (json) return route.fulfill({ json });
+  if (/^\/(auth|settings|health|albums|artists|tracks|lyrics|search|me|library|smart|connect|plays|party|friends|stats|home|discover|analysis|radios|uploads|announcements|browse\/)/.test(url.pathname)) return route.fulfill({ status: 404, json: { detail: "nope" } });
+  return route.continue();
+});
+
+await page.goto(`http://localhost:${port}/web/#/search`);
+await page.waitForSelector(".search-hero", { timeout: 8000 });
+
+// 1. Romanisation : fonction pure
+const roman = (s) => page.evaluate((s) => Romanize.text(s), s);
+check(await roman("사랑해") === "saranghae", "hangul → saranghae");
+check(await roman("안녕하세요") === "annyeonghaseyo", "hangul → annyeonghaseyo");
+check(await roman("Привет, мир") === "Privet, mir", "cyrillique → Privet, mir");
+check(await roman("さくら") === "sakura" && await roman("ありがとう") === "arigatou", "kana : sakura, arigatou");
+check(await roman("きょう") === "kyou" && await roman("しゃしん") === "shashin" && await roman("ちょっと") === "chotto", "kana : syllabes combinées et consonne doublée");
+check(await roman("がっこう") === "gakkou" && await roman("マッチ") === "matchi" && await roman("ラーメン") === "raamen", "kana : っ, katakana, voyelle longue");
+check(await roman("Hello") === "" && await roman("日本語のうた") === "", "latin ou kanji : rien à romaniser");
+
+// 2. Panneau « Paroles » : romanisation, traduction
+await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); openNowPlaying("lyrics"); }, [1, 2].map(track));
+await page.waitForSelector("#np.open #lyr p", { timeout: 6000 });
+await page.evaluate(() => document.activeElement?.blur());
+check((await page.$$("#lyr .lyr-alt")).length === 0, "paroles d'origine : aucune seconde ligne");
+await page.click("[data-lyr-more]");
+await page.waitForSelector(".sheet-wrap.open [data-mode]");
+check((await page.$$(".sheet-wrap [data-mode]")).length === 3, "feuille : originales, romanisées, traduites");
+await page.click('.sheet-wrap [data-mode="roman"]');
+check(await page.waitForFunction(() => document.querySelector('#lyr p[data-l="0"] .lyr-alt')?.textContent === "saranghae", null, { timeout: 3000 }).then(() => true, () => false), "romanisation sous la première ligne");
+check(await page.evaluate(() => document.querySelector('#lyr p[data-l="3"] .lyr-alt') === null), "ligne latine : pas de seconde ligne");
+check(await page.evaluate(() => store.get("sona.lyrAlt") === "roman"), "le choix est gardé");
+await page.click('.sheet-wrap [data-mode="trad"]');
+check(await page.waitForFunction(() => document.querySelector('#lyr p[data-l="1"] .lyr-alt')?.textContent === "FR 안녕하세요", null, { timeout: 4000 }).then(() => true, () => false), "traduction sous la deuxième ligne");
+await page.click('.sheet-wrap [data-mode=""]');
+check(await page.waitForFunction(() => !document.querySelector("#lyr .lyr-alt"), null, { timeout: 3000 }).then(() => true, () => false), "retour aux paroles d'origine");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
+
+// 3. Carte d'extrait
+await page.click("[data-lyr-more]");
+await page.click("[data-share-card]");
+await page.waitForSelector(".sheet-wrap.lyr-share canvas", { timeout: 4000 });
+const card = await page.$eval(".lyr-card", (c) => ({ w: c.width, h: c.height, data: c.toDataURL("image/png").length }));
+check(card.w === 1080 && card.h === 1350 && card.data > 8000, `carte : 1080×1350, image non vide (${card.data} o)`);
+const rows = (await page.$$(".lyr-pick-row")).length;
+check(rows === 4, "carte : une ligne choisissable par ligne chantée (les pauses n'y sont pas)");
+const before = await page.$eval(".lyr-card", (c) => c.toDataURL().length);
+await page.click('.lyr-pick-row:nth-child(4)');
+check(await page.$eval(".lyr-card", (c) => c.toDataURL().length) !== before, "carte : choisir une ligne redessine l'image");
+check(await page.$$eval(".lyr-pick-row.on", (r) => r.length) <= 6, "carte : six lignes au plus");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
+
+// 4. Sous-titres sur le clip
+await page.evaluate(() => { store.set("sona.lyrAlt", null); store.set("sona.clip", "1"); });
+await page.evaluate(() => npClip.toggle(false));
+await page.waitForSelector(".np-clip.live", { timeout: 10000 });
+const subs = () => page.evaluate(() => { const s = document.querySelector(".np-subs"); return s && !s.hidden ? s.textContent : null; });
+await page.evaluate(() => { audio.currentTime = 4.5; audio.play(); });
+check(await page.waitForFunction(() => document.querySelector(".np-subs b")?.textContent === "안녕하세요", null, { timeout: 3000 }).then(() => true, () => false), "clip : la ligne en cours s'affiche en sous-titre");
+check(await page.$eval('[data-np="subs"]', (b) => !b.hidden && b.getAttribute("aria-pressed") === "true"), "clip : bouton « Sous-titres » présent et enfoncé");
+await page.evaluate(() => { audio.currentTime = 7.5; });
+check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden, null, { timeout: 3000 }).then(() => true, () => false), "clip : une pause instrumentale n'affiche rien");
+await page.evaluate(() => { audio.currentTime = 20; });
+check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden, null, { timeout: 3000 }).then(() => true, () => false), "clip : après la dernière ligne, rien ne reste affiché");
+// décalage propre au clip : +2 s (sous-titres plus tôt) → à 2,2 s on lit déjà la ligne de 4 s
+await page.evaluate(() => { audio.currentTime = 2.2; npSubs.shift(2); });
+check(await page.waitForFunction(() => document.querySelector(".np-subs b")?.textContent === "안녕하세요", null, { timeout: 3000 }).then(() => true, () => false), "clip : le décalage avance les sous-titres");
+check(await page.evaluate(() => store.get("sona.clipLyrOffset.deezer:1") === "2" && lyricsOffset(state.queue[0]) === 0), "clip : décalage gardé pour ce titre, sans toucher à celui des paroles");
+await page.evaluate(() => npSubs.shift(0));
+// langue : la romanisation devient la seconde ligne
+await page.evaluate(() => { audio.currentTime = 1.5; lyricsAlt.set("roman"); });
+check(await page.waitForFunction(() => document.querySelector(".np-subs i")?.textContent === "saranghae", null, { timeout: 3000 }).then(() => true, () => false), "clip : la romanisation s'ajoute sous le sous-titre");
+await page.evaluate(() => lyricsAlt.set(""));
+// touche T
+await page.evaluate(() => document.activeElement?.blur());
+await page.keyboard.press("t");
+check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden && store.get("sona.clipSubs") === "0", null, { timeout: 2000 }).then(() => true, () => false), "clip : T masque les sous-titres");
+check(await page.$eval('[data-np="subs"]', (b) => b.getAttribute("aria-pressed") === "false"), "clip : le bouton n'est plus enfoncé");
+await page.keyboard.press("t");
+check(await page.waitForFunction(() => !!document.querySelector(".np-subs b"), null, { timeout: 2000 }).then(() => true, () => false), "clip : T les ramène");
+// interface cachée : les sous-titres descendent
+const low = await page.evaluate(() => { document.querySelector("#np").classList.add("np-idle"); return new Promise((r) => setTimeout(() => r(parseFloat(getComputedStyle(document.querySelector(".np-subs")).bottom)), 700)); });
+const high = await page.evaluate(() => { document.querySelector("#np").classList.remove("np-idle"); return new Promise((r) => setTimeout(() => r(parseFloat(getComputedStyle(document.querySelector(".np-subs")).bottom)), 700)); });
+check(low < high, `clip : les sous-titres descendent quand l'interface se cache (${Math.round(low)} < ${Math.round(high)} px)`);
+// sans clip (retour au morceau) : plus de sous-titres ni de bouton
+await page.evaluate(() => npClip.toggle(false));
+await page.waitForFunction(() => state.npTab !== "clip", null, { timeout: 3000 });
+check(await page.evaluate(() => (document.querySelector(".np-subs")?.hidden ?? true) && document.querySelector('[data-np="subs"]').hidden), "morceau : ni sous-titres ni bouton");
+
+// 5. Recherche manuelle
+await page.evaluate(() => { playAt(1); openNowPlaying("lyrics"); });
+await page.waitForSelector("[data-lyr-manual]", { timeout: 8000 });
+await page.click("[data-lyr-manual]");
+await page.fill('.lyr-manual input[name="title"]', "Retrouvé");
+await page.click('.lyr-manual button[type="submit"]');
+check(await page.waitForSelector("#lyr p", { timeout: 4000 }).then(() => true, () => false), "recherche manuelle : les paroles trouvées s'affichent");
+check(await page.evaluate(() => !!store.get("sona.lyr.deezer:2")), "recherche manuelle : gardées sur l'appareil");
+
+await browser.close();
+closeServer();
+if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
+console.log("paroles : ok");

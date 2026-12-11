@@ -321,6 +321,8 @@ const icons = {
   warning: il("M12 3 2 20h20zM12 10v4M12 17h.01"),
   ban: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.9 4.9l14.2 14.2"),
   expand: il("M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"),
+  captions: il("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 11h3M13 11h4M7 15h5M15 15h2"),
+  eyeOff: il("M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22"),
   up: il("M6 15l6-6 6 6"),
   play: ic("M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.2-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"),
   pause: ic("M7 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H7c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm6.8 0H17c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z"),
@@ -3433,6 +3435,7 @@ function openNowPlaying(tab, toggleIfSame) {
 
 function closeNowPlaying() {
   state.npOpen = false;
+  npCinema.off();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
@@ -4027,26 +4030,6 @@ const npAmbient = (() => {
   return { sync: paint };
 })();
 
-/** Mode cinéma : quelques secondes sans bouger la souris et les commandes
- * s'effacent (le curseur aussi) ; le moindre mouvement les ramène. Seulement
- * dans les styles immersifs, et seulement pendant la lecture. */
-const npCinema = (() => {
-  const IDLE_MS = 4000;
-  let timer = 0;
-  const arm = () => {
-    clearTimeout(timer);
-    const np = $("#np");
-    if (!np) return;
-    np.classList.remove("np-idle");
-    if (!state.npOpen || (npStyle() === "classic" && !npClip.layout()) || audio.paused || !npCinemaOn()) return;
-    timer = setTimeout(() => { if (state.npOpen && !audio.paused && !$(".sheet-wrap, .devices-pop")) np.classList.add("np-idle"); }, IDLE_MS);
-  };
-  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, arm, { passive: true }));
-  audio.addEventListener("play", arm);
-  audio.addEventListener("pause", arm);
-  return { sync: arm };
-})();
-
 /** Spectre du son (style « Spectrum Deck ») : des barres dessinées d'après l'analyseur audio. */
 const npSpectrum = (() => {
   const bins = new Uint8Array(256);
@@ -4101,6 +4084,7 @@ function renderNowPlaying() {
   livingBg.sync();
   npSpectrum.sync();
   npCinema.sync();
+  npSubs.sync();
   npAmbient.sync();
   npClip.sync();
 }
@@ -4117,7 +4101,7 @@ function renderNowPlayingView() {
   np.classList.remove("mobile");
   const style = npStyle();
   for (const [key] of NP_STYLES) np.classList.toggle(`np-s-${key}`, key === style);
-  np.innerHTML = `
+  setNpHtml(np, `
     <div class="np-bg"><img ${art(t, 300)} alt=""></div>
     <canvas class="np-spectrum" aria-hidden="true"></canvas>
     ${style === "flow" ? npFlowHtml() : ""}
@@ -4125,7 +4109,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="subs" title="Sous-titres du clip (T)" aria-label="Sous-titres du clip" aria-pressed="true" hidden>${icons.captions}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4147,7 +4131,7 @@ function renderNowPlayingView() {
         </div>
       </div>
       <div class="np-right" id="np-right"></div>
-    </div>`;
+    </div>`);
   bindNowPlaying(np, t);
   bindNpVolume(np);
   slideTabs($(".np-tabs", np), $("#np-right"));
@@ -4219,6 +4203,10 @@ function bindNowPlaying(np, t) {
     if (act === "devices") { e.stopPropagation(); toggleDevices(); }
     if (act === "style") { e.stopPropagation(); npStyleSheet(); }
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
+    if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
+    if (act === "fit") { e.stopPropagation(); npClip.cycleFit(); }
+    if (act === "subs") { e.stopPropagation(); npSubs.toggle(); }
+    if (act === "pip") { e.stopPropagation(); npClip.togglePip(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
       state.npTab = mobile && state.npTab === act ? "art" : act;
@@ -4591,6 +4579,7 @@ function applyLyrics(lyrics) {
   };
   state.lastLyric = -1;
   if (panelTab() === "lyrics") renderLyrics();
+  npSubs.sync();
 }
 
 // ── Crédits et artistes en featuring ─────────────────────────────────────
@@ -4701,12 +4690,15 @@ function renderLyrics() {
   if (!ly) { box.innerHTML = `<div class="lyrics"><p class="none">Chargement des paroles…</p></div>`; return; }
   const cur = state.queue[state.index];
   if (!ly.lines.length) {
-    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? `${icons.note} Instrumental` : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p>`}</div>`;
+    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? `${icons.note} Instrumental` : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p><button class="chip" data-lyr-manual>Chercher avec un autre titre…</button>`}</div>`;
+    const manual = $("[data-lyr-manual]", box);
+    if (manual) manual.onclick = () => lyricsManualSheet();
     return;
   }
-  const tools = ly.synced && cur ? `<div class="lyr-tools" title="Paroles décalées ? Avance ou retarde-les">
+  const tools = cur ? `<div class="lyr-tools">${ly.synced ? `<span class="lyr-off" title="Paroles décalées ? Avance ou retarde-les">
       <button data-lyr-off="-0.1" aria-label="Retarder les paroles">−</button>
-      <span class="lyr-val" id="lyr-val">${offsetLabel(lyricsOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></div>` : "";
+      <span class="lyr-val" id="lyr-val">${offsetLabel(lyricsOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></span>` : ""}
+      <button data-lyr-more title="Traduction, romanisation, partage" aria-label="Affichage des paroles et partage">${icons.more}</button></div>` : "";
   // Ligne en cours remplie mot par mot (un <span> par mot) ; pause
   // instrumentale (ligne vide) : trois points qui s'allument.
   const line = (l, i) => {
@@ -4767,6 +4759,8 @@ function renderLyrics() {
       b.onclick = (e) => { if (e.detail === 0) step(); }; // clavier
     });
   }
+  $("[data-lyr-more]", box).onclick = () => lyricsSheet();
+  lyricsAlt.paint(box);
   state.lastLyric = -1;
   syncLyrics(true);
 }
@@ -5259,6 +5253,20 @@ function setVolume(level, { save = true } = {}) {
   }
   $$(remoteDevice() ? "#np-vol-pct, #vs-out" : "#vol-pct, #np-vol-pct, #vs-out").forEach((el) => (el.textContent = volLabel(vol.level)));
   $$("[data-vpreset]").forEach((b) => b.classList.toggle("on", Math.abs(presetLevel(b.dataset.vpreset) - vol.level) < 0.005));
+}
+
+/** Muet / son rétabli (touche M) : le volume d'avant revient, sans toucher au réglage gardé. */
+function toggleMute() {
+  if (remoteDevice()) return;
+  if (vol.level > 0) { vol.muteFrom = vol.level; setVolume(0, { save: false }); toast("Muet"); }
+  else { setVolume(vol.muteFrom || 0.75, { save: false }); toast(`Volume · ${volLabel(vol.level)}`); }
+}
+
+/** Flèches haut et bas : 5 % par appui, 10 % avec Maj. */
+function nudgeVolume(direction, wide) {
+  if (remoteDevice()) return;
+  setVolume(vol.level + direction * (wide ? 0.1 : 0.05));
+  toast(`Volume · ${volLabel(vol.level)}`);
 }
 
 const presetLevel = (id) => vol.presets.find((p) => p.id === id)?.level ?? 1;
@@ -6652,6 +6660,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     t.exclusive && t.versions > 1 && { icon: icons.wave, label: "Qualité", sub: exclVersionLabel(t), run: () => exclusiveQualitySheet(t) },
     t.exclusive && t.versions === 1 && t.quality && { icon: icons.wave, label: "Qualité", sub: t.quality },
     ...(playing ? npClip.menu(t) : []),
+    ...(playing ? npSubs.menu(t) : []),
     playing && isOwner() && t.source !== "upload" && { icon: icons.flag, label: "Mauvaise version ?", sub: "Clip, live, remix… : une autre source est cherchée", run: () => reportWrongVersion(t) },
     isOwner() && { icon: icons.pulse, label: "Diagnostic de lecture", sub: "Ce que le serveur trouve pour ce titre, et pourquoi il l'écarte", run: () => diagnoseTrack(t) },
     "|",
@@ -7919,7 +7928,55 @@ async function viewPlaybackSettings(hub = false) {
   const rows = `${settings ? toggleRow("autoplay", "Lecture automatique", "Quand la file se termine, des titres proches continuent.", settings.autoplay) : `<p class="set-row muted">Réglages du serveur indisponibles. Réessaie dans un instant.</p>`}
     ${settings ? linkRow("data-quality", icons.wave, "Qualité audio", quality) : ""}
     ${soundAvailable ? linkRow("data-sound", icons.wave, "Son", "Égaliseur, volume égalisé, fondu entre les titres") : ""}`;
-  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}`, { hub });
+  setTimeout(bindPlayerSettings);
+  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}${playerSettingsHtml()}`, { hub });
+}
+
+// ── Réglages du lecteur plein écran (gardés sur cet appareil) ──────────────
+const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
+function playerSettingsHtml() {
+  const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
+  const fit = npClip.fit(), q = npClip.quality();
+  const row = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><input type="checkbox" data-player="${key}" ${on ? "checked" : ""}><i></i></label>`;
+  return `<h3 class="set-head">Lecteur plein écran</h3><div class="set-group" id="player-settings">
+    ${row("clip", "Clip d'office", "Quand un titre a un clip, il se lance à la place de la pochette.", store.get("sona.clip") === "1")}
+    ${row("subs", "Sous-titres sur le clip", "La ligne chantée s'affiche sur l'image (touche T).", store.get("sona.clipSubs") !== "0")}
+    ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
+    ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
+    <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>Automatique : la plus haute, 480p en économiseur de données.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+  </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
+}
+
+function bindPlayerSettings() {
+  const root = $("#player-settings");
+  if (!root) return;
+  const page = root.parentNode;
+  const mark = () => {
+    $$("[data-player-fit]", page).forEach((b) => { const on = b.dataset.playerFit === npClip.fit(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $$("[data-player-q]", page).forEach((b) => { const on = Number(b.dataset.playerQ) === npClip.quality(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  };
+  const apply = () => { npCinema.sync(); npSubs.refresh(); npClip.sync(); if (state.npOpen) renderNowPlaying(); };
+  $$("[data-player]", root).forEach((input) => (input.onchange = () => {
+    const on = input.checked;
+    const key = input.dataset.player;
+    if (key === "clip") store.set("sona.clip", on ? "1" : null);
+    else if (key === "subs") store.set("sona.clipSubs", on ? null : "0");
+    else if (key === "ambient") store.set("sona.ambient", on ? null : "0");
+    else if (key === "cinema") store.set("sona.npCinema", on ? null : "0");
+    apply();
+  }));
+  page.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-player-fit]"), q = e.target.closest("[data-player-q]");
+    if (f) { store.set("sona.clipFit", f.dataset.playerFit === "auto" ? null : f.dataset.playerFit); npClip.sync(); mark(); }
+    else if (q) { npClip.setQuality(Number(q.dataset.playerQ)); mark(); }
+    else if (e.target.closest("[data-player-reset]")) {
+      PLAYER_KEYS.forEach((k) => store.set(k, null));
+      $$("[data-player]", root).forEach((i) => { const k = i.dataset.player; i.checked = k !== "clip"; });
+      toast("Lecteur réinitialisé");
+      apply(); mark();
+    }
+  });
 }
 
 /** Ajouté à Confidentialité : sosie, ce qui est public, historique de navigation. */
@@ -8160,7 +8217,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && e.target.matches("button:focus-visible, a:focus-visible, [role=button]:focus-visible, summary:focus-visible")) return;
   if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "Escape" && $(".sheet-wrap")) return;
-  else if (e.key === "Escape" && state.npOpen) closeNowPlaying();
+  else if (e.key === "Escape" && state.npOpen) { if (npCinema.immersive()) npCinema.toggle(false); else closeNowPlaying(); }
   else if (e.key === "ArrowRight" && (e.metaKey || e.ctrlKey)) next();
   else if (e.key === "ArrowLeft" && (e.metaKey || e.ctrlKey)) prev();
   else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 10;
@@ -8172,18 +8229,33 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();
   else if (e.key.toLowerCase() === "f" && state.npOpen && !e.ctrlKey && !e.metaKey) toggleNpFullscreen();
   else if (e.key.toLowerCase() === "k" && state.npOpen && npClip.has(state.queue[state.index]) && !e.ctrlKey && !e.metaKey) npClip.toggle(isMobile());
+  else if (e.key.toLowerCase() === "z" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.cycleFit();
+  else if (e.key.toLowerCase() === "t" && state.npOpen && npSubs.layout() && npSubs.usable() && !e.ctrlKey && !e.metaKey && !e.altKey) npSubs.toggle();
+  else if (e.key.toLowerCase() === "i" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.togglePip();
+  else if (e.key.toLowerCase() === "h" && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) npCinema.toggle();
+  else if (e.key.toLowerCase() === "m" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute();
+  else if (e.key.toLowerCase() === "n" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) next();
+  else if (e.key.toLowerCase() === "p" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) prev();
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); nudgeVolume(e.key === "ArrowUp" ? 1 : -1, e.shiftKey); }
   else if (e.key === "/") { e.preventDefault(); location.hash = "#/search"; setTimeout(() => $("#q")?.focus(), 150); }
   else if (e.key === "?") keyboardHelpSheet();
 });
 
-/** Aide « ? » : les raccourcis clavier. */
+/** Aide « ? » : les raccourcis clavier, par famille (deux colonnes quand la fenêtre est large). */
 function keyboardHelpSheet() {
   if ($(".sheet-wrap")) return;
-  const rows = [
-    ["Espace", "Lecture / pause"], ["Ctrl + → / ←", "Titre suivant / précédent"], ["→ / ←", "Avancer / reculer de 10 s"],
-    ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["V", "Changer de style immersif (app Windows)"], ["B", "Changer de fond animé (app Windows)"], ["F", "Plein écran du lecteur"], ["K", "Clip du titre (quand il en a un)"], ["/", "Rechercher"], ["Échap", "Fermer le lecteur"], ["?", "Cette aide"],
+  const columns = [
+    [["Lecture", [
+      ["Espace", "Lecture / pause"], ["→ / ←", "Avancer / reculer de 10 s"], ["N / P", "Titre suivant / précédent"], ["Ctrl + → / ←", "Titre suivant / précédent"],
+      ["↑ / ↓", "Volume, lecteur ouvert (Maj : par 10)"], ["M", "Muet"],
+    ]], ["Partout", [["/", "Rechercher"], ["?", "Cette aide"]]]],
+    [["Lecteur plein écran", [
+      ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["K", "Clip du titre (s'il en a un)"], ["Z", "Format de l'image du clip"], ["I", "Image dans l'image (clip)"], ["T", "Sous-titres sur le clip"], ["H", "Mode immersif : tout se cache"],
+      ["F", "Plein écran"], ["V", "Style immersif (app Windows)"], ["B", "Fond animé (app Windows)"], ["Échap", "Quitter l'immersion, puis fermer"],
+    ]]],
   ];
-  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</div>`);
+  const group = ([name, rows]) => `<h3 class="sc-group">${esc(name)}</h3>${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}`;
+  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${columns.map((col) => `<div class="sc-col">${col.map(group).join("")}</div>`).join("")}</div>`, { cls: "sc-sheet" });
 }
 
 // ── Sona pour Windows ─────────────────────────────────────────────────────

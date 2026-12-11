@@ -4,7 +4,7 @@
    Tant que le clip n'est pas prêt (recherche, chargement, après sa fin), la pochette reste en place
    et se fond dans l'image quand elle arrive. */
 
-.np [data-np="clip"][hidden] { display: none !important; }
+.np [data-np="clip"][hidden], .np [data-np="fit"][hidden], .np [data-np="pip"][hidden] { display: none !important; }
 
 /* La scène : sans contexte d'empilement propre, pour que ses réglages (z-index 2) passent au-dessus de .np-body. */
 .np-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -13,8 +13,13 @@
   opacity: 0; transition: opacity .7s var(--ease);
 }
 .np-clip.live .np-clip-video { opacity: 1; }
-/* Fenêtre plus haute que large : l'image entière, sur le fond flou de la pochette. */
-@media (max-aspect-ratio: 1/1) { .np:not(.mobile) .np-clip-video { object-fit: contain; background: transparent; } }
+/* Format de l'image (touche Z) : « auto » choisit entre remplir et adapter d'après la forme de l'image (voir clips.js).
+   Adapter : l'image entière, les bandes laissent voir le fond flou de la pochette. */
+.np-clip[data-fit="cover"] .np-clip-video { object-fit: cover; }
+.np-clip[data-fit="contain"] .np-clip-video { object-fit: contain; background: transparent; }
+.np-clip[data-fit="fill"] .np-clip-video { object-fit: fill; }
+/* Image dans l'image : la scène reste dans la page (la retirer fermerait la fenêtre flottante), invisible. */
+.np-clip.held { visibility: hidden; }
 
 .np-clip-poster {
   position: absolute; left: 50%; top: 42%; width: min(46vh, 42vw); aspect-ratio: 1; object-fit: cover; border-radius: 14px;
@@ -24,10 +29,18 @@
 .np-clip-poster:not([src]) { display: none; }
 .np-clip.live .np-clip-poster { opacity: 0; transform: translate(-50%, -50%) scale(1.08); }
 
+/* Voile derrière les textes : sa force suit la clarté de la scène (clips.js : --scrim-*, mesurées 4 fois par seconde). */
 .np-clip-scrim {
   position: absolute; inset: 0; opacity: 0; transition: opacity .7s var(--ease);
-  background: linear-gradient(to bottom, rgba(0, 0, 0, .6), transparent 22%, transparent 38%, rgba(0, 0, 0, .55) 64%, rgba(0, 0, 0, .9));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, var(--scrim-top, .6)), transparent 22%, transparent 38%, rgba(0, 0, 0, var(--scrim-mid, .33)) 64%, rgba(0, 0, 0, var(--scrim-end, .9)));
 }
+
+/* Ambiance : les couleurs de l'image, floutées, remplissent les bandes quand l'image est adaptée (pas de noir mort). */
+.np-clip-glow {
+  position: absolute; inset: -6%; width: 112%; height: 112%; display: none; opacity: 0; filter: blur(46px) saturate(1.35);
+  transition: opacity .8s var(--ease);
+}
+.np-clip.lit[data-fit="contain"] .np-clip-glow { display: block; opacity: .85; }
 .np-clip.live .np-clip-scrim { opacity: 1; }
 
 /* Ce qui se passe (« Calage du clip… », « Pas de clip ») : sous la pochette, discret. */
@@ -40,8 +53,8 @@
 .np-clip.has-note:not(.live) .np-clip-note { opacity: 1; }
 
 /* Bouton de la barre du haut : allumé tant qu'on regarde le clip (pastille blanche, comme l'onglet choisi). */
-.np-top .tbtn[data-np="clip"].on { background: #fff; color: #000; }
-.np-top .tbtn[data-np="clip"].on:hover { background: rgba(255, 255, 255, .86); }
+.np-top .tbtn[data-np="clip"].on, .np-top .tbtn[data-np="pip"].on { background: #fff; color: #000; }
+.np-top .tbtn[data-np="clip"].on:hover, .np-top .tbtn[data-np="pip"].on:hover { background: rgba(255, 255, 255, .86); }
 
 /* ── Ordinateur : plein écran, commandes en bas ── */
 .np.np-clip-on:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); align-content: end; align-items: end; gap: 0; padding: 0 6vw 4.5vh; }
@@ -49,11 +62,16 @@
 .np.np-clip-on:not(.mobile) .np-art, .np.np-clip-on:not(.mobile) .np-right, .np.np-clip-on:not(.mobile) .np-dock { display: none; }
 .np.np-clip-on:not(.mobile) .np-meta .t, .np.np-clip-on:not(.mobile) .np-meta .a { text-shadow: 0 1px 14px rgba(0, 0, 0, .55); }
 .np.np-clip-on:not(.mobile) .np-bg::after { background: rgba(0, 0, 0, .55); }
+/* Lisibilité sur n'importe quelle scène (même une image presque blanche) : verre sombre derrière les onglets, ombres
+   douces sous les textes et les icônes, piste de la barre de lecture plus marquée. */
+.np.np-clip-on:not(.mobile) .np-tabs { background: rgba(0, 0, 0, .38); box-shadow: 0 6px 24px rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.np.np-clip-on:not(.mobile) .np-tabs button { color: rgba(255, 255, 255, .9); }
+.np.np-clip-on:not(.mobile) .np-meta .a, .np.np-clip-on:not(.mobile) .np-times, .np.np-clip-on:not(.mobile) .np-meta .tbtn { text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
 /* Le fond maillé et le spectre n'ont plus rien à montrer sous une image opaque. */
 .np.np-clip-on.np-clip-live .np-spectrum { display: none; }
 
 /* ── Téléphone : la vidéo à la place de la pochette ── */
-.np.mobile .np-clip { position: relative; inset: auto; grid-area: 1 / 1; align-self: center; width: 100cqw; height: min(100cqh, 56.25cqw); border-radius: 18px; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); }
+.np.mobile .np-clip { position: relative; inset: auto; grid-area: 1 / 1; align-self: center; width: 100cqw; height: min(100cqh, calc(100cqw / var(--clip-ar, 1.7778))); border-radius: 18px; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); }
 .np.mobile .np-clip-poster, .np.mobile .np-clip-scrim { display: none; }
 .np.mobile .np-clip-note { top: auto; bottom: 14px; }
 .np.mobile.np-clip-on .np-stage > .np-art { grid-area: 1 / 1; transition: opacity .6s var(--ease), transform .5s var(--spring); }
@@ -61,5 +79,12 @@
 .np.mobile.np-clip-on .np-clip { pointer-events: auto; }
 
 @media (prefers-reduced-motion: reduce) {
-  .np-clip-video, .np-clip-poster, .np-clip-scrim, .np-clip-note { transition: none; }
+  .np-clip-video, .np-clip-poster, .np-clip-scrim, .np-clip-note, .np-clip-glow { transition: none; }
 }
+
+/* Double toucher sur le clip (mobile) : saut de 10 s */
+.np-tap-ripple { position: absolute; top: 50%; width: 30%; aspect-ratio: 1; margin-top: -15%; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); color: #fff; font: 600 15px/1 var(--font, system-ui); text-shadow: 0 1px 8px rgba(0, 0, 0, .5); pointer-events: none; animation: np-ripple .6s ease-out forwards; z-index: 3; }
+.np-tap-ripple.back { left: 5%; }
+.np-tap-ripple.fwd { right: 5%; }
+@keyframes np-ripple { 0% { opacity: 0; transform: scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .np-tap-ripple { animation-duration: .01s; } }
