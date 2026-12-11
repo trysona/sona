@@ -202,6 +202,15 @@ await page.evaluate(() => next());
 check(await onTrack(5), "son du clip introuvable : le morceau de ce titre reprend");
 await page.waitForFunction(() => state.index === 4, null, { timeout: 2000 });
 check(true, "on reste sur le même titre");
+// … et le propriétaire lit ce que le serveur a répondu
+await page.waitForFunction(() => npClip.menu(state.queue[state.index]).some((i) => i && /Clip illisible/.test(i.label)), null, { timeout: 4000 });
+check(true, "propriétaire : « Clip illisible : pourquoi ? » dans le menu");
+await page.waitForTimeout(500);
+await page.evaluate(() => npClip.menu(state.queue[state.index])[0].run());
+await page.waitForSelector(".sheet .sheet-title", { timeout: 3000 });
+check(await page.$eval(".sheet", (e) => /n'a pas pu être lu/.test(e.textContent) && /HTTP 404/.test(e.textContent)), "la feuille donne la réponse du serveur (HTTP 404)");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 
 // 10. menu du titre : mauvais clip (propriétaire)
 await page.evaluate(() => { playAt(2); });

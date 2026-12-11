@@ -11,8 +11,8 @@ Deux étapes, chacune séparée pour pouvoir être testée sans réseau :
    jamais un live, un remix, une reprise ou une vidéo de paroles. « Aucun
    clip » est une réponse normale : mieux vaut ne rien proposer qu'un autre
    morceau.
-2. **Extraire** les adresses de la meilleure image (`resolve_stream`, MP4 H.264
-   jusqu'à 1080p, lu partout) et de la meilleure piste son (`resolve_audio`).
+2. **Extraire** les adresses de la meilleure image (MP4 H.264 jusqu'à 1080p, lu
+   partout) et de la meilleure piste son (`resolve_clip`, une seule extraction).
    YouTube les sert séparément ; le serveur les relaie à l'app, qui les joue
    ensemble (les adresses de YouTube sont liées à l'IP qui les a demandées).
 """
@@ -255,16 +255,14 @@ async def find_clip(
 # -- Flux vidéo -----------------------------------------------------------------
 
 
-def _format_selector(height: int) -> str:
-    # H.264 en MP4 d'abord (lu par tous les navigateurs et par AVPlayer), puis
-    # n'importe quel MP4, puis un MP4 avec son (itag 18 : la piste son est ignorée).
-    return (
-        f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/b[ext=mp4][height<={height}]"
-    )
-
-
-# Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.
-_AUDIO_SELECTOR = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
+def _clip_selector(height: int) -> str:
+    """Image ET son du clip en une seule extraction : H.264 en MP4 d'abord (lu par tous les navigateurs et par
+    AVPlayer), puis n'importe quel MP4, puis n'importe quelle image ; la meilleure piste son en AAC (M4A, lue
+    partout), sinon la meilleure disponible. En dernier recours, un MP4 avec son (itag 18) : l'image servira,
+    la piste son sera absente."""
+    video = f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
+    audio = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
+    return f"({video})+({audio})/b[ext=mp4][height<={height}]"
 
 
 def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) -> dict | None:
@@ -290,7 +288,8 @@ def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) 
         except Exception as exc:
             last_error = exc
             continue
-        if info and info.get("url"):
+        # Image + son demandés ensemble : le résultat est « fusionné » et ses adresses sont dans `requested_formats`.
+        if info and (info.get("url") or info.get("requested_formats")):
             return info
     if last_error is not None:
         logger.info("Pas de flux pour la vidéo %s : %s", video_id, last_error)
@@ -301,20 +300,31 @@ def _headers(info: dict) -> dict[str, str]:
     return {k: v for k, v in (info.get("http_headers") or {}).items() if k.lower() != "accept-encoding"}
 
 
-async def resolve_stream(video_id: str, cookies_file: Path | None, height: int = DEFAULT_HEIGHT) -> live_stream.LiveSource | None:
-    """Adresse d'un flux vidéo seul (MP4), prête à être relayée, ou None."""
-    async with live_stream._extract_slots:
-        info = await asyncio.to_thread(_extract_info_sync, video_id, _format_selector(height), cookies_file)
-    if info is None or info.get("ext") != "mp4":
-        return None
-    return live_stream.LiveSource(url=info["url"], headers=_headers(info), content_type="video/mp4", video_id=video_id)
+def _source_of(fmt: dict, fallback_headers: dict[str, str], video_id: str, kind: str) -> live_stream.LiveSource:
+    ext = fmt.get("ext") or ("mp4" if kind == "video" else "m4a")
+    mime = f"video/{ext}" if kind == "video" else ("audio/mp4" if ext == "m4a" else f"audio/{ext}")
+    return live_stream.LiveSource(url=fmt["url"], headers=_headers(fmt) or fallback_headers, content_type=mime, video_id=video_id)
 
 
-async def resolve_audio(video_id: str, cookies_file: Path | None) -> live_stream.LiveSource | None:
-    """Adresse de la piste son du clip (la meilleure), prête à être relayée, ou None."""
+async def resolve_clip(
+    video_id: str, cookies_file: Path | None, height: int = DEFAULT_HEIGHT
+) -> tuple[live_stream.LiveSource | None, live_stream.LiveSource | None]:
+    """Adresses de l'image et du son du clip, prêtes à être relayées : `(image, son)`, chacune None si elle
+    manque. Une seule extraction pour les deux (chacune lance un moteur JavaScript, et le lecteur les demande
+    ensemble)."""
     async with live_stream._extract_slots:
-        info = await asyncio.to_thread(_extract_info_sync, video_id, _AUDIO_SELECTOR, cookies_file)
+        info = await asyncio.to_thread(_extract_info_sync, video_id, _clip_selector(height), cookies_file)
     if info is None:
-        return None
-    mime = "audio/mp4" if info.get("ext") == "m4a" else f"audio/{info.get('ext') or 'webm'}"
-    return live_stream.LiveSource(url=info["url"], headers=_headers(info), content_type=mime, video_id=video_id)
+        return None, None
+    inherited = _headers(info)
+    video = audio = None
+    for fmt in info.get("requested_formats") or [info]:
+        if not fmt.get("url"):
+            continue
+        has_video = fmt.get("vcodec") not in (None, "none")
+        has_audio = fmt.get("acodec") not in (None, "none")
+        if has_video and video is None:
+            video = _source_of(fmt, inherited, video_id, "video")  # (muxé : l'image sert, son son est ignoré)
+        elif has_audio and not has_video and audio is None:
+            audio = _source_of(fmt, inherited, video_id, "audio")
+    return video, audio

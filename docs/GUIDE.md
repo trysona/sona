@@ -433,13 +433,14 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   remix, une reprise, une vidéo de paroles ni une copie de fan. Un clip plus court que l'album est accepté jusqu'à la
   moitié du morceau (le clip est souvent monté sur la version single). « Aucun clip » est une réponse normale (retentée au
   bout de 6 h) ; une recherche qui échoue (réseau, YouTube) ne l'est pas : retentée au bout d'une minute. Dans les deux
-  cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯).
+  cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯). Si un clip est trouvé mais que son son ne vient pas, le menu devient « Clip illisible : pourquoi ? » et donne le code HTTP et le message du serveur.
   Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
 - `GET /stream/{source}/{id}/clip.mp4?h=1080` : le relais de l'image (MP4 H.264 sans piste son, `Range` compris, jeton
   dans l'adresse comme pour l'audio). `h` vaut 360, 480, 720 ou 1080 (1080 par défaut, le maximum que YouTube sert en
   H.264, lisible partout) ; l'app demande 480 si la personne a activé l'économiseur de données du navigateur.
-- `GET /stream/{source}/{id}/clip-audio` : le relais du son (M4A/AAC, sinon la meilleure piste disponible, `Range`
-  compris, même jeton).
+- `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
+  `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
+  extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
 - Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
   (environ 15 à 30 Mo par minute en 1080p). Même cascade de clients `yt-dlp` et mêmes cookies que l'audio ; une seule
   extraction à la fois.

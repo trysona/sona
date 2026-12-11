@@ -99,29 +99,40 @@ async def get_clip(source: str, source_id: str, deps: ApiDeps = Depends(require_
     return _info(source, source_id, await _ensure_clip(deps, source, source_id))
 
 
-async def _relay(request: Request, deps: ApiDeps, source: str, source_id: str, kind: str, resolve) -> object:
-    """Relaie l'image (`kind` « v ») ou le son (« a ») du clip du morceau. Deux essais,
-    comme l'audio : une adresse expirée (403) se remplace par une neuve."""
+async def _relay(request: Request, deps: ApiDeps, source: str, source_id: str, kind: str, height: int) -> object:
+    """Relaie l'image (`kind` « video ») ou le son (« audio ») du clip du morceau. L'image et le son sortent d'une
+    seule extraction (le lecteur les demande ensemble). Deux essais, comme l'audio : une adresse expirée (403)
+    se remplace par une neuve."""
     row = await deps.repo.clip_get(source, source_id) if source in clips.CATALOG_SOURCES else None
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de clip pour ce titre.")
-    key = (source, source_id, row["video_id"], kind)
+    video_id = row["video_id"]
+    keys = {"video": (source, source_id, video_id, f"v{height}"), "audio": (source, source_id, video_id, f"a{height}")}
     for attempt in (1, 2):
-        known, direct = _streams.get(key)
+        known, direct = _streams.get(keys[kind])
         if not known:
-            async with _streams.lock(key):
-                known, direct = _streams.get(key)
+            async with _streams.lock((source, source_id, video_id, f"x{height}")):
+                known, direct = _streams.get(keys[kind])
                 if not known:
-                    direct = await resolve(row["video_id"])
-                    _streams.put(key, direct)
+                    video, audio = await clips.resolve_clip(video_id, deps.settings.youtube_cookies_file, height)
+                    _streams.put(keys["video"], video)
+                    _streams.put(keys["audio"], audio)
+                    direct = video if kind == "video" else audio
         if direct is None:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Le flux du clip est introuvable.")
         try:
             return await stream._proxy(request, direct)
         except stream._LiveFailed as exc:
-            logger.info("Relais du clip %s interrompu (%s)%s", row["video_id"], exc, ", nouvelle adresse" if attempt == 1 else "")
-            _streams.drop(key)
+            logger.info("Relais du clip %s interrompu (%s)%s", video_id, exc, ", nouvelle adresse" if attempt == 1 else "")
+            for key in keys.values():
+                _streams.drop(key)
     raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Le flux du clip est interrompu.")
+
+
+def _height(h: int) -> int:
+    if h not in clips.HEIGHTS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Hauteur inconnue : {', '.join(map(str, clips.HEIGHTS))}.")
+    return h
 
 
 @router.get("/stream/{source}/{source_id}/clip.mp4")
@@ -133,19 +144,19 @@ async def stream_clip(
     deps: ApiDeps = Depends(require_token),
 ):
     """L'image du clip, sans son (le son vient de `clip-audio`)."""
-    if h not in clips.HEIGHTS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Hauteur inconnue : {', '.join(map(str, clips.HEIGHTS))}.")
-    return await _relay(
-        request, deps, source, source_id, f"v{h}", lambda video_id: clips.resolve_stream(video_id, deps.settings.youtube_cookies_file, h)
-    )
+    return await _relay(request, deps, source, source_id, "video", _height(h))
 
 
 @router.get("/stream/{source}/{source_id}/clip-audio")
-async def stream_clip_audio(request: Request, source: str, source_id: str, deps: ApiDeps = Depends(require_token)):
+async def stream_clip_audio(
+    request: Request,
+    source: str,
+    source_id: str,
+    h: int = Query(clips.DEFAULT_HEIGHT, description="La hauteur demandée pour l'image : le son sort de la même extraction"),
+    deps: ApiDeps = Depends(require_token),
+):
     """Le son du clip, à sa meilleure qualité."""
-    return await _relay(
-        request, deps, source, source_id, "a", lambda video_id: clips.resolve_audio(video_id, deps.settings.youtube_cookies_file)
-    )
+    return await _relay(request, deps, source, source_id, "audio", _height(h))
 
 
 @router.post("/tracks/{source}/{source_id}/clip/wrong")
