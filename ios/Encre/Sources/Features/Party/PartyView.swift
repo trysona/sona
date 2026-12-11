@@ -163,6 +163,7 @@ struct PartySummaryRow: View {
 // MARK: - Dans la session
 
 private struct PartyRoom: View {
+    @State private var invitingFriends = false
     let state: PartyState
     @ObservedObject private var party = PartyManager.shared
     @EnvironmentObject private var player: PlayerManager
@@ -232,8 +233,19 @@ private struct PartyRoom: View {
                 .font(.system(size: 46, weight: .heavy, design: .monospaced))
                 .foregroundStyle(Tone.primary)
                 .tracking(6)
+            if state.isHost || state.role == "moderator" {
+                Button { invitingFriends = true } label: {
+                    Label("Inviter un ami", systemImage: "person.badge.plus")
+                        .font(Typo.rowSubtitle)
+                        .foregroundStyle(Tone.primary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Tone.surfaceStrong))
+                }
+                .sheet(isPresented: $invitingFriends) { PartyInviteSheet(code: state.code) }
+            }
             ShareLink(item: "Rejoins mon écoute sur Sona : Amis › Écoute ensemble › code \(state.code)") {
-                Label("Inviter", systemImage: "square.and.arrow.up")
+                Label("Partager le code", systemImage: "square.and.arrow.up")
                     .font(Typo.rowSubtitle)
                     .foregroundStyle(Tone.primary)
                     .padding(.horizontal, 14)

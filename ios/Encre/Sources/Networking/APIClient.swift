@@ -640,6 +640,18 @@ final class APIClient {
         try await send(try request("/party/active"))
     }
 
+    func partyInvites() async throws -> [PartyInvite] {
+        try await send(try request("/party/invites"))
+    }
+
+    func inviteFriend(code: String, accountId: Int) async throws {
+        try await sendNoContent(try request("/party/\(code)/invite-friend", method: "POST", bodyData: try encode(["account_id": accountId])))
+    }
+
+    func declineInvite(code: String) async throws {
+        try await sendNoContent(try request("/party/\(code)/decline", method: "POST"))
+    }
+
     func partyState(code: String) async throws -> PartyState {
         try await send(try request("/party/\(code)"))
     }

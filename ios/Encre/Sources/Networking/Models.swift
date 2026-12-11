@@ -1358,13 +1358,26 @@ struct PartyState: Codable, Equatable {
     var skip: LiveSkip?
     var messages: [LiveMessage]?
     var commands: [PartyCommand]?
+    /// `host`, `moderator` ou `listener`.
+    var role: String?
 
     enum CodingKeys: String, CodingKey {
-        case code, members, track, paused, position, queue, reactions, version, seq, device, skip, messages, commands
+        case code, members, track, paused, position, queue, reactions, version, seq, device, skip, messages, commands, role
         case hostAway = "host_away"
         case isHost = "is_host"
         case hostName = "host_name"
         case serverTime = "server_time"
+    }
+}
+
+struct PartyInvite: Codable, Equatable {
+    var code: String
+    var from: String
+    var avatarURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case code, from
+        case avatarURL = "avatar_url"
     }
 }
 

@@ -430,6 +430,8 @@ async function partyInvitesPoll() {
   bar.setAttribute("role", "alertdialog");
   bar.innerHTML = `${avatar(invite.avatar_url, invite.from)}<span class="pt"><b>${esc(invite.from)}</b><small>t'invite à écouter ensemble</small></span>
     <button class="btn small" data-yes>Rejoindre</button><button class="btn ghost small" data-no aria-label="Ignorer">${icons.close}</button>`;
+  // Sona réduit ou derrière une autre fenêtre : Windows prévient aussi.
+  if (!document.hasFocus()) desktop?.window.invite?.(`${invite.from} t'invite à écouter ensemble.`)?.catch(() => {});
   $("[data-yes]", bar).onclick = () => { bar.remove(); go(`#/party/${invite.code}`); };
   $("[data-no]", bar).onclick = async () => {
     try { await api(`/party/${invite.code}/decline`, { method: "POST" }); bar.remove(); } catch (e) { toast(e.message); }
