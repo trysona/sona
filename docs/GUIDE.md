@@ -487,6 +487,10 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   celles de `mediaSession`. Le lecteur peut être fermé : la fenêtre continue, et change de clip avec le titre ; elle se ferme
   quand le titre n'a plus de clip. Chrome la propose aussi tout seul quand on quitte l'onglet (action `enterpictureinpicture`).
   Pas sur téléphone (la disposition y est refaite à chaque rendu, ce qui retirerait la vidéo de la page).
+- **Gestes sur le clip (téléphone)** : un toucher masque l'interface (immersif), un second la ramène ; un double toucher à gauche
+  / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
+  le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
+  (et iOS ne laisse pas la page régler le volume).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
   n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `H` immersif, `F` plein écran.

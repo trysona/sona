@@ -130,13 +130,60 @@ const npCinema = (() => {
   // ── Double clic sur l'image : immersif ──────────────────────────────────────────────────────────
   function onDblClick(e) {
     if (!state.npOpen || !e.target.closest("#np")) return;
+    if (e.target.closest("#np.mobile .np-clip")) return;   // sur mobile, le double toucher saute de 10 s
     if (e.target.closest("button, input, a, select, .np-right, .np-panel, .np-sing, .np-top, .np-ctrl, .np-tabs, .np-bottom, .sheet-wrap, .devices-pop")) return;
     getSelection()?.removeAllRanges();
     toggle();
   }
 
+  // ── Gestes sur le clip (mobile) : un toucher masque/affiche l'interface, un double toucher saute de 10 s ──
+  const TAP_MS = 280, TAP_PX = 10, SKIP_S = 10;
+  let down = null, lastTap = null, tapTimer = 0;
+
+  function skip(dir, stage) {
+    const dur = audio.duration;
+    if (!isFinite(dur) || !dur) return;
+    audio.currentTime = Math.max(0, Math.min(dur - 0.5, audio.currentTime + dir * SKIP_S));
+    const r = document.createElement("div");
+    r.className = `np-tap-ripple ${dir < 0 ? "back" : "fwd"}`;
+    r.textContent = dir < 0 ? `−${SKIP_S} s` : `+${SKIP_S} s`;
+    r.addEventListener("animationend", () => r.remove());
+    stage.append(r);
+  }
+
+  function onTap(wasHidden) {
+    if (wasHidden) return;                                  // le toucher vient de ramener l'interface
+    if (immersive) hide(); else toggle(true);
+  }
+
+  function bindTouch() {
+    document.addEventListener("touchstart", (e) => {
+      const stage = e.target.closest?.("#np.mobile .np-clip");
+      down = stage && e.touches.length === 1 && state.npOpen
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), stage, wasHidden: hidden() } : null;
+    }, { passive: true });
+    document.addEventListener("touchend", (e) => {
+      if (!down) return;
+      const d = down; down = null;
+      const t = e.changedTouches[0];
+      if (Date.now() - d.t > TAP_MS || Math.hypot(t.clientX - d.x, t.clientY - d.y) > TAP_PX) { lastTap = null; return; }
+      const side = t.clientX < d.stage.getBoundingClientRect().left + d.stage.clientWidth / 2 ? -1 : 1;
+      if (lastTap && Date.now() - lastTap.t < TAP_MS && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 60) {
+        clearTimeout(tapTimer);
+        lastTap = null;
+        skip(side, d.stage);
+        return;
+      }
+      lastTap = { t: Date.now(), x: t.clientX, y: t.clientY };
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { lastTap = null; if (state.npOpen) onTap(d.wasHidden); }, TAP_MS);
+    }, { passive: true });
+    document.addEventListener("touchcancel", () => { down = null; }, { passive: true });
+  }
+
   function bind() {
     if (bound) return;
+    bindTouch();
     bound = true;
     document.addEventListener("mousemove", (e) => {
       if (hidden() && Math.hypot(e.clientX - lastX, e.clientY - lastY) < MOVE_PX) return;

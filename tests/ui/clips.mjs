@@ -311,6 +311,40 @@ await page.click('#np.mobile [data-np="clip"]');
 await page.waitForFunction(() => state.npTab === "clip", null, { timeout: 3000 });
 check(await onSound(1), "téléphone : le bouton relance le clip");
 
+// 11 bis. gestes sur le clip (téléphone) : un toucher masque l'interface, un double toucher saute de 10 s, un balayage ne compte pas
+await page.evaluate(() => audio.play());
+await page.waitForSelector(".np-clip.live", { timeout: 8000 });
+const touch = (type, x, y) => page.evaluate(([type, x, y]) => {
+  const el = document.elementFromPoint(x, y);
+  const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+  el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }));
+}, [type, x, y]);
+const tap = async (x, y) => { await touch("touchstart", x, y); await touch("touchend", x, y); };
+const hidden = () => page.evaluate(() => $("#np").classList.contains("np-idle"));
+const centre = await page.$eval(".np-stage .np-clip", (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+await page.evaluate(() => { audio.currentTime = 12; });
+await tap(centre.x - centre.w / 4, centre.y);
+await page.waitForTimeout(100);
+check(!(await hidden()), "téléphone : un toucher seul attend la fin du délai du double toucher");
+await tap(centre.x - centre.w / 4, centre.y);
+check(await page.waitForFunction(() => audio.currentTime < 3.5, null, { timeout: 2000 }).then(() => true, () => false), "téléphone : double toucher à gauche = −10 s");
+check(!!(await page.waitForSelector(".np-tap-ripple.back", { timeout: 1000 }).then(() => true, () => false)), "téléphone : l'indication −10 s s'affiche");
+await page.evaluate(() => { audio.currentTime = 2; });
+await tap(centre.x + centre.w / 4, centre.y); await tap(centre.x + centre.w / 4, centre.y);
+check(await page.waitForFunction(() => audio.currentTime > 11 && audio.currentTime < 13.6, null, { timeout: 2000 }).then(() => true, () => false), "téléphone : double toucher à droite = +10 s");
+check(!!(await page.waitForSelector(".np-tap-ripple.fwd", { timeout: 1000 }).then(() => true, () => false)), "téléphone : l'indication +10 s s'affiche");
+await page.waitForTimeout(500);
+check(!(await hidden()), "téléphone : un double toucher ne masque pas l'interface");
+await tap(centre.x, centre.y);
+check(await page.waitForFunction(() => $("#np").classList.contains("np-idle"), null, { timeout: 2000 }).then(() => true, () => false), "téléphone : un toucher masque l'interface");
+await page.waitForTimeout(300);   // au-delà du court délai où le geste qui vient de masquer ne compte pas comme une relance
+await tap(centre.x, centre.y);
+await page.waitForTimeout(500);
+check(!(await hidden()), "téléphone : un toucher la fait revenir, sans la remasquer aussitôt");
+await touch("touchstart", centre.x, centre.y); await touch("touchend", centre.x + 40, centre.y);
+await page.waitForTimeout(450);
+check(!(await hidden()), "téléphone : un balayage n'est pas un toucher");
+
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx2.addInitScript(() => {
