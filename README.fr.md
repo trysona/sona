@@ -34,7 +34,7 @@ Une seule API, un seul compte, et le même catalogue partout : sur iPhone, sur l
 - **Recherche tolérante** (Deezer d'abord, puis Apple Music et YouTube Music en secours), avec les exclus et les artistes de ta bibliothèque.
 - **Paroles synchronisées**, **karaoké** (séparation voix / instrumental par IA, sur CPU), et **reconnaissance de titre** (« c'est quoi cette chanson ? »).
 - **Qualité maximale** : musique locale lossless (FLAC, ALAC, WAV…) servie telle quelle quand tu l'as, avec le bon fichier même pour un titre d'une autre source.
-- **Clips** : le clip officiel du titre dans le lecteur plein écran, en muet et calé sur ton propre son (touche `K`) : l'image suit ton fichier, FLAC compris, décalée de l'intro du clip quand il en a une.
+- **Clips** : le clip officiel du titre dans le lecteur plein écran, en 1080p et avec son propre son (touche `K`) : il remplace le morceau le temps du clip, et le titre suivant démarre sur son clip s'il en a un.
 
 ### Mixer
 - **AutoMix** : le tempo, la grille de temps, le premier temps de chaque mesure et la tonalité (code Camelot) de chaque titre sont mesurés ; les enchaînements sont calés sur les mesures, avec effets, sans coupure.

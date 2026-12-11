@@ -31,7 +31,7 @@ Offen für alle: Konto mit E-Mail, Google, Discord oder GitHub (oder Passkey) er
 ### 🎧 Hören
 - Synchrone Lyrics, KI-Karaoke (Gesang / Instrumental getrennt) und Songerkennung
 - Deine FLAC-, ALAC- und WAV-Dateien werden unverändert ausgeliefert
-- Offizielle Musikvideos im Vollbild-Player, lautlos synchron zu deinem eigenen Audio (Taste `K`)
+- Offizielle Musikvideos im Vollbild-Player, in 1080p und mit ihrem eigenen Ton (Taste `K`)
 - 5-Band-Equalizer, Lautstärkeangleichung, Crossfade, Sleeptimer, Musikwecker
 - Das Audio wird vor dem Abspielen mit der offiziellen Hörprobe verglichen
 

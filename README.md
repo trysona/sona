@@ -31,7 +31,7 @@ Open to everyone: create an account with e-mail, Google, Discord or GitHub (or a
 ### 🎧 Listen
 - Synced lyrics, AI karaoke (vocal / instrumental split) and song recognition
 - Your own FLAC, ALAC and WAV files served as they are
-- Official music videos in the full-screen player, silently synced to your own audio (press `K`)
+- Official music videos in the full-screen player, in 1080p with their own sound (press `K`)
 - 5-band equalizer, volume levelling, crossfade, sleep timer, music alarm
 - Audio is checked against the official preview before it plays
 

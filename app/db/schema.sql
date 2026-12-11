@@ -255,10 +255,11 @@ CREATE TABLE IF NOT EXISTS rejected_sources (
     PRIMARY KEY (source, source_id, video_id)
 );
 
--- Clips vidéo (services/clips.py) : le clip retenu pour chaque morceau et son
--- décalage avec l'enregistrement joué (`offset` : à l'instant t du morceau
--- correspond l'instant t + offset du clip), puis les clips signalés comme
--- mauvais depuis l'app, jamais reproposés.
+-- Clips vidéo (services/clips.py) : le clip retenu pour chaque morceau, puis les
+-- clips signalés comme mauvais depuis l'app, jamais reproposés. (Une première
+-- version calait le clip sur le morceau : ses colonnes `sync_state`,
+-- `offset_seconds` et `sync_error` peuvent exister dans une base déjà créée ;
+-- elles ne servent plus.)
 CREATE TABLE IF NOT EXISTS clip_sources (
     source TEXT NOT NULL,
     source_id TEXT NOT NULL,
@@ -267,10 +268,6 @@ CREATE TABLE IF NOT EXISTS clip_sources (
     channel TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL DEFAULT 'clip',
     duration_seconds INTEGER,
-    -- 'pending' (pas encore calculé), 'ready' (offset connu) ou 'unknown' (calage impossible)
-    sync_state TEXT NOT NULL DEFAULT 'pending',
-    offset_seconds REAL,
-    sync_error REAL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (source, source_id)
 );

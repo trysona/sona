@@ -1,6 +1,9 @@
 """Clips vidéo des morceaux (lecteur plein écran de l'app).
 
-Trois étapes, chacune séparée pour pouvoir être testée sans réseau :
+Le clip se lit avec SON propre son : quand on choisit le clip, c'est lui qui
+joue (image et son), pas le fichier du morceau. Pas de calage à faire.
+
+Deux étapes, chacune séparée pour pouvoir être testée sans réseau :
 
 1. **Trouver** le clip officiel d'un morceau sur YouTube Music (`find_clip`).
    Le résolveur audio fuit les clips (intros, dialogues, bruitages) ; ici on
@@ -8,35 +11,25 @@ Trois étapes, chacune séparée pour pouvoir être testée sans réseau :
    jamais un live, un remix, une reprise ou une vidéo de paroles. « Aucun
    clip » est une réponse normale : mieux vaut ne rien proposer qu'un autre
    morceau.
-2. **Extraire** l'adresse d'un flux vidéo seul (`resolve_stream`), en MP4 H.264
-   — lu partout, sans bibliothèque. Le serveur le relaie à l'app (les adresses
-   de YouTube sont liées à l'IP qui les a demandées).
-3. **Caler** le clip sur le morceau (`estimate_offset`). L'app joue le fichier
-   audio de la personne (FLAC compris) et affiche le clip en muet, asservi à
-   son horloge : il faut donc savoir où, dans le clip, commence le morceau
-   (intro parlée, scène d'ouverture…). On compare les empreintes chromaprint
-   de trois passages du morceau à celles de la piste son du clip ; si les trois
-   sont retrouvés au même décalage, il est fiable, sinon (clip remonté, autre
-   mixage) on ne prétend pas le connaître (`None`) et l'app laisse la
-   personne régler à la main.
+2. **Extraire** les adresses de la meilleure image (`resolve_stream`, MP4 H.264
+   jusqu'à 1080p, lu partout) et de la meilleure piste son (`resolve_audio`).
+   YouTube les sert séparément ; le serveur les relaie à l'app, qui les joue
+   ensemble (les adresses de YouTube sont liées à l'IP qui les a demandées).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import tempfile
-import time
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import median
 
 import httpx
 import yt_dlp
 
 from app.logging_config import ytdlp_logger
 from app.providers.base import TrackInfo
-from app.services import audio_match, live_stream
+from app.services import live_stream
 from app.services.resolver import (
     ACCEPT_TITLE_SIMILARITY,
     MUSIC_VIDEO_TYPE,
@@ -61,11 +54,11 @@ logger = logging.getLogger(__name__)
 # personne, les exclus et la musique locale n'ont pas de clip à retrouver).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
 
-# Hauteurs proposées ; 720 par défaut (net en plein écran sur un portable). Le
-# serveur relaie toute la vidéo : compter 10 à 20 Mo par minute en 720p, la
-# moitié en 480p (téléphone), le double ou plus en 1080p.
+# Hauteurs proposées ; 1080p par défaut, le maximum lisible partout (YouTube ne sert
+# du H.264 que jusqu'à là). Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
+# minute en 1080p, la moitié en 720p ; 480p et 360p pour l'économiseur de données.
 HEIGHTS = (360, 480, 720, 1080)
-DEFAULT_HEIGHT = 720
+DEFAULT_HEIGHT = 1080
 
 # Vidéo de paroles, audio seul : une image fixe, pas un clip (Sona a déjà les
 # paroles synchronisées). Un « visualizer » est une boucle animée : gardé, mais
@@ -270,6 +263,10 @@ def _format_selector(height: int) -> str:
     )
 
 
+# Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.
+_AUDIO_SELECTOR = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
+
+
 def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) -> dict | None:
     """Une extraction yt-dlp avec la même cascade de clients que la lecture
     audio : quand l'un est cassé, un autre passe généralement."""
@@ -313,98 +310,11 @@ async def resolve_stream(video_id: str, cookies_file: Path | None, height: int =
     return live_stream.LiveSource(url=info["url"], headers=_headers(info), content_type="video/mp4", video_id=video_id)
 
 
-# -- Calage sur le morceau ------------------------------------------------------
-
-# Durée d'une valeur d'empreinte chromaprint (1365 échantillons à 11025 Hz).
-ITEM_SECONDS = 1365 / 11025
-# Passages du morceau comparés (part de sa durée) et leur longueur (valeurs, ~15 s).
-WINDOW_STARTS = (0.2, 0.45, 0.7)
-WINDOW_ITEMS = 120
-MIN_WINDOW_ITEMS = 48
-# Écart d'empreinte au-delà duquel le passage n'est pas dans le clip.
-WINDOW_MAX_ERROR = 0.2
-# Les passages donnent « le même » décalage à cette précision près.
-AGREEMENT = 0.45
-# Taille maximale de la piste son téléchargée pour le calage.
-MAX_AUDIO_BYTES = 40 * 1024 * 1024
-
-
-class SyncFailed(Exception):
-    """Le calage n'a pas pu être tenté (YouTube injoignable, piste son illisible…) : à retenter plus tard,
-    contrairement à `None`, qui veut dire que le clip ne concorde pas avec le morceau."""
-
-
-@dataclass(frozen=True, slots=True)
-class Offset:
-    seconds: float  # à l'instant t du morceau correspond t + seconds dans le clip
-    error: float
-
-
-def estimate_offset(track_fp: list[int], clip_fp: list[int]) -> Offset | None:
-    """Décalage du clip par rapport au morceau, d'après leurs empreintes, ou
-    None s'il n'est pas fiable (clip remonté, autre mixage, morceau absent)."""
-    size = min(WINDOW_ITEMS, len(track_fp) // 4, len(clip_fp))
-    if size < MIN_WINDOW_ITEMS:
-        return None
-    found: list[tuple[float, float]] = []  # (décalage, écart)
-    for start in WINDOW_STARTS:
-        at = min(int(len(track_fp) * start), len(track_fp) - size)
-        error, where = audio_match.best_alignment(track_fp[at : at + size], clip_fp)
-        if error > WINDOW_MAX_ERROR:
-            # Un passage du morceau absent du clip : il a été remonté, un seul
-            # décalage ne vaudrait que pour une partie du morceau.
-            return None
-        found.append(((where - at) * ITEM_SECONDS, error))
-    seconds = median(offset for offset, _ in found)
-    if any(abs(offset - seconds) > AGREEMENT for offset, _ in found):
-        return None
-    return Offset(seconds=round(seconds, 2), error=round(sum(e for _, e in found) / len(found), 3))
-
-
-async def _download_audio(url: str, headers: dict[str, str], target: Path) -> bool:
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=True) as client:
-            async with client.stream("GET", url, headers={**headers, "Accept-Encoding": "identity"}) as response:
-                if response.status_code != 200:
-                    return False
-                size = 0
-                with target.open("wb") as out:
-                    async for chunk in response.aiter_bytes():
-                        size += len(chunk)
-                        if size > MAX_AUDIO_BYTES:
-                            return False
-                        out.write(chunk)
-    except httpx.HTTPError as exc:
-        logger.info("Piste son du clip illisible : %s", exc)
-        return False
-    return size > 0
-
-
-async def sync_clip(video_id: str, track_audio: Path, ffmpeg_path: str, cookies_file: Path | None) -> Offset | None:
-    """Calcule le décalage du clip `video_id` par rapport au fichier audio du
-    morceau. None : les passages ne concordent pas, ou ffmpeg n'a pas chromaprint
-    (rien à retenter). Lève `SyncFailed` quand le calage n'a pas pu avoir lieu."""
-    if not await asyncio.to_thread(audio_match.chromaprint_available, ffmpeg_path):
-        return None
+async def resolve_audio(video_id: str, cookies_file: Path | None) -> live_stream.LiveSource | None:
+    """Adresse de la piste son du clip (la meilleure), prête à être relayée, ou None."""
     async with live_stream._extract_slots:
-        info = await asyncio.to_thread(_extract_info_sync, video_id, "bestaudio[ext=m4a]/bestaudio", cookies_file)
+        info = await asyncio.to_thread(_extract_info_sync, video_id, _AUDIO_SELECTOR, cookies_file)
     if info is None:
-        raise SyncFailed("piste son du clip introuvable")
-    started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="sona-clip-") as tmp:
-        clip_audio = Path(tmp) / "clip.m4a"
-        if not await _download_audio(info["url"], _headers(info), clip_audio):
-            raise SyncFailed("piste son du clip non téléchargée")
-        try:
-            track_fp, clip_fp = await asyncio.gather(
-                asyncio.to_thread(audio_match.fingerprint, ffmpeg_path, track_audio),
-                asyncio.to_thread(audio_match.fingerprint, ffmpeg_path, clip_audio),
-            )
-        except Exception as exc:
-            raise SyncFailed(f"empreinte impossible : {exc}") from exc
-    offset = await asyncio.to_thread(estimate_offset, track_fp, clip_fp)
-    logger.info(
-        "Calage du clip %s : %s en %.1f s",
-        video_id, f"{offset.seconds:+.2f} s (écart {offset.error})" if offset else "impossible", time.monotonic() - started,
-    )
-    return offset
+        return None
+    mime = "audio/mp4" if info.get("ext") == "m4a" else f"audio/{info.get('ext') or 'webm'}"
+    return live_stream.LiveSource(url=info["url"], headers=_headers(info), content_type=mime, video_id=video_id)

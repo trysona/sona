@@ -1583,7 +1583,7 @@ function switchVersion(t, id) {
   if (!current || !sameTrack(current, t)) return toast("Qualité mémorisée pour ce titre");
   const at = audio.currentTime;
   const wasPlaying = !audio.paused;
-  audio.src = streamUrl(t);
+  audio.src = playUrl(t);
   audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; if (wasPlaying) audio.play().catch(() => {}); }, { once: true });
   toast("Qualité changée");
 }
@@ -2935,6 +2935,8 @@ const exclVersion = new Map();
 const streamUrl = (t) => t.local_url || `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
   + `&quality=${encodeURIComponent(state.settings?.quality || "best")}`
   + (t.exclusive && exclVersion.has(t.source_id) ? `&version=${encodeURIComponent(exclVersion.get(t.source_id))}` : "");
+/** Ce que lit <audio> pour ce titre : le son de son clip si la personne l'a choisi, sinon le morceau. (Les téléchargements, eux, gardent `streamUrl`.) */
+const playUrl = (t) => npClip.sound(t) || streamUrl(t);
 const OFFLINE_CACHE = "sona-offline-v1";
 const offline = {
   supported: "caches" in window,
@@ -3024,6 +3026,7 @@ function playAt(index, { position = 0 } = {}) {
   const t = state.queue[index];
   if (!t) { audio.pause(); return; }
   state.index = index;
+  npClip.prepare(t);
   audioRetry.count = 0;
   audioRetry.pausedAt = 0;
   Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, lyrics: null, lastLyric: -1, startedAt: new Date().toISOString() });
@@ -3034,7 +3037,7 @@ function playAt(index, { position = 0 } = {}) {
     const seek = () => { audio.currentTime = position; audio.removeEventListener("loadedmetadata", seek); };
     audio.addEventListener("loadedmetadata", seek);
   };
-  if (offlineHas(t)) {
+  if (offlineHas(t) && !npClip.sound(t)) {
     // Titre téléchargé : lu depuis le stockage de l'appareil, sans réseau. Le
     // silence tient la place le temps de le relire (quelques millisecondes).
     audio.src = SILENCE;
@@ -3045,7 +3048,7 @@ function playAt(index, { position = 0 } = {}) {
       audio.play().catch(() => {});
     });
   } else {
-    audio.src = streamUrl(t);
+    audio.src = playUrl(t);
     seekTo();
   }
   remotePlay();
@@ -3114,7 +3117,7 @@ function reloadAudio(position, play) {
   const t = state.queue[state.index];
   if (!t || !audio.src || isSilence() || audio.src.startsWith("blob:")) return false;
   audio.addEventListener("loadedmetadata", () => { if (position > 1) audio.currentTime = position; }, { once: true });
-  audio.src = streamUrl(t);
+  audio.src = playUrl(t);
   if (play) audio.play().catch(() => {});
   return true;
 }
@@ -3419,8 +3422,6 @@ function openNowPlaying(tab, toggleIfSame) {
   if (!state.queue[state.index]) return;
   if (tab === "art" && !isMobile()) tab = state.npTab === "art" ? "lyrics" : state.npTab;
   if (toggleIfSame && state.npOpen && state.npTab === tab) return closeNowPlaying();
-  // Une autre vue choisie (paroles, file…) : les titres suivants ne s'ouvrent plus sur leur clip.
-  if (tab && tab !== "clip" && tab !== "art") npClip.leave();
   state.npTab = tab || state.npTab;
   state.npOpen = true;
   renderNowPlaying();
@@ -4220,11 +4221,10 @@ function bindNowPlaying(np, t) {
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
-      npClip.leave();
       state.npTab = mobile && state.npTab === act ? "art" : act;
       renderNowPlaying(); renderTopbar();
     }
-    if (act === "art") { npClip.leave(); state.npTab = "art"; renderNowPlaying(); }
+    if (act === "art") { state.npTab = "art"; renderNowPlaying(); }
     if (act === "sing-panel") { state.npSing = !state.npSing; $("#np-sing")?.classList.toggle("hidden", !state.npSing); e.target.closest("button").classList.toggle("on", state.npSing || sing.on); }
     if (act === "toggle") { haptic(); toggle(); }
     if (act === "prev") prev();
@@ -8104,6 +8104,8 @@ audio.addEventListener("error", async () => {
     reloadAudio(at, playing);
     return;
   }
+  // Le son du clip ne vient pas : le morceau lui-même reprend, plutôt que de passer au titre suivant.
+  if (npClip.fallback()) return;
   const reason = await explainPlaybackError(audio.src);
   if (partyGuest()) return toast(`${reason} — ${station.state ? "la station" : "l'hôte"} continue`);
   // Trois titres d'affilée illisibles : le problème n'est pas le titre, on s'arrête au lieu de vider la file.

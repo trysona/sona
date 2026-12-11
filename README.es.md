@@ -31,7 +31,7 @@ Abierto a todos: crea una cuenta con correo, Google, Discord o GitHub (o una cla
 ### 🎧 Escuchar
 - Letras sincronizadas, karaoke con IA (separa voz e instrumental) y reconocimiento de canciones
 - Tus archivos FLAC, ALAC y WAV servidos tal cual
-- Videoclips oficiales en el reproductor a pantalla completa, sincronizados en silencio con tu propio audio (tecla `K`)
+- Videoclips oficiales en el reproductor a pantalla completa, en 1080p y con su propio sonido (tecla `K`)
 - Ecualizador de 5 bandas, volumen nivelado, fundido, temporizador y despertador musical
 - El audio se compara con el fragmento oficial antes de sonar
 
