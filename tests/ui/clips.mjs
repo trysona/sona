@@ -129,6 +129,8 @@ check(geo[0] === geo[2] && geo[1] === geo[3], `la scène couvre l'écran (${geo.
 check(await page.$eval(".np-art", (e) => getComputedStyle(e).display === "none"), "la pochette cède la place");
 check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith("&h=1080") && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "image muette (le son vient du clip), adresse avec jeton, 1080p");
 check(await page.$eval("#np-toggle", (b) => b.getBoundingClientRect().bottom <= innerHeight), "les commandes restent à l'écran");
+// La pastille blanche des onglets (app Windows) ne reste pas sous « Paroles » quand aucun onglet n'est choisi.
+check(await page.$eval("#np .np-tabs", (t) => t.hasAttribute("data-none") && !t.querySelector(".on")), "vue clip : aucun onglet choisi, la pastille se retire");
 
 // 3. l'image suit l'horloge du son du clip, sans décalage
 await page.evaluate(() => audio.play());
@@ -151,6 +153,7 @@ await page.evaluate(() => audio.play());
 await page.click('#np [data-np="lyrics"]');
 await page.waitForFunction(() => state.npTab === "lyrics", null, { timeout: 3000 });
 check(await onSound(1) && await page.evaluate(() => !audio.paused), "les paroles : le son du clip continue");
+check(await page.$eval("#np .np-tabs", (t) => !t.hasAttribute("data-none") && !!t.querySelector(".on")), "paroles : un onglet choisi, la pastille est là");
 check(!(await page.$(".np-clip")) && await page.waitForFunction(() => !document.querySelector(".np-clip"), null, { timeout: 2000 }).then(() => true, () => false), "la scène est retirée hors de la vue clip");
 await page.click('#np [data-np="clip"]');
 await page.waitForFunction(() => state.npTab === "clip", null, { timeout: 3000 });

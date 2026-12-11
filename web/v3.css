@@ -222,8 +222,9 @@ html.desktop .queue .qd { font-variant-numeric: tabular-nums; }
 html.desktop :is(.np-tabs, .drawer-tabs) { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: 999px; }
 html.desktop :is(.np-tabs, .drawer-tabs)::before {
   content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3);
-  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%));
+  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%)); transition: opacity 0.25s;
 }
+html.desktop :is(.np-tabs, .drawer-tabs)[data-none]::before { opacity: 0; }
 html.desktop :is(.np-tabs, .drawer-tabs) button { border-radius: 999px; background: transparent; box-shadow: none; transition: color 0.25s, scale 0.2s; }
 html.desktop :is(.np-tabs, .drawer-tabs) button:hover:not(.on) { color: #fff; }
 html.desktop :is(.np-tabs, .drawer-tabs) button:active { scale: 0.94; }
