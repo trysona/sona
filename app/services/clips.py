@@ -73,10 +73,13 @@ DEFAULT_HEIGHT = 720
 _STATIC_RE = _word_re(r"lyrics?|lyric\s+video|paroles?|letra|official\s+audio|audio\s+officiel|full\s+audio|topic")
 _VISUALIZER_RE = _word_re(r"visuali[sz]er|visualiseur")
 # Un clip est plus long que le morceau (intro, scène finale) mais rarement de
-# plus d'une ou deux minutes ; plus court, c'est un extrait ou un teaser.
+# plus d'une ou deux minutes ; bien plus court, c'est un extrait ou un teaser.
 MAX_LONGER = 150
 MAX_RATIO_LONGER = 0.6
-MAX_SHORTER = 12
+# Le clip officiel d'un titre d'album est souvent monté sur la version single, plus courte
+# (Michael Jackson, 4 min contre 6) : on accepte jusqu'à la moitié du morceau. Il s'arrête alors
+# avant la fin et l'app remet la pochette. Seules des vidéos officielles arrivent jusqu'ici.
+MIN_RATIO_SHORTER = 0.5
 # Un « clip » qui dépasse cette durée est un court-métrage ou un live entier.
 MAX_DURATION = 20 * 60
 ACCEPT_SCORE = 0.5
@@ -125,8 +128,8 @@ def clip_rejection(track: TrackInfo, candidate: Candidate) -> str | None:
             return "trop long"
         if track.duration_seconds:
             extra = candidate.duration_seconds - track.duration_seconds
-            if extra < -MAX_SHORTER:
-                return "plus court que le morceau"
+            if candidate.duration_seconds < track.duration_seconds * MIN_RATIO_SHORTER:
+                return "bien plus court que le morceau"
             if extra > max(MAX_LONGER, track.duration_seconds * MAX_RATIO_LONGER):
                 return "bien plus long que le morceau"
     return None

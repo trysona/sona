@@ -45,6 +45,15 @@ def test_clip_can_be_longer_than_the_track_by_an_intro():
     assert ranked(cand("intro", "PLK - 7/7 (Clip officiel)", duration=156 + 70)) == ["intro"]
 
 
+def test_official_clip_cut_on_the_single_edit_is_kept():
+    # Michael Jackson : clip de 4 min pour un morceau d'album de 6 min.
+    track = TrackInfo("deezer", "1", "Don't Stop 'Til You Get Enough", "Michael Jackson", "Off the Wall", None, 363, None)
+    clip = cand("mj", "Don't Stop 'Til You Get Enough (Official Video)", duration=245, artist="Michael Jackson")
+    assert ranked(clip, track=track) == ["mj"]
+    # … mais pas un extrait d'une minute
+    assert ranked(cand("bit", "Don't Stop 'Til You Get Enough (Official Video)", duration=60, artist="Michael Jackson"), track=track) == []
+
+
 def test_clip_far_longer_or_shorter_is_refused():
     assert ranked(cand("long", "PLK - 7/7 (Clip officiel)", duration=156 + 400)) == []
     assert ranked(cand("teaser", "PLK - 7/7 (Teaser)", duration=40)) == []
