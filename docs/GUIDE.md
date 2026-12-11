@@ -471,6 +471,22 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   secondes en bas à gauche (en haut sur téléphone), sans ramener l'interface.
 - **Mode cinéma** (réglage du style immersif, app Windows) : dans les styles immersifs et devant un clip, les commandes
   s'effacent après 4 s sans mouvement. C'est la même mécanique, sans le plein écran.
+- **Format de l'image du clip** : bouton « format » en haut à droite ou touche `Z` ; *Auto* (défaut), *Adapter*, *Remplir*,
+  *Étirer*, gardé d'une fois sur l'autre (`sona.clipFit`). En *Auto*, l'image remplit l'écran sauf si sa forme s'en écarte de
+  plus de 30 % (clip vertical, ultra-large, 4:3) : on la voit alors entière. Les bandes ne sont pas noires : elles
+  prennent les couleurs de l'image (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+  Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
+- **Ambiance** : 4 fois par seconde, 32 × 18 pixels de l'image sont lus (rien de plus) pour deux choses : le halo flou qui
+  remplit les bandes, et la force du voile derrière les textes, plus marqué sur une scène claire que sur une scène sombre.
+  Coupée quand l'onglet est caché, en pause, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
+  branchée ; coupée à la main avec `sona.ambient = "0"` (le réglage « Lecteur » viendra). L'image est lue en CORS pour que le
+  navigateur laisse lire ses couleurs ; si le serveur ne répondait pas en CORS, elle se lit sans et l'ambiance s'éteint.
+  Rien ne quitte l'appareil. La couleur d'accent des commandes reste blanche : lisibilité d'abord.
+- **Image dans l'image** : bouton ou touche `I` (ordinateur, navigateurs qui savent le faire ; masqué sinon). La vidéo (muette)
+  flotte au-dessus des autres fenêtres, le son reste celui de l'appli et ses commandes (lecture, suivant, précédent, saut) sont
+  celles de `mediaSession`. Le lecteur peut être fermé : la fenêtre continue, et change de clip avec le titre ; elle se ferme
+  quand le titre n'a plus de clip. Chrome la propose aussi tout seul quand on quitte l'onglet (action `enterpictureinpicture`).
+  Pas sur téléphone (la disposition y est refaite à chaque rendu, ce qui retirerait la vidéo de la page).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
   n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `H` immersif, `F` plein écran.

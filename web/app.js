@@ -4099,7 +4099,7 @@ function renderNowPlayingView() {
   np.classList.remove("mobile");
   const style = npStyle();
   for (const [key] of NP_STYLES) np.classList.toggle(`np-s-${key}`, key === style);
-  np.innerHTML = `
+  setNpHtml(np, `
     <div class="np-bg"><img ${art(t, 300)} alt=""></div>
     <canvas class="np-spectrum" aria-hidden="true"></canvas>
     ${style === "flow" ? npFlowHtml() : ""}
@@ -4107,7 +4107,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4129,7 +4129,7 @@ function renderNowPlayingView() {
         </div>
       </div>
       <div class="np-right" id="np-right"></div>
-    </div>`;
+    </div>`);
   bindNowPlaying(np, t);
   bindNpVolume(np);
   slideTabs($(".np-tabs", np), $("#np-right"));
@@ -4202,6 +4202,8 @@ function bindNowPlaying(np, t) {
     if (act === "style") { e.stopPropagation(); npStyleSheet(); }
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
     if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
+    if (act === "fit") { e.stopPropagation(); npClip.cycleFit(); }
+    if (act === "pip") { e.stopPropagation(); npClip.togglePip(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
       state.npTab = mobile && state.npTab === act ? "art" : act;
@@ -8169,6 +8171,8 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();
   else if (e.key.toLowerCase() === "f" && state.npOpen && !e.ctrlKey && !e.metaKey) toggleNpFullscreen();
   else if (e.key.toLowerCase() === "k" && state.npOpen && npClip.has(state.queue[state.index]) && !e.ctrlKey && !e.metaKey) npClip.toggle(isMobile());
+  else if (e.key.toLowerCase() === "z" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.cycleFit();
+  else if (e.key.toLowerCase() === "i" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.togglePip();
   else if (e.key.toLowerCase() === "h" && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) npCinema.toggle();
   else if (e.key.toLowerCase() === "m" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute();
   else if (e.key.toLowerCase() === "n" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) next();
@@ -8187,7 +8191,7 @@ function keyboardHelpSheet() {
       ["↑ / ↓", "Volume, lecteur ouvert (Maj : par 10)"], ["M", "Muet"],
     ]], ["Partout", [["/", "Rechercher"], ["?", "Cette aide"]]]],
     [["Lecteur plein écran", [
-      ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["K", "Clip du titre (s'il en a un)"], ["H", "Mode immersif : tout se cache"],
+      ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["K", "Clip du titre (s'il en a un)"], ["Z", "Format de l'image du clip"], ["I", "Image dans l'image (clip)"], ["H", "Mode immersif : tout se cache"],
       ["F", "Plein écran"], ["V", "Style immersif (app Windows)"], ["B", "Fond animé (app Windows)"], ["Échap", "Quitter l'immersion, puis fermer"],
     ]]],
   ];

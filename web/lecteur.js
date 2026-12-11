@@ -166,3 +166,16 @@ const npCinema = (() => {
 
   return { sync, toggle, off, immersive: () => immersive, hidden };
 })();
+
+/** Remplace le contenu du lecteur plein écran — sauf la scène du clip pendant l'image dans l'image : la retirer de la
+    page fermerait la fenêtre flottante. Le fond (premier élément) reste derrière elle, tout le reste vient après. */
+function setNpHtml(np, html) {
+  const keep = npClip.kept(np);
+  if (!keep) { np.innerHTML = html; return; }
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  for (const child of [...np.children]) if (child !== keep) child.remove();
+  const nodes = [...template.content.childNodes];
+  const first = nodes.findIndex((n) => n.nodeType === 1);
+  nodes.forEach((n, i) => (i <= first ? np.insertBefore(n, keep) : np.append(n)));
+}
