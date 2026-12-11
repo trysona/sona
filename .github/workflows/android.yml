@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@v3
+        with: { packages: "platform-tools" } # « tools », demandé par défaut, n'existe plus
       - name: Chemin du SDK
         run: echo "sdk.dir=$ANDROID_HOME" > android/local.properties
       - name: Clé de signature (si fournie)
