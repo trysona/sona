@@ -176,6 +176,7 @@ def client(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("BOT_TOKEN", "")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "sona.db"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backups"))
+    monkeypatch.setenv("CLIPS_CACHE_DIR", str(tmp_path / "clips"))
     clips_router.reset()
 
     async def track_for(deps, source, source_id):
@@ -385,8 +386,12 @@ def test_clip_sound_errors_are_explicit(client, monkeypatch):
     async def image_only(video_id, cookies_file, height=1080):
         return LiveSource(url="https://rr1.googlevideo.test/image", headers={}, content_type="video/mp4"), None
 
+    async def no_download(video_id, kind, height, directory, cookies_file):
+        return None
+
     monkeypatch.setattr(clips, "resolve_clip", image_only)
-    assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).status_code == 502  # pas de piste son
+    monkeypatch.setattr(clips, "download_clip_file", no_download)
+    assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).status_code == 502  # pas de piste son, rien à télécharger
 
 
 def test_image_and_sound_come_from_a_single_extraction(client, monkeypatch):
@@ -437,3 +442,113 @@ def test_clip_extraction_falls_back_to_a_muxed_file_without_sound_track(monkeypa
     assert image is not None and image.url.endswith("/18") and sound is None
     monkeypatch.setattr(clips, "_extract_info_sync", lambda *args: None)
     assert asyncio.run(clips.resolve_clip("omv", None)) == (None, None)
+
+
+def refuse_everything(monkeypatch):
+    """YouTube refuse le relais direct (adresses refusées) : tout passe par le téléchargement."""
+    async def resolve(video_id, cookies_file, height=1080):
+        return (
+            LiveSource(url="https://rr1.googlevideo.test/image", headers={}, content_type="video/mp4"),
+            LiveSource(url="https://rr1.googlevideo.test/sound", headers={}, content_type="audio/mp4"),
+        )
+
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
+    relay(monkeypatch, lambda request: httpx.Response(403))
+
+
+def test_refused_relay_falls_back_to_the_downloaded_clip(client, monkeypatch, tmp_path):
+    found_clip(monkeypatch)
+    client.get("/tracks/deezer/77/clip", headers=AUTH)
+    refuse_everything(monkeypatch)
+    downloads = []
+
+    async def download(video_id, kind, height, directory, cookies_file):
+        downloads.append((video_id, kind, height))
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / (clips.file_stem(video_id, kind, height) + (".m4a" if kind == "audio" else ".mp4"))
+        path.write_bytes(b"0123456789")
+        return path
+
+    monkeypatch.setattr(clips, "download_clip_file", download)
+    got = client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=2-5"})
+    assert got.status_code == 206 and got.content == b"2345" and got.headers["content-type"].startswith("audio/mp4")
+    got = client.get("/stream/deezer/77/clip.mp4", headers={**AUTH, "Range": "bytes=0-3"}, params={"h": 480})
+    assert got.status_code == 206 and got.content == b"0123" and got.headers["content-type"].startswith("video/mp4")
+    # Rien n'est retéléchargé, et le relais direct n'est plus essayé pour ce clip.
+    client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=0-1"})
+    assert downloads == [("omv", "audio", 1080), ("omv", "video", 480)]
+    assert clips_router._direct_broken["omv"] > 0
+
+
+def test_clip_files_are_downloaded_once_for_concurrent_requests(client, monkeypatch):
+    found_clip(monkeypatch)
+    client.get("/tracks/deezer/77/clip", headers=AUTH)
+    refuse_everything(monkeypatch)
+    started = []
+
+    async def download(video_id, kind, height, directory, cookies_file):
+        started.append(kind)
+        await asyncio.sleep(0.2)
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / (clips.file_stem(video_id, kind, height) + ".m4a")
+        path.write_bytes(b"AAAA")
+        return path
+
+    monkeypatch.setattr(clips, "download_clip_file", download)
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda _: client.get("/stream/deezer/77/clip-audio", headers=AUTH).content, range(3)))
+    assert results == [b"AAAA"] * 3 and len(started) <= 2  # un seul téléchargement partagé (au plus un de plus si le premier a fini)
+
+
+def test_a_failed_download_is_an_explicit_error(client, monkeypatch):
+    found_clip(monkeypatch)
+    client.get("/tracks/deezer/77/clip", headers=AUTH)
+    refuse_everything(monkeypatch)
+
+    async def nothing(video_id, kind, height, directory, cookies_file):
+        return None
+
+    monkeypatch.setattr(clips, "download_clip_file", nothing)
+    got = client.get("/stream/deezer/77/clip.mp4", headers=AUTH)
+    assert got.status_code == 502 and "n'a pas pu être récupéré" in got.json()["detail"]
+
+
+def test_cached_clip_file_ignores_partial_downloads(tmp_path):
+    (tmp_path / "omv.a.m4a.part").write_bytes(b"x")
+    assert clips.cached_file(tmp_path, "omv.a") is None
+    (tmp_path / "omv.a.m4a").write_bytes(b"audio")
+    assert clips.cached_file(tmp_path, "omv.a") == tmp_path / "omv.a.m4a"
+    assert clips.cached_file(tmp_path, "omv.v1080") is None
+    assert clips.cached_file(tmp_path / "absent", "omv.a") is None
+
+
+def test_download_tries_the_next_client_then_returns_the_file(monkeypatch, tmp_path):
+    attempts = []
+
+    class FakeYoutubeDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download):
+            attempts.append(self.opts.get("extractor_args"))
+            if len(attempts) == 1:
+                raise RuntimeError("Sign in to confirm you're not a bot")
+            (tmp_path / "omv.a.m4a").write_bytes(b"son")
+
+    monkeypatch.setattr(clips.yt_dlp, "YoutubeDL", FakeYoutubeDL)
+    found = clips._download_sync("omv", clips._AUDIO_SELECTOR, tmp_path, "omv.a", None)
+    assert found == tmp_path / "omv.a.m4a" and len(attempts) == 2 and attempts[1] == {"youtube": {"player_client": ["tv"]}}
+
+    def always_fail(self, url, download):
+        raise RuntimeError("nope")
+
+    FakeYoutubeDL.extract_info = always_fail
+    assert clips._download_sync("autre", clips._AUDIO_SELECTOR, tmp_path, "autre.a", None) is None

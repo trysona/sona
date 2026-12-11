@@ -68,6 +68,10 @@ class Settings:
     # au coffre (AUDIO_VAULT_BACKFILL=0 pour ne garder que les nouveaux titres).
     audio_vault_backfill: bool = True
     exclusives_cache_dir: Path = field(default_factory=lambda: BASE_DIR / "data" / "exclusives")
+    # Clips vidéo (image et son) téléchargés quand YouTube refuse le relais direct : au-delà de
+    # cette taille, les clips regardés il y a le plus longtemps sont supprimés.
+    clips_cache_dir: Path = field(default_factory=lambda: BASE_DIR / "data" / "clips")
+    clips_cache_max_mb: int = 3072
     # Import de l'historique Last.fm dans les stats d'écoute (optionnel) :
     # clé API gratuite (https://www.last.fm/api/account/create) + pseudo.
     # Taille maximale des fichiers audio gardés pour l'app (data/stream_cache) :
@@ -195,6 +199,8 @@ def load_settings() -> Settings:
         storage_key=_storage_key(os.getenv("STORAGE_KEY", "")),
         audio_vault_backfill=os.getenv("AUDIO_VAULT_BACKFILL", "1").strip().lower() not in ("0", "false", "non", "no"),
         exclusives_cache_dir=data_dir("EXCLUSIVES_CACHE_DIR", "data/exclusives"),
+        clips_cache_dir=data_dir("CLIPS_CACHE_DIR", "data/clips"),
+        clips_cache_max_mb=int(os.getenv("CLIPS_CACHE_MAX_MB", "").strip() or 3072),
         stream_cache_max_mb=int(os.getenv("STREAM_CACHE_MAX_MB", "").strip() or 2048),
         lastfm_api_key=os.getenv("LASTFM_API_KEY", "").strip() or None,
         lastfm_user=os.getenv("LASTFM_USER", "").strip() or None,
