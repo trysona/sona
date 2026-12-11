@@ -119,6 +119,46 @@ def test_find_clip_answers_none_when_nothing_matches(monkeypatch):
     assert asyncio.run(clips.find_clip(TRACK)) is None
 
 
+def test_find_clip_explains_a_missing_clip(monkeypatch):
+    monkeypatch.setattr(clips, "_search_videos_sync", lambda batch: [cand("live", "PLK - 7/7 (Live)")])
+    notes: list[str] = []
+    assert asyncio.run(clips.find_clip(TRACK, notes=notes)) is None
+    assert notes[0].startswith("1 résultats vus")
+    assert any("PLK - 7/7 (Live)" in n and "dérivée" in n for n in notes)
+
+
+def test_a_failed_search_is_not_a_missing_clip(monkeypatch):
+    def boom(batch):
+        raise clips.SearchFailed("ConnectionError: réseau coupé")
+
+    monkeypatch.setattr(clips, "_search_videos_sync", boom)
+    with pytest.raises(clips.SearchFailed):
+        asyncio.run(clips.find_clip(TRACK))
+
+
+def test_search_videos_raises_only_when_every_query_failed(monkeypatch):
+    class Yt:
+        def __init__(self):
+            self.n = 0
+
+        def search(self, query, filter, limit):
+            self.n += 1
+            if self.n == 1:
+                raise RuntimeError("429")
+            return [{"videoId": "omv", "title": "PLK - 7/7", "artists": [{"name": "PLK", "id": "a"}], "videoType": "MUSIC_VIDEO_TYPE_OMV"}]
+
+    monkeypatch.setattr(clips, "_ytmusic", lambda: Yt())
+    assert [c.video_id for c in clips._search_videos_sync(["a", "b"])] == ["omv"]
+
+    class Down:
+        def search(self, *args, **kwargs):
+            raise RuntimeError("réseau coupé")
+
+    monkeypatch.setattr(clips, "_ytmusic", lambda: Down())
+    with pytest.raises(clips.SearchFailed):
+        clips._search_videos_sync(["a", "b"])
+
+
 # -- Calage ------------------------------------------------------------------------
 
 
@@ -249,7 +289,7 @@ def client(tmp_path: Path, monkeypatch):
 
 
 def found_clip(monkeypatch, *, video_id="omv", calls=None):
-    async def find(track, excluded=frozenset()):
+    async def find(track, excluded=frozenset(), notes=None):
         if calls is not None:
             calls.append(set(excluded))
         if video_id in excluded:
@@ -276,12 +316,12 @@ def test_no_clip_is_remembered_without_searching_again(client, monkeypatch):
     calls = []
     found_clip(monkeypatch, video_id="rien", calls=calls)
 
-    async def none(track, excluded=frozenset()):
+    async def none(track, excluded=frozenset(), notes=None):
         calls.append(excluded)
 
     monkeypatch.setattr(clips, "find_clip", none)
-    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json() == {"available": False}
-    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json() == {"available": False}
+    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json() == {"available": False, "reason": "not_found", "notes": []}
+    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json() == {"available": False, "reason": "not_found", "notes": []}
     assert len(calls) == 1
 
 
@@ -476,7 +516,7 @@ def test_wrong_clip_is_dropped_for_good_and_another_is_searched(client, monkeypa
         clips.ClipRef("bon", "PLK - 7/7 (Clip officiel)", "PLK", 158, "clip"),
     ])
 
-    async def find(track, excluded=frozenset()):
+    async def find(track, excluded=frozenset(), notes=None):
         calls.append(set(excluded))
         return next(answers)
 
@@ -491,4 +531,22 @@ def test_wrong_clip_is_dropped_for_good_and_another_is_searched(client, monkeypa
 def test_wrong_clip_with_no_alternative_says_so(client, monkeypatch):
     found_clip(monkeypatch)
     assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["available"] is True
-    assert client.post("/tracks/deezer/77/clip/wrong", headers=AUTH).json() == {"available": False}
+    assert client.post("/tracks/deezer/77/clip/wrong", headers=AUTH).json() == {"available": False, "reason": "not_found", "notes": []}
+
+
+def test_missing_clip_says_why_and_a_failed_search_is_retried_soon(client, monkeypatch):
+    found_clip(monkeypatch, video_id="rien")
+    state = {"fail": True}
+
+    async def find(track, excluded=frozenset(), notes=None):
+        if state["fail"]:
+            raise clips.SearchFailed("ConnectionError: coupé")
+        notes.append("2 résultats vus")
+
+    monkeypatch.setattr(clips, "find_clip", find)
+    first = client.get("/tracks/deezer/8/clip", headers=AUTH).json()
+    assert first == {"available": False, "reason": "search_failed", "notes": ["ConnectionError: coupé"]}
+    # Panne passagère : pas mémorisée pour des heures, on réessaie dès la minute suivante.
+    state["fail"] = False
+    clips_router._misses.clear()
+    assert client.get("/tracks/deezer/8/clip", headers=AUTH).json() == {"available": False, "reason": "not_found", "notes": ["2 résultats vus"]}

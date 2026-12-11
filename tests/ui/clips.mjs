@@ -44,7 +44,7 @@ const calls = [];
 let pendingAsks = 0;
 const infos = {
   "1": () => clip(1),
-  "2": () => ({ available: false }),
+  "2": () => ({ available: false, reason: "not_found", notes: ["3 résultats vus", "Favé - Titre 2 (Live) — Favé : version dérivée (live)"] }),
   "3": () => (++pendingAsks < 2 ? clip(3, { sync: "pending", offset: null }) : clip(3, { offset: 1 })),
   "4": () => clip(4, { sync: "unknown", offset: null }),
 };
@@ -166,6 +166,15 @@ await page.evaluate(() => next());
 await page.waitForFunction(() => state.index === 1 && state.npTab === "lyrics", null, { timeout: 6000 });
 check(await page.$eval('#np [data-np="clip"]', (b) => b.hidden), "titre sans clip : bouton caché");
 check(await page.evaluate(() => store.get("sona.clip") === "1"), "le choix « clip » est conservé pour les titres suivants");
+// … et le propriétaire peut savoir pourquoi : la raison donnée par le serveur s'affiche
+check(await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).length === 0), "sans droits : rien à expliquer dans le menu");
+await page.evaluate(() => { account = { ...account, is_owner: true }; });
+check(await page.evaluate(() => npClip.menu(state.queue[state.index]).map((i) => i.label).join() === "Pas de clip : pourquoi ?"), "propriétaire : « Pas de clip : pourquoi ? » dans le menu");
+await page.evaluate(() => npClip.menu(state.queue[state.index])[0].run());
+await page.waitForSelector(".sheet .sheet-title", { timeout: 3000 });
+check(await page.$eval(".sheet", (e) => /Aucun résultat/.test(e.textContent) && /version dérivée \(live\)/.test(e.textContent)), "la feuille donne la raison et les résultats écartés");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 
 // 7. titre dont le calage se termine en arrière-plan : ouvert tout seul, en attente puis lu
 await page.evaluate(() => next());
