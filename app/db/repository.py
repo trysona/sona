@@ -1019,6 +1019,14 @@ class Repository:
         )
         await self._db.conn.commit()
 
+    async def stream_cache_paths(self, source: str, source_id: str) -> list[str]:
+        """Fichiers en cache d'un morceau (tous formats), sans rien oublier."""
+        cursor = await self._db.conn.execute(
+            "SELECT file_path FROM stream_cache WHERE source=? AND source_id=? ORDER BY created_at DESC",
+            (source, source_id),
+        )
+        return [r["file_path"] for r in await cursor.fetchall()]
+
     async def stream_cache_delete(self, source: str, source_id: str) -> list[str]:
         """Oublie les fichiers en cache d'un morceau (tous formats) ; renvoie
         leurs chemins, à supprimer du disque."""
@@ -1252,6 +1260,75 @@ class Repository:
             "SELECT video_id FROM rejected_sources WHERE source=? AND source_id=?", (source, source_id)
         )
         return {r["video_id"] for r in await cursor.fetchall()}
+
+    # -- Clips vidéo (services/clips.py) -------------------------------
+
+    async def clip_get(self, source: str, source_id: str) -> dict | None:
+        cursor = await self._db.conn.execute(
+            """SELECT video_id, title, channel, kind, duration_seconds, sync_state, offset_seconds, sync_error
+               FROM clip_sources WHERE source=? AND source_id=?""",
+            (source, source_id),
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def clip_set(
+        self, source: str, source_id: str, video_id: str, title: str, channel: str, kind: str,
+        duration_seconds: int | None,
+    ) -> None:
+        """Retient ce clip pour le morceau ; son calage est à refaire (`pending`)."""
+        await self._db.conn.execute(
+            """INSERT INTO clip_sources
+                   (source, source_id, video_id, title, channel, kind, duration_seconds, sync_state, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+               ON CONFLICT(source, source_id) DO UPDATE SET
+                   video_id=excluded.video_id, title=excluded.title, channel=excluded.channel, kind=excluded.kind,
+                   duration_seconds=excluded.duration_seconds, sync_state='pending', offset_seconds=NULL,
+                   sync_error=NULL, updated_at=excluded.updated_at""",
+            (source, source_id, video_id, title, channel, kind, duration_seconds, _now()),
+        )
+        await self._db.conn.commit()
+
+    async def clip_sync_set(
+        self, source: str, source_id: str, video_id: str, offset_seconds: float | None, error: float | None
+    ) -> None:
+        """Enregistre le calage (`offset_seconds` None : calage impossible), si c'est toujours ce clip."""
+        await self._db.conn.execute(
+            """UPDATE clip_sources SET sync_state=?, offset_seconds=?, sync_error=?, updated_at=?
+               WHERE source=? AND source_id=? AND video_id=?""",
+            ("ready" if offset_seconds is not None else "unknown", offset_seconds, error, _now(),
+             source, source_id, video_id),
+        )
+        await self._db.conn.commit()
+
+    async def clip_sync_reset(self, source: str, source_id: str) -> None:
+        """L'audio du morceau a changé (autre version) : le calage est à refaire."""
+        await self._db.conn.execute(
+            """UPDATE clip_sources SET sync_state='pending', offset_seconds=NULL, sync_error=NULL
+               WHERE source=? AND source_id=?""",
+            (source, source_id),
+        )
+        await self._db.conn.commit()
+
+    async def clip_reject(self, source: str, source_id: str, video_id: str) -> None:
+        await self._db.conn.execute(
+            "INSERT OR IGNORE INTO rejected_clips (source, source_id, video_id, rejected_at) VALUES (?, ?, ?, ?)",
+            (source, source_id, video_id, _now()),
+        )
+        await self._db.conn.execute(
+            "DELETE FROM clip_sources WHERE source=? AND source_id=? AND video_id=?", (source, source_id, video_id)
+        )
+        await self._db.conn.commit()
+
+    async def clip_rejected(self, source: str, source_id: str) -> set[str]:
+        cursor = await self._db.conn.execute(
+            "SELECT video_id FROM rejected_clips WHERE source=? AND source_id=?", (source, source_id)
+        )
+        return {r["video_id"] for r in await cursor.fetchall()}
+
+    async def clip_unreject_all(self, source: str, source_id: str) -> None:
+        await self._db.conn.execute("DELETE FROM rejected_clips WHERE source=? AND source_id=?", (source, source_id))
+        await self._db.conn.commit()
 
     # -- Accès (whitelist + invitations) -------------------------------
 

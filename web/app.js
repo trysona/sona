@@ -3419,6 +3419,8 @@ function openNowPlaying(tab, toggleIfSame) {
   if (!state.queue[state.index]) return;
   if (tab === "art" && !isMobile()) tab = state.npTab === "art" ? "lyrics" : state.npTab;
   if (toggleIfSame && state.npOpen && state.npTab === tab) return closeNowPlaying();
+  // Une autre vue choisie (paroles, file…) : les titres suivants ne s'ouvrent plus sur leur clip.
+  if (tab && tab !== "clip" && tab !== "art") npClip.leave();
   state.npTab = tab || state.npTab;
   state.npOpen = true;
   renderNowPlaying();
@@ -3880,7 +3882,8 @@ const NP_SHADERS = [
   ["none", "Aucun", "La pochette floue, sans animation."],
 ];
 const npStyle = () => {
-  if (!desktop) return "classic";
+  // Un clip prend tout l'écran : pas de disposition immersive par-dessus.
+  if (!desktop || npClip.layout()) return "classic";
   const saved = store.get("sona.npStyle");
   return NP_STYLES.some(([k]) => k === saved) ? saved : "classic";
 };
@@ -4034,7 +4037,7 @@ const npCinema = (() => {
     const np = $("#np");
     if (!np) return;
     np.classList.remove("np-idle");
-    if (!state.npOpen || npStyle() === "classic" || audio.paused || !npCinemaOn()) return;
+    if (!state.npOpen || (npStyle() === "classic" && !npClip.layout()) || audio.paused || !npCinemaOn()) return;
     timer = setTimeout(() => { if (state.npOpen && !audio.paused && !$(".sheet-wrap, .devices-pop")) np.classList.add("np-idle"); }, IDLE_MS);
   };
   ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, arm, { passive: true }));
@@ -4098,6 +4101,7 @@ function renderNowPlaying() {
   npSpectrum.sync();
   npCinema.sync();
   npAmbient.sync();
+  npClip.sync();
 }
 
 function renderNowPlayingView() {
@@ -4120,7 +4124,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn" data-np="fullscreen" title="Plein écran (F)">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4148,7 +4152,7 @@ function renderNowPlayingView() {
   slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
-  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else renderLyrics(); }
+  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else if (state.npTab !== "clip") renderLyrics(); }
   renderSing();
   renderMoments();
   updateProgress();
@@ -4192,6 +4196,7 @@ function renderNowPlayingMobile(np, t) {
         <button class="tbtn ${sing.on || singOpen ? "on" : ""}" data-np="sing-panel" aria-label="Karaoké">${icons.mic}</button>
         <button class="tbtn ${otherDevices().length || cast.screen ? "on" : ""}" data-np="devices" aria-label="Appareils">${icons.devices}</button>
         <button class="tbtn ${view === "queue" ? "on" : ""}" data-np="queue" aria-label="À suivre">${icons.queue}</button>
+        <button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" aria-label="Clip" hidden>${npClip.icon()}</button>
       </div>
     </div>`;
   bindNowPlaying(np, t);
@@ -4213,11 +4218,13 @@ function bindNowPlaying(np, t) {
     if (act === "devices") { e.stopPropagation(); toggleDevices(); }
     if (act === "style") { e.stopPropagation(); npStyleSheet(); }
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
+    if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
+      npClip.leave();
       state.npTab = mobile && state.npTab === act ? "art" : act;
       renderNowPlaying(); renderTopbar();
     }
-    if (act === "art") { state.npTab = "art"; renderNowPlaying(); }
+    if (act === "art") { npClip.leave(); state.npTab = "art"; renderNowPlaying(); }
     if (act === "sing-panel") { state.npSing = !state.npSing; $("#np-sing")?.classList.toggle("hidden", !state.npSing); e.target.closest("button").classList.toggle("on", state.npSing || sing.on); }
     if (act === "toggle") { haptic(); toggle(); }
     if (act === "prev") prev();
@@ -6644,6 +6651,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     "|",
     t.exclusive && t.versions > 1 && { icon: icons.wave, label: "Qualité", sub: exclVersionLabel(t), run: () => exclusiveQualitySheet(t) },
     t.exclusive && t.versions === 1 && t.quality && { icon: icons.wave, label: "Qualité", sub: t.quality },
+    ...(playing ? npClip.menu(t) : []),
     playing && isOwner() && t.source !== "upload" && { icon: icons.flag, label: "Mauvaise version ?", sub: "Clip, live, remix… : une autre source est cherchée", run: () => reportWrongVersion(t) },
     isOwner() && { icon: icons.pulse, label: "Diagnostic de lecture", sub: "Ce que le serveur trouve pour ce titre, et pourquoi il l'écarte", run: () => diagnoseTrack(t) },
     "|",
@@ -8161,6 +8169,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "v" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpStyle();
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();
   else if (e.key.toLowerCase() === "f" && state.npOpen && !e.ctrlKey && !e.metaKey) toggleNpFullscreen();
+  else if (e.key.toLowerCase() === "k" && state.npOpen && npClip.has(state.queue[state.index]) && !e.ctrlKey && !e.metaKey) npClip.toggle(isMobile());
   else if (e.key === "/") { e.preventDefault(); location.hash = "#/search"; setTimeout(() => $("#q")?.focus(), 150); }
   else if (e.key === "?") keyboardHelpSheet();
 });
@@ -8170,7 +8179,7 @@ function keyboardHelpSheet() {
   if ($(".sheet-wrap")) return;
   const rows = [
     ["Espace", "Lecture / pause"], ["Ctrl + → / ←", "Titre suivant / précédent"], ["→ / ←", "Avancer / reculer de 10 s"],
-    ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["V", "Changer de style immersif (app Windows)"], ["B", "Changer de fond animé (app Windows)"], ["F", "Plein écran du lecteur"], ["/", "Rechercher"], ["Échap", "Fermer le lecteur"], ["?", "Cette aide"],
+    ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["V", "Changer de style immersif (app Windows)"], ["B", "Changer de fond animé (app Windows)"], ["F", "Plein écran du lecteur"], ["K", "Clip du titre (quand il en a un)"], ["/", "Rechercher"], ["Échap", "Fermer le lecteur"], ["?", "Cette aide"],
   ];
   openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</div>`);
 }
