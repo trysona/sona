@@ -74,6 +74,31 @@ def alignment_error(excerpt: list[int], full: list[int]) -> float:
     return fewest / (size * 32)
 
 
+def best_alignment(excerpt: list[int], full: list[int]) -> tuple[float, int]:
+    """Comme `alignment_error`, mais dit aussi OÙ l'extrait se trouve : renvoie
+    `(écart, position)`, la position étant l'indice dans `full` où commence le
+    passage le plus ressemblant (un indice vaut environ 0,124 s).
+
+    `full` doit être au moins aussi long que `excerpt` (pas d'échange ici : la
+    position n'a de sens que dans `full`)."""
+    size = len(excerpt)
+    if size == 0:
+        raise ValueError("Empreinte vide.")
+    if len(full) < size:
+        raise ValueError("Empreinte trop courte pour contenir l'extrait.")
+    fewest, where = size * 32, 0
+    for offset in range(len(full) - size + 1):
+        differing = 0
+        for a, b in zip(excerpt, full[offset : offset + size]):
+            differing += (a ^ b).bit_count()
+            if differing >= fewest:
+                break
+        else:
+            if differing < fewest:
+                fewest, where = differing, offset
+    return fewest / (size * 32), where
+
+
 def length_matches(expected_seconds: int, actual_seconds: float) -> bool:
     allowed = max(LENGTH_TOLERANCE, expected_seconds * LENGTH_TOLERANCE_RATIO)
     return abs(actual_seconds - expected_seconds) <= allowed

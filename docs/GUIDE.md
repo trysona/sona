@@ -407,6 +407,47 @@ L'installateur `.exe` est fabriqué par GitHub Actions (workflow
 Détails, sécurité de la télécommande et développement :
 [desktop/README.md](../desktop/README.md) et [desktop-rs/README.md](../desktop-rs/README.md).
 
+### Clips (lecteur plein écran)
+
+Le lecteur web (navigateur, appli installée, app Windows) affiche le **clip officiel** du titre en cours : bouton
+« Clip » en haut à droite (sur téléphone, dans la barre du bas), touche `K`, ou « Voir le clip » dans le menu ⋯ du
+titre. Le choix est gardé : les titres suivants s'ouvrent sur leur clip quand ils en ont un, et reviennent aux paroles
+sinon. Il faut le choisir une fois : rien n'est cherché ni chargé tant que le lecteur plein écran est fermé.
+
+**Le son reste celui de la personne** (FLAC compris, égaliseur, fondu enchaîné, karaoké…). Le clip est une vidéo
+**muette** asservie à l'horloge de l'audio : saut quand elle s'écarte de plus de 0,35 s, rattrapage de vitesse
+(±12 % au plus) sinon, pause avec l'audio, onglet caché ou lecteur fermé. Avant le début du clip ou après sa fin, la
+pochette reprend la place.
+
+Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
+
+- `GET /tracks/{source}/{id}/clip` : le clip retenu (`available`, `video_id`, `kind`, `offset`, `sync`…). La première
+  fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un remix,
+  une reprise, une vidéo de paroles ni une copie de fan ; « aucun clip » est une réponse normale (retentée au bout de
+  6 h). Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
+- `GET /stream/{source}/{id}/clip.mp4?h=720` : le relais de la vidéo (MP4 H.264 sans piste son, `Range` compris, jeton
+  dans l'adresse comme pour l'audio). Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la
+  vidéo passe par le serveur** (10 à 20 Mo par minute en 720p, la moitié en 480p que demande le téléphone ; `h` vaut
+  360, 480, 720 ou 1080, et 360 si la personne a activé l'économiseur de données du navigateur). Même cascade de
+  clients `yt-dlp` et mêmes cookies que l'audio ; une seule extraction à la fois.
+- `POST /tracks/{source}/{id}/clip/wrong` (propriétaire) : « Mauvais clip ? ». Ce clip n'est plus jamais proposé pour
+  ce titre (`rejected_clips`), un autre est cherché.
+
+**Calage.** Un clip commence souvent par une scène ou un dialogue : à l'instant *t* du morceau correspond *t + offset*
+dans le clip. Une fois le fichier audio vérifié du morceau sur le disque, le serveur compare les empreintes chromaprint
+de trois passages du morceau (à 20 %, 45 % et 70 %) à celles de la piste son du clip. Si les trois sont retrouvés au
+même décalage (à 0,45 s près), `sync` passe à `ready` avec `offset` ; si un passage manque ou si les décalages
+divergent (clip remonté, autre mixage), `sync` vaut `unknown` : l'app l'écrit (« Calage automatique impossible ») et
+laisse régler à la main (± 0,1 s et ± 1 s, retenu titre par titre dans le navigateur). `pending` veut dire « pas encore
+calculé » : le fichier n'est pas encore en cache, ou le calage tourne ; l'app redemande toutes les 3 s pendant 45 s.
+Une panne passagère (YouTube injoignable) ne grave rien : le calage est retenté 5 minutes plus tard. Il faut un
+ffmpeg avec chromaprint (celui d'Ubuntu/Debian l'a) ; sans lui, tout reste `unknown` et le réglage est manuel.
+Quand l'audio d'un titre change (« Mauvaise version ? »), son calage est refait.
+
+Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule interface), le son du clip lui-même
+(toujours muet), les titres des fichiers envoyés, de la musique locale et des exclus (aucun clip à retrouver). Le
+serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
+
 ## API (backend pour une app iPhone)
 
 En plus du bot Telegram, Sona expose une API HTTP privée qui réutilise les

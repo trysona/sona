@@ -255,6 +255,34 @@ CREATE TABLE IF NOT EXISTS rejected_sources (
     PRIMARY KEY (source, source_id, video_id)
 );
 
+-- Clips vidéo (services/clips.py) : le clip retenu pour chaque morceau et son
+-- décalage avec l'enregistrement joué (`offset` : à l'instant t du morceau
+-- correspond l'instant t + offset du clip), puis les clips signalés comme
+-- mauvais depuis l'app, jamais reproposés.
+CREATE TABLE IF NOT EXISTS clip_sources (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    video_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'clip',
+    duration_seconds INTEGER,
+    -- 'pending' (pas encore calculé), 'ready' (offset connu) ou 'unknown' (calage impossible)
+    sync_state TEXT NOT NULL DEFAULT 'pending',
+    offset_seconds REAL,
+    sync_error REAL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (source, source_id)
+);
+
+CREATE TABLE IF NOT EXISTS rejected_clips (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    video_id TEXT NOT NULL,
+    rejected_at TEXT NOT NULL,
+    PRIMARY KEY (source, source_id, video_id)
+);
+
 -- Moments : réaction (emoji, petit mot) à un instant précis d'un titre,
 -- visible des amis quand ils l'écoutent (voir routers/extras.py).
 CREATE TABLE IF NOT EXISTS track_moments (

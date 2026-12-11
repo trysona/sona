@@ -31,6 +31,7 @@ Aberto a todos: crie uma conta com e-mail, Google, Discord ou GitHub (ou passkey
 ### 🎧 Ouvir
 - Letras sincronizadas, karaokê com IA (separa voz e instrumental) e reconhecimento de músicas
 - Seus arquivos FLAC, ALAC e WAV entregues como são
+- Clipes oficiais no player em tela cheia, sincronizados em silêncio com o seu próprio áudio (tecla `K`)
 - Equalizador de 5 bandas, volume nivelado, crossfade, timer de sono, despertador musical
 - O áudio é comparado com a prévia oficial antes de tocar
 

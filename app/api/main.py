@@ -15,7 +15,7 @@ from app.api.auth import SanctionedError
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.routers import (
-    accounts, announcements, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
+    accounts, announcements, clips, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
     public, internal,
     playlists,
     local, search, share, stats, stream, tv, uploads, user_settings,
@@ -208,6 +208,7 @@ def create_app() -> FastAPI:
     app.include_router(search.router)
     app.include_router(catalog.router)
     app.include_router(stream.router)
+    app.include_router(clips.router)
     app.include_router(local.router)
     app.include_router(uploads.router)
     app.include_router(exclusives.router)
@@ -254,7 +255,7 @@ def create_app() -> FastAPI:
                  "sw.js": ("sw.js", "application/javascript"),
                  "manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
     # Comptes (Supabase) : scripts et styles de l'interface.
-    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "station.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js", "annonces.js", "maj.js", "cd.js", "communaute.js"):
+    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "station.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js", "annonces.js", "maj.js", "cd.js", "communaute.js", "clips.js"):
         web_files[script] = (script, "application/javascript")
     web_files["accounts.css"] = ("accounts.css", "text/css")
     web_files["sidebar.css"] = ("sidebar.css", "text/css")
@@ -262,6 +263,7 @@ def create_app() -> FastAPI:
     web_files["sonadump.css"] = ("sonadump.css", "text/css")
     web_files["accueil.css"] = ("accueil.css", "text/css")
     web_files["communaute.css"] = ("communaute.css", "text/css")
+    web_files["clips.css"] = ("clips.css", "text/css")
     web_files["vendor/supabase.js"] = ("vendor/supabase.js", "application/javascript")
     web_files["vendor/qrcode.js"] = ("vendor/qrcode.js", "application/javascript")
     for icon in ("icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "favicon-64.png"):
