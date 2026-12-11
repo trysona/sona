@@ -3,7 +3,7 @@
 // titre sans clip, calage qui se termine en arrière-plan, téléphone, « Mauvais clip ? ».
 //   npm i playwright-core && CHROMIUM_PATH=/chemin/vers/chrome node tests/ui/clips.mjs
 // Sort avec un code non nul au moindre échec ou à la moindre erreur JavaScript. Les vidéos de l'essai sont faites
-// avec ffmpeg (WebM : le Chromium de Playwright n'a pas H.264) ; sans ffmpeg, seule la lecture de l'image est sautée.
+// avec ffmpeg (WebM : le Chromium de Playwright n'a pas H.264) ; sans ffmpeg le test est ignoré en local et refusé en CI.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -26,7 +26,12 @@ try {
   const file = join(mkdtempSync(join(tmpdir(), "sona-clip-")), "clip.webm");
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=14:size=320x180:rate=15", "-c:v", "libvpx", "-b:v", "150k", "-an", file]);
   clipFile = readFileSync(file);
-} catch { console.log("ffmpeg absent : la lecture de l'image du clip n'est pas testée"); }
+} catch {
+  // Sans vidéo lisible, l'appli quitte le clip (c'est voulu) et la suite du test n'a plus rien à examiner.
+  if (process.env.CI) { console.error("ffmpeg est requis pour ce test (installé par la CI)"); process.exit(1); }
+  console.log("clips : ignoré, ffmpeg absent");
+  process.exit(0);
+}
 
 const audioBody = wav(40);
 const { port, close: closeServer } = startServer();
@@ -110,7 +115,8 @@ check(await page.evaluate(() => store.get("sona.clip") === "1"), "le choix est g
 const geo = await page.$eval(".np-clip", (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight]; });
 check(geo[0] === geo[2] && geo[1] === geo[3], `la scène couvre l'écran (${geo.join("x")})`);
 check(await page.$eval(".np-art", (e) => getComputedStyle(e).display === "none"), "la pochette cède la place");
-check(await page.$eval(".np-clip video", (v) => v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith("&h=720") && v.muted), "vidéo muette, adresse avec jeton, 720p sur ordinateur");
+// sans ffmpeg le fichier servi n'est pas une vidéo : l'élément peut être recréé après une erreur, on attend donc l'état voulu au lieu de le lire une fois
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith("&h=720") && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "vidéo muette, adresse avec jeton, 720p sur ordinateur");
 check(await page.$eval("#np-toggle", (b) => b.getBoundingClientRect().bottom <= innerHeight), "les commandes restent à l'écran");
 
 if (clipFile) {
@@ -195,7 +201,7 @@ await page.evaluate(() => { playAt(0); openNowPlaying("art"); });
 await page.waitForFunction(() => state.index === 0 && state.npTab === "clip", null, { timeout: 6000 });
 await page.waitForSelector("#np.mobile .np-stage .np-clip video", { timeout: 4000 });
 check(true, "téléphone : le lecteur s'ouvre sur le clip");
-check(await page.$eval(".np-clip video", (v) => v.src.endsWith("&h=480")), "téléphone : 480p (moitié moins de données)");
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.endsWith("&h=480"); }, null, { timeout: 3000 }).then(() => true, () => false), "téléphone : 480p (moitié moins de données)");
 const box = await page.$eval(".np-stage .np-clip", (e) => { const r = e.getBoundingClientRect(); return { w: r.width, ratio: r.width / r.height }; });
 check(box.w > 300 && Math.abs(box.ratio - 16 / 9) < 0.05, `téléphone : vidéo 16:9 dans la scène (${box.w.toFixed(0)} px)`);
 if (clipFile) {
