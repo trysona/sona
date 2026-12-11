@@ -56,7 +56,7 @@ const npClip = (() => {
     } catch (err) {
       // Refus ou panne : pas de clip pour l'instant, on réessaiera plus tard (pas de boucle serrée).
       e.error = Date.now();
-      e.info = e.info || { available: false };
+      e.info = e.info || { available: false, reason: "request_failed", notes: [String(err?.message || err)] };
     } finally { e.loading = false; e.at = Date.now(); }
     if (key === trackKey(t)) settled(t, e);
   }
@@ -347,9 +347,30 @@ const npClip = (() => {
     } catch (err) { toast(err.message); }
   }
 
+  /** Pour le propriétaire : pourquoi ce titre n'a pas de clip (réponse du serveur), sans lire les journaux. */
+  function explain(t) {
+    const e = entryOf(t);
+    const reasons = {
+      search_failed: "La recherche sur YouTube Music a échoué (réessayée dans une minute).",
+      not_found: "Aucun résultat de YouTube Music n'a été retenu comme clip officiel de ce titre.",
+      request_failed: "Le serveur n'a pas répondu à la demande de clip.",
+    };
+    const info = e?.info || {};
+    const notes = (info.notes || []).map((n) => `<li>${esc(n)}</li>`).join("");
+    console.info("[clip]", trackKey(t), info);
+    openSheet(`<h2 class="sheet-title">Pas de clip pour ce titre</h2>
+      <p class="muted">${esc(reasons[info.reason] || "Le serveur n'a pas trouvé de clip.")}</p>${notes ? `<ul class="muted">${notes}</ul>` : ""}`);
+  }
+
   /** Lignes du menu d'un titre (⋯), pour le titre en cours seulement. */
   function menu(t) {
-    if (!sameTrack(t, trackOf()) || !available(t)) return [];
+    if (!sameTrack(t, trackOf())) return [];
+    if (!available(t)) {
+      const e = entryOf(t);
+      return isOwner() && catalogue(t) && e?.info && !e.info.available && !e.loading
+        ? [{ icon: icon(), label: "Pas de clip : pourquoi ?", sub: "Ce que le serveur a trouvé pour ce titre", run: () => explain(t) }]
+        : [];
+    }
     return [
       { icon: icon(), label: state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
       { icon: icons.sliders || icons.wave, label: "Régler le calage du clip", sub: "Décale l'image par rapport au son, pour ce titre", run: tune },

@@ -28,6 +28,10 @@ router = APIRouter(tags=["clips"])
 # ouverture du lecteur ; un clip peut sortir, on réessaie au bout de ce délai.
 MISS_TTL = 6 * 3600
 _misses: dict[tuple[str, str], float] = {}
+# Pourquoi il n'y a pas (encore) de clip : montré au propriétaire (menu ⋯), pour comprendre sans lire les journaux.
+_why: dict[tuple[str, str], dict] = {}
+# Recherche impossible (réseau, YouTube) : on ne l'enregistre pas comme « pas de clip » pour des heures.
+SEARCH_RETRY = 60
 _locks: defaultdict[tuple[str, str], asyncio.Lock] = defaultdict(asyncio.Lock)
 _streams = live_stream.LiveCache()
 # Calages en cours (un seul par morceau) ; références gardées jusqu'à la fin.
@@ -39,6 +43,7 @@ _sync_retry_at: dict[tuple[str, str], float] = {}
 
 def reset() -> None:
     _misses.clear()
+    _why.clear()
     _locks.clear()
     _streams.clear()
     _syncing.clear()
@@ -47,7 +52,7 @@ def reset() -> None:
 
 def _info(source: str, source_id: str, row: dict | None) -> dict:
     if row is None:
-        return {"available": False}
+        return {"available": False, **_why.get((source, source_id), {})}
     return {
         "available": True,
         "video_id": row["video_id"],
@@ -108,10 +113,18 @@ async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | Non
             return row
         limits.check(deps, "clip-search", 60, 600)
         track = await stream._track_for(deps, source, source_id)
-        found = await clips.find_clip(track, await deps.repo.clip_rejected(source, source_id))
+        notes: list[str] = []
+        try:
+            found = await clips.find_clip(track, await deps.repo.clip_rejected(source, source_id), notes)
+        except clips.SearchFailed as exc:
+            _misses[key] = time.monotonic() + SEARCH_RETRY
+            _why[key] = {"reason": "search_failed", "notes": [str(exc)]}
+            return None
         if found is None:
             _misses[key] = time.monotonic() + MISS_TTL
+            _why[key] = {"reason": "not_found", "notes": notes}
             return None
+        _why.pop(key, None)
         await deps.repo.clip_set(
             source, source_id, found.video_id, found.title, found.channel, found.kind, found.duration_seconds
         )
@@ -176,6 +189,7 @@ async def wrong_clip(source: str, source_id: str, deps: ApiDeps = Depends(requir
         await deps.repo.clip_reject(source, source_id, row["video_id"])
         logger.info("Clip %s écarté pour %s:%s (mauvais clip signalé)", row["video_id"], source, source_id)
     _misses.pop((source, source_id), None)
+    _why.pop((source, source_id), None)
     for stale in [k for k in _streams._entries if k[:2] == (source, source_id)]:
         _streams.drop(stale)
     return _info(source, source_id, await _ensure_clip(deps, source, source_id))

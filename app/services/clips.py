@@ -163,19 +163,27 @@ def rank_clips(track: TrackInfo, candidates: list[Candidate], excluded: frozense
     return sorted(eligible, key=lambda c: score_clip(track, c), reverse=True)
 
 
+class SearchFailed(Exception):
+    """La recherche n'a pas pu se faire (réseau, YouTube Music) : ce n'est pas « il n'y a pas de clip »."""
+
+
 def _search_videos_sync(queries: list[str]) -> list[Candidate]:
     yt = _ytmusic()
     found: dict[str, Candidate] = {}
+    failures: list[Exception] = []
     for query in queries:
         try:
             results = yt.search(query, filter="videos", limit=SEARCH_LIMIT)
         except Exception as exc:
             logger.warning("YouTube Music (clips) a échoué sur %r : %s", query, exc)
+            failures.append(exc)
             continue
         for item in results or []:
             candidate = _candidate_from_ytmusic(item)
             if candidate and candidate.video_id not in found:
                 found[candidate.video_id] = candidate
+    if failures and len(failures) == len(queries):
+        raise SearchFailed(f"{type(failures[-1]).__name__}: {failures[-1]}"[:200])
     return list(found.values())
 
 
@@ -190,19 +198,52 @@ def _queries(track: TrackInfo) -> list[str]:
     return ordered
 
 
-async def find_clip(track: TrackInfo, excluded: frozenset[str] | set[str] = frozenset()) -> ClipRef | None:
+def explain_rejections(track: TrackInfo, candidates: list[Candidate], excluded: frozenset[str] | set[str] = frozenset(), limit: int = 4) -> list[str]:
+    """Pourquoi les premiers résultats ne sont pas retenus (pour comprendre une absence de clip)."""
+    notes: list[str] = []
+    for c in candidates:
+        if len(notes) >= limit:
+            break
+        if c.video_id in excluded:
+            why = "écarté (mauvais clip signalé)"
+        else:
+            why = clip_rejection(track, c) or (f"score trop bas ({score_clip(track, c):.2f})" if score_clip(track, c) < ACCEPT_SCORE else None)
+        if why:
+            notes.append(f"{c.title[:60]} — {c.artist[:30]} : {why}")
+    return notes
+
+
+async def find_clip(
+    track: TrackInfo, excluded: frozenset[str] | set[str] = frozenset(), notes: list[str] | None = None
+) -> ClipRef | None:
     """Le meilleur clip du morceau, ou None. Les requêtes s'arrêtent dès qu'un
-    clip officiel de l'artiste a été trouvé (chacune coûte une à deux secondes)."""
+    clip officiel de l'artiste a été trouvé (chacune coûte une à deux secondes).
+    `SearchFailed` quand aucune recherche n'a pu aboutir : ce n'est pas une
+    absence de clip. `notes` reçoit de quoi expliquer un None."""
     candidates: list[Candidate] = []
-    for query in _queries(track):
+    queries = _queries(track)
+    failed = 0
+    last_failure = ""
+    for query in queries:
         known = {c.video_id for c in candidates}
-        candidates += [c for c in await asyncio.to_thread(_search_videos_sync, [query]) if c.video_id not in known]
+        try:
+            found = await asyncio.to_thread(_search_videos_sync, [query])
+        except SearchFailed as exc:
+            failed += 1
+            last_failure = str(exc)
+            continue
+        candidates += [c for c in found if c.video_id not in known]
         ranked = rank_clips(track, candidates, excluded)
         if ranked and ranked[0].video_type == MUSIC_VIDEO_TYPE and _is_by_artist(track, ranked[0]):
             break
     ranked = rank_clips(track, candidates, excluded)
     if not ranked:
+        if failed == len(queries) and not candidates:
+            raise SearchFailed(last_failure)
         logger.info("Aucun clip pour %s — %s (%d résultats vus)", track.artist, track.title, len(candidates))
+        if notes is not None:
+            notes.append(f"{len(candidates)} résultats vus")
+            notes.extend(explain_rejections(track, candidates, excluded))
         return None
     best = ranked[0]
     logger.info("Clip retenu pour %s — %s : %s (%s)", track.artist, track.title, best.video_id, best.title)
