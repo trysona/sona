@@ -80,7 +80,8 @@ const npClip = (() => {
   function sound(t) {
     const e = entryOf(t);
     if (!t || engaged !== trackKey(t) || !e?.info?.available || e.failed) return "";
-    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}`;
+    // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux.
+    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${HEIGHT()}`;
   }
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
@@ -105,12 +106,25 @@ const npClip = (() => {
     const t = trackOf();
     if (!t || engaged !== trackKey(t)) return false;
     const e = entryOf(t);
+    const url = sound(t);
     if (e) e.failed = true;
     engaged = "";
     toast("Le clip n'a pas pu être lu : le morceau reprend");
     if (state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
     playAt(state.index);
+    if (e) probe(url).then((why) => { e.why = why; console.info("[clip] son illisible", trackKey(t), why); });
     return true;
+  }
+
+  /** Ce que répond le serveur pour le son du clip (pour comprendre la panne : le propriétaire le lit dans le menu). */
+  async function probe(url) {
+    try {
+      const res = await fetch(url, { headers: { Range: "bytes=0-1" } });
+      if (res.ok) return `Le serveur répond (HTTP ${res.status}) mais le navigateur n'a pas pu lire ce son.`;
+      let detail = "";
+      try { detail = (await res.json()).detail || ""; } catch {}
+      return `HTTP ${res.status}${detail ? ` — ${detail}` : ""}`;
+    } catch (err) { return `Serveur injoignable : ${err?.message || err}`; }
   }
 
   // ── Écran ───────────────────────────────────────────────────────────────────────────────────────
@@ -352,6 +366,12 @@ const npClip = (() => {
       request_failed: "Le serveur n'a pas répondu à la demande de clip.",
     };
     const info = e?.info || {};
+    if (e?.failed) {
+      openSheet(`<h2 class="sheet-title">Le clip n'a pas pu être lu</h2>
+        <p class="muted">Un clip a été trouvé (${esc(info.title || "")}), mais son son n'est pas arrivé.</p>
+        <p class="muted">${esc(e.why || "Vérification en cours : rouvre ce menu dans un instant.")}</p>`);
+      return;
+    }
     const notes = (info.notes || []).map((n) => `<li>${esc(n)}</li>`).join("");
     console.info("[clip]", trackKey(t), info);
     openSheet(`<h2 class="sheet-title">Pas de clip pour ce titre</h2>
@@ -363,8 +383,8 @@ const npClip = (() => {
     if (!sameTrack(t, trackOf())) return [];
     if (!available(t)) {
       const e = entryOf(t);
-      return isOwner() && catalogue(t) && e?.info && !e.info.available && !e.loading
-        ? [{ icon: icon(), label: "Pas de clip : pourquoi ?", sub: "Ce que le serveur a trouvé pour ce titre", run: () => explain(t) }]
+      return isOwner() && catalogue(t) && e?.info && !e.loading
+        ? [{ icon: icon(), label: e.failed ? "Clip illisible : pourquoi ?" : "Pas de clip : pourquoi ?", sub: "Ce que le serveur a répondu pour ce titre", run: () => explain(t) }]
         : [];
     }
     if (!controls()) return [];

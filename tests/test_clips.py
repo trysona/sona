@@ -244,9 +244,9 @@ def test_clip_video_accepts_the_token_in_the_address(client, monkeypatch):
     client.get("/tracks/deezer/77/clip", headers=AUTH)
 
     async def resolve(video_id, cookies_file, height=1080):
-        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={}, content_type="video/mp4")
+        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={}, content_type="video/mp4"), None
 
-    monkeypatch.setattr(clips, "resolve_stream", resolve)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
     relay(monkeypatch, lambda request: httpx.Response(200, content=b"VIDEO", headers={"Content-Length": "5"}))
     assert client.get("/stream/deezer/77/clip.mp4", params={"token": "test-token"}).content == b"VIDEO"
     assert client.get("/stream/deezer/77/clip.mp4", params={"token": "mauvais"}).status_code in (401, 403)
@@ -263,13 +263,13 @@ def test_clip_video_is_relayed_with_ranges(client, monkeypatch):
 
     async def resolve(video_id, cookies_file, height=1080):
         resolved.append((video_id, height))
-        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={"User-Agent": "yt"}, content_type="video/mp4")
+        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={"User-Agent": "yt"}, content_type="video/mp4"), None
 
     def upstream(request):
         assert request.headers["range"] == "bytes=0-3"
         return httpx.Response(206, content=b"MP4!", headers={"Content-Range": "bytes 0-3/9000", "Content-Length": "4"})
 
-    monkeypatch.setattr(clips, "resolve_stream", resolve)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
     relay(monkeypatch, upstream)
     got = client.get("/stream/deezer/77/clip.mp4", headers={**AUTH, "Range": "bytes=0-3"})
     assert got.status_code == 206 and got.content == b"MP4!"
@@ -285,14 +285,14 @@ def test_expired_clip_address_is_replaced_once(client, monkeypatch):
     addresses = iter(["https://rr1.googlevideo.test/old", "https://rr1.googlevideo.test/new"])
 
     async def resolve(video_id, cookies_file, height=1080):
-        return LiveSource(url=next(addresses), headers={}, content_type="video/mp4")
+        return LiveSource(url=next(addresses), headers={}, content_type="video/mp4"), None
 
     def upstream(request):
         if request.url.path.endswith("/old"):
             return httpx.Response(403)
         return httpx.Response(200, content=b"VIDEO", headers={"Content-Length": "5"})
 
-    monkeypatch.setattr(clips, "resolve_stream", resolve)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
     relay(monkeypatch, upstream)
     got = client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 480})
     assert got.status_code == 200 and got.content == b"VIDEO"
@@ -305,9 +305,9 @@ def test_clip_stream_errors_are_explicit(client, monkeypatch):
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 999}).status_code == 400
 
     async def nothing(video_id, cookies_file, height=1080):
-        return None
+        return None, None
 
-    monkeypatch.setattr(clips, "resolve_stream", nothing)
+    monkeypatch.setattr(clips, "resolve_clip", nothing)
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).status_code == 502
 
 
@@ -359,66 +359,81 @@ def test_clip_sound_is_relayed_with_ranges_and_needs_the_token(client, monkeypat
     client.get("/tracks/deezer/77/clip", headers=AUTH)
     resolved = []
 
-    async def resolve(video_id, cookies_file):
-        resolved.append(video_id)
-        return LiveSource(url="https://rr1.googlevideo.test/sound", headers={"User-Agent": "yt"}, content_type="audio/mp4")
+    async def resolve(video_id, cookies_file, height=1080):
+        resolved.append((video_id, height))
+        return None, LiveSource(url="https://rr1.googlevideo.test/sound", headers={"User-Agent": "yt"}, content_type="audio/mp4")
 
     def upstream(request):
         assert request.headers["range"] == "bytes=0-3"
         return httpx.Response(206, content=b"M4A!", headers={"Content-Range": "bytes 0-3/5000", "Content-Length": "4"})
 
-    monkeypatch.setattr(clips, "resolve_audio", resolve)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
     relay(monkeypatch, upstream)
     got = client.get("/stream/deezer/77/clip-audio", params={"token": "test-token"}, headers={"Range": "bytes=0-3"})
     assert got.status_code == 206 and got.content == b"M4A!" and got.headers["content-type"] == "audio/mp4"
     assert client.get("/stream/deezer/77/clip-audio", headers={"Range": "bytes=0-3"}, params={"token": "mauvais"}).status_code in (401, 403)
     client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=0-3"})
-    assert resolved == ["omv"]  # l'adresse est gardée d'une requête Range à l'autre
+    assert resolved == [("omv", 1080)]  # l'adresse est gardée d'une requête Range à l'autre
 
 
 def test_clip_sound_errors_are_explicit(client, monkeypatch):
     assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).status_code == 404  # pas de clip retenu
     found_clip(monkeypatch)
     client.get("/tracks/deezer/77/clip", headers=AUTH)
+    assert client.get("/stream/deezer/77/clip-audio", headers=AUTH, params={"h": 999}).status_code == 400
 
-    async def nothing(video_id, cookies_file):
-        return None
+    async def image_only(video_id, cookies_file, height=1080):
+        return LiveSource(url="https://rr1.googlevideo.test/image", headers={}, content_type="video/mp4"), None
 
-    monkeypatch.setattr(clips, "resolve_audio", nothing)
-    assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).status_code == 502
+    monkeypatch.setattr(clips, "resolve_clip", image_only)
+    assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).status_code == 502  # pas de piste son
 
 
-def test_image_and_sound_of_a_clip_are_resolved_separately(client, monkeypatch):
+def test_image_and_sound_come_from_a_single_extraction(client, monkeypatch):
     found_clip(monkeypatch)
     client.get("/tracks/deezer/77/clip", headers=AUTH)
-    urls = {"video": "https://rr1.googlevideo.test/image", "audio": "https://rr1.googlevideo.test/sound"}
+    extractions = []
 
-    async def video(video_id, cookies_file, height=1080):
-        return LiveSource(url=urls["video"], headers={}, content_type="video/mp4")
+    async def resolve(video_id, cookies_file, height=1080):
+        extractions.append(height)
+        return (
+            LiveSource(url="https://rr1.googlevideo.test/image", headers={}, content_type="video/mp4"),
+            LiveSource(url="https://rr1.googlevideo.test/sound", headers={}, content_type="audio/mp4"),
+        )
 
-    async def audio(video_id, cookies_file):
-        return LiveSource(url=urls["audio"], headers={}, content_type="audio/mp4")
-
-    monkeypatch.setattr(clips, "resolve_stream", video)
-    monkeypatch.setattr(clips, "resolve_audio", audio)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
     relay(monkeypatch, lambda request: httpx.Response(200, content=request.url.path.encode(), headers={"Content-Length": str(len(request.url.path))}))
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).content == b"/image"
     assert client.get("/stream/deezer/77/clip-audio", headers=AUTH).content == b"/sound"
+    assert extractions == [1080]
 
 
-def test_sound_and_image_are_asked_for_at_their_best(monkeypatch):
+def test_clip_extraction_asks_for_image_and_sound_together(monkeypatch):
     asked = []
 
     def extract(video_id, selector, cookies_file):
         asked.append(selector)
-        if selector == clips._AUDIO_SELECTOR:
-            return {"url": "https://rr1.googlevideo.test/a", "ext": "m4a", "http_headers": {"User-Agent": "yt", "Accept-Encoding": "gzip"}}
-        return {"url": "https://rr1.googlevideo.test/v", "ext": "mp4", "http_headers": {}}
+        return {
+            "requested_formats": [
+                {"url": "https://rr1.googlevideo.test/v", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "http_headers": {"User-Agent": "yt", "Accept-Encoding": "gzip"}},
+                {"url": "https://rr1.googlevideo.test/a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "http_headers": {"User-Agent": "yt"}},
+            ],
+            "http_headers": {"User-Agent": "yt"},
+        }
 
     monkeypatch.setattr(clips, "_extract_info_sync", extract)
-    sound = asyncio.run(clips.resolve_audio("omv", None))
-    assert sound is not None and sound.content_type == "audio/mp4" and sound.headers == {"User-Agent": "yt"}
-    image = asyncio.run(clips.resolve_stream("omv", None))
-    assert image is not None and image.content_type == "video/mp4"
-    assert clips._AUDIO_SELECTOR.startswith("ba[ext=m4a]")
-    assert "height<=1080" in asked[-1] and "avc1" in asked[-1]  # la meilleure image lisible partout par défaut
+    image, sound = asyncio.run(clips.resolve_clip("omv", None))
+    assert image is not None and image.content_type == "video/mp4" and image.url.endswith("/v") and image.headers == {"User-Agent": "yt"}
+    assert sound is not None and sound.content_type == "audio/mp4" and sound.url.endswith("/a")
+    assert "height<=1080" in asked[0] and "avc1" in asked[0] and "ba[ext=m4a]" in asked[0]  # le meilleur, lisible partout
+
+
+def test_clip_extraction_falls_back_to_a_muxed_file_without_sound_track(monkeypatch):
+    monkeypatch.setattr(
+        clips, "_extract_info_sync",
+        lambda *args: {"url": "https://rr1.googlevideo.test/18", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "http_headers": {}},
+    )
+    image, sound = asyncio.run(clips.resolve_clip("omv", None, 360))
+    assert image is not None and image.url.endswith("/18") and sound is None
+    monkeypatch.setattr(clips, "_extract_info_sync", lambda *args: None)
+    assert asyncio.run(clips.resolve_clip("omv", None)) == (None, None)
