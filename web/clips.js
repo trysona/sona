@@ -246,6 +246,7 @@ const npClip = (() => {
     $$('[data-np="fit"]', np).forEach((b) => { b.hidden = !on; });
     $$('[data-np="pip"]', np).forEach((b) => { b.hidden = !on || !pipOK(); b.classList.toggle("on", pipOn()); b.setAttribute("aria-pressed", String(pipOn())); });
     np.classList.toggle("np-clip-on", !!on);
+    npSubs.sync();   // le bouton et les sous-titres suivent le clip (il peut arriver après le rendu du lecteur)
     const e0 = entryOf(t);
     // Le clip n'est plus celui qui joue (titre sans clip, clip quitté) : l'image dans l'image n'a plus rien à montrer.
     if (pipOn() && e0?.info && !e0.loading && !(available(t) && engaged === trackKey(t))) document.exitPictureInPicture().catch(() => {});

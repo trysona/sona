@@ -255,7 +255,7 @@ def create_app() -> FastAPI:
                  "sw.js": ("sw.js", "application/javascript"),
                  "manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
     # Comptes (Supabase) : scripts et styles de l'interface.
-    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "station.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js", "annonces.js", "maj.js", "cd.js", "communaute.js", "clips.js", "lecteur.js"):
+    for script in ("accounts.js", "accounts-ui.js", "accounts-settings.js", "accounts-social.js", "accounts-admin.js", "accounts-party.js", "station.js", "sidebar.js", "silk.js", "telecharger.js", "sonadump.js", "sonami.js", "mix.js", "accueil.js", "v3.js", "annonces.js", "maj.js", "cd.js", "communaute.js", "clips.js", "lecteur.js", "paroles.js"):
         web_files[script] = (script, "application/javascript")
     web_files["accounts.css"] = ("accounts.css", "text/css")
     web_files["sidebar.css"] = ("sidebar.css", "text/css")
@@ -265,6 +265,7 @@ def create_app() -> FastAPI:
     web_files["communaute.css"] = ("communaute.css", "text/css")
     web_files["clips.css"] = ("clips.css", "text/css")
     web_files["lecteur.css"] = ("lecteur.css", "text/css")
+    web_files["paroles.css"] = ("paroles.css", "text/css")
     web_files["vendor/supabase.js"] = ("vendor/supabase.js", "application/javascript")
     web_files["vendor/qrcode.js"] = ("vendor/qrcode.js", "application/javascript")
     for icon in ("icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "favicon-64.png"):

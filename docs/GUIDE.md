@@ -493,8 +493,30 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   (et iOS ne laisse pas la page régler le volume).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
-  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `H` immersif, `F` plein écran.
+  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` sous-titres du clip, `H` immersif, `F` plein écran.
   `C` reste réservé aux crédits : le clip a `K`.
+
+### Paroles : sous-titres du clip, romanisation, traduction, extrait à partager
+
+Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Sous-titres du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
+
+- **Sous-titres sur le clip** : la ligne en cours des paroles synchronisées s'affiche sur l'image (touche `T`, bouton « sous-titres »),
+  remontée au-dessus des commandes et redescendue quand l'interface se cache. Le son du clip n'a pas la chronologie du titre
+  (intro, version différente) : un **décalage propre au clip**, par pas de 0,5 s, est gardé par titre (`sona.clipLyrOffset.<titre>`) et ne touche
+  pas au décalage de l'onglet « Paroles ». Une ligne ne reste pas plus de 9 s à l'écran (passage instrumental). Ni lecture ni calcul
+  quand le clip ne joue pas ou que l'onglet est caché.
+- **Romanisation** (hangul, cyrillique, kana sans kanji) : calculée sur l'appareil. Approximative (pas d'assimilation entre syllabes en coréen) ;
+  une ligne avec des kanji n'est pas romanisée plutôt que fausse. Proposée seulement si 40 % des lignes s'y prêtent.
+- **Traduction** : par le traducteur intégré du navigateur (API `Translator` + `LanguageDetector`, Chrome / Edge récents), donc sur l'appareil :
+  les paroles ne sont envoyées à aucun service. Masquée ailleurs. La langue cible est celle du navigateur ; le modèle peut se télécharger la première fois.
+  Le choix (`sona.lyrAlt`) vaut pour le panneau et les sous-titres, où la seconde ligne s'affiche sous la première.
+- **Carte d'un extrait** : jusqu'à 6 lignes au choix, image 1080 × 1350 dessinée sur l'appareil (pochette, titre, artiste, signature),
+  partagée par le menu de partage du système, sinon enregistrée. Sans accès à la pochette (CORS), la carte est faite sans elle.
+- **Chercher avec un autre titre** : quand aucune parole n'est trouvée, on peut relancer la recherche avec un titre ou un artiste
+  réécrit ; le résultat est gardé sur l'appareil.
+
+Le serveur n'a pas changé : l'analyse des LRC (`tests/test_lrc_formats.py`) couvre minutes sans zéro, fractions à 3 chiffres ou avec `:`,
+fins de ligne Windows, BOM, métadonnées, lignes vides et `[offset:]`.
 
 ## API (backend pour une app iPhone)
 
