@@ -17,7 +17,9 @@ const npClip = (() => {
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
   // Le serveur relaie toute la vidéo : le maximum (1080p, le plus haut format lu partout), 480p en économiseur de données.
-  const HEIGHT = () => (navigator.connection?.saveData ? 480 : 1080);
+  const QUALITIES = [360, 480, 720, 1080];
+  const quality = () => { const q = Number(store.get("sona.clipQuality")); return QUALITIES.includes(q) ? q : 0; };   // 0 : automatique
+  const HEIGHT = () => quality() || (navigator.connection?.saveData ? 480 : 1080);
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
   let stage = null, video = null, poster = null, note = null;
@@ -99,8 +101,10 @@ const npClip = (() => {
   function sound(t) {
     const e = entryOf(t);
     if (!t || engaged !== trackKey(t) || !e?.info?.available || e.failed) return "";
-    // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux.
-    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${HEIGHT()}`;
+    // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux. Fixée au premier appel : changer la qualité
+    // en cours de titre ne relance pas le son (seule l'image est rechargée), le titre suivant prend la nouvelle.
+    e.audioH ??= HEIGHT();
+    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${e.audioH}`;
   }
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
@@ -267,7 +271,7 @@ const npClip = (() => {
   /** Branche la vidéo sur le clip du titre (une seule fois par clip : un nouveau rendu ne la recharge pas). */
   function attach(t, e) {
     if (!e?.info?.available || e.failed || e.videoFailed || engaged !== trackKey(t)) { resetVideo(); return; }
-    const want = `${trackKey(t)}|${e.info.video_id}`;
+    const want = `${trackKey(t)}|${e.info.video_id}|${HEIGHT()}`;
     if (srcFor === want) return;
     srcFor = want;
     setLive(false);
@@ -516,6 +520,29 @@ const npClip = (() => {
   }
 
   /** Lignes du menu d'un titre (⋯), pour le titre en cours seulement. */
+  function qualitySheet() {
+    const real = video?.videoHeight ? `${video.videoHeight}p reçus` : "";
+    actionSheet("Qualité de l'image", [0, ...QUALITIES.slice().reverse()].map((q) => ({
+      icon: icon(), label: q ? `${q}p` : "Automatique", sub: q ? "" : `${navigator.connection?.saveData ? "480p (économiseur de données)" : "la plus haute"}${real ? ` · ${real}` : ""}`,
+      checked: quality() === q,
+      run: () => { q ? store.set("sona.clipQuality", String(q)) : store.set("sona.clipQuality", null); toast(`Image : ${q ? `${q}p` : "automatique"}`); const t = trackOf(); if (t) attach(t, entryOf(t)); },
+    })));
+  }
+
+  const KINDS = { clip: "Clip officiel", live: "Version live", visualizer: "Visualizer", lyrics: "Vidéo de paroles", audio: "Audio officiel" };
+  function infoSheet(t) {
+    const i = entryOf(t)?.info;
+    if (!i?.available) return;
+    const row = (k, v) => v ? `<div class="cr"><span class="cl">${esc(k)}</span><span class="cv">${v}</span></div>` : "";
+    const res = video?.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "";
+    const wrap = openSheet(`<h2 class="sheet-title">Infos sur le clip</h2><div class="credits light">
+      ${row("Titre de la vidéo", esc(i.title))}${row("Chaîne", esc(i.channel))}${row("Type", esc(KINDS[i.kind] || i.kind || ""))}
+      ${row("Durée", i.duration_seconds ? esc(fmt(i.duration_seconds)) : "")}${row("Image reçue", esc(res))}${row("Qualité demandée", esc(quality() ? `${quality()}p` : "automatique"))}
+      ${row("Identifiant", esc(i.video_id))}</div>
+      <div class="share-result"><button class="btn wide" data-clip-open>Voir sur YouTube</button></div>`);
+    $("[data-clip-open]", wrap).onclick = () => window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(i.video_id)}`, "_blank", "noopener");
+  }
+
   function menu(t) {
     if (!sameTrack(t, trackOf())) return [];
     if (!available(t)) {
@@ -527,12 +554,14 @@ const npClip = (() => {
     if (!controls()) return [];
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
+      { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: quality() ? `${quality()}p` : "Automatique", run: () => qualitySheet() },
+      { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
     ];
   }
 
   return {
     sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept,
-    has: (t) => available(t), pip: pipOn, fits: FITS, fit: fitSetting,
+    has: (t) => available(t), quality, QUALITIES, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
   };
 })();

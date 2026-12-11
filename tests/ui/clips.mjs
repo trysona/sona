@@ -283,7 +283,7 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), nu
 await page.evaluate(() => { playAt(2); });
 check(await onSound(3), "retour sur le titre 3, son du clip");
 const labels = await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).map((i) => i.label));
-check(labels.join("|") === "Quitter le clip|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
+check(labels.join("|") === "Quitter le clip|Qualité de l'image|Infos sur le clip|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
 await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i.label === "Mauvais clip ?").run());
 check(await onTrack(3), "« Mauvais clip ? » : le morceau reprend");
 check(calls.includes("POST /tracks/deezer/3/clip/wrong"), "… et le serveur est prévenu");
@@ -344,6 +344,26 @@ check(!(await hidden()), "téléphone : un toucher la fait revenir, sans la rema
 await touch("touchstart", centre.x, centre.y); await touch("touchend", centre.x + 40, centre.y);
 await page.waitForTimeout(450);
 check(!(await hidden()), "téléphone : un balayage n'est pas un toucher");
+
+// 11 ter. qualité de l'image et infos du clip : l'image se recharge à la hauteur choisie, le son ne bouge pas
+await page.evaluate(() => { audio.currentTime = 1; audio.play(); });   // les gestes ont mené le clip (14 s) presque à sa fin
+await page.waitForSelector(".np-clip.live", { timeout: 8000 });
+const audioBefore = await page.evaluate(() => audio.src);
+await page.evaluate(() => npClip.setQuality(720));
+check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith("&h=720"), null, { timeout: 3000 }).then(() => true, () => false), "qualité : l'image se recharge en 720p");
+check(await page.evaluate((a) => audio.src === a && !audio.paused, audioBefore), "qualité : le son du clip ne change pas en cours de titre");
+check(await page.waitForFunction(() => Math.abs(document.querySelector(".np-clip video").currentTime - audio.currentTime) < 1.2, null, { timeout: 5000 }).then(() => true, () => false), "qualité : la nouvelle image se cale sur le son");
+check(await page.evaluate(() => store.get("sona.clipQuality") === "720" && npClip.quality() === 720), "qualité : le choix est gardé");
+await page.evaluate(() => trackMenu(state.queue[state.index]));
+await page.waitForSelector(".sheet-wrap.open .menu-item", { timeout: 3000 });
+check(await page.$$eval(".sheet-wrap .mi-label", (l) => l.some((x) => x.textContent === "Qualité de l'image") && l.some((x) => x.textContent === "Infos sur le clip")), "menu : « Qualité de l'image » et « Infos sur le clip »");
+await page.evaluate(() => [...document.querySelectorAll(".sheet-wrap .menu-item")].find((b) => b.textContent.includes("Infos sur le clip")).click());
+await page.waitForSelector(".sheet-wrap [data-clip-open]", { timeout: 3000 });
+check(await page.$eval(".sheet-wrap.open", (w) => /Clip officiel/.test(w.textContent) && /Favé/.test(w.textContent) && /720p/.test(w.textContent)), "infos : type, chaîne et qualité demandée");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
+await page.evaluate(() => npClip.setQuality(0));
+check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith("&h=1080"), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au 1080p");
 
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
