@@ -1,7 +1,7 @@
 /* ═══ Clips : le clip du titre dans le lecteur plein écran (voir clips.js) ═══════════════════════════════════
    Ordinateur : l'image prend tout l'écran, derrière les commandes qui descendent en bas sur un voile sombre.
    Téléphone : la vidéo prend la place de la pochette, en 16:9, au-dessus du fond flou.
-   Tant que le clip n'est pas prêt (recherche, calage, avant son début, après sa fin), la pochette reste en place
+   Tant que le clip n'est pas prêt (recherche, chargement, après sa fin), la pochette reste en place
    et se fond dans l'image quand elle arrive. */
 
 .np [data-np="clip"][hidden] { display: none !important; }
@@ -39,26 +39,6 @@
 }
 .np-clip.has-note:not(.live) .np-clip-note { opacity: 1; }
 
-/* Calage à la main : sous la barre du haut. */
-.np-clip-tune {
-  position: absolute; z-index: 2; left: 50%; top: 84px; transform: translateX(-50%); pointer-events: auto;
-  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 22px;
-  background: rgba(20, 20, 22, .62); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, .35), inset 0 0 0 .5px rgba(255, 255, 255, .14);
-  transition: opacity .35s var(--ease);
-}
-.np-clip-tune[hidden] { display: none; }
-.np-clip-tune-label { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .7); text-align: center; max-width: 280px; }
-.np-clip-tune-row { display: flex; align-items: center; gap: 6px; }
-.np-clip-tune-row b { min-width: 64px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; color: #fff; }
-.np-clip-tune-row button {
-  min-width: 38px; height: 34px; padding: 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700;
-  color: #fff; background: rgba(255, 255, 255, .14); cursor: pointer; transition: background .2s, transform .15s;
-}
-.np-clip-tune-row button:hover { background: rgba(255, 255, 255, .24); }
-.np-clip-tune-row button:active { transform: scale(.94); }
-.np-clip-tune-row button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-
 /* Bouton de la barre du haut : allumé tant qu'on regarde le clip (pastille blanche, comme l'onglet choisi). */
 .np-top .tbtn[data-np="clip"].on { background: #fff; color: #000; }
 .np-top .tbtn[data-np="clip"].on:hover { background: rgba(255, 255, 255, .86); }
@@ -76,13 +56,9 @@
 .np.mobile .np-clip { position: relative; inset: auto; grid-area: 1 / 1; align-self: center; width: 100cqw; height: min(100cqh, 56.25cqw); border-radius: 18px; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); }
 .np.mobile .np-clip-poster, .np.mobile .np-clip-scrim { display: none; }
 .np.mobile .np-clip-note { top: auto; bottom: 14px; }
-.np.mobile .np-clip-tune { top: auto; bottom: 10px; }
 .np.mobile.np-clip-on .np-stage > .np-art { grid-area: 1 / 1; transition: opacity .6s var(--ease), transform .5s var(--spring); }
 .np.mobile.np-clip-live .np-stage > .np-art { opacity: 0; }
 .np.mobile.np-clip-on .np-clip { pointer-events: auto; }
-
-/* ── Commandes qui s'effacent (comme le mode cinéma) : le clip reste seul à l'écran ── */
-.np.np-idle .np-clip-tune { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .np-clip-video, .np-clip-poster, .np-clip-scrim, .np-clip-note { transition: none; }

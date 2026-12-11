@@ -409,43 +409,45 @@ Détails, sécurité de la télécommande et développement :
 
 ### Clips (lecteur plein écran)
 
-Le lecteur web (navigateur, appli installée, app Windows) affiche le **clip officiel** du titre en cours : bouton
+Le lecteur web (navigateur, appli installée, app Windows) lit le **clip officiel** du titre en cours : bouton
 « Clip » en haut à droite (sur téléphone, dans la barre du bas), touche `K`, ou « Voir le clip » dans le menu ⋯ du
-titre. Le choix est gardé : les titres suivants s'ouvrent sur leur clip quand ils en ont un, et reviennent aux paroles
-sinon. Il faut le choisir une fois : rien n'est cherché ni chargé tant que le lecteur plein écran est fermé.
+titre. **Choisir le clip, c'est lire le clip** : son image (jusqu'à 1080p) et **son propre son** (la meilleure piste
+disponible) prennent la place du fichier du morceau. Il n'y a rien à caler. En contrepartie, ce qui tient au fichier du
+morceau (FLAC, paroles synchronisées, karaoké) ne s'applique pas pendant le clip ; « Quitter le clip » (`K` à nouveau)
+reprend le morceau depuis son début.
 
-**Le son reste celui de la personne** (FLAC compris, égaliseur, fondu enchaîné, karaoké…). Le clip est une vidéo
-**muette** asservie à l'horloge de l'audio : saut quand elle s'écarte de plus de 0,35 s, rattrapage de vitesse
-(±12 % au plus) sinon, pause avec l'audio, onglet caché ou lecteur fermé. Avant le début du clip ou après sa fin, la
-pochette reprend la place.
+Le choix est gardé : les titres suivants démarrent directement sur leur clip quand ils en ont un (le titre d'après est
+cherché à l'avance), et se lisent normalement sinon. Rien n'est cherché ni chargé tant qu'on n'a pas choisi le clip, ni
+dans un onglet caché ou un lecteur fermé. Aller voir les paroles ou la file ne coupe pas le clip.
+
+Côté navigateur, le son du clip est lu par le même `<audio>` que d'habitude, donc barre de progression, file d'attente,
+titre suivant, égaliseur et écoutes comptées fonctionnent comme avant. L'image est une `<video>` muette asservie à
+l'horloge de l'audio (les deux viennent du même clip) : saut quand elle s'écarte de plus de 0,35 s, rattrapage de
+vitesse (±12 % au plus) sinon, pause avec l'audio. Si l'image ne charge pas, le son continue ; si c'est le son qui ne
+charge pas, le morceau reprend. Le clip ne se lance que sur l'appareil qui joue (pas en télécommande ni en écoute en groupe).
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
-- `GET /tracks/{source}/{id}/clip` : le clip retenu (`available`, `video_id`, `kind`, `offset`, `sync`…). La première
-  fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un remix,
-  une reprise, une vidéo de paroles ni une copie de fan ; « aucun clip » est une réponse normale (retentée au bout de
-  6 h). Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
-- `GET /stream/{source}/{id}/clip.mp4?h=720` : le relais de la vidéo (MP4 H.264 sans piste son, `Range` compris, jeton
-  dans l'adresse comme pour l'audio). Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la
-  vidéo passe par le serveur** (10 à 20 Mo par minute en 720p, la moitié en 480p que demande le téléphone ; `h` vaut
-  360, 480, 720 ou 1080, et 360 si la personne a activé l'économiseur de données du navigateur). Même cascade de
-  clients `yt-dlp` et mêmes cookies que l'audio ; une seule extraction à la fois.
+- `GET /tracks/{source}/{id}/clip` : le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…). La
+  première fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un
+  remix, une reprise, une vidéo de paroles ni une copie de fan. Un clip plus court que l'album est accepté jusqu'à la
+  moitié du morceau (le clip est souvent monté sur la version single). « Aucun clip » est une réponse normale (retentée au
+  bout de 6 h) ; une recherche qui échoue (réseau, YouTube) ne l'est pas : retentée au bout d'une minute. Dans les deux
+  cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯).
+  Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
+- `GET /stream/{source}/{id}/clip.mp4?h=1080` : le relais de l'image (MP4 H.264 sans piste son, `Range` compris, jeton
+  dans l'adresse comme pour l'audio). `h` vaut 360, 480, 720 ou 1080 (1080 par défaut, le maximum que YouTube sert en
+  H.264, lisible partout) ; l'app demande 480 si la personne a activé l'économiseur de données du navigateur.
+- `GET /stream/{source}/{id}/clip-audio` : le relais du son (M4A/AAC, sinon la meilleure piste disponible, `Range`
+  compris, même jeton).
+- Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
+  (environ 15 à 30 Mo par minute en 1080p). Même cascade de clients `yt-dlp` et mêmes cookies que l'audio ; une seule
+  extraction à la fois.
 - `POST /tracks/{source}/{id}/clip/wrong` (propriétaire) : « Mauvais clip ? ». Ce clip n'est plus jamais proposé pour
   ce titre (`rejected_clips`), un autre est cherché.
 
-**Calage.** Un clip commence souvent par une scène ou un dialogue : à l'instant *t* du morceau correspond *t + offset*
-dans le clip. Une fois le fichier audio vérifié du morceau sur le disque, le serveur compare les empreintes chromaprint
-de trois passages du morceau (à 20 %, 45 % et 70 %) à celles de la piste son du clip. Si les trois sont retrouvés au
-même décalage (à 0,45 s près), `sync` passe à `ready` avec `offset` ; si un passage manque ou si les décalages
-divergent (clip remonté, autre mixage), `sync` vaut `unknown` : l'app l'écrit (« Calage automatique impossible ») et
-laisse régler à la main (± 0,1 s et ± 1 s, retenu titre par titre dans le navigateur). `pending` veut dire « pas encore
-calculé » : le fichier n'est pas encore en cache, ou le calage tourne ; l'app redemande toutes les 3 s pendant 45 s.
-Une panne passagère (YouTube injoignable) ne grave rien : le calage est retenté 5 minutes plus tard. Il faut un
-ffmpeg avec chromaprint (celui d'Ubuntu/Debian l'a) ; sans lui, tout reste `unknown` et le réglage est manuel.
-Quand l'audio d'un titre change (« Mauvaise version ? »), son calage est refait.
-
-Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule interface), le son du clip lui-même
-(toujours muet), les titres des fichiers envoyés, de la musique locale et des exclus (aucun clip à retrouver). Le
+Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule interface), les titres des fichiers
+envoyés, de la musique locale et des exclus (aucun clip à retrouver), ni le 4K (YouTube ne le sert pas en H.264). Le
 serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
 
 ## API (backend pour une app iPhone)

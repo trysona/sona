@@ -679,8 +679,6 @@ async def wrong_version(source: str, source_id: str, deps: ApiDeps = Depends(req
     # écarter, mais le supprimer suffit souvent (le classement favorise
     # maintenant l'audio officiel).
     await deps.repo.analysis_delete(source, source_id)
-    # Autre audio, autre calage : le clip sera recalé sur la prochaine version.
-    await deps.repo.clip_sync_reset(source, source_id)
     # La copie du coffre est la mauvaise version, elle aussi.
     await audio_vault.forget(deps, source, source_id)
     for path in await deps.repo.stream_cache_delete(source, source_id):
