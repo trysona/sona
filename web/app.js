@@ -321,6 +321,7 @@ const icons = {
   warning: il("M12 3 2 20h20zM12 10v4M12 17h.01"),
   ban: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.9 4.9l14.2 14.2"),
   expand: il("M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"),
+  eyeOff: il("M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22"),
   up: il("M6 15l6-6 6 6"),
   play: ic("M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.2-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"),
   pause: ic("M7 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H7c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm6.8 0H17c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z"),
@@ -3433,6 +3434,7 @@ function openNowPlaying(tab, toggleIfSame) {
 
 function closeNowPlaying() {
   state.npOpen = false;
+  npCinema.off();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
@@ -4027,26 +4029,6 @@ const npAmbient = (() => {
   return { sync: paint };
 })();
 
-/** Mode cinéma : quelques secondes sans bouger la souris et les commandes
- * s'effacent (le curseur aussi) ; le moindre mouvement les ramène. Seulement
- * dans les styles immersifs, et seulement pendant la lecture. */
-const npCinema = (() => {
-  const IDLE_MS = 4000;
-  let timer = 0;
-  const arm = () => {
-    clearTimeout(timer);
-    const np = $("#np");
-    if (!np) return;
-    np.classList.remove("np-idle");
-    if (!state.npOpen || (npStyle() === "classic" && !npClip.layout()) || audio.paused || !npCinemaOn()) return;
-    timer = setTimeout(() => { if (state.npOpen && !audio.paused && !$(".sheet-wrap, .devices-pop")) np.classList.add("np-idle"); }, IDLE_MS);
-  };
-  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, arm, { passive: true }));
-  audio.addEventListener("play", arm);
-  audio.addEventListener("pause", arm);
-  return { sync: arm };
-})();
-
 /** Spectre du son (style « Spectrum Deck ») : des barres dessinées d'après l'analyseur audio. */
 const npSpectrum = (() => {
   const bins = new Uint8Array(256);
@@ -4125,7 +4107,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4219,6 +4201,7 @@ function bindNowPlaying(np, t) {
     if (act === "devices") { e.stopPropagation(); toggleDevices(); }
     if (act === "style") { e.stopPropagation(); npStyleSheet(); }
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
+    if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
       state.npTab = mobile && state.npTab === act ? "art" : act;
@@ -5259,6 +5242,20 @@ function setVolume(level, { save = true } = {}) {
   }
   $$(remoteDevice() ? "#np-vol-pct, #vs-out" : "#vol-pct, #np-vol-pct, #vs-out").forEach((el) => (el.textContent = volLabel(vol.level)));
   $$("[data-vpreset]").forEach((b) => b.classList.toggle("on", Math.abs(presetLevel(b.dataset.vpreset) - vol.level) < 0.005));
+}
+
+/** Muet / son rétabli (touche M) : le volume d'avant revient, sans toucher au réglage gardé. */
+function toggleMute() {
+  if (remoteDevice()) return;
+  if (vol.level > 0) { vol.muteFrom = vol.level; setVolume(0, { save: false }); toast("Muet"); }
+  else { setVolume(vol.muteFrom || 0.75, { save: false }); toast(`Volume · ${volLabel(vol.level)}`); }
+}
+
+/** Flèches haut et bas : 5 % par appui, 10 % avec Maj. */
+function nudgeVolume(direction, wide) {
+  if (remoteDevice()) return;
+  setVolume(vol.level + direction * (wide ? 0.1 : 0.05));
+  toast(`Volume · ${volLabel(vol.level)}`);
 }
 
 const presetLevel = (id) => vol.presets.find((p) => p.id === id)?.level ?? 1;
@@ -8160,7 +8157,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && e.target.matches("button:focus-visible, a:focus-visible, [role=button]:focus-visible, summary:focus-visible")) return;
   if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "Escape" && $(".sheet-wrap")) return;
-  else if (e.key === "Escape" && state.npOpen) closeNowPlaying();
+  else if (e.key === "Escape" && state.npOpen) { if (npCinema.immersive()) npCinema.toggle(false); else closeNowPlaying(); }
   else if (e.key === "ArrowRight" && (e.metaKey || e.ctrlKey)) next();
   else if (e.key === "ArrowLeft" && (e.metaKey || e.ctrlKey)) prev();
   else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 10;
@@ -8172,18 +8169,30 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();
   else if (e.key.toLowerCase() === "f" && state.npOpen && !e.ctrlKey && !e.metaKey) toggleNpFullscreen();
   else if (e.key.toLowerCase() === "k" && state.npOpen && npClip.has(state.queue[state.index]) && !e.ctrlKey && !e.metaKey) npClip.toggle(isMobile());
+  else if (e.key.toLowerCase() === "h" && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) npCinema.toggle();
+  else if (e.key.toLowerCase() === "m" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute();
+  else if (e.key.toLowerCase() === "n" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) next();
+  else if (e.key.toLowerCase() === "p" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) prev();
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); nudgeVolume(e.key === "ArrowUp" ? 1 : -1, e.shiftKey); }
   else if (e.key === "/") { e.preventDefault(); location.hash = "#/search"; setTimeout(() => $("#q")?.focus(), 150); }
   else if (e.key === "?") keyboardHelpSheet();
 });
 
-/** Aide « ? » : les raccourcis clavier. */
+/** Aide « ? » : les raccourcis clavier, par famille (deux colonnes quand la fenêtre est large). */
 function keyboardHelpSheet() {
   if ($(".sheet-wrap")) return;
-  const rows = [
-    ["Espace", "Lecture / pause"], ["Ctrl + → / ←", "Titre suivant / précédent"], ["→ / ←", "Avancer / reculer de 10 s"],
-    ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["V", "Changer de style immersif (app Windows)"], ["B", "Changer de fond animé (app Windows)"], ["F", "Plein écran du lecteur"], ["K", "Clip du titre (quand il en a un)"], ["/", "Rechercher"], ["Échap", "Fermer le lecteur"], ["?", "Cette aide"],
+  const columns = [
+    [["Lecture", [
+      ["Espace", "Lecture / pause"], ["→ / ←", "Avancer / reculer de 10 s"], ["N / P", "Titre suivant / précédent"], ["Ctrl + → / ←", "Titre suivant / précédent"],
+      ["↑ / ↓", "Volume, lecteur ouvert (Maj : par 10)"], ["M", "Muet"],
+    ]], ["Partout", [["/", "Rechercher"], ["?", "Cette aide"]]]],
+    [["Lecteur plein écran", [
+      ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["K", "Clip du titre (s'il en a un)"], ["H", "Mode immersif : tout se cache"],
+      ["F", "Plein écran"], ["V", "Style immersif (app Windows)"], ["B", "Fond animé (app Windows)"], ["Échap", "Quitter l'immersion, puis fermer"],
+    ]]],
   ];
-  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</div>`);
+  const group = ([name, rows]) => `<h3 class="sc-group">${esc(name)}</h3>${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}`;
+  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${columns.map((col) => `<div class="sc-col">${col.map(group).join("")}</div>`).join("")}</div>`, { cls: "sc-sheet" });
 }
 
 // ── Sona pour Windows ─────────────────────────────────────────────────────

@@ -457,6 +457,25 @@ Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule in
 envoyés, de la musique locale et des exclus (aucun clip à retrouver), ni le 4K (YouTube ne le sert pas en H.264). Le
 serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
 
+### Lecteur plein écran : immersion et raccourcis
+
+Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`, comme `clips.js`).
+
+- **Mode immersif** : touche `H`, bouton « œil barré » en haut à droite, ou double clic sur l'image. Tout s'efface en fondu
+  (barre du haut, onglets, titre, barre de lecture, boutons, curseur de la souris et boutons de la fenêtre de l'app Windows) :
+  il ne reste que le clip, ou les paroles. Il se cache tout de suite quand on l'allume, puis revient au moindre mouvement de
+  souris (plus de 4 px), à un appui sur une touche ou à un toucher, et se recache après 3 s de lecture. **Jamais en pause**.
+  Sur ordinateur il passe aussi la page en plein écran (API Fullscreen) ; sans cette API (iPhone) seule l'interface se
+  cache. `Échap` sort d'abord de l'immersion, puis ferme le lecteur ; sortir du plein écran avec `Échap` sort aussi de l'immersion.
+- **Titre qui s'annonce** : quand le morceau change pendant que tout est caché, son titre et sa pochette s'affichent quelques
+  secondes en bas à gauche (en haut sur téléphone), sans ramener l'interface.
+- **Mode cinéma** (réglage du style immersif, app Windows) : dans les styles immersifs et devant un clip, les commandes
+  s'effacent après 4 s sans mouvement. C'est la même mécanique, sans le plein écran.
+- **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
+  `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
+  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `H` immersif, `F` plein écran.
+  `C` reste réservé aux crédits : le clip a `K`.
+
 ## API (backend pour une app iPhone)
 
 En plus du bot Telegram, Sona expose une API HTTP privée qui réutilise les
