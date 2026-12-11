@@ -253,6 +253,11 @@ const npClip = (() => {
     const t = trackOf(), e = entryOf(t);
     if (!state.npOpen) { clearInterval(ticker); ticker = 0; pauseVideo(); return; }  // relancée à la prochaine ouverture
     if (state.npTab !== "clip" || document.hidden || !available(t) || engaged !== trackKey(t) || e.videoFailed) { pauseVideo(); return; }
+    // L'image peut mettre un moment à arriver (le serveur la télécharge la première fois) : la pochette reste, avec un message.
+    const waiting = video.readyState < 2 && !!video.getAttribute("src");
+    const text = noteText(e) || (waiting ? "Chargement du clip…" : "");
+    if (note.textContent !== text) note.textContent = text;
+    stage.classList.toggle("has-note", !!text);
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
     const want = audio.currentTime;
     // L'image s'arrête avant le son : la pochette reprend la place, sans image figée.

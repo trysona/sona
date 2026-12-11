@@ -260,9 +260,15 @@ def _clip_selector(height: int) -> str:
     AVPlayer), puis n'importe quel MP4, puis n'importe quelle image ; la meilleure piste son en AAC (M4A, lue
     partout), sinon la meilleure disponible. En dernier recours, un MP4 avec son (itag 18) : l'image servira,
     la piste son sera absente."""
-    video = f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
-    audio = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
-    return f"({video})+({audio})/b[ext=mp4][height<={height}]"
+    return f"({_video_selector(height)})+({_AUDIO_SELECTOR})/b[ext=mp4][height<={height}]"
+
+
+def _video_selector(height: int) -> str:
+    return f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
+
+
+# Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.
+_AUDIO_SELECTOR = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
 
 
 def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) -> dict | None:
@@ -328,3 +334,80 @@ async def resolve_clip(
         elif has_audio and not has_video and audio is None:
             audio = _source_of(fmt, inherited, video_id, "audio")
     return video, audio
+
+
+# -- Repli : le clip téléchargé -------------------------------------------------
+#
+# Relayer l'adresse que donne YouTube échoue souvent depuis un serveur (adresse refusée, liée à autre chose que
+# `yt-dlp` sait gérer). Le téléchargement par `yt-dlp` lui-même, lui, passe, comme pour l'audio des titres : quand
+# le relais direct ne marche pas, l'image et le son sont téléchargés une fois, puis servis depuis le disque.
+
+_ATTEMPTS: tuple[tuple[list[str] | None, bool], ...] = (
+    (None, False), (["tv"], False), (["web_safari", "mweb"], False), (None, True),
+)  # (clients, sans cookies)
+# Un téléchargement à la fois : une image de clip pèse des dizaines de Mo, et chacun lance un moteur JavaScript.
+_download_slots = asyncio.Semaphore(1)
+_PARTIAL_SUFFIXES = (".part", ".ytdl", ".temp")
+
+
+def file_stem(video_id: str, kind: str, height: int) -> str:
+    return f"{video_id}.a" if kind == "audio" else f"{video_id}.v{height}"
+
+
+def cached_file(directory: Path, stem: str) -> Path | None:
+    """Le fichier déjà téléchargé pour ce clip (image ou son), s'il est complet."""
+    if not directory.is_dir():
+        return None
+    for path in directory.glob(f"{glob_escape(stem)}.*"):
+        if path.is_file() and not path.name.endswith(_PARTIAL_SUFFIXES) and path.stat().st_size > 0:
+            return path
+    return None
+
+
+def glob_escape(text: str) -> str:
+    return "".join(f"[{c}]" if c in "*?[" else c for c in text)
+
+
+def _download_sync(video_id: str, selector: str, directory: Path, stem: str, cookies_file: Path | None) -> Path | None:
+    directory.mkdir(parents=True, exist_ok=True)
+    last_error: Exception | None = None
+    for clients, no_cookies in _ATTEMPTS:
+        opts: dict = {
+            "quiet": True,
+            "logger": ytdlp_logger,
+            "noprogress": True,
+            "noplaylist": True,
+            "format": selector,
+            "outtmpl": str(directory / f"{stem}.%(ext)s"),
+            "socket_timeout": 20,
+            "retries": 3,
+            "overwrites": True,
+        }
+        if cookies_file is not None and not no_cookies:
+            opts["cookiefile"] = str(cookies_file)
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        try:
+            with yt_dlp.YoutubeDL(with_js_runtimes(opts)) as ydl:
+                ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Téléchargement du clip %s (%s) : tentative %s échouée : %s", video_id, stem, clients or "par défaut", exc)
+            continue
+        found = cached_file(directory, stem)
+        if found is not None:
+            return found
+    logger.info("Clip %s (%s) non téléchargé : %s", video_id, stem, last_error)
+    return None
+
+
+async def download_clip_file(
+    video_id: str, kind: str, height: int, directory: Path, cookies_file: Path | None
+) -> Path | None:
+    """Télécharge l'image (`kind` « video », sans son) ou le son (« audio », la meilleure piste) du clip."""
+    selector = _AUDIO_SELECTOR if kind == "audio" else _video_selector(height)
+    async with _download_slots:
+        found = cached_file(directory, file_stem(video_id, kind, height))  # un autre appel vient de le finir
+        if found is not None:
+            return found
+        return await asyncio.to_thread(_download_sync, video_id, selector, directory, file_stem(video_id, kind, height), cookies_file)

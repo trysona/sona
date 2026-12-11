@@ -441,6 +441,12 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 - `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
   `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
+- **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
+  alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
+  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), une fois pour toutes (un téléchargement à
+  la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
+  en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
+  pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).
 - Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
   (environ 15 à 30 Mo par minute en 1080p). Même cascade de clients `yt-dlp` et mêmes cookies que l'audio ; une seule
   extraction à la fois.
