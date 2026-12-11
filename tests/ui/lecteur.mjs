@@ -147,6 +147,22 @@ check((await page.$$eval(".shortcuts .sc-group", (e) => e.length)) === 3, "aide 
 const keys = await page.$$eval(".shortcuts kbd", (e) => e.map((k) => k.textContent));
 check(["H", "M", "N / P", "↑ / ↓"].every((k) => keys.includes(k)), "aide : H, M, N / P et ↑ / ↓ y sont");
 
+// 10. réglages « Lecteur plein écran » : reflètent le stockage, le modifient, se réinitialisent
+await page.keyboard.press("Escape");
+await page.evaluate(() => { closeNowPlaying(); store.set("sona.ambient", "0"); store.set("sona.clipQuality", "480"); location.hash = "#/settings/playback"; });
+await page.waitForSelector("#player-settings", { timeout: 6000 });
+check(await page.$eval('[data-player="ambient"]', (i) => !i.checked), "réglages : l'ambiance coupée est reflétée");
+check(await page.$eval('[data-player-q="480"]', (b) => b.classList.contains("on")), "réglages : la qualité 480p est celle choisie");
+await page.click('label:has([data-player="subs"])');
+check(await page.evaluate(() => store.get("sona.clipSubs") === "0"), "réglages : sous-titres coupés");
+await page.click('[data-player-fit="cover"]');
+check(await page.evaluate(() => store.get("sona.clipFit") === "cover"), "réglages : format de l'image");
+await page.click('[data-player-q="720"]');
+check(await page.evaluate(() => store.get("sona.clipQuality") === "720"), "réglages : qualité 720p");
+await page.click("[data-player-reset]");
+check(await page.evaluate(() => ["sona.ambient", "sona.clipSubs", "sona.clipFit", "sona.clipQuality", "sona.clip"].every((k) => store.get(k) === null)), "réglages : « Réinitialiser le lecteur » remet tout par défaut");
+check(await page.$$eval("[data-player]", (l) => l.find((i) => i.dataset.player === "ambient").checked && !l.find((i) => i.dataset.player === "clip").checked), "réglages : les interrupteurs reviennent à leur valeur d'origine");
+
 await browser.close();
 closeServer();
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }

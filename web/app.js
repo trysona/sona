@@ -7928,7 +7928,55 @@ async function viewPlaybackSettings(hub = false) {
   const rows = `${settings ? toggleRow("autoplay", "Lecture automatique", "Quand la file se termine, des titres proches continuent.", settings.autoplay) : `<p class="set-row muted">Réglages du serveur indisponibles. Réessaie dans un instant.</p>`}
     ${settings ? linkRow("data-quality", icons.wave, "Qualité audio", quality) : ""}
     ${soundAvailable ? linkRow("data-sound", icons.wave, "Son", "Égaliseur, volume égalisé, fondu entre les titres") : ""}`;
-  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}`, { hub });
+  setTimeout(bindPlayerSettings);
+  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}${playerSettingsHtml()}`, { hub });
+}
+
+// ── Réglages du lecteur plein écran (gardés sur cet appareil) ──────────────
+const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
+function playerSettingsHtml() {
+  const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
+  const fit = npClip.fit(), q = npClip.quality();
+  const row = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><input type="checkbox" data-player="${key}" ${on ? "checked" : ""}><i></i></label>`;
+  return `<h3 class="set-head">Lecteur plein écran</h3><div class="set-group" id="player-settings">
+    ${row("clip", "Clip d'office", "Quand un titre a un clip, il se lance à la place de la pochette.", store.get("sona.clip") === "1")}
+    ${row("subs", "Sous-titres sur le clip", "La ligne chantée s'affiche sur l'image (touche T).", store.get("sona.clipSubs") !== "0")}
+    ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
+    ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
+    <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>Automatique : la plus haute, 480p en économiseur de données.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+  </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
+}
+
+function bindPlayerSettings() {
+  const root = $("#player-settings");
+  if (!root) return;
+  const page = root.parentNode;
+  const mark = () => {
+    $$("[data-player-fit]", page).forEach((b) => { const on = b.dataset.playerFit === npClip.fit(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $$("[data-player-q]", page).forEach((b) => { const on = Number(b.dataset.playerQ) === npClip.quality(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  };
+  const apply = () => { npCinema.sync(); npSubs.refresh(); npClip.sync(); if (state.npOpen) renderNowPlaying(); };
+  $$("[data-player]", root).forEach((input) => (input.onchange = () => {
+    const on = input.checked;
+    const key = input.dataset.player;
+    if (key === "clip") store.set("sona.clip", on ? "1" : null);
+    else if (key === "subs") store.set("sona.clipSubs", on ? null : "0");
+    else if (key === "ambient") store.set("sona.ambient", on ? null : "0");
+    else if (key === "cinema") store.set("sona.npCinema", on ? null : "0");
+    apply();
+  }));
+  page.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-player-fit]"), q = e.target.closest("[data-player-q]");
+    if (f) { store.set("sona.clipFit", f.dataset.playerFit === "auto" ? null : f.dataset.playerFit); npClip.sync(); mark(); }
+    else if (q) { npClip.setQuality(Number(q.dataset.playerQ)); mark(); }
+    else if (e.target.closest("[data-player-reset]")) {
+      PLAYER_KEYS.forEach((k) => store.set(k, null));
+      $$("[data-player]", root).forEach((i) => { const k = i.dataset.player; i.checked = k !== "clip"; });
+      toast("Lecteur réinitialisé");
+      apply(); mark();
+    }
+  });
 }
 
 /** Ajouté à Confidentialité : sosie, ce qui est public, historique de navigation. */

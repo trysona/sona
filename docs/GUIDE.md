@@ -491,6 +491,11 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
   le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
   (et iOS ne laisse pas la page régler le volume).
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (1080p, 480p en économiseur de données), 360p, 480p, 720p, 1080p.
+  Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
+- **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
+- **Réglages › Lecture › Lecteur plein écran** : clip d'office, sous-titres, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
+  (tout reste sur l'appareil ; les décalages par titre ne sont pas touchés).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
   n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` sous-titres du clip, `H` immersif, `F` plein écran.
