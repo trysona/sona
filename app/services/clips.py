@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import yt_dlp
@@ -50,17 +52,51 @@ from app.services.ytdlp_runtime import with_js_runtimes
 
 logger = logging.getLogger(__name__)
 
+_VIDEO_ID = re.compile(r"^[\w-]{11}$")
+_YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com")
+
+
+def video_id_from_url(text: str) -> str | None:
+    """L'identifiant d'une vidéo YouTube à partir d'un lien (watch, youtu.be, shorts, embed, live, music.youtube.com) ou d'un
+    identifiant seul. None si ce n'est pas une vidéo YouTube (une playlist ou une chaîne n'est pas un clip)."""
+    text = (text or "").strip()
+    if _VIDEO_ID.match(text):
+        return text
+    try:
+        url = urlparse(text if "://" in text else f"https://{text}")
+    except ValueError:
+        return None
+    host = (url.hostname or "").lower()
+    found = None
+    if host in ("youtu.be", "www.youtu.be"):
+        found = url.path.strip("/").split("/")[0]
+    elif host in _YOUTUBE_HOSTS:
+        parts = [p for p in url.path.split("/") if p]
+        if url.path.rstrip("/") == "/watch":
+            found = (parse_qs(url.query).get("v") or [""])[0]
+        elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live", "v"):
+            found = parts[1]
+    return found if found and _VIDEO_ID.match(found) else None
+
+
+async def describe_video(video_id: str) -> ClipRef:
+    """Titre, chaîne et durée d'une vidéo choisie à la main (le clip que la personne a donné). Lève `YoutubeError`."""
+    from app.providers import youtube
+
+    info = await youtube.get_video_info(video_id)
+    return ClipRef(video_id=video_id, title=info.title, channel=info.artist, duration_seconds=info.duration_seconds, kind=KIND_CLIP)
+
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
 # personne, les exclus et la musique locale n'ont pas de clip, voulu).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
-# Le téléchargement de repli (quand YouTube refuse le relais direct) pèse vite des dizaines de Mo en 1080p : l'image
-# attendue des dizaines de secondes ne s'affichait jamais. 720p : deux fois plus léger, et lisible partout.
-FALLBACK_HEIGHT = 720
+# Le téléchargement de repli (quand YouTube refuse le relais direct) est préparé à l'avance ; au-delà de 1080p il pèse
+# des centaines de Mo : il se limite au 1080p H.264 (lu partout), le relais direct, lui, peut aller jusqu'à la 4K.
+FALLBACK_HEIGHT = 1080
 
-# Hauteurs proposées ; 1080p par défaut, le maximum lisible partout (YouTube ne sert
-# du H.264 que jusqu'à là). Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
+# Hauteurs proposées ; 1080p est le maximum lisible partout (YouTube ne sert du H.264 que jusqu'à là), 1440p et 2160p
+# (VP9, en WebM) sont pour les navigateurs qui le lisent : l'appli ne les demande que si le sien le sait. Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
 # minute en 1080p, la moitié en 720p ; 480p et 360p pour l'économiseur de données.
-HEIGHTS = (360, 480, 720, 1080)
+HEIGHTS = (360, 480, 720, 1080, 1440, 2160)
 DEFAULT_HEIGHT = 1080
 
 # Vidéo de paroles, audio seul : une image fixe, pas un clip (Sona a déjà les
@@ -267,7 +303,12 @@ def _clip_selector(height: int) -> str:
 
 
 def _video_selector(height: int) -> str:
-    return f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
+    base = f"bv*[ext=mp4][vcodec^=avc1][height<={min(height, 1080)}]/bv*[ext=mp4][height<={min(height, 1080)}]/bv*[height<={height}]"
+    if height <= 1080:
+        return base
+    # Au-delà de 1080p, YouTube ne sert que du VP9 / AV1 : VP9 d'abord (lu par Chrome, Edge, Firefox, Safari récent),
+    # et si ce clip n'a pas cette hauteur, le meilleur H.264.
+    return f"bv*[vcodec^=vp09][height<={height}]/{base}"
 
 
 # Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.

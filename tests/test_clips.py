@@ -263,7 +263,7 @@ def test_the_clip_is_prepared_in_the_background_when_it_is_announced(client, mon
     assert resolved == [("omv", 720)]  # et l'image n'a pas relancé d'extraction
 
 
-def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_720p(client, monkeypatch):
+def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_1080p_at_most(client, monkeypatch):
     import time
 
     monkeypatch.setattr(clips_router, "_prepare", REAL_PREPARE)
@@ -279,12 +279,12 @@ def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_720p(client, 
         return path
 
     monkeypatch.setattr(clips, "download_clip_file", download)
-    client.get("/tracks/deezer/77/clip", headers=AUTH)  # 1080p demandé
+    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160})  # la 4K demandée : le repli téléchargé reste en 1080p
     for _ in range(50):
         if len(downloads) == 2:
             break
         time.sleep(0.05)
-    assert downloads == [("audio", 720), ("video", 720)]
+    assert downloads == [("audio", 1080), ("video", 1080)]
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).status_code == 200
     assert len(downloads) == 2
 
@@ -531,8 +531,7 @@ def test_refused_relay_falls_back_to_the_downloaded_clip(client, monkeypatch, tm
     assert got.status_code == 206 and got.content == b"0123" and got.headers["content-type"].startswith("video/mp4")
     # Rien n'est retéléchargé, et le relais direct n'est plus essayé pour ce clip.
     client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=0-1"})
-    # (le repli téléchargé se limite à 720p : un fichier de 1080p mettait trop de temps à arriver)
-    assert downloads == [("omv", "audio", 720), ("omv", "video", 480)]
+    assert downloads == [("omv", "audio", 1080), ("omv", "video", 480)]
     assert clips_router._direct_broken["omv"] > 0
 
 
@@ -608,3 +607,85 @@ def test_download_tries_the_next_client_then_returns_the_file(monkeypatch, tmp_p
 
     FakeYoutubeDL.extract_info = always_fail
     assert clips._download_sync("autre", clips._AUDIO_SELECTOR, tmp_path, "autre.a", None) is None
+
+
+def test_heights_go_up_to_4k_in_vp9_and_fall_back_to_h264():
+    assert clips.HEIGHTS[-2:] == (1440, 2160)
+    full = clips._clip_selector(2160)
+    assert full.startswith("(bv*[vcodec^=vp09][height<=2160]/") and "avc1" in full and "height<=1080" in full and "ba[ext=m4a]" in full
+    assert "vp09" not in clips._clip_selector(1080)  # en 1080p et en dessous : H.264, lu partout
+
+
+def test_a_4k_image_can_be_asked_for(client, monkeypatch):
+    found_clip(monkeypatch)
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160}).status_code == 200
+    assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 999}).status_code == 400
+
+
+# -- Clip choisi à la main (lien YouTube) -------------------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "https://www.youtube.com/watch?v=CUpupWf84Xw",
+    "https://youtube.com/watch?v=CUpupWf84Xw&list=PLabc&t=12s",
+    "https://music.youtube.com/watch?v=CUpupWf84Xw&si=abc",
+    "https://m.youtube.com/watch?v=CUpupWf84Xw",
+    "https://youtu.be/CUpupWf84Xw?si=abc",
+    "https://www.youtube.com/shorts/CUpupWf84Xw",
+    "https://www.youtube.com/embed/CUpupWf84Xw",
+    "youtube.com/watch?v=CUpupWf84Xw",
+    "  CUpupWf84Xw  ",
+])
+def test_video_id_from_url(text):
+    assert clips.video_id_from_url(text) == "CUpupWf84Xw"
+
+
+@pytest.mark.parametrize("text", [
+    "", "https://www.youtube.com/playlist?list=PLabc", "https://www.youtube.com/@vald", "https://exemple.fr/watch?v=CUpupWf84Xw",
+    "https://www.youtube.com/watch?v=court", "n'importe quoi", "https://youtu.be/",
+])
+def test_video_id_from_url_refuses_what_is_not_a_video(text):
+    assert clips.video_id_from_url(text) is None
+
+
+def test_the_owner_can_choose_the_clip_with_a_link(client, monkeypatch):
+    found_clip(monkeypatch, video_id="faux")
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["video_id"] == "faux"
+
+    async def describe(video_id):
+        return clips.ClipRef(video_id, "Vald - Désaccordé (Clip officiel)", "Vald", 200, "clip")
+
+    monkeypatch.setattr(clips, "describe_video", describe)
+    got = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://www.youtube.com/watch?v=CUpupWf84Xw"})
+    assert got.status_code == 200
+    assert got.json()["video_id"] == "CUpupWf84Xw" and got.json()["title"] == "Vald - Désaccordé (Clip officiel)"
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["video_id"] == "CUpupWf84Xw"  # retenu, plus de recherche
+
+
+def test_the_chosen_link_replaces_a_missing_clip(client, monkeypatch):
+    async def nothing(track, excluded=frozenset(), notes=None):
+        return None
+
+    async def describe(video_id):
+        return clips.ClipRef(video_id, "Vald - Désaccordé", "Vald", 200, "clip")
+
+    monkeypatch.setattr(clips, "find_clip", nothing)
+    monkeypatch.setattr(clips, "describe_video", describe)
+    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json()["available"] is False
+    got = client.post("/tracks/deezer/5/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"})
+    assert got.json()["available"] is True and got.json()["video_id"] == "CUpupWf84Xw"
+
+
+def test_a_bad_link_or_unavailable_video_is_refused(client, monkeypatch):
+    from app.providers.youtube import YoutubeError
+
+    bad = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://exemple.fr/clip"})
+    assert bad.status_code == 400 and "YouTube" in bad.json()["detail"]
+
+    async def gone(video_id):
+        raise YoutubeError("Vidéo YouTube indisponible.")
+
+    monkeypatch.setattr(clips, "describe_video", gone)
+    assert client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 400
+    assert client.post("/tracks/upload/1/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 404
+    assert client.post("/tracks/deezer/77/clip/url", json={"url": "CUpupWf84Xw"}).status_code in (401, 403)

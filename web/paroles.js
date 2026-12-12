@@ -148,12 +148,24 @@ const lyricsAlt = (() => {
 const npSubs = (() => {
   const SHOW_MAX = 9;                   // une ligne reste affichée 9 s au plus : au-delà, c'est un long passage instrumental
   const STEP = 0.5;
-  const on = () => store.get("sona.clipSubs") !== "0";
+  // Trois façons de lire les paroles pendant un clip : « panel » = les vraies paroles (mot à mot, ligne qui défile) à droite de
+  // l'image, comme dans l'onglet Paroles (ordinateur) ; « subs » = une seule ligne en sous-titre (téléphone, ou au choix) ; « off ».
+  const MODES = ["panel", "subs", "off"];
+  const mode = () => {
+    const m = store.get("sona.clipLyr");
+    const v = MODES.includes(m) ? m : store.get("sona.clipSubs") === "0" ? "off" : "panel";   // (ancien réglage : sous-titres masqués)
+    return v === "panel" && isMobile() ? "subs" : v;                                          // pas la place sur un téléphone
+  };
+  const on = () => mode() !== "off";
   const offKey = (t) => `sona.clipLyrOffset.${trackKey(t)}`;
   const offset = (t) => Number(store.get(offKey(t))) || 0;
   const cur = () => state.queue[state.index];
-  const usable = () => !!state.lyrics?.synced && state.lyrics.lines.length > 0;
+  const usable = () => !!state.lyrics?.lines?.length;
   const layout = () => state.npOpen && npClip.layout();
+  /** Les vraies paroles sont affichées par-dessus le clip. */
+  const panel = () => layout() && mode() === "panel" && usable();
+  /** Décalage du clip, à ajouter à l'horloge des paroles quand elles sont affichées par-dessus (voir lyricsClock). */
+  const panelOffset = (t) => (panel() ? offset(t) : 0);
   let el = null, timer = 0, shown = "";
 
   const host = () => { const np = $("#np"); return np?.classList.contains("mobile") ? $(".np-clip", np) : np; };
@@ -177,7 +189,7 @@ const npSubs = (() => {
     if (!box || !t) return;
     const ly = state.lyrics;
     let line = null, i = -1;
-    if (layout() && on() && usable() && !document.hidden) {
+    if (layout() && mode() === "subs" && state.lyrics?.synced && !document.hidden) {
       const now = lyricsClock() - lyricsOffset(t) + offset(t);
       i = lyricsActiveIndex(ly.lines, now);
       const l = ly.lines[i];
@@ -197,7 +209,7 @@ const npSubs = (() => {
 
   /** Boucle légère (7 fois par seconde) : seulement devant un clip qui joue, onglet visible. */
   function run() {
-    const want = layout() && on() && usable() && !audio.paused && !document.hidden;
+    const want = layout() && mode() === "subs" && state.lyrics?.synced && !audio.paused && !document.hidden;
     if (want && !timer) timer = setInterval(paint, 140);
     else if (!want && timer) { clearInterval(timer); timer = 0; }
     paint();
@@ -210,15 +222,31 @@ const npSubs = (() => {
       b.classList.toggle("on", on());
       b.setAttribute("aria-pressed", String(on()));
     });
+    const np = $("#np");
+    const was = np?.classList.contains("np-clip-lyr");
+    np?.classList.toggle("np-clip-lyr", panel());
+    // Les paroles apparaissent par-dessus le clip (ou en repartent) : on les dessine / on rend la colonne à l'onglet courant.
+    if (panel() && !$("#np-right #lyr")) renderLyrics();
+    else if (panel() && !was) syncLyrics(true);
   }
 
   const sync = () => { buttons(); run(); };
   const refresh = () => { shown = "\u0000"; sync(); };
 
-  function toggle(force) {
-    store.set("sona.clipSubs", (typeof force === "boolean" ? force : !on()) ? null : "0");
-    toast(on() ? "Sous-titres : activés" : "Sous-titres : masqués");
+  const MODE_TEXT = { panel: "Paroles : affichées à côté du clip", subs: "Paroles : une ligne en sous-titre", off: "Paroles : masquées" };
+
+  function setMode(m) {
+    if (!MODES.includes(m)) return;
+    store.set("sona.clipLyr", m === "panel" ? null : m);
+    store.set("sona.clipSubs", null);
+    toast(MODE_TEXT[mode()]);
     refresh();
+  }
+
+  /** Touche T et bouton : paroles → sous-titre → masquées → paroles (sans la première sur téléphone). */
+  function toggle() {
+    const order = isMobile() ? ["subs", "off"] : MODES;
+    setMode(order[(order.indexOf(mode()) + 1) % order.length]);
   }
 
   function shift(delta) {
@@ -226,6 +254,8 @@ const npSubs = (() => {
     if (!t) return 0;
     const v = delta === 0 ? 0 : Math.round(Math.max(-60, Math.min(60, offset(t) + delta)) * 10) / 10;
     store.set(offKey(t), v ? String(v) : null);
+    const label = $("#np-right #lyr-val");   // le réglage « ± » de la colonne des paroles sur le clip
+    if (label && panel()) label.textContent = offsetText(v);
     refresh();
     return v;
   }
@@ -238,8 +268,9 @@ const npSubs = (() => {
     document.addEventListener("visibilitychange", run);
   }
 
-  return { sync: () => { bind(); sync(); }, refresh, toggle, shift, on, offset, usable, layout, STEP,
-    menu: (t) => (layout() && usable() && sameTrack(t, cur()) ? [{ icon: icons.quote, label: "Sous-titres du clip", sub: on() ? "Affichés · décalage, langue" : "Masqués", run: () => lyricsSheet() }] : []) };
+  const MODE_LABEL = { panel: "Paroles à côté du clip", subs: "Une ligne en sous-titre", off: "Masquées" };
+  return { sync: () => { bind(); sync(); }, refresh, toggle, setMode, mode, shift, on, offset, panelOffset, panel, usable, layout, STEP, MODE_LABEL,
+    menu: (t) => (layout() && usable() && sameTrack(t, cur()) ? [{ icon: icons.quote, label: "Paroles du clip", sub: `${MODE_LABEL[mode()]} · décalage, langue`, run: () => lyricsSheet() }] : []) };
 })();
 
 // ── Feuille « Paroles : affichage » ───────────────────────────────────────────────────────────────────
@@ -251,15 +282,16 @@ function lyricsSheet() {
   if (!t || !ly?.lines?.length) { toast("Pas de paroles pour ce titre"); return; }
   const roman = Romanize.applies(ly.lines), trad = lyricsAlt.canTranslate();
   const clip = npSubs.layout() && npSubs.usable();
+  const clipModes = (isMobile() ? ["subs", "off"] : ["panel", "subs", "off"]);
   const modes = [["", "Originales"], roman && ["roman", "Romanisées"], trad && ["trad", "Traduites"]].filter(Boolean);
   const wrap = openSheet(`<h2 class="sheet-title">Paroles</h2>
     <h3 class="set-head">Affichage</h3>
     <div class="chips" data-modes>${modes.map(([m, label]) => `<button class="chip ${lyricsAlt.mode() === m ? "on" : ""}" data-mode="${m}">${label}</button>`).join("")}</div>
     <p class="muted small-note">${trad ? "La traduction est faite par ton navigateur, sur l'appareil : les paroles ne sont envoyées nulle part." : "Traduction : disponible dans les navigateurs récents qui traduisent sur l'appareil (Chrome, Edge)."}${roman ? "" : " La romanisation s'applique aux paroles en hangul, cyrillique ou kana."}</p>
-    ${clip ? `<h3 class="set-head">Sous-titres du clip</h3>
-      <div class="chips" data-subs><button class="chip ${npSubs.on() ? "on" : ""}" data-subs-on="1">Affichés</button><button class="chip ${npSubs.on() ? "" : "on"}" data-subs-on="0">Masqués</button></div>
+    ${clip ? `<h3 class="set-head">Paroles pendant le clip</h3>
+      <div class="chips" data-subs>${clipModes.map((m) => `<button class="chip ${npSubs.mode() === m ? "on" : ""}" data-lmode="${m}">${npSubs.MODE_LABEL[m]}</button>`).join("")}</div>
       <p class="muted small-note">Les paroles suivent le titre, le clip peut avoir une intro : cale-les ici (gardé pour ce titre).</p>
-      <div class="chips" data-shift><button class="chip" data-shift="-1" aria-label="Retarder les sous-titres">− 0,5 s</button><span class="chip on" id="subs-val" aria-live="polite">${offsetText(npSubs.offset(t))}</span><button class="chip" data-shift="1" aria-label="Avancer les sous-titres">+ 0,5 s</button><button class="chip" data-shift="0">À zéro</button></div>` : ""}
+      <div class="chips" data-shift><button class="chip" data-shift="-1" aria-label="Retarder les paroles">− 0,5 s</button><span class="chip on" id="subs-val" aria-live="polite">${offsetText(npSubs.offset(t))}</span><button class="chip" data-shift="1" aria-label="Avancer les paroles">+ 0,5 s</button><button class="chip" data-shift="0">À zéro</button></div>` : ""}
     <h3 class="set-head">Partager</h3>
     <div class="chips"><button class="chip" data-share-card>Carte d'un extrait…</button></div>`);
   wrap.addEventListener("click", (e) => {
@@ -269,8 +301,8 @@ function lyricsSheet() {
       $$("[data-mode]", wrap).forEach((b) => b.classList.toggle("on", b === m));
       return;
     }
-    const s = e.target.closest("[data-subs-on]");
-    if (s) { npSubs.toggle(s.dataset.subsOn === "1"); $$("[data-subs-on]", wrap).forEach((b) => b.classList.toggle("on", b === s)); return; }
+    const s = e.target.closest("[data-lmode]");
+    if (s) { npSubs.setMode(s.dataset.lmode); $$("[data-lmode]", wrap).forEach((b) => b.classList.toggle("on", b === s)); return; }
     const d = e.target.closest("[data-shift]");
     if (d && d.dataset.shift !== undefined && d.tagName === "BUTTON") {
       const v = npSubs.shift(+d.dataset.shift * npSubs.STEP);

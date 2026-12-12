@@ -53,3 +53,17 @@
 .sheet .chips[data-modes], .sheet .chips[data-subs], .sheet .chips[data-shift] { flex-wrap: wrap; margin-top: 8px; margin-bottom: 4px; }
 .sheet .chips[data-shift] .chip { white-space: nowrap; }
 .sheet .chips + .small-note { margin: 6px 0 4px; }
+
+/* Paroles pendant le clip (ordinateur) : les vraies paroles, mot à mot, à droite de l'image — la colonne de l'onglet « Paroles »
+   passe par-dessus le clip, sur un dégradé sombre pour rester lisible quelle que soit la scène. */
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right {
+  display: block; position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: min(46vw, 760px); height: auto;
+  background: linear-gradient(to left, rgba(0, 0, 0, .8), rgba(0, 0, 0, .55) 55%, transparent);
+}
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics { padding-right: clamp(24px, 4vw, 64px); padding-top: 30vh; padding-bottom: 38vh; }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p { text-shadow: 0 2px 18px rgba(0, 0, 0, .7), 0 0 3px rgba(0, 0, 0, .5); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p:not(.on) { color: rgba(255, 255, 255, .58); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics.plain p { color: rgba(255, 255, 255, .9); }
+/* Les commandes (titre, barre, boutons) restent à gauche, sous l'image : elles ne passent pas sous les paroles. */
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-right: 0; justify-items: start; }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-left { width: min(100% - 4vw, calc(100vw - min(46vw, 760px) - 8vw), 760px); margin: 0; }

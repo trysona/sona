@@ -154,7 +154,7 @@ await page.waitForSelector("#player-settings", { timeout: 6000 });
 check(await page.$eval('[data-player="ambient"]', (i) => !i.checked), "réglages : l'ambiance coupée est reflétée");
 check(await page.$eval('[data-player-q="480"]', (b) => b.classList.contains("on")), "réglages : la qualité 480p est celle choisie");
 await page.click('label:has([data-player="subs"])');
-check(await page.evaluate(() => store.get("sona.clipSubs") === "0"), "réglages : sous-titres coupés");
+check(await page.evaluate(() => npSubs.mode() === "off"), "réglages : paroles sur le clip coupées");
 await page.click('[data-player-fit="cover"]');
 check(await page.evaluate(() => store.get("sona.clipFit") === "cover"), "réglages : format de l'image");
 await page.click('[data-player-q="720"]');

@@ -133,14 +133,15 @@ check(await page.$$eval(".lyr-pick-row.on", (r) => r.length) <= 6, "carte : six 
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
 
-// 4. Sous-titres sur le clip
-await page.evaluate(() => { store.set("sona.lyrAlt", null); store.set("sona.clip", "1"); });
+// 4. Sous-titres sur le clip (le mode « une ligne » ; les vraies paroles à côté du clip sont plus bas, 4 bis)
+await page.evaluate(() => { store.set("sona.lyrAlt", null); store.set("sona.clip", "1"); store.set("sona.clipLyr", "subs"); });
 await page.evaluate(() => npClip.toggle(false));
 await page.waitForSelector(".np-clip.live", { timeout: 10000 });
 const subs = () => page.evaluate(() => { const s = document.querySelector(".np-subs"); return s && !s.hidden ? s.textContent : null; });
 await page.evaluate(() => { audio.currentTime = 4.5; audio.play(); });
 check(await page.waitForFunction(() => document.querySelector(".np-subs b")?.textContent === "안녕하세요", null, { timeout: 3000 }).then(() => true, () => false), "clip : la ligne en cours s'affiche en sous-titre");
-check(await page.$eval('[data-np="subs"]', (b) => !b.hidden && b.getAttribute("aria-pressed") === "true"), "clip : bouton « Sous-titres » présent et enfoncé");
+check(await page.$eval('[data-np="subs"]', (b) => !b.hidden && b.getAttribute("aria-pressed") === "true"), "clip : bouton « Paroles du clip » présent et enfoncé");
+check(await page.evaluate(() => !document.querySelector("#np").classList.contains("np-clip-lyr")), "clip : en mode « une ligne », la colonne des paroles n'est pas affichée");
 await page.evaluate(() => { audio.currentTime = 7.5; });
 check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden, null, { timeout: 3000 }).then(() => true, () => false), "clip : une pause instrumentale n'affiche rien");
 await page.evaluate(() => { audio.currentTime = 20; });
@@ -157,18 +158,55 @@ await page.evaluate(() => lyricsAlt.set(""));
 // touche T
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("t");
-check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden && store.get("sona.clipSubs") === "0", null, { timeout: 2000 }).then(() => true, () => false), "clip : T masque les sous-titres");
+check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden && store.get("sona.clipLyr") === "off", null, { timeout: 2000 }).then(() => true, () => false), "clip : T masque les paroles");
 check(await page.$eval('[data-np="subs"]', (b) => b.getAttribute("aria-pressed") === "false"), "clip : le bouton n'est plus enfoncé");
-await page.keyboard.press("t");
-check(await page.waitForFunction(() => !!document.querySelector(".np-subs b"), null, { timeout: 2000 }).then(() => true, () => false), "clip : T les ramène");
+await page.keyboard.press("t");   // masquées → les vraies paroles à côté du clip
+check(await page.waitForFunction(() => document.querySelector("#np").classList.contains("np-clip-lyr") && store.get("sona.clipLyr") === null, null, { timeout: 2000 }).then(() => true, () => false), "clip : T affiche les paroles à côté de l'image");
+await page.keyboard.press("t");   // … puis la ligne de sous-titre
+check(await page.waitForFunction(() => !!document.querySelector(".np-subs b") && !document.querySelector("#np").classList.contains("np-clip-lyr"), null, { timeout: 2000 }).then(() => true, () => false), "clip : T revient à la ligne de sous-titre");
 // interface cachée : les sous-titres descendent
 const low = await page.evaluate(() => { document.querySelector("#np").classList.add("np-idle"); return new Promise((r) => setTimeout(() => r(parseFloat(getComputedStyle(document.querySelector(".np-subs")).bottom)), 700)); });
 const high = await page.evaluate(() => { document.querySelector("#np").classList.remove("np-idle"); return new Promise((r) => setTimeout(() => r(parseFloat(getComputedStyle(document.querySelector(".np-subs")).bottom)), 700)); });
 check(low < high, `clip : les sous-titres descendent quand l'interface se cache (${Math.round(low)} < ${Math.round(high)} px)`);
-// sans clip (retour au morceau) : plus de sous-titres ni de bouton
+// 4 bis. Les vraies paroles pendant le clip (par défaut sur ordinateur) : la colonne de l'onglet « Paroles », mot à mot, par-dessus l'image
+await page.evaluate(() => { npSubs.setMode("panel"); audio.currentTime = 4.5; audio.play(); });
+await page.waitForSelector("#np.np-clip-lyr #np-right #lyr p", { timeout: 4000 });
+const panel = await page.evaluate(() => {
+  const r = document.querySelector("#np-right").getBoundingClientRect(), left = document.querySelector(".np-left").getBoundingClientRect();
+  return { display: getComputedStyle(document.querySelector("#np-right")).display, w: r.width, left: r.left, h: r.height, leftEdge: left.right, subsHidden: document.querySelector(".np-subs")?.hidden ?? true };
+});
+check(panel.display === "block" && panel.w > 400 && panel.h > 600, `paroles du clip : la colonne est affichée (${Math.round(panel.w)}×${Math.round(panel.h)} px)`);
+check(panel.leftEdge <= panel.left + 1, "paroles du clip : les commandes restent à gauche, sans passer sous les paroles");
+check(panel.subsHidden, "paroles du clip : pas de ligne de sous-titre en plus");
+check(await page.waitForFunction(() => document.querySelector("#np-right #lyr p.on")?.textContent.includes("안녕하세요"), null, { timeout: 3000 }).then(() => true, () => false), "paroles du clip : la ligne chantée est en surbrillance");
+check(await page.$eval("#np-right #lyr p.on", (p) => !!p.querySelector(".w") || p.textContent.length > 0), "paroles du clip : lignes mot à mot comme dans l'onglet Paroles");
+check(await page.$$eval("#np-right #lyr p", (ps) => ps.length === 5), "paroles du clip : toutes les lignes, pauses comprises");
+// décalage propre au clip : +2 s → à 2,2 s on est déjà sur la ligne de 4 s ; le décalage du titre ne bouge pas
+await page.evaluate(() => { audio.currentTime = 2.2; npSubs.shift(2); });
+check(await page.waitForFunction(() => document.querySelector("#np-right #lyr p.on")?.textContent.includes("안녕하세요"), null, { timeout: 3000 }).then(() => true, () => false), "paroles du clip : le décalage du clip avance les paroles");
+check(await page.evaluate(() => lyricsOffset(state.queue[0]) === 0 && document.querySelector("#lyr-val")?.textContent.includes("2,0")), "paroles du clip : ± règle le décalage du clip, pas celui du titre");
+await page.click('[data-lyr-off="0.1"]');
+check(await page.evaluate(() => store.get("sona.clipLyrOffset.deezer:1") === "2.1" && lyricsOffset(state.queue[0]) === 0), "paroles du clip : le bouton + de la colonne règle le clip");
+await page.evaluate(() => npSubs.shift(0));
+// toucher une ligne y emmène le son
+await page.evaluate(() => { audio.currentTime = 1.5; });
+await page.click('#np-right #lyr p[data-l="3"]');
+check(await page.waitForFunction(() => audio.currentTime > 7.5 && audio.currentTime < 9, null, { timeout: 2000 }).then(() => true, () => false), "paroles du clip : toucher une ligne y emmène le clip");
+if (process.env.SHOT_DIR) await page.waitForTimeout(1500);   // (capture d'essai : le défilement doit être fini)
+await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/paroles-clip.png` : undefined });
+// la feuille propose les trois façons
+await page.click('#np-right [data-lyr-more]');
+await page.waitForSelector(".sheet-wrap.open [data-lmode]", { timeout: 3000 });
+check(await page.$$eval(".sheet-wrap.open [data-lmode]", (b) => b.map((x) => x.dataset.lmode).join()) === "panel,subs,off", "feuille : paroles à côté / une ligne / masquées");
+await page.evaluate(() => [...document.querySelectorAll(".sheet-wrap.open [data-lmode]")].find((b) => b.dataset.lmode === "subs").click());
+check(await page.waitForFunction(() => !document.querySelector("#np").classList.contains("np-clip-lyr") && store.get("sona.clipLyr") === "subs", null, { timeout: 2000 }).then(() => true, () => false), "feuille : choisir « une ligne » retire la colonne");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
+// sans clip (retour au morceau) : plus de paroles du clip ni de bouton
 await page.evaluate(() => npClip.toggle(false));
 await page.waitForFunction(() => state.npTab !== "clip", null, { timeout: 3000 });
 check(await page.evaluate(() => (document.querySelector(".np-subs")?.hidden ?? true) && document.querySelector('[data-np="subs"]').hidden), "morceau : ni sous-titres ni bouton");
+check(await page.evaluate(() => !document.querySelector("#np").classList.contains("np-clip-lyr")), "morceau : la colonne des paroles reprend sa place habituelle");
 
 // 5. Recherche manuelle
 await page.evaluate(() => { playAt(1); openNowPlaying("lyrics"); });

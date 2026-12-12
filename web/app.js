@@ -3385,6 +3385,8 @@ const drawerMode = () => !!desktop && !isMobile();
 /** Où s'affichent paroles et file : le lecteur plein écran, sinon le tiroir. */
 const panelBox = () => (state.npOpen ? $("#np-right") : state.drawer ? $("#drawer-body") : null);
 const panelTab = () => (state.npOpen ? state.npTab : state.drawer || null);
+/** Les paroles sont à l'écran : dans leur onglet, ou par-dessus le clip (ordinateur, voir npSubs.panel). */
+const lyricsShown = () => panelTab() === "lyrics" || (state.npOpen && state.npTab === "clip" && npSubs.panel());
 
 function toggleDrawer(tab) {
   state.drawer = !tab || state.drawer === tab ? null : tab;
@@ -4109,7 +4111,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="subs" title="Sous-titres du clip (T)" aria-label="Sous-titres du clip" aria-pressed="true" hidden>${icons.captions}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="subs" title="Paroles du clip (T)" aria-label="Paroles du clip" aria-pressed="true" hidden>${icons.captions}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4137,7 +4139,7 @@ function renderNowPlayingView() {
   slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
-  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else if (state.npTab !== "clip") renderLyrics(); }
+  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else if (state.npTab !== "clip" || npSubs.panel()) renderLyrics(); }
   renderSing();
   renderMoments();
   updateProgress();
@@ -4578,7 +4580,7 @@ function applyLyrics(lyrics) {
     approximate: !!lyrics?.approximate,
   };
   state.lastLyric = -1;
-  if (panelTab() === "lyrics") renderLyrics();
+  if (lyricsShown()) renderLyrics();
   npSubs.sync();
 }
 
@@ -4680,12 +4682,13 @@ function setLyricsOffset(t, value) {
   const v = Math.round(Math.max(-10, Math.min(10, value)) * 10) / 10;
   store.set(`sona.lyrOffset.${trackKey(t)}`, v ? String(v) : null);
 }
+const shownOffset = (t) => (npSubs.panel() ? npSubs.offset(t) : lyricsOffset(t));
 const offsetLabel = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1).replace(".", ",")} s`;
 
 function renderLyrics() {
   const box = panelBox();
-  // Seulement dans l'onglet « Paroles » : jamais par-dessus les crédits ou la file.
-  if (!box || panelTab() !== "lyrics") return;
+  // Seulement dans l'onglet « Paroles » (ou par-dessus le clip) : jamais par-dessus les crédits ou la file.
+  if (!box || !lyricsShown()) return;
   const ly = state.lyrics;
   if (!ly) { box.innerHTML = `<div class="lyrics"><p class="none">Chargement des paroles…</p></div>`; return; }
   const cur = state.queue[state.index];
@@ -4697,7 +4700,7 @@ function renderLyrics() {
   }
   const tools = cur ? `<div class="lyr-tools">${ly.synced ? `<span class="lyr-off" title="Paroles décalées ? Avance ou retarde-les">
       <button data-lyr-off="-0.1" aria-label="Retarder les paroles">−</button>
-      <span class="lyr-val" id="lyr-val">${offsetLabel(lyricsOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></span>` : ""}
+      <span class="lyr-val" id="lyr-val">${offsetLabel(shownOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></span>` : ""}
       <button data-lyr-more title="Traduction, romanisation, partage" aria-label="Affichage des paroles et partage">${icons.more}</button></div>` : "";
   // Ligne en cours remplie mot par mot (un <span> par mot) ; pause
   // instrumentale (ligne vide) : trois points qui s'allument.
@@ -4743,9 +4746,10 @@ function renderLyrics() {
     // restant appuyé.
     $$("[data-lyr-off]", box).forEach((b) => {
       const step = () => {
-        setLyricsOffset(cur, lyricsOffset(cur) + Number(b.dataset.lyrOff));
+        // Par-dessus un clip, c'est le décalage du clip (il a parfois une intro) qui bouge : le titre, lui, ne change pas.
+        if (npSubs.panel()) npSubs.shift(Number(b.dataset.lyrOff)); else setLyricsOffset(cur, lyricsOffset(cur) + Number(b.dataset.lyrOff));
         const val = $("#lyr-val", box);
-        if (val) val.textContent = offsetLabel(lyricsOffset(cur));
+        if (val) val.textContent = offsetLabel(shownOffset(cur));
         syncLyrics(true);
       };
       let timer = 0, repeat = 0;
@@ -4799,7 +4803,7 @@ function lyricsClock() {
   if (frozen || Math.abs(raw - s.est - dt * rate) > 0.4) s.est = raw;
   else s.est += dt * rate + (raw - s.est - dt * rate) * 0.25;
   const cur = state.queue[state.index];
-  s.val = s.est + LYRICS_LEAD + lyricsLatency() + (cur ? lyricsOffset(cur) : 0);
+  s.val = s.est + LYRICS_LEAD + lyricsLatency() + (cur ? lyricsOffset(cur) + npSubs.panelOffset(cur) : 0);
   return s.val;
 }
 
@@ -4879,7 +4883,7 @@ function lyricsActiveIndex(lines, now) {
 function lyricsFrame() {
   lyricsRaf = 0;
   const ly = state.lyrics;
-  if (panelTab() !== "lyrics" || !ly?.synced || audio.paused) return;
+  if (!lyricsShown() || !ly?.synced || audio.paused) return;
   const box = panelBox()?.querySelector("#lyr");
   if (!box) return;
   lyricsRaf = requestAnimationFrame(lyricsFrame);
@@ -4929,7 +4933,7 @@ function lyricsFrame() {
 // `smooth` : recentrage animé même quand `force` (reprise après un défilement
 // libre de l'utilisateur).
 function syncLyrics(force, smooth) {
-  if (panelTab() !== "lyrics" || !state.lyrics?.synced) return;
+  if (!lyricsShown() || !state.lyrics?.synced) return;
   if (!lyricsRaf && !audio.paused) lyricsRaf = requestAnimationFrame(lyricsFrame);
   const lines = state.lyrics.lines;
   const active = lyricsActiveIndex(lines, lyricsClock());
@@ -7933,18 +7937,18 @@ async function viewPlaybackSettings(hub = false) {
 }
 
 // ── Réglages du lecteur plein écran (gardés sur cet appareil) ──────────────
-const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
+const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipLyr", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
 function playerSettingsHtml() {
   const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
   const fit = npClip.fit(), q = npClip.quality();
   const row = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><input type="checkbox" data-player="${key}" ${on ? "checked" : ""}><i></i></label>`;
   return `<h3 class="set-head">Lecteur plein écran</h3><div class="set-group" id="player-settings">
     ${row("clip", "Clip d'office", "Quand un titre a un clip, il se lance à la place de la pochette.", store.get("sona.clip") === "1")}
-    ${row("subs", "Sous-titres sur le clip", "La ligne chantée s'affiche sur l'image (touche T).", store.get("sona.clipSubs") !== "0")}
+    ${row("subs", "Paroles sur le clip", "Les paroles s'affichent à côté de l'image, mot à mot (une ligne en sous-titre sur téléphone). Touche T pour changer de façon.", npSubs.on())}
     ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
     ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
     <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
-    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>Automatique : la plus haute, 480p en économiseur de données.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>Automatique : la plus haute (jusqu'à la 4K sur ordinateur), 480p en économiseur de données. Au-delà de 1080p, le clip est en VP9.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
   </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
 }
 
@@ -7961,7 +7965,7 @@ function bindPlayerSettings() {
     const on = input.checked;
     const key = input.dataset.player;
     if (key === "clip") store.set("sona.clip", on ? "1" : null);
-    else if (key === "subs") store.set("sona.clipSubs", on ? null : "0");
+    else if (key === "subs") { store.set("sona.clipSubs", null); store.set("sona.clipLyr", on ? null : "off"); }
     else if (key === "ambient") store.set("sona.ambient", on ? null : "0");
     else if (key === "cinema") store.set("sona.npCinema", on ? null : "0");
     apply();
