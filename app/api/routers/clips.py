@@ -131,6 +131,7 @@ async def get_clip(
     row = await _ensure_clip(deps, source, source_id)
     if row is not None:
         _prepare(deps, source, source_id, row["video_id"], _height(h))
+        _recall_mix(deps, source, source_id, row["video_id"])
     return _info(source, source_id, row)
 
 
@@ -145,6 +146,25 @@ def _mix_paths(deps: ApiDeps, source: str, source_id: str, video_id: str) -> tup
     return deps.settings.clips_cache_dir / f"{stem}.m4a", deps.settings.clips_cache_dir / f"{stem}.json"
 
 
+def _recall_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> bool:
+    """Reprend le mélange déjà fabriqué (ou le constat qu'il n'y en a pas) s'il est sur le disque : le clip démarre alors
+    directement avec le son de Sona, même après un redémarrage du serveur."""
+    audio, sidecar = _mix_paths(deps, source, source_id, video_id)
+    try:
+        saved = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if saved.get("v") != clip_mix.VERSION:
+        return False  # fabriqué avec une ancienne version du calcul : à refaire
+    if saved.get("none"):
+        _mixes[(source, source_id)] = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
+    elif audio.is_file():
+        _mixes[(source, source_id)] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "runs": saved.get("runs", []), "path": str(audio)}
+    else:
+        return False
+    return True
+
+
 def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> None:
     """Lance (une fois) la recherche du morceau dans le son du clip et la fabrication du son mélangé ; relit le résultat
     déjà fabriqué s'il est sur le disque."""
@@ -153,20 +173,9 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
     if known is not None and known["video_id"] == video_id and (known["state"] != "pending" or key in _mix_tasks):
         if known["state"] != "none" or time.monotonic() < known.get("retry", float("inf")):
             return
+    if _recall_mix(deps, source, source_id, video_id):
+        return
     audio, sidecar = _mix_paths(deps, source, source_id, video_id)
-    if sidecar.is_file():
-        try:
-            saved = json.loads(sidecar.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            saved = None
-        if saved is not None and saved.get("v") != clip_mix.VERSION:
-            saved = None  # fabriqué avec une ancienne version du calcul : on le refait
-        if saved is not None and saved.get("none"):
-            _mixes[key] = {"video_id": video_id, "state": "none"}
-            return
-        if saved is not None and audio.is_file():
-            _mixes[key] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "runs": saved.get("runs", []), "path": str(audio)}
-            return
     _mixes[key] = {"video_id": video_id, "state": "pending"}
 
     async def build() -> None:

@@ -818,3 +818,14 @@ def test_a_mix_made_by_an_older_calculation_is_made_again(monkeypatch, tmp_path)
         assert calls == [1]
     finally:
         clips_router.reset()
+
+
+def test_an_already_made_mix_is_used_from_the_first_second(client, monkeypatch, tmp_path):
+    """Après un redémarrage du serveur, la fiche du clip annonce tout de suite le son mélangé gardé sur le disque."""
+    found_clip(monkeypatch, video_id="vid12345678")
+    audio, sidecar = tmp_path / "mix.m4a", tmp_path / "mix.json"
+    audio.write_bytes(b"son")
+    sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "shift": 7.5, "runs": [[7.5, 200]]}), encoding="utf-8")
+    monkeypatch.setattr(clips_router, "_mix_paths", lambda *args: (audio, sidecar))
+    info = client.get("/tracks/deezer/52/clip", headers=AUTH).json()
+    assert info["mix"] == "ready" and info["audio_path"] == "/stream/deezer/52/clip-mix"
