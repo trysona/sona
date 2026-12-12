@@ -426,9 +426,19 @@ l'horloge de l'audio (les deux viennent du même clip) : saut quand elle s'écar
 vitesse (±12 % au plus) sinon, pause avec l'audio. Si l'image ne charge pas, le son continue ; si c'est le son qui ne
 charge pas, le morceau reprend. Le clip ne se lance que sur l'appareil qui joue (pas en télécommande ni en écoute en groupe).
 
+**Image qui tarde ou qui se fige.** L'appli surveille l'image : si le son du clip joue depuis 7 s sans que l'image soit
+arrivée, elle la redemande ; si l'image s'arrête alors que le son avance (plus d'avancée pendant 2,5 s), elle saute à la
+position du son, puis redemande la vidéo si ça ne suffit pas. Au bout de 5 redemandes elle abandonne l'image (le son
+continue, avec un message). Plus besoin de passer au titre suivant et de revenir.
+
+**Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).
+
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
-- `GET /tracks/{source}/{id}/clip` : le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…). La
+- `GET /tracks/{source}/{id}/clip?h=1080` : le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
+  Dès qu'un
+  clip est connu, le serveur **prépare l'image et le son en tâche de fond** à la hauteur `h` (extraction `yt-dlp`, ou
+  téléchargement quand le relais direct est en échec) : quand l'app demande l'image, elle est prête. La
   première fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un
   remix, une reprise, une vidéo de paroles ni une copie de fan. Un clip plus court que l'album est accepté jusqu'à la
   moitié du morceau (le clip est souvent monté sur la version single). « Aucun clip » est une réponse normale (retentée au
@@ -443,8 +453,8 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
 - **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
   alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
-  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), une fois pour toutes (un téléchargement à
-  la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
+  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), **en 720p au plus** (le 1080p mettait des
+  dizaines de secondes à arriver), une fois pour toutes (un téléchargement à la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
   en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
   pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).
 - Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**

@@ -51,8 +51,11 @@ from app.services.ytdlp_runtime import with_js_runtimes
 logger = logging.getLogger(__name__)
 
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
-# personne, les exclus et la musique locale n'ont pas de clip à retrouver).
+# personne, les exclus et la musique locale n'ont pas de clip, voulu).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
+# Le téléchargement de repli (quand YouTube refuse le relais direct) pèse vite des dizaines de Mo en 1080p : l'image
+# attendue des dizaines de secondes ne s'affichait jamais. 720p : deux fois plus léger, et lisible partout.
+FALLBACK_HEIGHT = 720
 
 # Hauteurs proposées ; 1080p par défaut, le maximum lisible partout (YouTube ne sert
 # du H.264 que jusqu'à là). Le serveur relaie toute la vidéo : compter 15 à 30 Mo par

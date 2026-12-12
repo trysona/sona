@@ -53,7 +53,10 @@ const infos = {
   "4": () => clip(4),   // image introuvable : le son du clip continue
   "5": () => clip(5),   // son introuvable : le morceau reprend
   "6": () => clip(6),   // clip vertical (9:16)
+  "7": () => clip(7),   // la première demande d'image ne reçoit jamais de réponse
+  "8": () => clip(8),   // l'image se fige en cours de route
 };
+let hungVideo7 = false;
 
 const errors = [];
 const lines = [];
@@ -85,6 +88,7 @@ const handler = async (route) => {
   if (video) {
     calls.push(`GET video ${video[1]}`);
     if (video[1] === "4") return route.fulfill({ status: 404, body: "" });
+    if (video[1] === "7" && !hungVideo7) { hungVideo7 = true; return; }   // requête perdue : sans réponse, jamais
     return ranged(route, video[1] === "6" ? clipVertical : clipFile, "video/webm");
   }
   const sound = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip-audio$/);
@@ -365,6 +369,36 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
 await page.evaluate(() => npClip.setQuality(0));
 check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith("&h=1080"), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au 1080p");
+
+// 11 quater. fichiers de la personne (envois, exclus, CD…) : pas de clip, la demande ne part même pas
+const ownAsked = [];
+await page.route(/\/tracks\/upload\/u1\/clip/, (route) => { ownAsked.push(route.request().url()); return route.fulfill({ json: { available: true, video_id: "own", title: "x", channel: "x", kind: "clip", duration_seconds: 14, video_path: "/stream/upload/u1/clip.mp4", audio_path: "/stream/upload/u1/clip-audio" } }); });
+await page.evaluate(() => playList([{ source: "upload", source_id: "u1", title: "Prohibé", artist: "PNL", album: null, year: null, duration_seconds: 200, cover_url: null, artists: [] }], 0, "Essai"));
+check(await page.waitForFunction(() => audio.src.includes("/stream/upload/u1?token="), null, { timeout: 6000 }).then(() => true, () => false), "fichier perso : le fichier joue tel quel");
+await page.waitForTimeout(600);
+check(ownAsked.length === 0 && !(await page.$('#np [data-np="clip"]:not([hidden])')), "fichier perso : aucun clip demandé, pas de bouton Clip");
+
+// 11 quinquies. l'image n'arrive pas (requête sans réponse) alors que le son joue : l'appli la redemande d'elle-même
+await page.evaluate(() => playList([{ source: "deezer", source_id: "7", title: "Titre 7", artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null, artists: [] }], 0, "Essai"));
+check(await onSound(7), "image perdue : le son du clip joue d'abord");
+await page.waitForSelector(".np-clip.live", { timeout: 15000 });
+check(calls.filter((c) => c === "GET video 7").length >= 2, "image perdue : la vidéo est redemandée sans rien faire");
+check(await page.waitForFunction(() => Math.abs(document.querySelector(".np-clip video").currentTime - audio.currentTime) < 1.5, null, { timeout: 4000 }).then(() => true, () => false), "image perdue : l'image se cale ensuite sur le son");
+
+// 11 sexies. l'image se fige alors que le son continue : saut, puis nouvelle requête
+await page.evaluate(() => playList([{ source: "deezer", source_id: "8", title: "Titre 8", artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null, artists: [] }], 0, "Essai"));
+await page.waitForSelector(".np-clip.live", { timeout: 10000 });
+await page.waitForFunction(() => document.querySelector(".np-clip video").currentTime > 0.5, null, { timeout: 4000 });
+const videos8 = calls.filter((c) => c === "GET video 8").length;
+await page.evaluate(() => {
+  const v = document.querySelector(".np-clip video");
+  const frozenAt = v.currentTime;
+  Object.defineProperty(v, "currentTime", { configurable: true, get: () => frozenAt, set: () => {} });   // l'image ne bouge plus, le son si
+  v.addEventListener("emptied", () => { delete v.currentTime; window.__unfrozen = true; }, { once: true });
+});
+check(await page.waitForFunction(() => window.__unfrozen === true, null, { timeout: 9000 }).then(() => true, () => false), "image figée : l'appli recharge la vidéo");
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return v.readyState >= 2 && Math.abs(v.currentTime - audio.currentTime) < 1.5; }, null, { timeout: 6000 }).then(() => true, () => false), "image figée : l'image repart à la position du son");
+check(calls.filter((c) => c === "GET video 8").length > videos8 && !(await page.evaluate(() => audio.paused)), "image figée : une nouvelle requête, et le son n'a pas été coupé");
 
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
