@@ -411,7 +411,7 @@ Détails, sécurité de la télécommande et développement :
 
 Le lecteur web (navigateur, appli installée, app Windows) lit le **clip officiel** du titre en cours : bouton
 « Clip » en haut à droite (sur téléphone, dans la barre du bas), touche `K`, ou « Voir le clip » dans le menu ⋯ du
-titre. **Choisir le clip, c'est lire le clip** : son image (jusqu'à 1080p) et **son propre son** (la meilleure piste
+titre. **Choisir le clip, c'est lire le clip** : son image (jusqu'à la 4K) et **son propre son** (la meilleure piste
 disponible) prennent la place du fichier du morceau. Il n'y a rien à caler. En contrepartie, ce qui tient au fichier du
 morceau (FLAC, paroles synchronisées, karaoké) ne s'applique pas pendant le clip ; « Quitter le clip » (`K` à nouveau)
 reprend le morceau depuis son début.
@@ -446,15 +446,17 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯). Si un clip est trouvé mais que son son ne vient pas, le menu devient « Clip illisible : pourquoi ? » et donne le code HTTP et le message du serveur.
   Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
 - `GET /stream/{source}/{id}/clip.mp4?h=1080` : le relais de l'image (MP4 H.264 sans piste son, `Range` compris, jeton
-  dans l'adresse comme pour l'audio). `h` vaut 360, 480, 720 ou 1080 (1080 par défaut, le maximum que YouTube sert en
-  H.264, lisible partout) ; l'app demande 480 si la personne a activé l'économiseur de données du navigateur.
+  dans l'adresse comme pour l'audio). `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut sans `h`). Jusqu'à 1080p : MP4 H.264,
+  lisible partout. **1440p et 2160p : VP9 en WebM** (YouTube ne sert rien d'autre au-delà), avec repli sur le meilleur H.264
+  si ce clip n'existe pas à cette hauteur. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
+  lit le VP9, 1080p sur téléphone) et 480 si la personne a activé l'économiseur de données du navigateur.
 - `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
   `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
 - **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
   alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
-  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), **en 720p au plus** (le 1080p mettait des
-  dizaines de secondes à arriver), une fois pour toutes (un téléchargement à la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
+  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), **en 1080p au plus** (au-delà, des
+  centaines de Mo ; le relais direct, lui, va jusqu'à la 4K), une fois pour toutes (un téléchargement à la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
   en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
   pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).
 - Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
@@ -502,22 +504,25 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
   le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
   (et iOS ne laisse pas la page régler le volume).
-- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (1080p, 480p en économiseur de données), 360p, 480p, 720p, 1080p.
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (le maximum : jusqu'à la 4K sur ordinateur, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
   Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
 - **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
-- **Réglages › Lecture › Lecteur plein écran** : clip d'office, sous-titres, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
+- **Réglages › Lecture › Lecteur plein écran** : clip d'office, paroles sur le clip, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
   (tout reste sur l'appareil ; les décalages par titre ne sont pas touchés).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
-  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` sous-titres du clip, `H` immersif, `F` plein écran.
+  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` paroles du clip (à côté de l'image → une ligne → masquées), `H` immersif, `F` plein écran.
   `C` reste réservé aux crédits : le clip a `K`.
 
 ### Paroles : sous-titres du clip, romanisation, traduction, extrait à partager
 
-Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Sous-titres du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
+Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Paroles du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
 
-- **Sous-titres sur le clip** : la ligne en cours des paroles synchronisées s'affiche sur l'image (touche `T`, bouton « sous-titres »),
-  remontée au-dessus des commandes et redescendue quand l'interface se cache. Le son du clip n'a pas la chronologie du titre
+- **Paroles pendant le clip** : trois façons, au choix (touche `T`, bouton « paroles du clip », feuille Paroles, Réglages). Par défaut
+  sur ordinateur, **les vraies paroles** : la colonne de l'onglet « Paroles » (ligne chantée remplie mot à mot, lignes qui défilent,
+  toucher une ligne y emmène le clip, romanisation / traduction) passe par-dessus le clip, à droite, sur un dégradé sombre ; les
+  commandes restent à gauche. Sur téléphone (pas la place), ou au choix, **une seule ligne** en sous-titre, remontée au-dessus
+  des commandes et redescendue quand l'interface se cache. Ou **masquées** (`sona.clipLyr` = `panel` par défaut, `subs`, `off`). Le son du clip n'a pas la chronologie du titre
   (intro, version différente) : un **décalage propre au clip**, par pas de 0,5 s, est gardé par titre (`sona.clipLyrOffset.<titre>`) et ne touche
   pas au décalage de l'onglet « Paroles ». Une ligne ne reste pas plus de 9 s à l'écran (passage instrumental). Ni lecture ni calcul
   quand le clip ne joue pas ou que l'onglet est caché.

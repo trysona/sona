@@ -141,7 +141,8 @@ check(true, "la durée affichée est celle du clip (14 s), pas du morceau (40 s)
 const geo = await page.$eval(".np-clip", (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight]; });
 check(geo[0] === geo[2] && geo[1] === geo[3], `la scène couvre l'écran (${geo.join("x")})`);
 check(await page.$eval(".np-art", (e) => getComputedStyle(e).display === "none"), "la pochette cède la place");
-check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith("&h=1080") && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "image muette (le son vient du clip), adresse avec jeton, 1080p");
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith(`&h=${npClip.autoHeight()}`) && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "image muette (le son vient du clip), adresse avec jeton, qualité automatique (le maximum)");
+check(await page.evaluate(() => npClip.autoHeight() === (npClip.QUALITIES.includes(2160) ? 2160 : 1080) && npClip.QUALITIES.includes(1080)), "automatique : 4K quand le navigateur lit le VP9, 1080p sinon");
 check(await page.$eval("#np-toggle", (b) => b.getBoundingClientRect().bottom <= innerHeight), "les commandes restent à l'écran");
 // La pastille blanche des onglets (app Windows) ne reste pas sous « Paroles » quand aucun onglet n'est choisi.
 check(await page.$eval("#np .np-tabs", (t) => t.hasAttribute("data-none") && !t.querySelector(".on")), "vue clip : aucun onglet choisi, la pastille se retire");
@@ -386,7 +387,7 @@ check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /Clip of
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
 await page.evaluate(() => npClip.setQuality(0));
-check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith("&h=1080"), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au 1080p");
+check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith(`&h=${npClip.autoHeight()}`), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au maximum");
 
 // 11 quater. fichiers de la personne (envois, exclus, CD…) : pas de clip, la demande ne part même pas
 const ownAsked = [];

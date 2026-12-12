@@ -1,6 +1,6 @@
 /* Clips : le clip officiel du titre en cours, dans le lecteur plein écran.
 
-   Choisir le clip, c'est lire LE CLIP : son image (jusqu'à 1080p) et son son (la meilleure piste) remplacent le
+   Choisir le clip, c'est lire LE CLIP : son image (jusqu'à la 4K) et son son (la meilleure piste) remplacent le
    fichier du morceau dans <audio>, qui reste l'horloge de toute l'appli (barre de progression, file, titre suivant,
    écoutes, égaliseur, appareils). Une <video> muette affiche l'image du même clip, calée sur cette horloge sans
    aucun décalage à connaître : les deux viennent de la même vidéo.
@@ -21,10 +21,13 @@ const npClip = (() => {
   const MAX_RELOADS = 5;         // au-delà, on arrête (le son continue, avec un message)
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
-  // Le serveur relaie toute la vidéo : le maximum (1080p, le plus haut format lu partout), 480p en économiseur de données.
-  const QUALITIES = [360, 480, 720, 1080];
+  // Le serveur relaie toute la vidéo. Jusqu'à 1080p, c'est du H.264 lu partout ; 1440p et 2160p sont du VP9 (WebM) :
+  // proposés si le navigateur le lit. « Automatique » prend le maximum (la 4K seulement sur ordinateur), 480p en économiseur de données.
+  const vp9 = !!document.createElement("video").canPlayType('video/webm; codecs="vp9"');
+  const QUALITIES = vp9 ? [360, 480, 720, 1080, 1440, 2160] : [360, 480, 720, 1080];
   const quality = () => { const q = Number(store.get("sona.clipQuality")); return QUALITIES.includes(q) ? q : 0; };   // 0 : automatique
-  const HEIGHT = () => quality() || (navigator.connection?.saveData ? 480 : 1080);
+  const autoHeight = () => (navigator.connection?.saveData ? 480 : vp9 && !isMobile() ? 2160 : 1080);
+  const HEIGHT = () => quality() || autoHeight();
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
   let stage = null, video = null, poster = null, note = null;
@@ -592,7 +595,7 @@ const npClip = (() => {
   function qualitySheet() {
     const real = video?.videoHeight ? `${video.videoHeight}p reçus` : "";
     actionSheet("Qualité de l'image", [0, ...QUALITIES.slice().reverse()].map((q) => ({
-      icon: icon(), label: q ? `${q}p` : "Automatique", sub: q ? "" : `${navigator.connection?.saveData ? "480p (économiseur de données)" : "la plus haute"}${real ? ` · ${real}` : ""}`,
+      icon: icon(), label: q ? `${q}p` : "Automatique", sub: q ? (q > 1080 ? "VP9 : plus lourd à lire" : "") : `${navigator.connection?.saveData ? "480p (économiseur de données)" : `la plus haute (jusqu'à ${autoHeight()}p)`}${real ? ` · ${real}` : ""}`,
       checked: quality() === q,
       run: () => { q ? store.set("sona.clipQuality", String(q)) : store.set("sona.clipQuality", null); toast(`Image : ${q ? `${q}p` : "automatique"}`); const t = trackOf(); if (t) attach(t, entryOf(t)); },
     })));
@@ -631,6 +634,6 @@ const npClip = (() => {
 
   return {
     sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept,
-    has: (t) => available(t), quality, QUALITIES, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
+    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
   };
 })();
