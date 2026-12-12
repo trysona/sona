@@ -50,12 +50,9 @@ from app.services.ytdlp_runtime import with_js_runtimes
 
 logger = logging.getLogger(__name__)
 
-# Sources dont on cherche un clip : celles d'un catalogue (fiche retrouvée chez la source), et les fichiers de la
-# personne (envois, exclus, CD, musique locale) dont la fiche vient de l'app : titre et artiste sont alors envoyés
-# avec la demande, c'est ce qu'on cherche chez YouTube Music.
+# Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
+# personne, les exclus et la musique locale n'ont pas de clip, voulu).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
-OWN_SOURCES = frozenset({"upload", "exclusive", "cd", "local"})
-CLIP_SOURCES = CATALOG_SOURCES | OWN_SOURCES
 # Le téléchargement de repli (quand YouTube refuse le relais direct) pèse vite des dizaines de Mo en 1080p : l'image
 # attendue des dizaines de secondes ne s'affichait jamais. 720p : deux fois plus léger, et lisible partout.
 FALLBACK_HEIGHT = 720

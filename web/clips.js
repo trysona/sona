@@ -41,20 +41,10 @@ const npClip = (() => {
   const wanted = () => store.get("sona.clip") === "1";
   const entryOf = (t) => (t ? entries.get(trackKey(t)) : null);
   const available = (t) => { const e = entryOf(t); return !!(e?.info?.available && !e.failed); };
-  // Un titre d'un catalogue est retrouvé chez sa source ; un fichier de la personne (envoi, exclu, CD, musique locale) n'a que son
-  // titre et son artiste, envoyés avec la demande : c'est ce que le serveur cherche chez YouTube Music.
-  const OWN = ["upload", "exclusive", "cd", "local"];
-  const catalogue = (t) => !!t && (["deezer", "apple", "spotify", "youtube", "soundcloud"].includes(t.source)
-    || (OWN.includes(t.source) && !!String(t.title || "").trim() && !!String(t.artist || "").trim()));
-  const infoPath = (t) => {
-    const q = new URLSearchParams({ h: String(HEIGHT()) });   // le serveur prépare déjà cette hauteur-là
-    if (OWN.includes(t.source)) {
-      q.set("title", String(t.title).trim());
-      q.set("artist", String(t.artist).trim());
-      if (t.duration_seconds) q.set("duration", String(Math.round(t.duration_seconds)));
-    }
-    return `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?${q}`;
-  };
+  // Pas de clip pour les fichiers de la personne (envois, exclus, CD, musique locale) : voulu.
+  const catalogue = (t) => !!t && ["deezer", "apple", "spotify", "youtube", "soundcloud"].includes(t.source);
+  // `h` : le serveur prépare déjà cette hauteur-là.
+  const infoPath = (t) => `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=${HEIGHT()}`;
   /** Ici, ce téléphone ou cet ordinateur est bien celui qui joue (ni un autre appareil, ni une écoute en groupe). */
   const controls = () => !remoteDevice() && !partyGuest();
   /** La vue « clip » est celle qu'on affiche (le clip existe, ou on attend encore la réponse du serveur). */

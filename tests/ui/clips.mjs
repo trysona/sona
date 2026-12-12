@@ -370,16 +370,13 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, {
 await page.evaluate(() => npClip.setQuality(0));
 check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith("&h=1080"), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au 1080p");
 
-// 11 quater. fichiers de la personne (envois, exclus, CD…) : le clip est cherché avec leur titre et leur artiste
-const ownInfos = [];
-await page.route(/\/tracks\/upload\/u1\/clip(\?|$)/, (route) => { ownInfos.push(new URL(route.request().url()).searchParams); return route.fulfill({ json: { available: true, video_id: "own", title: "PNL - Prohibé (Clip officiel)", channel: "PNL", kind: "clip", duration_seconds: 14, video_path: "/stream/upload/u1/clip.mp4", audio_path: "/stream/upload/u1/clip-audio" } }); });
-await page.route(/\/stream\/upload\/u1\/clip\.mp4/, (route) => { calls.push("GET video upload"); return ranged(route, clipFile, "video/webm"); });
-await page.route(/\/stream\/upload\/u1\/clip-audio/, (route) => { calls.push("GET sound upload"); return ranged(route, clipSound, "audio/wav"); });
+// 11 quater. fichiers de la personne (envois, exclus, CD…) : pas de clip, la demande ne part même pas
+const ownAsked = [];
+await page.route(/\/tracks\/upload\/u1\/clip/, (route) => { ownAsked.push(route.request().url()); return route.fulfill({ json: { available: true, video_id: "own", title: "x", channel: "x", kind: "clip", duration_seconds: 14, video_path: "/stream/upload/u1/clip.mp4", audio_path: "/stream/upload/u1/clip-audio" } }); });
 await page.evaluate(() => playList([{ source: "upload", source_id: "u1", title: "Prohibé", artist: "PNL", album: null, year: null, duration_seconds: 200, cover_url: null, artists: [] }], 0, "Essai"));
-check(await page.waitForFunction(() => audio.src.includes("/stream/upload/u1/clip-audio?token="), null, { timeout: 6000 }).then(() => true, () => false), "fichier perso : le son du clip remplace le fichier");
-await page.waitForSelector(".np-clip.live", { timeout: 8000 });
-check(ownInfos.length === 1 && ownInfos[0].get("title") === "Prohibé" && ownInfos[0].get("artist") === "PNL" && ownInfos[0].get("duration") === "200" && ownInfos[0].get("h") === "1080", "fichier perso : titre, artiste et durée envoyés au serveur");
-check(calls.includes("GET video upload"), "fichier perso : l'image du clip est chargée");
+check(await page.waitForFunction(() => audio.src.includes("/stream/upload/u1?token="), null, { timeout: 6000 }).then(() => true, () => false), "fichier perso : le fichier joue tel quel");
+await page.waitForTimeout(600);
+check(ownAsked.length === 0 && !(await page.$('#np [data-np="clip"]:not([hidden])')), "fichier perso : aucun clip demandé, pas de bouton Clip");
 
 // 11 quinquies. l'image n'arrive pas (requête sans réponse) alors que le son joue : l'appli la redemande d'elle-même
 await page.evaluate(() => playList([{ source: "deezer", source_id: "7", title: "Titre 7", artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null, artists: [] }], 0, "Essai"));

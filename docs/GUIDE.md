@@ -431,14 +431,12 @@ arrivée, elle la redemande ; si l'image s'arrête alors que le son avance (plus
 position du son, puis redemande la vidéo si ça ne suffit pas. Au bout de 5 redemandes elle abandonne l'image (le son
 continue, avec un message). Plus besoin de passer au titre suivant et de revenir.
 
-**Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale ont aussi leur clip : pour
-ces titres, qui n'ont pas de fiche chez une source, l'appli envoie `title`, `artist` et `duration` avec la demande, et
-c'est ce que le serveur cherche sur YouTube Music (sans titre ni artiste, pas de clip).
+**Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
 - `GET /tracks/{source}/{id}/clip?h=1080` : le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
-  Pour `upload`, `exclusive`, `cd` et `local`, `title`, `artist` et `duration` sont à joindre (voir plus haut). Dès qu'un
+  Dès qu'un
   clip est connu, le serveur **prépare l'image et le son en tâche de fond** à la hauteur `h` (extraction `yt-dlp`, ou
   téléchargement quand le relais direct est en échec) : quand l'app demande l'image, elle est prête. La
   première fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un

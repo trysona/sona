@@ -232,46 +232,11 @@ def test_no_clip_is_remembered_without_searching_again(client, monkeypatch):
     assert len(calls) == 1
 
 
-def test_unknown_sources_have_no_clip(client, monkeypatch):
+def test_own_files_and_unknown_sources_have_no_clip(client, monkeypatch):
     found_clip(monkeypatch)
-    assert client.get("/tracks/mystere/1/clip", headers=AUTH, params={"title": "x", "artist": "y"}).json() == {"available": False}
-
-
-def test_own_files_get_a_clip_searched_from_their_title_and_artist(client, monkeypatch):
-    """Les fichiers de la personne (envois, exclus, CD, musique locale) n'ont pas de fiche chez une source : l'app
-    envoie titre et artiste, et c'est ce qu'on cherche chez YouTube Music."""
-    seen = []
-
-    async def find(track, excluded=frozenset(), notes=None):
-        seen.append((track.source, track.title, track.artist, track.duration_seconds))
-        return clips.ClipRef("prohibe", "PNL - Prohibé (Clip)", "PNL", 200, "clip")
-
-    monkeypatch.setattr(clips, "find_clip", find)
-    for source in ("upload", "exclusive", "cd", "local"):
-        got = client.get(f"/tracks/{source}/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": "PNL", "duration": 201}).json()
-        assert got["available"] and got["video_path"] == f"/stream/{source}/9/clip.mp4"
-    assert seen[0] == ("upload", "Prohibé", "PNL", 201)
-    assert len(seen) == 4
-
-
-def test_own_file_without_title_or_artist_has_no_clip(client, monkeypatch):
-    found_clip(monkeypatch)
-    assert client.get("/tracks/upload/9/clip", headers=AUTH).json() == {"available": False}
-    assert client.get("/tracks/upload/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": " "}).json() == {"available": False}
-
-
-def test_own_file_clip_is_relayed(client, monkeypatch):
-    async def find(track, excluded=frozenset(), notes=None):
-        return clips.ClipRef("prohibe", "PNL - Prohibé", "PNL", 200, "clip")
-
-    async def resolve(video_id, cookies_file, height=1080):
-        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={}, content_type="video/mp4"), None
-
-    monkeypatch.setattr(clips, "find_clip", find)
-    monkeypatch.setattr(clips, "resolve_clip", resolve)
-    relay(monkeypatch, lambda request: httpx.Response(200, content=b"VIDEO", headers={"Content-Length": "5"}))
-    client.get("/tracks/exclusive/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": "PNL"})
-    assert client.get("/stream/exclusive/9/clip.mp4", headers=AUTH).content == b"VIDEO"
+    for source in ("local", "upload", "exclusive", "cd", "mystere"):
+        got = client.get(f"/tracks/{source}/1/clip", headers=AUTH, params={"title": "Prohibé", "artist": "PNL"}).json()
+        assert got == {"available": False}
 
 
 def test_the_clip_is_prepared_in_the_background_when_it_is_announced(client, monkeypatch):
