@@ -2751,7 +2751,8 @@ html.archive .drawer .queue .tr, html.archive .drawer .mini { font-family: var(-
    synthétiques. Fichier woff2 converti depuis « Pricedown Bl.otf » (archive des polices gratuites de
    Typodermic) ; licence : voir docs/GUIDE.md. */
 @font-face { font-family: "Pricedown"; src: url("fonts/Pricedown.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-html.gtavi {
+/* `:root` : doit passer devant les couleurs de l’appli Windows (desktop.css et v3.css, chargées après). */
+html.gtavi:root {
   --canvas: #0d0220; --bg: rgba(22, 5, 40, .66); --bg-elevated: rgba(48, 12, 78, .9); --sidebar: transparent;
   --glass: rgba(30, 7, 54, .74); --hairline: rgba(255, 130, 215, .24);
   --fill: rgba(255, 110, 200, .08); --fill-strong: rgba(255, 110, 200, .16);
@@ -2906,7 +2907,7 @@ select.field option { background: var(--bg-elevated); color: var(--text); }
    Réservé à PNL, Ademo et N.O.S (voir `syncGta`, app.js). Pas de décor inventé : leurs pochettes font la page
    (`PNL_ALBUMS`, app.js), le reste se tait. Noir, blanc, quelques étoiles, et « Deux frères » flouté derrière. */
 @font-face { font-family: "PNL Titre"; font-weight: 800; font-display: swap; src: url("fonts/BricolageGrotesque-ExtraBold.ttf"); }
-html.pnl {
+html.pnl:root {
   --canvas: #000; --bg: transparent; --bg-elevated: #101014; --sidebar: transparent;
   --glass: rgba(10, 10, 14, .82); --hairline: rgba(255, 255, 255, .14);
   --fill: rgba(255, 255, 255, .05); --fill-strong: rgba(255, 255, 255, .11);
