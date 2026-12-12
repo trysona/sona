@@ -449,7 +449,7 @@ du volume entre les deux sons.
 **Ce n'est pas le bon clip ?** Le propriétaire peut coller le lien de la bonne vidéo YouTube (menu « ⋯ » du lecteur :
 « Choisir un autre clip (lien YouTube) », ou « Choisir le clip » quand il n'y en avait aucun). `POST
 /tracks/{source}/{id}/clip/url` `{"url": …}` (propriétaire seulement) accepte watch, youtu.be, shorts, embed, live,
-music.youtube.com ou l'identifiant seul, vérifie que la vidéo existe, et la retient à la place du clip trouvé (gardée en base,
+music.youtube.com ou l'identifiant seul, lit son titre chez YouTube (avec les cookies du serveur ; s'il n'y arrive pas, le lien est gardé avec un titre générique et c'est la lecture qui dira s'il ne passe pas), et la retient à la place du clip trouvé (gardée en base,
 plus de recherche pour ce titre).
 
 **Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).

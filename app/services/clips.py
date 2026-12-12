@@ -79,12 +79,42 @@ def video_id_from_url(text: str) -> str | None:
     return found if found and _VIDEO_ID.match(found) else None
 
 
-async def describe_video(video_id: str) -> ClipRef:
-    """Titre, chaîne et durée d'une vidéo choisie à la main (le clip que la personne a donné). Lève `YoutubeError`."""
-    from app.providers import youtube
+def _describe_sync(video_id: str, cookies_file: Path | None) -> dict | None:
+    """Les informations de la vidéo, avec les mêmes cookies et la même cascade de clients que la lecture du clip (sans eux,
+    YouTube refuse souvent depuis un serveur)."""
+    for clients in live_stream._CLIENT_ATTEMPTS:
+        opts: dict = {
+            "quiet": True, "logger": ytdlp_logger, "skip_download": True, "noplaylist": True,
+            "ignore_no_formats_error": True, "socket_timeout": 15,
+        }
+        if cookies_file is not None:
+            opts["cookiefile"] = str(cookies_file)
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        try:
+            with yt_dlp.YoutubeDL(with_js_runtimes(opts)) as ydl:
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        except Exception:
+            continue
+        if info and info.get("title"):
+            return info
+    return None
 
-    info = await youtube.get_video_info(video_id)
-    return ClipRef(video_id=video_id, title=info.title, channel=info.artist, duration_seconds=info.duration_seconds, kind=KIND_CLIP)
+
+async def describe_video(video_id: str, cookies_file: Path | None = None) -> ClipRef:
+    """Titre, chaîne et durée d'une vidéo choisie à la main. Ne refuse jamais : si YouTube ne répond pas à la description, le
+    lien est gardé tel quel (titre générique) et c'est la lecture du clip qui dira s'il ne passe pas."""
+    async with live_stream._extract_slots:
+        info = await asyncio.to_thread(_describe_sync, video_id, cookies_file)
+    if info is None:
+        logger.info("Description de la vidéo %s impossible : gardée avec un titre générique", video_id)
+        return ClipRef(video_id=video_id, title="Clip choisi à la main", channel="", duration_seconds=None, kind=KIND_CLIP)
+    duration = int(info["duration"]) if info.get("duration") else None
+    return ClipRef(
+        video_id=video_id, title=info["title"], channel=info.get("channel") or info.get("uploader") or "",
+        duration_seconds=duration, kind=KIND_CLIP,
+    )
+
 
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
 # personne, les exclus et la musique locale n'ont pas de clip, voulu).

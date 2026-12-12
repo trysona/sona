@@ -24,7 +24,6 @@ from app.api import limits
 from app.api.auth import require_owner, require_token
 from app.api.routers import stream
 from app.api.state import ApiDeps
-from app.providers.youtube import YoutubeError
 from app.services import audio_match, clip_mix, clips, live_stream
 
 logger = logging.getLogger(__name__)
@@ -369,10 +368,7 @@ async def set_clip_url(source: str, source_id: str, payload: ClipUrl, deps: ApiD
     video_id = clips.video_id_from_url(payload.url)
     if video_id is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce lien n'est pas celui d'une vidéo YouTube.")
-    try:
-        found = await clips.describe_video(video_id)
-    except YoutubeError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    found = await clips.describe_video(video_id, deps.settings.youtube_cookies_file)
     await deps.repo.clip_set(source, source_id, found.video_id, found.title, found.channel, found.kind, found.duration_seconds)
     logger.info("Clip choisi à la main pour %s:%s : %s (%s)", source, source_id, found.video_id, found.title)
     _misses.pop((source, source_id), None)
