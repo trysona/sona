@@ -82,7 +82,12 @@ const handler = async (route) => {
   if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return route.fulfill({ status: 200, body: "" });
   if (url.pathname.startsWith("/web")) return route.continue();
   const clipInfo = url.pathname.match(/^\/tracks\/deezer\/(\d+)\/clip$/);
-  if (clipInfo && method === "GET") { calls.push(`GET info ${clipInfo[1]}`); return route.fulfill({ json: infos[clipInfo[1]]() }); }
+  if (clipInfo && method === "GET") {
+    calls.push(`GET info ${clipInfo[1]}`);
+    if (process.env.SLOW_INFO) await new Promise((r) => setTimeout(r, +process.env.SLOW_INFO));   // essai : machine lente
+    await route.fulfill({ json: infos[clipInfo[1]]() });
+    return void calls.push(`ANSWERED info ${clipInfo[1]}`);
+  }
   if (/\/clip\/wrong$/.test(url.pathname) && method === "POST") { calls.push(`POST ${url.pathname}`); return route.fulfill({ json: { available: false } }); }
   const video = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip\.mp4$/);
   if (video) {
@@ -265,6 +270,9 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 
 // 7. le titre d'après avait été cherché à l'avance : il démarre directement sur son clip, sans passer par le morceau
+// (sur une machine lente, la réponse du serveur pour le titre 3 peut ne pas être arrivée : on l'attend, c'est la prémisse du test)
+for (let i = 0; i < 100 && !calls.includes("ANSWERED info 3"); i++) await page.waitForTimeout(50);
+await page.waitForTimeout(300);
 const before = calls.filter((c) => c === "GET track 3").length;
 await page.evaluate(() => next());
 check(await onSound(3), "le titre suivant démarre sur son clip");
