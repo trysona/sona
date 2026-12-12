@@ -55,7 +55,7 @@ const infos = {
   "6": () => clip(6),   // clip vertical (9:16)
   "7": () => clip(7),   // la première demande d'image ne reçoit jamais de réponse
   "8": () => clip(8),   // l'image se fige en cours de route
-  "9": () => ({ ...clip(9), mix: "ready", shift: 3, audio_path: "/stream/deezer/9/clip-mix" }),   // le son de Sona est déjà dans le clip
+  "9": () => ({ ...clip(9), mix: "ready", shift: 3, mix_runs: [[3, 13]], audio_path: "/stream/deezer/9/clip-mix" }),   // le son de Sona est déjà dans le clip
   "11": () => ({ ...clip(11), mix: "none", mix_why: "le morceau ne se retrouve pas dans le son du clip (autre version ?)" }),
   "10": () => mixLater ? ({ ...clip(10), mix: "ready", shift: 2, audio_path: "/stream/deezer/10/clip-mix" }) : ({ ...clip(10), mix: "pending" }),
 };
@@ -472,6 +472,11 @@ const onMix = (n) => page.waitForFunction((n) => audio.src.includes(`/stream/dee
 await page.evaluate((tracks) => { store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); }, [9, 2].map(track));
 check(await onMix(9), "son de Sona : le son mélangé joue à la place de celui de YouTube");
 check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -3), "son de Sona : les paroles se calent d'elles-mêmes sur l'arrivée du morceau (−3 s)");
+await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i && i.label === "Infos sur le clip").run());
+await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });
+check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /son de Sona sur 71 % du clip \(0:03–0:13\)/.test(w.textContent)), "son de Sona : « Infos sur le clip » dit sur quelle part du clip il joue");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), "-1.5"); });
 check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -1.5), "son de Sona : un réglage à la main passe avant");
 await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), null); });

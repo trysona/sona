@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from app.api.routers import clips as clips_router
 from app.api.routers import stream
 from app.providers.base import TrackInfo
-from app.services import clips
+from app.services import clip_mix, clips
 from app.services.live_stream import LiveSource
 from app.services.resolver import AUDIO_TRACK_TYPE, MUSIC_VIDEO_TYPE, Candidate
 
@@ -719,9 +719,10 @@ def test_the_clip_info_says_when_the_mix_is_ready(client, monkeypatch, tmp_path)
     assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["mix"] == "pending"
     assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["audio_path"].endswith("/clip-audio")
 
-    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "path": str(mixed)}
+    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "runs": [[8.1, 200.0]], "path": str(mixed)}
     info = client.get("/tracks/deezer/9/clip", headers=AUTH).json()
     assert info["mix"] == "ready" and info["shift"] == 8.1 and info["audio_path"] == "/stream/deezer/9/clip-mix"
+    assert info["mix_runs"] == [[8.1, 200.0]]
     assert client.get(f"/stream/deezer/9/clip-mix?token=test-token").content == b"son"
 
     clips_router._mixes[("deezer", "9")] = {"video_id": "autre-clip-0", "state": "ready", "shift": 1, "path": str(mixed)}
@@ -737,12 +738,12 @@ def test_the_mix_is_built_once_and_remembered_on_disk(client, monkeypatch, tmp_p
     monkeypatch.setattr(clips_router, "_start_mix", REAL_START_MIX)
     audio, sidecar = clips_router._mix_paths(deps, "deezer", "5", "vid12345678")
     audio.write_bytes(b"son")
-    sidecar.write_text(json.dumps({"shift": 7.5, "runs": [[7.5, 200]]}), encoding="utf-8")
+    sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "shift": 7.5, "runs": [[7.5, 200]]}), encoding="utf-8")
     clips_router._start_mix(deps, "deezer", "5", "vid12345678")
-    assert clips_router._mixes[("deezer", "5")] == {"video_id": "vid12345678", "state": "ready", "shift": 7.5, "path": str(audio)}
+    assert clips_router._mixes[("deezer", "5")] == {"video_id": "vid12345678", "state": "ready", "shift": 7.5, "runs": [[7.5, 200]], "path": str(audio)}
 
     audio2, sidecar2 = clips_router._mix_paths(deps, "deezer", "6", "vid12345678")
-    sidecar2.write_text(json.dumps({"none": True}), encoding="utf-8")
+    sidecar2.write_text(json.dumps({"v": clip_mix.VERSION, "none": True}), encoding="utf-8")
     clips_router._start_mix(deps, "deezer", "6", "vid12345678")
     assert clips_router._mixes[("deezer", "6")]["state"] == "none"
 
@@ -786,5 +787,34 @@ def test_a_failed_mix_says_why_and_is_tried_again_later(monkeypatch, tmp_path):
         clips_router._mixes[key]["retry"] = 0
         asyncio.run(again())
         assert len(calls) == 2
+    finally:
+        clips_router.reset()
+
+
+def test_a_mix_made_by_an_older_calculation_is_made_again(monkeypatch, tmp_path):
+    from fastapi import HTTPException
+
+    from app.services import audio_match
+
+    calls = []
+
+    async def refused(*args):
+        calls.append(1)
+        raise HTTPException(502, "essai")
+
+    monkeypatch.setattr(audio_match, "chromaprint_available", lambda path: True)
+    monkeypatch.setattr(stream, "ensure_file", refused)
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+    audio, sidecar = clips_router._mix_paths(deps, "deezer", "41", "vid12345678")
+    audio.write_bytes(b"vieux son")
+    sidecar.write_text(json.dumps({"shift": 7.5, "runs": [[7.5, 90]]}), encoding="utf-8")   # sans version : fabriqué avant
+
+    async def run():
+        REAL_START_MIX(deps, "deezer", "41", "vid12345678")
+        await clips_router._mix_tasks[("deezer", "41")]
+
+    try:
+        asyncio.run(run())
+        assert calls == [1]
     finally:
         clips_router.reset()

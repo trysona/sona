@@ -691,10 +691,15 @@ const npClip = (() => {
 
   const KINDS = { clip: "Clip officiel", live: "Version live", visualizer: "Visualizer", lyrics: "Vidéo de paroles", audio: "Audio officiel" };
   /** Où en est le mélange son de Sona / son de YouTube (voir plus haut), dit sans détour. */
-  const mixText = (i) => i.mix === "ready" ? `actif (le morceau arrive à ${fmt(Math.max(0, Math.round(i.shift)))})`
+  const mixText = (i) => i.mix === "ready" ? `actif : le morceau arrive à ${fmt(Math.max(0, Math.round(i.shift)))}, son de Sona ${coverText(i)}`
     : i.mix === "pending" ? "en préparation (le son de YouTube joue en attendant)"
     : i.mix === "none" ? `non : ${i.mix_why || "inconnu"}`
     : "pas encore demandé";
+
+  const coverText = (i) => {
+    const runs = i.mix_runs || [], covered = runs.reduce((n, [a, b]) => n + (b - a), 0);
+    return !runs.length || !i.duration_seconds ? "" : `sur ${Math.min(100, Math.round((covered / i.duration_seconds) * 100))} % du clip (${runs.map(([a, b]) => `${fmt(a)}–${fmt(b)}`).join(", ")})`;
+  };
 
   function infoSheet(t) {
     const i = entryOf(t)?.info;
