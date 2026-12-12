@@ -76,6 +76,8 @@ def _info(source: str, source_id: str, row: dict | None) -> dict:
         # « pending » : le son de Sona est en préparation (l'app redemande) ; « ready » : `audio_path` devient le son mélangé
         # (même durée et mêmes instants que le son de YouTube) et `shift` dit où est le morceau dans le clip.
         info["mix"] = mix["state"]
+        if mix.get("why"):
+            info["mix_why"] = mix["why"]
         if mix["state"] == "ready" and Path(mix["path"]).is_file():
             info["audio_path"] = f"{base}/clip-mix"
             info["shift"] = mix["shift"]
@@ -132,6 +134,7 @@ async def get_clip(
 
 
 # Le son du clip mélangé au son de Sona (voir services/clip_mix.py) : fabriqué en arrière-plan, une fois par clip.
+MIX_RETRY = 10 * 60   # une panne passagère (téléchargement, YouTube) : nouvel essai au bout de ce délai
 _mixes: dict[tuple[str, str], dict] = {}
 _mix_tasks: dict[tuple[str, str], asyncio.Task] = {}
 
@@ -147,7 +150,8 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
     key = (source, source_id)
     known = _mixes.get(key)
     if known is not None and known["video_id"] == video_id and (known["state"] != "pending" or key in _mix_tasks):
-        return
+        if known["state"] != "none" or time.monotonic() < known.get("retry", float("inf")):
+            return
     audio, sidecar = _mix_paths(deps, source, source_id, video_id)
     if sidecar.is_file():
         try:
@@ -163,14 +167,21 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
     _mixes[key] = {"video_id": video_id, "state": "pending"}
 
     async def build() -> None:
-        outcome: dict = {"video_id": video_id, "state": "none"}
+        # `why` : ce que le propriétaire lit dans « Infos sur le clip » ; `retry` : panne passagère, on réessaiera plus tard.
+        outcome: dict = {"video_id": video_id, "state": "none", "why": "erreur inattendue", "retry": time.monotonic() + MIX_RETRY}
         try:
             ffmpeg = deps.settings.ffmpeg_path
             if not audio_match.chromaprint_available(ffmpeg):
+                outcome["why"] = "ffmpeg du serveur sans chromaprint"
                 return
-            track_path, _ = await stream.ensure_file(deps, source, source_id, "best", "auto")
+            try:
+                track_path, _ = await stream.ensure_file(deps, source, source_id, "best", "auto")
+            except HTTPException as exc:
+                outcome["why"] = f"le morceau n'a pas pu être récupéré ({exc.detail})"
+                return
             clip_path = await _downloaded(deps, video_id, "audio", clips.FALLBACK_HEIGHT)
             if clip_path is None:
+                outcome["why"] = "le son du clip n'a pas pu être téléchargé"
                 return
             prints = await asyncio.gather(
                 asyncio.to_thread(audio_match.fingerprint, ffmpeg, Path(track_path)),
@@ -181,6 +192,7 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
             if found is None:
                 sidecar.write_text(json.dumps({"none": True}), encoding="utf-8")
                 logger.info("Clip %s : le morceau %s:%s ne s'y retrouve pas, le son reste celui de YouTube", video_id, source, source_id)
+                outcome = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
                 return
             partial = audio.with_name(audio.stem + ".part.m4a")
             await asyncio.to_thread(clip_mix.render, ffmpeg, clip_path, Path(track_path), found, partial)
@@ -190,6 +202,7 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
             outcome = {"video_id": video_id, "state": "ready", "shift": found.shift, "path": str(audio)}
         except Exception as exc:  # facultatif : le son de YouTube joue très bien seul
             logger.info("Son mélangé du clip %s impossible : %s", video_id, exc)
+            outcome["why"] = f"{type(exc).__name__} : {exc}"[:200]
         finally:
             if _mixes.get(key, {}).get("video_id") == video_id:  # le clip n'a pas changé entretemps
                 _mixes[key] = outcome

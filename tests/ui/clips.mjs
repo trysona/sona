@@ -56,6 +56,7 @@ const infos = {
   "7": () => clip(7),   // la première demande d'image ne reçoit jamais de réponse
   "8": () => clip(8),   // l'image se fige en cours de route
   "9": () => ({ ...clip(9), mix: "ready", shift: 3, audio_path: "/stream/deezer/9/clip-mix" }),   // le son de Sona est déjà dans le clip
+  "11": () => ({ ...clip(11), mix: "none", mix_why: "le morceau ne se retrouve pas dans le son du clip (autre version ?)" }),
   "10": () => mixLater ? ({ ...clip(10), mix: "ready", shift: 2, audio_path: "/stream/deezer/10/clip-mix" }) : ({ ...clip(10), mix: "pending" }),
 };
 let mixLater = false;
@@ -481,6 +482,14 @@ await page.evaluate(() => { audio.currentTime = 2; });
 mixLater = true;
 check(await page.waitForFunction((n) => audio.src.includes(`/stream/deezer/${n}/clip-mix?token=`), 10, { timeout: 14000 }).then(() => true, () => false), "son de Sona : prêt, on y passe sans que la personne ait rien à faire");
 check(await page.waitForFunction(() => audio.currentTime > 6 && audio.currentTime < 14, null, { timeout: 4000 }).then(() => true, () => false), "son de Sona : … à la même position, pas au début");
+// … et le propriétaire lit pourquoi, quand le mélange n'a pas eu lieu
+await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); }, [11, 2].map(track));
+check(await onSound(11), "son de Sona : pas de mélange, le son de YouTube joue");
+await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i && i.label === "Infos sur le clip").run());
+await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });
+check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /Son de Sona dans le clip/.test(w.textContent) && /autre version/.test(w.textContent)), "son de Sona : « Infos sur le clip » dit pourquoi le mélange n'a pas eu lieu");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 await page.evaluate(() => { store.set("sona.clip", "1"); });
 
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi

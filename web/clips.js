@@ -690,6 +690,12 @@ const npClip = (() => {
   }
 
   const KINDS = { clip: "Clip officiel", live: "Version live", visualizer: "Visualizer", lyrics: "Vidéo de paroles", audio: "Audio officiel" };
+  /** Où en est le mélange son de Sona / son de YouTube (voir plus haut), dit sans détour. */
+  const mixText = (i) => i.mix === "ready" ? `actif (le morceau arrive à ${fmt(Math.max(0, Math.round(i.shift)))})`
+    : i.mix === "pending" ? "en préparation (le son de YouTube joue en attendant)"
+    : i.mix === "none" ? `non : ${i.mix_why || "inconnu"}`
+    : "pas encore demandé";
+
   function infoSheet(t) {
     const i = entryOf(t)?.info;
     if (!i?.available) return;
@@ -698,7 +704,7 @@ const npClip = (() => {
     const wrap = openSheet(`<h2 class="sheet-title">Infos sur le clip</h2><div class="credits light">
       ${row("Titre de la vidéo", esc(i.title))}${row("Chaîne", esc(i.channel))}${row("Type", esc(KINDS[i.kind] || i.kind || ""))}
       ${row("Durée", i.duration_seconds ? esc(fmt(i.duration_seconds)) : "")}${row("Image reçue", esc(res))}${row("Qualité demandée", esc(quality() ? `${quality()}p` : "automatique"))}
-      ${row("Identifiant", esc(i.video_id))}</div>
+      ${row("Identifiant", esc(i.video_id))}${row("Son de Sona dans le clip", esc(mixText(i)))}</div>
       <div class="share-result"><button class="btn wide" data-clip-open>Voir sur YouTube</button></div>`);
     $("[data-clip-open]", wrap).onclick = () => window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(i.video_id)}`, "_blank", "noopener");
   }
