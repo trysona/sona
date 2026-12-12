@@ -435,6 +435,17 @@ continue, avec un message). Plus besoin de passer au titre suivant et de revenir
 voir plus bas) ; si on arrive dans les 3 dernières secondes de l'autre version, elle repart du début. Le **volume** reste
 réglable devant le clip (ordinateur : sous les commandes ; téléphone : sa rangée habituelle).
 
+**Le son de Sona dans le clip.** Pendant un clip, le son est celui de YouTube là où le clip a autre chose que le morceau (intro
+parlée, sketch, fin) et celui de Sona là où c'est le morceau. Quand tu regardes un clip, le serveur télécharge le son du clip et le
+morceau, les compare par empreinte (chromaprint, comme pour vérifier les sources), retrouve où le morceau commence dans le clip et
+fabrique **un seul fichier son de la durée du clip**, qui passe de l'un à l'autre en fondu de 0,15 s
+(`GET /stream/{source}/{id}/clip-mix`, gardé dans `clips_cache_dir`, une fois par clip). Ça prend quelques dizaines de secondes :
+le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
+`mix: "pending"`, `"ready"` ou `"none"` quand le morceau ne se retrouve pas dans le clip). Les paroles se calent toutes seules sur
+l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. Limites : un seul décalage par clip (un sketch
+au milieu qui décale la suite n'est repris que sur le plus long passage), précision d'environ un dixième de seconde, pas d'égalisation
+du volume entre les deux sons.
+
 **Ce n'est pas le bon clip ?** Le propriétaire peut coller le lien de la bonne vidéo YouTube (menu « ⋯ » du lecteur :
 « Choisir un autre clip (lien YouTube) », ou « Choisir le clip » quand il n'y en avait aucun). `POST
 /tracks/{source}/{id}/clip/url` `{"url": …}` (propriétaire seulement) accepte watch, youtu.be, shorts, embed, live,

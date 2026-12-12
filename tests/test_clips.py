@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import httpx
@@ -19,6 +20,7 @@ from app.services.resolver import AUDIO_TRACK_TYPE, MUSIC_VIDEO_TYPE, Candidate
 
 AUTH = {"Authorization": "Bearer test-token"}
 REAL_PREPARE = clips_router._prepare
+REAL_START_MIX = clips_router._start_mix
 TRACK = TrackInfo("deezer", "77", "7/7", "PLK", "2069", None, 156, None)
 
 
@@ -187,6 +189,7 @@ def client(tmp_path: Path, monkeypatch):
     # Pas de préparation en tâche de fond : les tests posent leurs faux flux après la demande d'info
     # (la préparation a ses propres tests, plus bas).
     monkeypatch.setattr(clips_router, "_prepare", lambda *args: None)
+    monkeypatch.setattr(clips_router, "_start_mix", lambda *args: None)
 
     import app.api.main as main_module
 
@@ -689,3 +692,42 @@ def test_a_bad_link_or_unavailable_video_is_refused(client, monkeypatch):
     assert client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 400
     assert client.post("/tracks/upload/1/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 404
     assert client.post("/tracks/deezer/77/clip/url", json={"url": "CUpupWf84Xw"}).status_code in (401, 403)
+
+
+# -- Dans l'API ----------------------------------------------------------------------------------
+
+
+def test_the_clip_info_says_when_the_mix_is_ready(client, monkeypatch, tmp_path):
+    found_clip(monkeypatch, video_id="vid12345678")
+    mixed = tmp_path / "mix.m4a"
+    mixed.write_bytes(b"son")
+    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "pending"}
+    assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["mix"] == "pending"
+    assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["audio_path"].endswith("/clip-audio")
+
+    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "path": str(mixed)}
+    info = client.get("/tracks/deezer/9/clip", headers=AUTH).json()
+    assert info["mix"] == "ready" and info["shift"] == 8.1 and info["audio_path"] == "/stream/deezer/9/clip-mix"
+    assert client.get(f"/stream/deezer/9/clip-mix?token=test-token").content == b"son"
+
+    clips_router._mixes[("deezer", "9")] = {"video_id": "autre-clip-0", "state": "ready", "shift": 1, "path": str(mixed)}
+    assert "mix" not in client.get("/tracks/deezer/9/clip", headers=AUTH).json()  # c'était le mélange d'un autre clip
+
+
+def test_no_mix_no_file(client):
+    assert client.get("/stream/deezer/404/clip-mix", headers=AUTH).status_code == 404
+
+
+def test_the_mix_is_built_once_and_remembered_on_disk(client, monkeypatch, tmp_path):
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+    monkeypatch.setattr(clips_router, "_start_mix", REAL_START_MIX)
+    audio, sidecar = clips_router._mix_paths(deps, "deezer", "5", "vid12345678")
+    audio.write_bytes(b"son")
+    sidecar.write_text(json.dumps({"shift": 7.5, "runs": [[7.5, 200]]}), encoding="utf-8")
+    clips_router._start_mix(deps, "deezer", "5", "vid12345678")
+    assert clips_router._mixes[("deezer", "5")] == {"video_id": "vid12345678", "state": "ready", "shift": 7.5, "path": str(audio)}
+
+    audio2, sidecar2 = clips_router._mix_paths(deps, "deezer", "6", "vid12345678")
+    sidecar2.write_text(json.dumps({"none": True}), encoding="utf-8")
+    clips_router._start_mix(deps, "deezer", "6", "vid12345678")
+    assert clips_router._mixes[("deezer", "6")]["state"] == "none"

@@ -158,7 +158,8 @@ const npSubs = (() => {
   };
   const on = () => mode() !== "off";
   const offKey = (t) => `sona.clipLyrOffset.${trackKey(t)}`;
-  const offset = (t) => Number(store.get(offKey(t))) || 0;
+  // Réglé à la main, ce décalage gagne ; sinon, c'est celui que le serveur a trouvé en retrouvant le morceau dans le son du clip.
+  const offset = (t) => Number(store.get(offKey(t))) || (typeof npClip !== "undefined" ? npClip.autoOffset(t) : 0);
   const cur = () => state.queue[state.index];
   const usable = () => !!state.lyrics?.lines?.length;
   const layout = () => state.npOpen && npClip.layout();

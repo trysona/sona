@@ -55,7 +55,10 @@ const infos = {
   "6": () => clip(6),   // clip vertical (9:16)
   "7": () => clip(7),   // la première demande d'image ne reçoit jamais de réponse
   "8": () => clip(8),   // l'image se fige en cours de route
+  "9": () => ({ ...clip(9), mix: "ready", shift: 3, audio_path: "/stream/deezer/9/clip-mix" }),   // le son de Sona est déjà dans le clip
+  "10": () => mixLater ? ({ ...clip(10), mix: "ready", shift: 2, audio_path: "/stream/deezer/10/clip-mix" }) : ({ ...clip(10), mix: "pending" }),
 };
+let mixLater = false;
 let hungVideo7 = false;
 
 const errors = [];
@@ -102,6 +105,8 @@ const handler = async (route) => {
     if (video[1] === "7" && !hungVideo7) { hungVideo7 = true; return; }   // requête perdue : sans réponse, jamais
     return ranged(route, video[1] === "6" ? clipVertical : clipFile, "video/webm");
   }
+  const mixed = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip-mix$/);
+  if (mixed) { calls.push(`GET mix ${mixed[1]}`); return ranged(route, clipSound, "audio/wav"); }
   const sound = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip-audio$/);
   if (sound) {
     calls.push(`GET sound ${sound[1]}`);
@@ -460,6 +465,23 @@ await page.evaluate(() => npClip.toggle(false));
 check(await onTrack(1) && await page.waitForFunction(() => audio.currentTime > 5.5 && audio.currentTime < 8.5, null, { timeout: 4000 }).then(() => true, () => false), "reprise : le décalage du clip est pris en compte (clip 4 s → morceau 6 s)");
 await page.evaluate(() => { npSubs.shift(0); store.set("sona.clip", "1"); });
 check(await page.evaluate(() => !!document.querySelector("#np .np-volume")) , "le réglage du volume existe dans le lecteur");
+
+// 11 octies. le son de Sona dans le clip : le serveur prépare un son qui a la durée du clip ; les paroles se calent toutes seules
+const onMix = (n) => page.waitForFunction((n) => audio.src.includes(`/stream/deezer/${n}/clip-mix?token=`), n, { timeout: 6000 }).then(() => true, () => false);
+await page.evaluate((tracks) => { store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); }, [9, 2].map(track));
+check(await onMix(9), "son de Sona : le son mélangé joue à la place de celui de YouTube");
+check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -3), "son de Sona : les paroles se calent d'elles-mêmes sur l'arrivée du morceau (−3 s)");
+await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), "-1.5"); });
+check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -1.5), "son de Sona : un réglage à la main passe avant");
+await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), null); });
+// … il n'est pas prêt au début : le son de YouTube joue, puis on passe au mélange au même endroit
+await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); }, [10, 2].map(track));
+check(await onSound(10), "son de Sona : pas encore prêt, le son de YouTube joue");
+await page.evaluate(() => { audio.currentTime = 2; });
+mixLater = true;
+check(await page.waitForFunction((n) => audio.src.includes(`/stream/deezer/${n}/clip-mix?token=`), 10, { timeout: 14000 }).then(() => true, () => false), "son de Sona : prêt, on y passe sans que la personne ait rien à faire");
+check(await page.waitForFunction(() => audio.currentTime > 6 && audio.currentTime < 14, null, { timeout: 4000 }).then(() => true, () => false), "son de Sona : … à la même position, pas au début");
+await page.evaluate(() => { store.set("sona.clip", "1"); });
 
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
