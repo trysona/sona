@@ -486,8 +486,9 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   plus de 30 % (clip vertical, ultra-large, 4:3) : on la voit alors entière. Les bandes ne sont pas noires : elles
   prennent les couleurs de l'image (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
   Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
-- **Ambiance** : 4 fois par seconde, 32 × 18 pixels de l'image sont lus (rien de plus) pour deux choses : le halo flou qui
-  remplit les bandes, et la force du voile derrière les textes, plus marqué sur une scène claire que sur une scène sombre.
+- **Ambiance** : deux choses. Le halo flou qui remplit les bandes (image « Adapter ») suit **chaque image de la vidéo**
+  (30 par seconde au plus ; une miniature de 64 × 36 est dessinée, aucun pixel n'est lu). La force du voile derrière les
+  textes, plus marqué sur une scène claire que sur une scène sombre, est mesurée 4 fois par seconde sur 32 × 18 pixels.
   Coupée quand l'onglet est caché, en pause, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
   branchée ; coupée à la main avec `sona.ambient = "0"` (le réglage « Lecteur » viendra). L'image est lue en CORS pour que le
   navigateur laisse lire ses couleurs ; si le serveur ne répondait pas en CORS, elle se lit sans et l'ambiance s'éteint.

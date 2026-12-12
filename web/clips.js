@@ -31,8 +31,10 @@ const npClip = (() => {
   let key = "", live = false, lastSeek = 0, ticker = 0, bound = false, srcFor = "";
   let loadedAt = 0, lastRecover = 0, reloads = 0, frozen = { t: -1, at: 0, tries: 0 };
   // Ambiance : la lumière de l'image (voir sample).
-  const AMBIENT_MS = 250;        // 4 échantillons par seconde : de quoi suivre une scène, presque rien en calcul
-  let glow = null, glowCtx = null, lastSample = 0, ambientBlocked = false, lowPower = false;
+  const AMBIENT_MS = 250;        // la clarté de la scène (voile des textes) : 4 mesures par seconde suffisent, elles lisent des pixels
+  const GLOW_MS = 33;            // le halo flou, lui, suit l'image (30 par seconde au plus) : il se dessine sans rien lire
+  let glow = null, glowCtx = null, sampler = null, samplerCtx = null, glowRunning = false;
+  let lastSample = 0, ambientBlocked = false, lowPower = false;
   const scrim = { top: 0.6, mid: 0.33, end: 0.9 };
   let engaged = "";              // clé du titre dont le clip joue (image ET son)
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
@@ -164,10 +166,13 @@ const npClip = (() => {
     if (stage) return;
     stage = document.createElement("div");
     stage.className = "np-clip";
-    stage.innerHTML = `<canvas class="np-clip-glow" width="32" height="18" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
+    stage.innerHTML = `<canvas class="np-clip-glow" width="64" height="36" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
       <div class="np-clip-scrim" aria-hidden="true"></div><div class="np-clip-note" role="status" aria-live="polite"></div>`;
     glow = stage.querySelector(".np-clip-glow");
-    glowCtx = glow.getContext("2d", { willReadFrequently: true });
+    glowCtx = glow.getContext("2d");
+    sampler = document.createElement("canvas");   // hors page : 32 × 18 pixels lus pour mesurer la clarté de la scène
+    sampler.width = 32; sampler.height = 18;
+    samplerCtx = sampler.getContext("2d", { willReadFrequently: true });
     video = stage.querySelector("video");
     // Lue « en CORS » pour que le navigateur laisse échantillonner ses couleurs (le serveur répond déjà aux deux) ; sinon, voir onVideoError.
     video.crossOrigin = "anonymous";
@@ -354,10 +359,10 @@ const npClip = (() => {
   function sample(now) {
     if (now - lastSample < AMBIENT_MS) return;
     lastSample = now;
-    if (!ambientOn() || video.readyState < 2 || video.paused || !glowCtx) { stage.classList.remove("lit"); return; }
+    if (!ambientOn() || video.readyState < 2 || video.paused || !samplerCtx) { stage.classList.remove("lit"); return; }
     try {
-      glowCtx.drawImage(video, 0, 0, 32, 18);
-      const px = glowCtx.getImageData(0, 0, 32, 18).data;
+      samplerCtx.drawImage(video, 0, 0, 32, 18);
+      const px = samplerCtx.getImageData(0, 0, 32, 18).data;
       const luma = (from, to) => {
         let sum = 0, n = 0;
         for (let i = from * 32 * 4; i < to * 32 * 4; i += 4) { sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++; }
@@ -373,11 +378,33 @@ const npClip = (() => {
       stage.style.setProperty("--scrim-mid", scrim.mid.toFixed(2));
       stage.style.setProperty("--scrim-end", scrim.end.toFixed(2));
       stage.classList.add("lit");
+      startGlow();
     } catch {
       // Image « tainted » (le serveur n'envoie pas les en-têtes CORS) : on renonce à l'ambiance, le reste marche.
       ambientBlocked = true;
       stage.classList.remove("lit");
     }
+  }
+
+  const glowWanted = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && !video.paused
+    && video.readyState >= 2 && !document.hidden && ambientOn();
+
+  /** Le halo suit chaque image de la vidéo (au plus GLOW_MS), tant qu'il se voit (image adaptée, ambiance allumée) : sinon, plus rien ne tourne. */
+  function startGlow() {
+    if (glowRunning || !glowWanted()) return;
+    glowRunning = true;
+    let last = 0;
+    const request = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame));
+    const frame = (now) => {
+      if (!glowWanted()) { glowRunning = false; return; }
+      if (now - last >= GLOW_MS) {
+        last = now;
+        try { glowCtx.drawImage(video, 0, 0, 64, 36); } catch { /* image non dessinable : on garde la précédente */ }
+      }
+      request();
+    };
+    glowCtx.drawImage(video, 0, 0, 64, 36);   // première image tout de suite : le halo apparaît déjà à la bonne couleur
+    request();
   }
 
   function pauseVideo() { if (video && !video.paused) video.pause(); }
