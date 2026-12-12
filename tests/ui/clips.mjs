@@ -190,6 +190,16 @@ check(await page.evaluate(() => { const v = parseFloat(document.querySelector(".
 check(await page.$eval(".np-clip-video", (v) => v.crossOrigin === "anonymous"), "l'image est lue en CORS (pour échantillonner ses couleurs)");
 await page.click('#np [data-np="fit"]');
 check(await page.$eval(".np-clip-glow", (c) => getComputedStyle(c).display === "block"), "image adaptée : le halo de couleurs remplit les bandes");
+// … et il suit l'image (la vidéo de l'essai fait 15 images par seconde), pas une mise à jour par seconde
+const glowDraws = await page.evaluate(async () => {
+  let n = 0;
+  const real = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (this.canvas.classList.contains("np-clip-glow")) n++; return real.apply(this, a); };
+  await new Promise((r) => setTimeout(r, 1000));
+  CanvasRenderingContext2D.prototype.drawImage = real;
+  return n;
+});
+check(glowDraws >= 6, `image adaptée : le halo est redessiné à chaque image (${glowDraws} fois en 1 s)`);
 await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.press("z");
 check(await fit() === "cover", "retour à Auto");
 await page.evaluate(() => store.set("sona.ambient", "0"));
