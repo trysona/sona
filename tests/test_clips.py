@@ -655,7 +655,7 @@ def test_the_owner_can_choose_the_clip_with_a_link(client, monkeypatch):
     found_clip(monkeypatch, video_id="faux")
     assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["video_id"] == "faux"
 
-    async def describe(video_id):
+    async def describe(video_id, cookies=None):
         return clips.ClipRef(video_id, "Vald - Désaccordé (Clip officiel)", "Vald", 200, "clip")
 
     monkeypatch.setattr(clips, "describe_video", describe)
@@ -669,7 +669,7 @@ def test_the_chosen_link_replaces_a_missing_clip(client, monkeypatch):
     async def nothing(track, excluded=frozenset(), notes=None):
         return None
 
-    async def describe(video_id):
+    async def describe(video_id, cookies=None):
         return clips.ClipRef(video_id, "Vald - Désaccordé", "Vald", 200, "clip")
 
     monkeypatch.setattr(clips, "find_clip", nothing)
@@ -679,19 +679,33 @@ def test_the_chosen_link_replaces_a_missing_clip(client, monkeypatch):
     assert got.json()["available"] is True and got.json()["video_id"] == "CUpupWf84Xw"
 
 
-def test_a_bad_link_or_unavailable_video_is_refused(client, monkeypatch):
-    from app.providers.youtube import YoutubeError
-
+def test_a_bad_link_is_refused_and_only_the_owner_can_choose(client):
     bad = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://exemple.fr/clip"})
     assert bad.status_code == 400 and "YouTube" in bad.json()["detail"]
-
-    async def gone(video_id):
-        raise YoutubeError("Vidéo YouTube indisponible.")
-
-    monkeypatch.setattr(clips, "describe_video", gone)
-    assert client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 400
     assert client.post("/tracks/upload/1/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 404
     assert client.post("/tracks/deezer/77/clip/url", json={"url": "CUpupWf84Xw"}).status_code in (401, 403)
+
+
+def test_a_link_is_kept_even_when_youtube_does_not_describe_the_video(client, monkeypatch):
+    """Depuis un serveur, la description de la vidéo échoue parfois alors que la lecture du clip passe : on garde le lien."""
+    monkeypatch.setattr(clips, "_describe_sync", lambda video_id, cookies: None)
+    got = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://www.youtube.com/watch?v=CUpupWf84Xw"})
+    assert got.status_code == 200
+    assert got.json()["video_id"] == "CUpupWf84Xw" and got.json()["title"] == "Clip choisi à la main"
+
+
+def test_the_description_uses_the_clip_cookies_and_keeps_the_real_title(monkeypatch, tmp_path):
+    seen = {}
+
+    def describe(video_id, cookies):
+        seen["cookies"] = cookies
+        return {"title": "Vald - Désaccordé (Clip officiel)", "channel": "Vald", "duration": 213.4}
+
+    monkeypatch.setattr(clips, "_describe_sync", describe)
+    cookies = tmp_path / "cookies.txt"
+    found = asyncio.run(clips.describe_video("CUpupWf84Xw", cookies))
+    assert seen["cookies"] == cookies
+    assert (found.title, found.channel, found.duration_seconds) == ("Vald - Désaccordé (Clip officiel)", "Vald", 213)
 
 
 # -- Dans l'API ----------------------------------------------------------------------------------
