@@ -53,14 +53,14 @@ logger = logging.getLogger(__name__)
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
 # personne, les exclus et la musique locale n'ont pas de clip, voulu).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
-# Le téléchargement de repli (quand YouTube refuse le relais direct) pèse vite des dizaines de Mo en 1080p : l'image
-# attendue des dizaines de secondes ne s'affichait jamais. 720p : deux fois plus léger, et lisible partout.
-FALLBACK_HEIGHT = 720
+# Le téléchargement de repli (quand YouTube refuse le relais direct) est préparé à l'avance ; au-delà de 1080p il pèse
+# des centaines de Mo : il se limite au 1080p H.264 (lu partout), le relais direct, lui, peut aller jusqu'à la 4K.
+FALLBACK_HEIGHT = 1080
 
-# Hauteurs proposées ; 1080p par défaut, le maximum lisible partout (YouTube ne sert
-# du H.264 que jusqu'à là). Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
+# Hauteurs proposées ; 1080p est le maximum lisible partout (YouTube ne sert du H.264 que jusqu'à là), 1440p et 2160p
+# (VP9, en WebM) sont pour les navigateurs qui le lisent : l'appli ne les demande que si le sien le sait. Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
 # minute en 1080p, la moitié en 720p ; 480p et 360p pour l'économiseur de données.
-HEIGHTS = (360, 480, 720, 1080)
+HEIGHTS = (360, 480, 720, 1080, 1440, 2160)
 DEFAULT_HEIGHT = 1080
 
 # Vidéo de paroles, audio seul : une image fixe, pas un clip (Sona a déjà les
@@ -267,7 +267,12 @@ def _clip_selector(height: int) -> str:
 
 
 def _video_selector(height: int) -> str:
-    return f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
+    base = f"bv*[ext=mp4][vcodec^=avc1][height<={min(height, 1080)}]/bv*[ext=mp4][height<={min(height, 1080)}]/bv*[height<={height}]"
+    if height <= 1080:
+        return base
+    # Au-delà de 1080p, YouTube ne sert que du VP9 / AV1 : VP9 d'abord (lu par Chrome, Edge, Firefox, Safari récent),
+    # et si ce clip n'a pas cette hauteur, le meilleur H.264.
+    return f"bv*[vcodec^=vp09][height<={height}]/{base}"
 
 
 # Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.

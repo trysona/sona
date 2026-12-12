@@ -263,7 +263,7 @@ def test_the_clip_is_prepared_in_the_background_when_it_is_announced(client, mon
     assert resolved == [("omv", 720)]  # et l'image n'a pas relancé d'extraction
 
 
-def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_720p(client, monkeypatch):
+def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_1080p_at_most(client, monkeypatch):
     import time
 
     monkeypatch.setattr(clips_router, "_prepare", REAL_PREPARE)
@@ -279,12 +279,12 @@ def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_720p(client, 
         return path
 
     monkeypatch.setattr(clips, "download_clip_file", download)
-    client.get("/tracks/deezer/77/clip", headers=AUTH)  # 1080p demandé
+    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160})  # la 4K demandée : le repli téléchargé reste en 1080p
     for _ in range(50):
         if len(downloads) == 2:
             break
         time.sleep(0.05)
-    assert downloads == [("audio", 720), ("video", 720)]
+    assert downloads == [("audio", 1080), ("video", 1080)]
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).status_code == 200
     assert len(downloads) == 2
 
@@ -531,8 +531,7 @@ def test_refused_relay_falls_back_to_the_downloaded_clip(client, monkeypatch, tm
     assert got.status_code == 206 and got.content == b"0123" and got.headers["content-type"].startswith("video/mp4")
     # Rien n'est retéléchargé, et le relais direct n'est plus essayé pour ce clip.
     client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=0-1"})
-    # (le repli téléchargé se limite à 720p : un fichier de 1080p mettait trop de temps à arriver)
-    assert downloads == [("omv", "audio", 720), ("omv", "video", 480)]
+    assert downloads == [("omv", "audio", 1080), ("omv", "video", 480)]
     assert clips_router._direct_broken["omv"] > 0
 
 
@@ -608,3 +607,16 @@ def test_download_tries_the_next_client_then_returns_the_file(monkeypatch, tmp_p
 
     FakeYoutubeDL.extract_info = always_fail
     assert clips._download_sync("autre", clips._AUDIO_SELECTOR, tmp_path, "autre.a", None) is None
+
+
+def test_heights_go_up_to_4k_in_vp9_and_fall_back_to_h264():
+    assert clips.HEIGHTS[-2:] == (1440, 2160)
+    full = clips._clip_selector(2160)
+    assert full.startswith("(bv*[vcodec^=vp09][height<=2160]/") and "avc1" in full and "height<=1080" in full and "ba[ext=m4a]" in full
+    assert "vp09" not in clips._clip_selector(1080)  # en 1080p et en dessous : H.264, lu partout
+
+
+def test_a_4k_image_can_be_asked_for(client, monkeypatch):
+    found_clip(monkeypatch)
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160}).status_code == 200
+    assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 999}).status_code == 400
