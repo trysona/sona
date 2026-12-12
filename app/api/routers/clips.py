@@ -16,11 +16,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from app.api import limits
 from app.api.auth import require_owner, require_token
 from app.api.routers import stream
 from app.api.state import ApiDeps
+from app.providers.youtube import YoutubeError
 from app.services import clips, live_stream
 
 logger = logging.getLogger(__name__)
@@ -256,6 +258,34 @@ async def stream_clip_audio(
 ):
     """Le son du clip, à sa meilleure qualité."""
     return await _relay(request, deps, source, source_id, "audio", _height(h))
+
+
+class ClipUrl(BaseModel):
+    url: str = Field(max_length=300)
+
+
+@router.post("/tracks/{source}/{source_id}/clip/url")
+async def set_clip_url(source: str, source_id: str, payload: ClipUrl, deps: ApiDeps = Depends(require_owner)) -> dict:
+    """« Ce n'est pas le bon clip » : le clip de ce titre devient la vidéo YouTube dont la personne donne le lien (watch,
+    youtu.be, shorts, music.youtube.com… ou l'identifiant seul). Remplace le clip retenu, sans rien chercher."""
+    if source not in clips.CATALOG_SOURCES:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de clip pour ce type de titre.")
+    video_id = clips.video_id_from_url(payload.url)
+    if video_id is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce lien n'est pas celui d'une vidéo YouTube.")
+    try:
+        found = await clips.describe_video(video_id)
+    except YoutubeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    await deps.repo.clip_set(source, source_id, found.video_id, found.title, found.channel, found.kind, found.duration_seconds)
+    logger.info("Clip choisi à la main pour %s:%s : %s (%s)", source, source_id, found.video_id, found.title)
+    _misses.pop((source, source_id), None)
+    _why.pop((source, source_id), None)
+    for stale in [k for k in _streams._entries if k[:2] == (source, source_id)]:
+        _streams.drop(stale)
+    row = await deps.repo.clip_get(source, source_id)
+    _prepare(deps, source, source_id, row["video_id"], clips.DEFAULT_HEIGHT)
+    return _info(source, source_id, row)
 
 
 @router.post("/tracks/{source}/{source_id}/clip/wrong")

@@ -431,6 +431,16 @@ arrivée, elle la redemande ; si l'image s'arrête alors que le son avance (plus
 position du son, puis redemande la vidéo si ça ne suffit pas. Au bout de 5 redemandes elle abandonne l'image (le son
 continue, avec un message). Plus besoin de passer au titre suivant et de revenir.
 
+**Passer du clip au morceau (et inversement)** garde l'endroit où on en est, au décalage du clip près (celui des paroles,
+voir plus bas) ; si on arrive dans les 3 dernières secondes de l'autre version, elle repart du début. Le **volume** reste
+réglable devant le clip (ordinateur : sous les commandes ; téléphone : sa rangée habituelle).
+
+**Ce n'est pas le bon clip ?** Le propriétaire peut coller le lien de la bonne vidéo YouTube (menu « ⋯ » du lecteur :
+« Choisir un autre clip (lien YouTube) », ou « Choisir le clip » quand il n'y en avait aucun). `POST
+/tracks/{source}/{id}/clip/url` `{"url": …}` (propriétaire seulement) accepte watch, youtu.be, shorts, embed, live,
+music.youtube.com ou l'identifiant seul, vérifie que la vidéo existe, et la retient à la place du clip trouvé (gardée en base,
+plus de recherche pour ce titre).
+
 **Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :

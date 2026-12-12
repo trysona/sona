@@ -620,3 +620,72 @@ def test_a_4k_image_can_be_asked_for(client, monkeypatch):
     found_clip(monkeypatch)
     assert client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160}).status_code == 200
     assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 999}).status_code == 400
+
+
+# -- Clip choisi à la main (lien YouTube) -------------------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "https://www.youtube.com/watch?v=CUpupWf84Xw",
+    "https://youtube.com/watch?v=CUpupWf84Xw&list=PLabc&t=12s",
+    "https://music.youtube.com/watch?v=CUpupWf84Xw&si=abc",
+    "https://m.youtube.com/watch?v=CUpupWf84Xw",
+    "https://youtu.be/CUpupWf84Xw?si=abc",
+    "https://www.youtube.com/shorts/CUpupWf84Xw",
+    "https://www.youtube.com/embed/CUpupWf84Xw",
+    "youtube.com/watch?v=CUpupWf84Xw",
+    "  CUpupWf84Xw  ",
+])
+def test_video_id_from_url(text):
+    assert clips.video_id_from_url(text) == "CUpupWf84Xw"
+
+
+@pytest.mark.parametrize("text", [
+    "", "https://www.youtube.com/playlist?list=PLabc", "https://www.youtube.com/@vald", "https://exemple.fr/watch?v=CUpupWf84Xw",
+    "https://www.youtube.com/watch?v=court", "n'importe quoi", "https://youtu.be/",
+])
+def test_video_id_from_url_refuses_what_is_not_a_video(text):
+    assert clips.video_id_from_url(text) is None
+
+
+def test_the_owner_can_choose_the_clip_with_a_link(client, monkeypatch):
+    found_clip(monkeypatch, video_id="faux")
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["video_id"] == "faux"
+
+    async def describe(video_id):
+        return clips.ClipRef(video_id, "Vald - Désaccordé (Clip officiel)", "Vald", 200, "clip")
+
+    monkeypatch.setattr(clips, "describe_video", describe)
+    got = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://www.youtube.com/watch?v=CUpupWf84Xw"})
+    assert got.status_code == 200
+    assert got.json()["video_id"] == "CUpupWf84Xw" and got.json()["title"] == "Vald - Désaccordé (Clip officiel)"
+    assert client.get("/tracks/deezer/77/clip", headers=AUTH).json()["video_id"] == "CUpupWf84Xw"  # retenu, plus de recherche
+
+
+def test_the_chosen_link_replaces_a_missing_clip(client, monkeypatch):
+    async def nothing(track, excluded=frozenset(), notes=None):
+        return None
+
+    async def describe(video_id):
+        return clips.ClipRef(video_id, "Vald - Désaccordé", "Vald", 200, "clip")
+
+    monkeypatch.setattr(clips, "find_clip", nothing)
+    monkeypatch.setattr(clips, "describe_video", describe)
+    assert client.get("/tracks/deezer/5/clip", headers=AUTH).json()["available"] is False
+    got = client.post("/tracks/deezer/5/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"})
+    assert got.json()["available"] is True and got.json()["video_id"] == "CUpupWf84Xw"
+
+
+def test_a_bad_link_or_unavailable_video_is_refused(client, monkeypatch):
+    from app.providers.youtube import YoutubeError
+
+    bad = client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "https://exemple.fr/clip"})
+    assert bad.status_code == 400 and "YouTube" in bad.json()["detail"]
+
+    async def gone(video_id):
+        raise YoutubeError("Vidéo YouTube indisponible.")
+
+    monkeypatch.setattr(clips, "describe_video", gone)
+    assert client.post("/tracks/deezer/77/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 400
+    assert client.post("/tracks/upload/1/clip/url", headers=AUTH, json={"url": "CUpupWf84Xw"}).status_code == 404
+    assert client.post("/tracks/deezer/77/clip/url", json={"url": "CUpupWf84Xw"}).status_code in (401, 403)

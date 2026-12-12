@@ -126,16 +126,32 @@ const npClip = (() => {
     engaged = wanted() && catalogue(t) && available(t) && controls() ? trackKey(t) : "";
   }
 
+  /** Le clip et le morceau ne commencent pas au même instant (intro du clip) : le décalage réglé pour les paroles du clip
+      (`npSubs.offset`, + = les paroles arrivent plus tôt dans le clip) dit de combien. Passer de l'un à l'autre garde l'endroit où on en est. */
+  const clipShift = (t) => (typeof npSubs !== "undefined" ? npSubs.offset(t) : 0);
+
+  /** Où reprendre dans le nouveau son, quand on passe du morceau au clip (`toClip`) ou du clip au morceau. 0 si on arrive à la fin. */
+  function resumeAt(t, toClip) {
+    const now = audio.currentTime;
+    if (!(now > 1) || isSilence()) return 0;
+    const at = Math.max(0, toClip ? now - clipShift(t) : now + clipShift(t));
+    const length = toClip ? entryOf(t)?.info?.duration_seconds : t.duration_seconds;
+    return length && at > length - 3 ? 0 : at;
+  }
+
   function engage(t) {
+    const position = resumeAt(t, true);
     engaged = trackKey(t);
     store.set("sona.clip", "1");
-    playAt(state.index);
+    playAt(state.index, { position });
   }
 
   function disengage() {
+    const t = trackOf();
+    const position = t ? resumeAt(t, false) : 0;
     engaged = "";
     store.set("sona.clip", null);
-    playAt(state.index);
+    playAt(state.index, { position });
   }
 
   /** Le son du clip ne passe pas (adresse introuvable après les essais de l'appli) : retour au morceau. */
@@ -570,6 +586,42 @@ const npClip = (() => {
     } catch (err) { toast(err.message); }
   }
 
+  /** Pour le propriétaire : « ce n'est pas le bon clip » → il donne le lien de la vidéo YouTube qu'il veut. */
+  function urlSheet(t) {
+    const wrap = openSheet(`<h2 class="sheet-title">Choisir le clip</h2>
+      <p class="muted">Colle le lien de la vidéo YouTube de ce titre (youtube.com, youtu.be, music.youtube.com…). Elle devient le clip de « ${esc(t.title)} ».</p>
+      <form class="lyr-manual"><label>Lien YouTube<input name="url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false" required></label>
+      <button class="btn wide" type="submit">Utiliser ce clip</button><p class="muted small-note" role="status" id="clip-url-msg"></p></form>`);
+    const form = $("form", wrap);
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const msg = $("#clip-url-msg", wrap);
+      const url = form.url.value.trim();
+      if (!url) return;
+      msg.textContent = "Vérification de la vidéo…";
+      try {
+        const info = await api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip/url`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }),
+        });
+        wrap.close?.();
+        applyChosen(t, info);
+      } catch (err) { msg.textContent = err.message || "Ce lien ne marche pas."; }
+    };
+    setTimeout(() => form.url.focus(), 200);
+  }
+
+  /** Le serveur a retenu un nouveau clip pour ce titre (choisi à la main) : il remplace l'ancien, et se lance s'il était regardé. */
+  function applyChosen(t, info) {
+    const was = engaged === trackKey(t);
+    entries.set(trackKey(t), { info, retries: 0, at: Date.now() });
+    srcFor = "";
+    engaged = "";
+    toast("Clip remplacé");
+    if (!sameTrack(t, trackOf())) return;
+    if (was || state.npTab === "clip" || wanted()) return engage(t);
+    renderNowPlaying();
+  }
+
   /** Pour le propriétaire : pourquoi ce titre n'a pas de clip (réponse du serveur), sans lire les journaux. */
   function explain(t) {
     const e = entryOf(t);
@@ -620,7 +672,10 @@ const npClip = (() => {
     if (!available(t)) {
       const e = entryOf(t);
       return isOwner() && catalogue(t) && e?.info && !e.loading
-        ? [{ icon: icon(), label: e.failed ? "Clip illisible : pourquoi ?" : "Pas de clip : pourquoi ?", sub: "Ce que le serveur a répondu pour ce titre", run: () => explain(t) }]
+        ? [
+          { icon: icon(), label: e.failed ? "Clip illisible : pourquoi ?" : "Pas de clip : pourquoi ?", sub: "Ce que le serveur a répondu pour ce titre", run: () => explain(t) },
+          { icon: icons.link || icon(), label: "Choisir le clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
+        ]
         : [];
     }
     if (!controls()) return [];
@@ -628,6 +683,7 @@ const npClip = (() => {
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
       { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: quality() ? `${quality()}p` : "Automatique", run: () => qualitySheet() },
       { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
+      isOwner() && { icon: icons.link || icon(), label: "Choisir un autre clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
     ];
   }

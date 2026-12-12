@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import yt_dlp
@@ -49,6 +51,40 @@ from app.services.resolver import (
 from app.services.ytdlp_runtime import with_js_runtimes
 
 logger = logging.getLogger(__name__)
+
+_VIDEO_ID = re.compile(r"^[\w-]{11}$")
+_YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com")
+
+
+def video_id_from_url(text: str) -> str | None:
+    """L'identifiant d'une vidéo YouTube à partir d'un lien (watch, youtu.be, shorts, embed, live, music.youtube.com) ou d'un
+    identifiant seul. None si ce n'est pas une vidéo YouTube (une playlist ou une chaîne n'est pas un clip)."""
+    text = (text or "").strip()
+    if _VIDEO_ID.match(text):
+        return text
+    try:
+        url = urlparse(text if "://" in text else f"https://{text}")
+    except ValueError:
+        return None
+    host = (url.hostname or "").lower()
+    found = None
+    if host in ("youtu.be", "www.youtu.be"):
+        found = url.path.strip("/").split("/")[0]
+    elif host in _YOUTUBE_HOSTS:
+        parts = [p for p in url.path.split("/") if p]
+        if url.path.rstrip("/") == "/watch":
+            found = (parse_qs(url.query).get("v") or [""])[0]
+        elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live", "v"):
+            found = parts[1]
+    return found if found and _VIDEO_ID.match(found) else None
+
+
+async def describe_video(video_id: str) -> ClipRef:
+    """Titre, chaîne et durée d'une vidéo choisie à la main (le clip que la personne a donné). Lève `YoutubeError`."""
+    from app.providers import youtube
+
+    info = await youtube.get_video_info(video_id)
+    return ClipRef(video_id=video_id, title=info.title, channel=info.artist, duration_seconds=info.duration_seconds, kind=KIND_CLIP)
 
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
 # personne, les exclus et la musique locale n'ont pas de clip, voulu).

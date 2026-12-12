@@ -88,6 +88,12 @@ const handler = async (route) => {
     await route.fulfill({ json: infos[clipInfo[1]]() });
     return void calls.push(`ANSWERED info ${clipInfo[1]}`);
   }
+  if (/\/clip\/url$/.test(url.pathname) && method === "POST") {
+    const asked = route.request().postDataJSON();
+    calls.push(`POST ${url.pathname} ${asked.url}`);
+    const n = url.pathname.split("/")[3];
+    return route.fulfill({ json: { ...clip(n), video_id: "CUpupWf84Xw", title: "Vald - Désaccordé (Clip officiel)", channel: "Vald" } });
+  }
   if (/\/clip\/wrong$/.test(url.pathname) && method === "POST") { calls.push(`POST ${url.pathname}`); return route.fulfill({ json: { available: false } }); }
   const video = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip\.mp4$/);
   if (video) {
@@ -263,7 +269,7 @@ check(await page.evaluate(() => store.get("sona.clip") === "1"), "le choix « cl
 await page.evaluate(() => { account = { ...account, is_owner: false }; });
 check(await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).length === 0), "sans droits : rien à expliquer dans le menu");
 await page.evaluate(() => { account = { ...account, is_owner: true }; });
-check(await page.evaluate(() => npClip.menu(state.queue[state.index]).map((i) => i.label).join() === "Pas de clip : pourquoi ?"), "propriétaire : « Pas de clip : pourquoi ? » dans le menu");
+check(await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).map((i) => i.label).join() === "Pas de clip : pourquoi ?,Choisir le clip (lien YouTube)"), "propriétaire : « Pas de clip : pourquoi ? » dans le menu");
 await page.evaluate(() => npClip.menu(state.queue[state.index])[0].run());
 await page.waitForSelector(".sheet .sheet-title", { timeout: 3000 });
 check(await page.$eval(".sheet", (e) => /Aucun résultat/.test(e.textContent) && /version dérivée \(live\)/.test(e.textContent)), "la feuille donne la raison et les résultats écartés");
@@ -306,7 +312,20 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), nu
 await page.evaluate(() => { playAt(2); });
 check(await onSound(3), "retour sur le titre 3, son du clip");
 const labels = await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).map((i) => i.label));
-check(labels.join("|") === "Quitter le clip|Qualité de l'image|Infos sur le clip|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
+check(labels.join("|") === "Quitter le clip|Qualité de l'image|Infos sur le clip|Choisir un autre clip (lien YouTube)|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
+// « Ce n'est pas le bon clip » : le propriétaire colle le lien de la bonne vidéo
+await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => /^Choisir un autre clip/.test(i.label)).run());
+await page.waitForSelector('.sheet-wrap.open input[name="url"]', { timeout: 3000 });
+await page.fill('.sheet-wrap.open input[name="url"]', "https://www.youtube.com/watch?v=CUpupWf84Xw");
+await page.click('.sheet-wrap.open button[type="submit"]');
+check(await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open") && /Clip remplacé/.test(document.body.textContent), null, { timeout: 4000 }).then(() => true, () => false), "lien collé : le clip est remplacé");
+check(calls.includes("POST /tracks/deezer/3/clip/url https://www.youtube.com/watch?v=CUpupWf84Xw"), "lien collé : le serveur reçoit le lien tel quel");
+check(await onSound(3) && await page.evaluate(() => npClip.menu(state.queue[state.index]).some((i) => i && i.label === "Infos sur le clip")), "lien collé : le nouveau clip joue");
+await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i.label === "Infos sur le clip").run());
+await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });
+check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /Désaccordé/.test(w.textContent) && /CUpupWf84Xw/.test(w.textContent)), "lien collé : les infos montrent la vidéo choisie");
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i.label === "Mauvais clip ?").run());
 check(await onTrack(3), "« Mauvais clip ? » : le morceau reprend");
 check(calls.includes("POST /tracks/deezer/3/clip/wrong"), "… et le serveur est prévenu");
@@ -333,6 +352,7 @@ check(!(await page.$(".np-clip")) && await page.waitForFunction(() => getCompute
 await page.click('#np.mobile [data-np="clip"]');
 await page.waitForFunction(() => state.npTab === "clip", null, { timeout: 3000 });
 check(await onSound(1), "téléphone : le bouton relance le clip");
+check(await page.$eval("#np .np-volume", (v) => { const r = v.getBoundingClientRect(); return getComputedStyle(v).display !== "none" && r.width > 100 && r.bottom <= innerHeight; }), "téléphone : le volume reste accessible devant le clip");
 
 // 11 bis. gestes sur le clip (téléphone) : un toucher masque l'interface, un double toucher saute de 10 s, un balayage ne compte pas
 await page.evaluate(() => audio.play());
@@ -419,6 +439,28 @@ check(await page.waitForFunction(() => window.__unfrozen === true, null, { timeo
 check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return v.readyState >= 2 && Math.abs(v.currentTime - audio.currentTime) < 1.5; }, null, { timeout: 6000 }).then(() => true, () => false), "image figée : l'image repart à la position du son");
 check(calls.filter((c) => c === "GET video 8").length > videos8 && !(await page.evaluate(() => audio.paused)), "image figée : une nouvelle requête, et le son n'a pas été coupé");
 
+// 11 septies. passer du clip au morceau (et inversement) garde l'endroit où on en est, au décalage du clip près
+await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); }, [1, 2].map(track));
+check(await onSound(1), "reprise : le clip joue");
+await page.waitForSelector(".np-clip.live", { timeout: 8000 });
+await page.evaluate(() => { audio.currentTime = 6; audio.play(); });
+await page.waitForTimeout(300);
+await page.evaluate(() => npClip.toggle(false));
+check(await onTrack(1), "reprise : le morceau reprend en quittant le clip");
+check(await page.waitForFunction(() => audio.currentTime > 5.5 && audio.currentTime < 9, null, { timeout: 4000 }).then(() => true, () => false), "reprise : … là où en était le clip, pas au début");
+await page.evaluate(() => { audio.currentTime = 9; });   // (le clip de l'essai dure 14 s : au-delà de 11 s, on repart du début, voulu)
+await page.waitForTimeout(200);
+await page.evaluate(() => npClip.open());
+check(await onSound(1), "reprise : le clip revient");
+check(await page.waitForFunction(() => audio.currentTime > 8 && audio.currentTime < 11, null, { timeout: 4000 }).then(() => true, () => false), "reprise : … là où en était le morceau, pas au début");
+// avec un décalage de clip (intro de 2 s) : le morceau est 2 s plus loin que le clip
+await page.evaluate(() => { npSubs.shift(2); audio.currentTime = 4; });
+await page.waitForTimeout(200);
+await page.evaluate(() => npClip.toggle(false));
+check(await onTrack(1) && await page.waitForFunction(() => audio.currentTime > 5.5 && audio.currentTime < 8.5, null, { timeout: 4000 }).then(() => true, () => false), "reprise : le décalage du clip est pris en compte (clip 4 s → morceau 6 s)");
+await page.evaluate(() => { npSubs.shift(0); store.set("sona.clip", "1"); });
+check(await page.evaluate(() => !!document.querySelector("#np .np-volume")) , "le réglage du volume existe dans le lecteur");
+
 // 12. app Windows (feuilles de style du mode « desktop », dont la pastille des onglets et le fond vivant) : le clip s'y voit aussi
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx2.addInitScript(() => {
@@ -434,6 +476,10 @@ await win.waitForSelector(".search-hero", { timeout: 8000 });
 await win.evaluate((tracks) => { store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); openNowPlaying("lyrics"); }, [1, 2, 3, 4, 5, 6].map(track));
 await win.waitForSelector(".np-clip.live", { timeout: 10000 });
 check(await win.$eval(".np-clip-video", (v) => { const r = v.getBoundingClientRect(); return r.width > 1000 && r.height > 600; }), "app Windows : l'image du clip remplit l'écran");
+check(await win.$eval("#np .np-dock .np-volume", (v) => { const r = v.getBoundingClientRect(); return getComputedStyle(v).display !== "none" && r.width > 150 && r.height > 20 && r.bottom <= innerHeight && r.right <= innerWidth; }), "app Windows : le volume reste accessible devant le clip");
+await win.$eval("#np-vol", (i) => { i.value = "0.3"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+check(await win.evaluate(() => Math.abs(vol.level - 0.3) < 0.01), "app Windows : le curseur règle le volume pendant le clip");
+check(await win.$eval("#np .np-dock .np-sing", (e) => getComputedStyle(e).display === "none"), "app Windows : pas de karaoké devant un clip");
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "0"), "app Windows : plus de pastille blanche vide sous « Paroles »");
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs button")).color !== "rgb(0, 0, 0)" || getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "0"), "app Windows : texte des onglets jamais noir sur fond sombre");
 await win.click('#np [data-np="lyrics"]');

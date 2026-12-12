@@ -59,7 +59,11 @@
 /* ── Ordinateur : plein écran, commandes en bas ── */
 .np.np-clip-on:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); align-content: end; align-items: end; gap: 0; padding: 0 6vw 4.5vh; }
 .np.np-clip-on:not(.mobile) .np-left { width: min(100%, 1040px); margin: 0 auto; }
-.np.np-clip-on:not(.mobile) .np-art, .np.np-clip-on:not(.mobile) .np-right, .np.np-clip-on:not(.mobile) .np-dock { display: none; }
+.np.np-clip-on:not(.mobile) .np-art, .np.np-clip-on:not(.mobile) .np-right { display: none; }
+/* Le volume reste sous les commandes (le karaoké, lui, n'a rien à faire devant un clip). */
+.np.np-clip-on:not(.mobile) .np-dock { display: flex; position: static; grid-area: auto; width: auto; justify-self: start; margin-top: 2px; }
+.np.np-clip-on:not(.mobile) .np-dock .np-sing { display: none; }
+.np.np-clip-on:not(.mobile) .np-dock .np-volume { flex: 0 1 340px; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .np.np-clip-on:not(.mobile) .np-meta .t, .np.np-clip-on:not(.mobile) .np-meta .a { text-shadow: 0 1px 14px rgba(0, 0, 0, .55); }
 .np.np-clip-on:not(.mobile) .np-bg::after { background: rgba(0, 0, 0, .55); }
 /* Lisibilité sur n'importe quelle scène (même une image presque blanche) : verre sombre derrière les onglets, ombres
