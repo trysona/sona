@@ -81,6 +81,7 @@ def _info(source: str, source_id: str, row: dict | None) -> dict:
         if mix["state"] == "ready" and Path(mix["path"]).is_file():
             info["audio_path"] = f"{base}/clip-mix"
             info["shift"] = mix["shift"]
+            info["mix_runs"] = mix.get("runs", [])   # où le son de Sona est dans le clip (début, fin en secondes)
     return info
 
 
@@ -158,11 +159,13 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
             saved = json.loads(sidecar.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             saved = None
+        if saved is not None and saved.get("v") != clip_mix.VERSION:
+            saved = None  # fabriqué avec une ancienne version du calcul : on le refait
         if saved is not None and saved.get("none"):
             _mixes[key] = {"video_id": video_id, "state": "none"}
             return
         if saved is not None and audio.is_file():
-            _mixes[key] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "path": str(audio)}
+            _mixes[key] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "runs": saved.get("runs", []), "path": str(audio)}
             return
     _mixes[key] = {"video_id": video_id, "state": "pending"}
 
@@ -190,16 +193,16 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
             found = await asyncio.to_thread(clip_mix.align, *prints)
             deps.settings.clips_cache_dir.mkdir(parents=True, exist_ok=True)
             if found is None:
-                sidecar.write_text(json.dumps({"none": True}), encoding="utf-8")
+                sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "none": True}), encoding="utf-8")
                 logger.info("Clip %s : le morceau %s:%s ne s'y retrouve pas, le son reste celui de YouTube", video_id, source, source_id)
                 outcome = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
                 return
             partial = audio.with_name(audio.stem + ".part.m4a")
             await asyncio.to_thread(clip_mix.render, ffmpeg, clip_path, Path(track_path), found, partial)
             partial.replace(audio)
-            sidecar.write_text(json.dumps({"shift": found.shift, "runs": found.runs}), encoding="utf-8")
+            sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "shift": found.shift, "runs": found.runs}), encoding="utf-8")
             logger.info("Clip %s : son mélangé (décalage %.2f s, %d passage(s))", video_id, found.shift, len(found.runs))
-            outcome = {"video_id": video_id, "state": "ready", "shift": found.shift, "path": str(audio)}
+            outcome = {"video_id": video_id, "state": "ready", "shift": found.shift, "runs": [list(r) for r in found.runs], "path": str(audio)}
         except Exception as exc:  # facultatif : le son de YouTube joue très bien seul
             logger.info("Son mélangé du clip %s impossible : %s", video_id, exc)
             outcome["why"] = f"{type(exc).__name__} : {exc}"[:200]

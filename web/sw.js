@@ -6,7 +6,7 @@
    tout de suite), la copie gardée ne sert que hors connexion. Icônes : copie
    gardée d'abord. */
 
-const CACHE = "sona-shell-v19";
+const CACHE = "sona-shell-v20";
 const SHELL = ["./", "app.css", "app.js", "sonadump.css", "sonadump.js", "annonces.js", "maj.js", "cd.js", "communaute.js", "communaute.css", "station.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

@@ -442,7 +442,7 @@ fabrique **un seul fichier son de la durée du clip**, qui passe de l'un à l'au
 (`GET /stream/{source}/{id}/clip-mix`, gardé dans `clips_cache_dir`, une fois par clip). Ça prend quelques dizaines de secondes :
 le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
 `mix: "pending"`, `"ready"` ou `"none"` quand le morceau ne se retrouve pas dans le clip). Les paroles se calent toutes seules sur
-l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. « Infos sur le clip » dit où en est le mélange (actif, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. Limites : un seul décalage par clip (un sketch
+l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. « Infos sur le clip » dit où en est le mélange (actif, avec la part du clip en son de Sona, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. Des bruitages posés sur la musique du clip n'interrompent pas le son de Sona (ils sont perdus pendant ce temps : jusqu'à 30 s d'écart sont comblés). Limites : un seul décalage par clip (un sketch
 au milieu qui décale la suite n'est repris que sur le plus long passage), précision d'environ un dixième de seconde, pas d'égalisation
 du volume entre les deux sons.
 

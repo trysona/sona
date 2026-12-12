@@ -38,6 +38,18 @@ def test_a_clip_that_starts_in_the_middle_of_the_song_has_a_negative_shift():
     assert found is not None and found.shift == pytest.approx(-200 * FRAME, abs=0.3)
 
 
+def test_sound_effects_over_the_music_do_not_cut_the_song_into_pieces():
+    """Des bruitages sur la musique du clip : l'empreinte s'en éloigne un temps, le morceau est pourtant toujours là."""
+    song = prints(1500, 20)
+    rng = random.Random(21)
+    effects = [v ^ sum(1 << rng.randrange(32) for _ in range(16)) for v in song[600:750]]   # ~18 s, ~40 % de bits qui diffèrent
+    clip = prints(110, 22) + noisy(song[:600], 23) + effects + noisy(song[750:], 24)
+    found = clip_mix.align(song, clip)
+    assert found is not None and len(found.runs) == 1
+    start, end = found.runs[0]
+    assert start == pytest.approx(110 * FRAME, abs=3) and end == pytest.approx((110 + 1500) * FRAME, abs=3)
+
+
 def test_a_skit_in_the_middle_makes_two_passages():
     song = prints(1500, 8)
     clip = noisy(song[:700], 9) + prints(150, 10) + noisy(song[700:], 11)  # ~18 s de sketch en plus
