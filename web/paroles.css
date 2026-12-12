@@ -58,7 +58,16 @@
    passe par-dessus le clip, sur un dégradé sombre pour rester lisible quelle que soit la scène. */
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right {
   display: block; position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: min(46vw, 760px); height: auto;
+}
+/* Le dégradé sombre est à part, sur toute la hauteur de l'écran : posé sur la colonne, il aurait un bord net sous la barre du haut. */
+.np.np-clip-on.np-clip-lyr:not(.mobile)::after {
+  content: ""; position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; width: min(54vw, 880px); pointer-events: none;
   background: linear-gradient(to left, rgba(0, 0, 0, .8), rgba(0, 0, 0, .55) 55%, transparent);
+}
+/* Les lignes s'effacent doucement en haut et en bas de la colonne, au lieu d'être coupées net. */
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 68%, transparent 94%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 68%, transparent 94%);
 }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics { padding-right: clamp(24px, 4vw, 64px); padding-top: 30vh; padding-bottom: 38vh; }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p { text-shadow: 0 2px 18px rgba(0, 0, 0, .7), 0 0 3px rgba(0, 0, 0, .5); }
