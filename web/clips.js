@@ -118,13 +118,48 @@ const npClip = (() => {
     // Même hauteur que l'image : le serveur n'extrait qu'une fois pour les deux. Fixée au premier appel : changer la qualité
     // en cours de titre ne relance pas le son (seule l'image est rechargée), le titre suivant prend la nouvelle.
     e.audioH ??= HEIGHT();
+    e.soundPath = e.info.audio_path;
     return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${e.audioH}`;
   }
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
   function prepare(t) {
     engaged = wanted() && catalogue(t) && available(t) && controls() ? trackKey(t) : "";
+    if (engaged) watchMix(t);
   }
+
+  // ── Son de Sona dans le clip ────────────────────────────────────────────────────────────────────
+  // Le serveur prépare (quelques dizaines de secondes) un son qui garde celui de YouTube là où le clip a autre chose
+  // (intro, sketch, fin) et met le son de Sona là où c'est le morceau. Même durée que le son de YouTube : quand il est prêt,
+  // on y passe en gardant la position. `mix` : « ready », « none » (le morceau ne se retrouve pas dans le clip), « pending ».
+  const MIX_POLL_MS = 8000, MIX_POLLS = 45;
+  const mixDone = (e) => e.info?.mix === "ready" || e.info?.mix === "none";
+
+  function watchMix(t) {
+    const e = entryOf(t);
+    if (!e?.info?.available || e.mixTimer || mixDone(e) || (e.mixPolls || 0) >= MIX_POLLS) return;
+    e.mixTimer = setTimeout(async () => {
+      e.mixTimer = 0;
+      e.mixPolls = (e.mixPolls || 0) + 1;
+      if (engaged !== trackKey(t)) return;
+      await fetchInfo(t);
+      swapSound(t);
+      watchMix(t);
+    }, MIX_POLL_MS);
+  }
+
+  /** Le son mélangé est prêt alors que le clip joue avec le son de YouTube : même instant, autre fichier. */
+  function swapSound(t) {
+    const e = entryOf(t);
+    if (engaged !== trackKey(t) || !e?.soundPath || !e.info?.audio_path || e.soundPath === e.info.audio_path || audio.paused) return;
+    playAt(state.index, { position: audio.currentTime });
+  }
+
+  /** Décalage des paroles à appliquer tout seul dans le clip : le morceau y arrive `shift` secondes plus tard (intro). */
+  const autoOffset = (t) => {
+    const e = entryOf(t);
+    return e?.info?.mix === "ready" && Number.isFinite(e.info.shift) ? -e.info.shift : 0;
+  };
 
   /** Le clip et le morceau ne commencent pas au même instant (intro du clip) : le décalage réglé pour les paroles du clip
       (`npSubs.offset`, + = les paroles arrivent plus tôt dans le clip) dit de combien. Passer de l'un à l'autre garde l'endroit où on en est. */
@@ -144,6 +179,7 @@ const npClip = (() => {
     engaged = trackKey(t);
     store.set("sona.clip", "1");
     playAt(state.index, { position });
+    watchMix(t);
   }
 
   function disengage() {
@@ -689,7 +725,7 @@ const npClip = (() => {
   }
 
   return {
-    sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept,
+    sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
     has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
   };
 })();
