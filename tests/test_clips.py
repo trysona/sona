@@ -18,6 +18,7 @@ from app.services.live_stream import LiveSource
 from app.services.resolver import AUDIO_TRACK_TYPE, MUSIC_VIDEO_TYPE, Candidate
 
 AUTH = {"Authorization": "Bearer test-token"}
+REAL_PREPARE = clips_router._prepare
 TRACK = TrackInfo("deezer", "77", "7/7", "PLK", "2069", None, 156, None)
 
 
@@ -183,6 +184,9 @@ def client(tmp_path: Path, monkeypatch):
         return TrackInfo(source, source_id, "7/7", "PLK", "2069", None, 156, None)
 
     monkeypatch.setattr(stream, "_track_for", track_for)
+    # Pas de préparation en tâche de fond : les tests posent leurs faux flux après la demande d'info
+    # (la préparation a ses propres tests, plus bas).
+    monkeypatch.setattr(clips_router, "_prepare", lambda *args: None)
 
     import app.api.main as main_module
 
@@ -228,10 +232,96 @@ def test_no_clip_is_remembered_without_searching_again(client, monkeypatch):
     assert len(calls) == 1
 
 
-def test_sources_without_a_catalogue_have_no_clip(client, monkeypatch):
+def test_unknown_sources_have_no_clip(client, monkeypatch):
     found_clip(monkeypatch)
-    for source in ("local", "upload", "exclusive"):
-        assert client.get(f"/tracks/{source}/1/clip", headers=AUTH).json() == {"available": False}
+    assert client.get("/tracks/mystere/1/clip", headers=AUTH, params={"title": "x", "artist": "y"}).json() == {"available": False}
+
+
+def test_own_files_get_a_clip_searched_from_their_title_and_artist(client, monkeypatch):
+    """Les fichiers de la personne (envois, exclus, CD, musique locale) n'ont pas de fiche chez une source : l'app
+    envoie titre et artiste, et c'est ce qu'on cherche chez YouTube Music."""
+    seen = []
+
+    async def find(track, excluded=frozenset(), notes=None):
+        seen.append((track.source, track.title, track.artist, track.duration_seconds))
+        return clips.ClipRef("prohibe", "PNL - Prohibé (Clip)", "PNL", 200, "clip")
+
+    monkeypatch.setattr(clips, "find_clip", find)
+    for source in ("upload", "exclusive", "cd", "local"):
+        got = client.get(f"/tracks/{source}/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": "PNL", "duration": 201}).json()
+        assert got["available"] and got["video_path"] == f"/stream/{source}/9/clip.mp4"
+    assert seen[0] == ("upload", "Prohibé", "PNL", 201)
+    assert len(seen) == 4
+
+
+def test_own_file_without_title_or_artist_has_no_clip(client, monkeypatch):
+    found_clip(monkeypatch)
+    assert client.get("/tracks/upload/9/clip", headers=AUTH).json() == {"available": False}
+    assert client.get("/tracks/upload/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": " "}).json() == {"available": False}
+
+
+def test_own_file_clip_is_relayed(client, monkeypatch):
+    async def find(track, excluded=frozenset(), notes=None):
+        return clips.ClipRef("prohibe", "PNL - Prohibé", "PNL", 200, "clip")
+
+    async def resolve(video_id, cookies_file, height=1080):
+        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={}, content_type="video/mp4"), None
+
+    monkeypatch.setattr(clips, "find_clip", find)
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
+    relay(monkeypatch, lambda request: httpx.Response(200, content=b"VIDEO", headers={"Content-Length": "5"}))
+    client.get("/tracks/exclusive/9/clip", headers=AUTH, params={"title": "Prohibé", "artist": "PNL"})
+    assert client.get("/stream/exclusive/9/clip.mp4", headers=AUTH).content == b"VIDEO"
+
+
+def test_the_clip_is_prepared_in_the_background_when_it_is_announced(client, monkeypatch):
+    """L'extraction (plusieurs secondes) se fait dès que l'app apprend qu'il y a un clip, pas quand elle demande l'image."""
+    import time
+
+    monkeypatch.setattr(clips_router, "_prepare", REAL_PREPARE)
+    found_clip(monkeypatch)
+    resolved = []
+
+    async def resolve(video_id, cookies_file, height=1080):
+        resolved.append((video_id, height))
+        return LiveSource(url="https://rr1.googlevideo.test/clip", headers={}, content_type="video/mp4"), None
+
+    monkeypatch.setattr(clips, "resolve_clip", resolve)
+    relay(monkeypatch, lambda request: httpx.Response(200, content=b"VIDEO", headers={"Content-Length": "5"}))
+    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 720})
+    for _ in range(50):
+        if resolved:
+            break
+        time.sleep(0.05)
+    assert resolved == [("omv", 720)]  # extrait avant toute demande d'image
+    assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH, params={"h": 720}).content == b"VIDEO"
+    assert resolved == [("omv", 720)]  # et l'image n'a pas relancé d'extraction
+
+
+def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_720p(client, monkeypatch):
+    import time
+
+    monkeypatch.setattr(clips_router, "_prepare", REAL_PREPARE)
+    found_clip(monkeypatch)
+    clips_router._direct_broken["omv"] = time.monotonic() + 600
+    downloads = []
+
+    async def download(video_id, kind, height, directory, cookies_file):
+        downloads.append((kind, height))
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / (clips.file_stem(video_id, kind, height) + (".m4a" if kind == "audio" else ".mp4"))
+        path.write_bytes(b"0123456789")
+        return path
+
+    monkeypatch.setattr(clips, "download_clip_file", download)
+    client.get("/tracks/deezer/77/clip", headers=AUTH)  # 1080p demandé
+    for _ in range(50):
+        if len(downloads) == 2:
+            break
+        time.sleep(0.05)
+    assert downloads == [("audio", 720), ("video", 720)]
+    assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).status_code == 200
+    assert len(downloads) == 2
 
 
 def test_clip_routes_need_the_token(client):
@@ -476,7 +566,8 @@ def test_refused_relay_falls_back_to_the_downloaded_clip(client, monkeypatch, tm
     assert got.status_code == 206 and got.content == b"0123" and got.headers["content-type"].startswith("video/mp4")
     # Rien n'est retéléchargé, et le relais direct n'est plus essayé pour ce clip.
     client.get("/stream/deezer/77/clip-audio", headers={**AUTH, "Range": "bytes=0-1"})
-    assert downloads == [("omv", "audio", 1080), ("omv", "video", 480)]
+    # (le repli téléchargé se limite à 720p : un fichier de 1080p mettait trop de temps à arriver)
+    assert downloads == [("omv", "audio", 720), ("omv", "video", 480)]
     assert clips_router._direct_broken["omv"] > 0
 
 

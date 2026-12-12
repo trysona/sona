@@ -21,6 +21,7 @@ from app.api import limits
 from app.api.auth import require_owner, require_token
 from app.api.routers import stream
 from app.api.state import ApiDeps
+from app.providers.base import TrackInfo
 from app.services import clips, live_stream
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,9 @@ def reset() -> None:
     _streams.clear()
     _direct_broken.clear()
     _downloads.clear()
+    for task in _warming.values():
+        task.cancel()
+    _warming.clear()
 
 
 def _info(source: str, source_id: str, row: dict | None) -> dict:
@@ -63,8 +67,9 @@ def _info(source: str, source_id: str, row: dict | None) -> dict:
     }
 
 
-async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | None:
-    """La ligne du clip retenu pour ce morceau ; le cherche s'il n'y en a pas encore."""
+async def _ensure_clip(deps: ApiDeps, source: str, source_id: str, own: TrackInfo | None = None) -> dict | None:
+    """La ligne du clip retenu pour ce morceau ; le cherche s'il n'y en a pas encore. `own` : la fiche d'un fichier
+    de la personne (la source n'en a pas)."""
     key = (source, source_id)
     row = await deps.repo.clip_get(source, source_id)
     if row is not None:
@@ -76,7 +81,7 @@ async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | Non
         if row is not None:
             return row
         limits.check(deps, "clip-search", 60, 600)
-        track = await stream._track_for(deps, source, source_id)
+        track = own or await stream._track_for(deps, source, source_id)
         notes: list[str] = []
         try:
             found = await clips.find_clip(track, await deps.repo.clip_rejected(source, source_id), notes)
@@ -96,12 +101,29 @@ async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | Non
 
 
 @router.get("/tracks/{source}/{source_id}/clip")
-async def get_clip(source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> dict:
+async def get_clip(
+    source: str,
+    source_id: str,
+    title: str = Query("", max_length=300),
+    artist: str = Query("", max_length=300),
+    duration: int | None = Query(None, ge=0, le=36000),
+    h: int = Query(clips.DEFAULT_HEIGHT, description="Hauteur d'image que l'app va demander : préparée à l'avance"),
+    deps: ApiDeps = Depends(require_token),
+) -> dict:
     """Le clip du morceau (adresses de son image et de son son), ou `available: false`
-    avec la raison (`reason`, `notes`) quand il n'y en a pas."""
-    if source not in clips.CATALOG_SOURCES:
+    avec la raison (`reason`, `notes`) quand il n'y en a pas. Pour un fichier de la personne (`upload`, `exclusive`,
+    `cd`, `local`), `title` et `artist` disent ce qu'on cherche."""
+    own = None
+    if source in clips.OWN_SOURCES:
+        if not title.strip() or not artist.strip():
+            return {"available": False}
+        own = TrackInfo(source, source_id, title.strip(), artist.strip(), None, None, duration, None)
+    elif source not in clips.CATALOG_SOURCES:
         return {"available": False}
-    return _info(source, source_id, await _ensure_clip(deps, source, source_id))
+    row = await _ensure_clip(deps, source, source_id, own)
+    if row is not None:
+        _prepare(deps, source, source_id, row["video_id"], _height(h))
+    return _info(source, source_id, row)
 
 
 # Le relais direct de l'adresse de YouTube est refusé pour ce clip : pendant ce délai, on passe tout de suite
@@ -139,26 +161,66 @@ def _file_response(path: Path, kind: str) -> FileResponse:
     return FileResponse(path, media_type=media, headers={"X-Content-Type-Options": "nosniff"})
 
 
+def _keys(source: str, source_id: str, video_id: str, height: int) -> dict[str, tuple]:
+    return {"video": (source, source_id, video_id, f"v{height}"), "audio": (source, source_id, video_id, f"a{height}")}
+
+
+async def _direct(deps: ApiDeps, source: str, source_id: str, video_id: str, height: int, kind: str) -> live_stream.LiveSource | None:
+    """L'adresse directe de l'image ou du son chez YouTube (une seule extraction pour les deux, mémorisée)."""
+    keys = _keys(source, source_id, video_id, height)
+    known, direct = _streams.get(keys[kind])
+    if not known:
+        async with _streams.lock((source, source_id, video_id, f"x{height}")):
+            known, direct = _streams.get(keys[kind])
+            if not known:
+                video, audio = await clips.resolve_clip(video_id, deps.settings.youtube_cookies_file, height)
+                _streams.put(keys["video"], video)
+                _streams.put(keys["audio"], audio)
+                direct = video if kind == "video" else audio
+    return direct
+
+
+# Préparation en avance : la recherche du clip se fait quand le titre démarre ; l'extraction (plusieurs secondes) ou le
+# téléchargement de repli (des dizaines) se font tout de suite après, pas au moment où l'image est demandée.
+_warming: dict[tuple[str, int], asyncio.Task] = {}
+
+
+def _prepare(deps: ApiDeps, source: str, source_id: str, video_id: str, height: int) -> None:
+    key = (video_id, height)
+    if key in _warming:
+        return
+    keys = _keys(source, source_id, video_id, height)
+    if _direct_broken.get(video_id, 0) <= time.monotonic() and _streams.get(keys["video"])[0]:
+        return  # adresses déjà connues
+
+    async def warm() -> None:
+        try:
+            if _direct_broken.get(video_id, 0) > time.monotonic():
+                low = min(height, clips.FALLBACK_HEIGHT)
+                await _downloaded(deps, video_id, "audio", low)
+                await _downloaded(deps, video_id, "video", low)
+            else:
+                await _direct(deps, source, source_id, video_id, height, "video")
+        except Exception as exc:  # préparation facultative : la vraie demande réessaiera et dira l'erreur
+            logger.info("Préparation du clip %s : %s", video_id, exc)
+
+    task = asyncio.create_task(warm())
+    _warming[key] = task
+    task.add_done_callback(lambda _t, key=key: _warming.pop(key, None))
+
+
 async def _relay(request: Request, deps: ApiDeps, source: str, source_id: str, kind: str, height: int) -> object:
     """Image (`kind` « video ») ou son (« audio ») du clip du morceau. D'abord relayés depuis l'adresse de YouTube
     (démarrage immédiat ; image et son sortent d'une seule extraction). Si YouTube refuse ce relais, le clip est
     téléchargé par `yt-dlp` et servi depuis le disque, comme l'audio des titres."""
-    row = await deps.repo.clip_get(source, source_id) if source in clips.CATALOG_SOURCES else None
+    row = await deps.repo.clip_get(source, source_id) if source in clips.CLIP_SOURCES else None
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de clip pour ce titre.")
     video_id = row["video_id"]
-    keys = {"video": (source, source_id, video_id, f"v{height}"), "audio": (source, source_id, video_id, f"a{height}")}
+    keys = _keys(source, source_id, video_id, height)
     if _direct_broken.get(video_id, 0) <= time.monotonic():
         for attempt in (1, 2):
-            known, direct = _streams.get(keys[kind])
-            if not known:
-                async with _streams.lock((source, source_id, video_id, f"x{height}")):
-                    known, direct = _streams.get(keys[kind])
-                    if not known:
-                        video, audio = await clips.resolve_clip(video_id, deps.settings.youtube_cookies_file, height)
-                        _streams.put(keys["video"], video)
-                        _streams.put(keys["audio"], audio)
-                        direct = video if kind == "video" else audio
+            direct = await _direct(deps, source, source_id, video_id, height, kind)
             if direct is None:
                 break
             try:
@@ -169,7 +231,7 @@ async def _relay(request: Request, deps: ApiDeps, source: str, source_id: str, k
                     _streams.drop(key)
         _direct_broken[video_id] = time.monotonic() + DIRECT_RETRY
         logger.info("Relais direct du clip %s impossible : téléchargement", video_id)
-    path = await _downloaded(deps, video_id, kind, height)
+    path = await _downloaded(deps, video_id, kind, min(height, clips.FALLBACK_HEIGHT))
     if path is None:
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, f"Le clip n'a pas pu être récupéré chez YouTube ({'image' if kind == 'video' else 'son'}).",
