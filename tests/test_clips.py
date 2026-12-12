@@ -745,3 +745,46 @@ def test_the_mix_is_built_once_and_remembered_on_disk(client, monkeypatch, tmp_p
     sidecar2.write_text(json.dumps({"none": True}), encoding="utf-8")
     clips_router._start_mix(deps, "deezer", "6", "vid12345678")
     assert clips_router._mixes[("deezer", "6")]["state"] == "none"
+
+
+def test_a_failed_mix_says_why_and_is_tried_again_later(monkeypatch, tmp_path):
+    from fastapi import HTTPException
+
+    from app.services import audio_match
+
+    calls = []
+
+    async def refused(*args):
+        calls.append(1)
+        raise HTTPException(502, "YouTube refuse")
+
+    monkeypatch.setattr(audio_match, "chromaprint_available", lambda path: True)
+    monkeypatch.setattr(stream, "ensure_file", refused)
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+    key = ("deezer", "31")
+
+    async def run():
+        REAL_START_MIX(deps, *key, "vid12345678")
+        await clips_router._mix_tasks[key]
+
+    try:
+        asyncio.run(run())
+        mix = clips_router._mixes[key]
+        assert mix["state"] == "none" and "YouTube refuse" in mix["why"]
+        row = {"video_id": "vid12345678", "title": "t", "channel": "c", "kind": "clip", "duration_seconds": 10}
+        assert "YouTube refuse" in clips_router._info(*key, row)["mix_why"]
+
+        # tout de suite : pas de nouvel essai ; une fois le délai passé : un nouvel essai
+        async def again():
+            REAL_START_MIX(deps, *key, "vid12345678")
+            task = clips_router._mix_tasks.get(key)
+            if task:
+                await task
+
+        asyncio.run(again())
+        assert len(calls) == 1
+        clips_router._mixes[key]["retry"] = 0
+        asyncio.run(again())
+        assert len(calls) == 2
+    finally:
+        clips_router.reset()
