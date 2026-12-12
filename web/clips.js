@@ -701,6 +701,13 @@ const npClip = (() => {
     return !runs.length || !i.duration_seconds ? "" : `sur ${Math.min(100, Math.round((covered / i.duration_seconds) * 100))} % du clip (${runs.map(([a, b]) => `${fmt(a)}–${fmt(b)}`).join(", ")})`;
   };
 
+  /** Ce qu'on entend à cet instant, pour ne pas avoir à le deviner à l'oreille. */
+  function hearing(t, i) {
+    if (engaged !== trackKey(t)) return "";
+    if (!audio.src.includes("/clip-mix")) return "YouTube (le clip entier)";
+    return (i.mix_runs || []).some(([a, b]) => audio.currentTime >= a && audio.currentTime < b) ? "Sona" : "YouTube (hors du morceau)";
+  }
+
   function infoSheet(t) {
     const i = entryOf(t)?.info;
     if (!i?.available) return;
@@ -709,7 +716,7 @@ const npClip = (() => {
     const wrap = openSheet(`<h2 class="sheet-title">Infos sur le clip</h2><div class="credits light">
       ${row("Titre de la vidéo", esc(i.title))}${row("Chaîne", esc(i.channel))}${row("Type", esc(KINDS[i.kind] || i.kind || ""))}
       ${row("Durée", i.duration_seconds ? esc(fmt(i.duration_seconds)) : "")}${row("Image reçue", esc(res))}${row("Qualité demandée", esc(quality() ? `${quality()}p` : "automatique"))}
-      ${row("Identifiant", esc(i.video_id))}${row("Son de Sona dans le clip", esc(mixText(i)))}</div>
+      ${row("Identifiant", esc(i.video_id))}${row("Son de Sona dans le clip", esc(mixText(i)))}${row("En ce moment", esc(hearing(t, i)))}</div>
       <div class="share-result"><button class="btn wide" data-clip-open>Voir sur YouTube</button></div>`);
     $("[data-clip-open]", wrap).onclick = () => window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(i.video_id)}`, "_blank", "noopener");
   }

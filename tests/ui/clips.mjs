@@ -477,6 +477,22 @@ await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 
 check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /son de Sona sur 71 % du clip \(0:03–0:13\)/.test(w.textContent)), "son de Sona : « Infos sur le clip » dit sur quelle part du clip il joue");
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
+const hearing = async (at) => {
+  await page.evaluate((at) => { audio.currentTime = at; }, at);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i && i.label === "Infos sur le clip").run());
+  await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });
+  const text = await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => w.textContent);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
+  return /En ce moment\s*([^I]*?)(Voir sur YouTube|Identifiant|$)/.exec(text)?.[1].trim() || text;
+};
+check((await hearing(5)).startsWith("Sona"), "son de Sona : « En ce moment » dit Sona dans le passage du morceau");
+check((await hearing(1)).startsWith("YouTube (hors du morceau)"), "son de Sona : « En ce moment » dit YouTube avant que le morceau commence");
+await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i && i.label === "Infos sur le clip").run());
+await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), "-1.5"); });
 check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -1.5), "son de Sona : un réglage à la main passe avant");
 await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), null); });
