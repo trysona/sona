@@ -14,6 +14,11 @@ const npClip = (() => {
   const SEEK_DRIFT = 0.35;       // au-delà, on saute à l'image voulue ; en deçà, on rattrape en douceur
   const NUDGE_DRIFT = 0.04;
   const SEEK_EVERY_MS = 600;
+  // Chien de garde de l'image : le son du clip joue, mais l'image n'arrive pas (requête perdue, serveur qui extrait encore),
+  // ou s'arrête (connexion coupée en cours de route) → on la redemande, à l'endroit où en est le son.
+  const LOAD_TIMEOUT_MS = 7000;  // l'image n'a rien affiché au bout de ce temps : nouvelle requête
+  const FREEZE_MS = 2500;        // l'image n'avance plus alors que le son joue
+  const MAX_RELOADS = 5;         // au-delà, on arrête (le son continue, avec un message)
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
   // Le serveur relaie toute la vidéo : le maximum (1080p, le plus haut format lu partout), 480p en économiseur de données.
@@ -24,6 +29,7 @@ const npClip = (() => {
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
   let stage = null, video = null, poster = null, note = null;
   let key = "", live = false, lastSeek = 0, ticker = 0, bound = false, srcFor = "";
+  let loadedAt = 0, lastRecover = 0, reloads = 0, frozen = { t: -1, at: 0, tries: 0 };
   // Ambiance : la lumière de l'image (voir sample).
   const AMBIENT_MS = 250;        // 4 échantillons par seconde : de quoi suivre une scène, presque rien en calcul
   let glow = null, glowCtx = null, lastSample = 0, ambientBlocked = false, lowPower = false;
@@ -35,7 +41,20 @@ const npClip = (() => {
   const wanted = () => store.get("sona.clip") === "1";
   const entryOf = (t) => (t ? entries.get(trackKey(t)) : null);
   const available = (t) => { const e = entryOf(t); return !!(e?.info?.available && !e.failed); };
-  const catalogue = (t) => !!t && ["deezer", "apple", "spotify", "youtube", "soundcloud"].includes(t.source);
+  // Un titre d'un catalogue est retrouvé chez sa source ; un fichier de la personne (envoi, exclu, CD, musique locale) n'a que son
+  // titre et son artiste, envoyés avec la demande : c'est ce que le serveur cherche chez YouTube Music.
+  const OWN = ["upload", "exclusive", "cd", "local"];
+  const catalogue = (t) => !!t && (["deezer", "apple", "spotify", "youtube", "soundcloud"].includes(t.source)
+    || (OWN.includes(t.source) && !!String(t.title || "").trim() && !!String(t.artist || "").trim()));
+  const infoPath = (t) => {
+    const q = new URLSearchParams({ h: String(HEIGHT()) });   // le serveur prépare déjà cette hauteur-là
+    if (OWN.includes(t.source)) {
+      q.set("title", String(t.title).trim());
+      q.set("artist", String(t.artist).trim());
+      if (t.duration_seconds) q.set("duration", String(Math.round(t.duration_seconds)));
+    }
+    return `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?${q}`;
+  };
   /** Ici, ce téléphone ou cet ordinateur est bien celui qui joue (ni un autre appareil, ni une écoute en groupe). */
   const controls = () => !remoteDevice() && !partyGuest();
   /** La vue « clip » est celle qu'on affiche (le clip existe, ou on attend encore la réponse du serveur). */
@@ -70,7 +89,7 @@ const npClip = (() => {
     if (e.loading) return;
     e.loading = true;
     try {
-      e.info = await api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip`);
+      e.info = await api(infoPath(t));
       e.error = 0;
     } catch (err) {
       // Refus ou panne : pas de clip pour l'instant, on réessaiera plus tard (pas de boucle serrée).
@@ -275,7 +294,27 @@ const npClip = (() => {
     if (srcFor === want) return;
     srcFor = want;
     setLive(false);
+    loadedAt = performance.now();
+    reloads = 0;
+    frozen = { t: -1, at: loadedAt, tries: 0 };
     video.src = videoUrl(e);
+    video.load();
+  }
+
+  /** Redemande l'image au serveur (la position se recale ensuite sur le son, dans tick). Après trop d'essais, le son continue seul. */
+  function reloadVideo(e, why) {
+    if (reloads >= MAX_RELOADS) {
+      console.info("[clip] image abandonnée", why);
+      e.videoFailed = true;
+      resetVideo();
+      paint();
+      return;
+    }
+    reloads++;
+    console.info("[clip] image redemandée", why, reloads);
+    loadedAt = performance.now();
+    frozen = { t: -1, at: loadedAt, tries: frozen.tries };
+    setLive(false);
     video.load();
   }
 
@@ -391,6 +430,10 @@ const npClip = (() => {
     if (!note) return;
     if (note.textContent !== text) note.textContent = text;
     stage.classList.toggle("has-note", !!text);
+    const now = performance.now();
+    const sounding = !audio.paused && audio.readyState >= 3 && !isSilence();
+    // L'image n'arrive pas alors que le son joue : on la redemande plutôt que de laisser la personne passer au titre suivant et revenir.
+    if (waiting && sounding && !pipOn() && now - loadedAt > LOAD_TIMEOUT_MS) return reloadVideo(e, "chargement trop long");
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
     const want = audio.currentTime;
     // L'image s'arrête avant le son : la pochette reprend la place, sans image figée.
@@ -401,7 +444,16 @@ const npClip = (() => {
     }
     const rate = audio.playbackRate || 1;
     const drift = video.currentTime - want;
-    const now = performance.now();
+    // Image figée : le son avance, l'image non. D'abord un saut à la bonne position, puis une nouvelle requête.
+    if (sounding && !video.paused && !video.seeking) {
+      if (video.currentTime !== frozen.t) frozen = { t: video.currentTime, at: now, tries: now - lastRecover > 20000 ? 0 : frozen.tries };
+      else if (now - frozen.at > FREEZE_MS) {
+        frozen.at = lastRecover = now;
+        frozen.tries++;
+        if (frozen.tries === 1) { video.currentTime = want; }
+        else return reloadVideo(e, "image figée");
+      }
+    } else frozen = { t: -1, at: now, tries: frozen.tries };
     if (Math.abs(drift) >= SEEK_DRIFT || (force && Math.abs(drift) > 0.12 && audio.paused)) {
       if (force || now - lastSeek > SEEK_EVERY_MS) { lastSeek = now; video.currentTime = want; }
     } else if (!audio.paused && Math.abs(drift) > NUDGE_DRIFT) {
