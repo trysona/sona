@@ -1637,7 +1637,7 @@ async function heard() {
   if (heardCache.data && Date.now() - heardCache.at < (heardCache.data.all.length ? 300000 : 20000)) return heardCache.data;
   const [plays, lib] = await Promise.all([
     api("/plays/recent?limit=200").catch(() => []),
-    api("/library/track?limit=500").then((r) => r.items || []).catch(() => []),
+    likedTracks(500).catch(() => []),
   ]);
   const count = new Map();
   for (const p of plays) if (p.source && p.source_id) count.set(trackKey(p), (count.get(trackKey(p)) || 0) + 1);
@@ -2436,10 +2436,16 @@ const LIB_KINDS = [["playlists", "Playlists", "list"], ["albums", "Albums", "dis
 const FAVORITES = { id: "favoris", name: "Titres favoris", cover_url: "img/favoris.svg", thumb: "img/favoris-mini.svg" };
 const favoritesCard = (count) => card({ href: `#/playlist/${FAVORITES.id}`, cover: FAVORITES.cover_url, title: FAVORITES.name, subtitle: plural(count, "titre") });
 
+/** Les titres aimés en fiches de titre. Le serveur renvoie des entrées de bibliothèque (ni `artist` ni `album`) : à lire par ici. */
+const likedTracks = async (limit) => ((await api(`/library/track?limit=${limit}`)).items || []).map((i) => {
+  if (i.track) return i.track;
+  const [artist, ...album] = String(i.subtitle || "").split(" • ");   // « Artiste • Album »
+  return { source: i.source, source_id: i.source_id, title: i.title, artist, album: album.join(" • ") || null, cover_url: i.cover_url };
+}).filter((t) => t.source_id);
+
 /** Les titres aimés, du serveur. Un échec remonte : il ne doit pas éteindre les cœurs déjà affichés. */
 async function favoriteTracks() {
-  const data = await api("/library/track?limit=500");
-  const tracks = (data.items || []).map((i) => i.track || { source: i.source, source_id: i.source_id, title: i.title, artist: i.subtitle || "", cover_url: i.cover_url }).filter((t) => t.source_id);
+  const tracks = await likedTracks(500);
   state.liked = new Set(tracks.map(trackKey));
   return tracks;
 }
@@ -2847,7 +2853,7 @@ async function playFromSearch(track) {
 /** Ta file perso : tes titres aimés (mélangés) en alternance avec des morceaux proches du titre choisi. */
 async function personalMix(seed, size = 24) {
   const [liked, similar] = await Promise.all([
-    api("/library/track?limit=500").then((r) => r.items || []).catch(() => []),
+    likedTracks(500).catch(() => []),
     djLoader(seed)().catch(() => []),
   ]);
   const pool = (list) => shuffled(list.filter((t) => t?.source && t?.source_id && !sameTrack(t, seed)));
@@ -7708,13 +7714,13 @@ function partyPicker() {
     if (tab === "suggest") {
       const cur = party.state?.track;
       const [near, ex, likes] = await Promise.all([cur ? load(`near:${cur.source_id}`, () => djLoader(cur)()) : [], exclusives(),
-        load("likes", async () => (await api("/library/track?limit=200")).items || [])]);
+        load("likes", () => likedTracks(200))]);
       const pick = (l, n) => shuffled(l.filter((t) => t?.source && !sameTrack(t, cur))).slice(0, n);
       const seen = new Set();
       items = [...pick(near, 10), ...pick(ex, 4), ...pick(likes, 6)].filter((t) => !seen.has(trackKey(t)) && seen.add(trackKey(t)));
       paint(items, { note: "Lance un titre pour avoir des idées proches de lui." });
     } else if (tab === "exclus") paint(await sortedExclusives(), { heads: true, note: "Aucun exclu pour le moment." });
-    else if (tab === "likes") paint(await load("likes", async () => (await api("/library/track?limit=200")).items || []), { note: "Tu n'as encore aimé aucun titre." });
+    else if (tab === "likes") paint(await load("likes", () => likedTracks(200)), { note: "Tu n'as encore aimé aucun titre." });
     else if (tab === "recent") paint(playsToTracks(await load("recent", () => api("/plays/recent?limit=80")), 40), { note: "Rien d'écouté récemment." });
     else if (tab === "playlists") {
       if (ui.playlist) {

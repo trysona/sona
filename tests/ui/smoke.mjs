@@ -82,7 +82,7 @@ const inside = geo.c.top >= geo.i.top && geo.c.bottom <= geo.i.bottom && geo.c.l
 out(`loupe dans le champ: ${inside}`);
 // 1 bis. un titre proposé se lance, la saisie ne change pas
 await page.fill("#q", "titre");
-await page.click("#sugg .sg[data-kind='track']");
+await page.click("#sugg .sg[data-kind='track']:has-text('Titre propose')");
 await page.waitForFunction(() => state.queue[state.index]?.source_id === "7", null, { timeout: 5000 });
 const typed = await page.inputValue("#q");
 if (typed !== "titre") throw new Error(`la proposition a modifié la saisie : ${typed}`);
@@ -230,6 +230,11 @@ await page.evaluate(() => { audio.pause(); playList([{ source: "deezer", source_
 await page.waitForFunction(() => audio.src.startsWith("blob:"), null, { timeout: 5000 }).then(() => out("lecture depuis blob: ok"), () => out("lecture depuis blob: ÉCHEC src=" + "?"));
 await page.goto(`http://localhost:${port}/web/#/library/downloads`);
 await page.waitForSelector(".tracks .tr", { timeout: 5000 }).then(() => out("page Téléchargés: ok"), () => out("page Téléchargés: vide"));
+// Les titres aimés deviennent des fiches de titre partout (l'artiste finissait en « (feat. …) » dans la file « perso »).
+out(`favoris: fiches de titre avec artiste: ${await page.evaluate(async () => {
+  const lists = [await likedTracks(500), await personalMix({ source: "deezer", source_id: "99", title: "Graine", artist: "Autre" }), (await heard()).all];
+  return lists.every((list) => list.length > 0 && list.every((t) => t.title && t.artist));
+})}`);
 // 11. serveur en panne : la lecture s'arrête après trois titres illisibles au lieu de vider la file
 await page.route("**/stream/**", (route) => route.fulfill({ status: 502, json: { detail: "panne" } }));
 await page.evaluate(() => { audio.pause(); playList(Array.from({ length: 8 }, (_, i) => ({ source: "deezer", source_id: `p${i}`, title: `Panne ${i}`, artist: "Favé", duration_seconds: 3 })), 0, ""); });
