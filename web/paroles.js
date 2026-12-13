@@ -170,8 +170,10 @@ const npSubs = (() => {
   const cur = () => state.queue[state.index];
   const usable = () => !!state.lyrics?.lines?.length;
   const layout = () => state.npOpen && npClip.layout();
+  /** Crédits ou file d'attente demandés à côté du clip (ordinateur) : ils prennent la colonne à la place des paroles. */
+  const aside = () => (layout() && !isMobile() ? state.clipSide : null);
   /** Les vraies paroles sont affichées par-dessus le clip. */
-  const panel = () => layout() && mode() === "panel" && usable();
+  const panel = () => layout() && mode() === "panel" && usable() && !aside();
   /** Décalage du clip, à ajouter à l'horloge des paroles quand elles sont affichées par-dessus (voir lyricsClock). */
   const panelOffset = (t) => (panel() ? offset(t) : 0);
   let el = null, timer = 0, shown = "";
@@ -223,35 +225,56 @@ const npSubs = (() => {
     paint();
   }
 
-  function buttons() {
-    const show = layout() && usable();
-    $$('#np [data-np="subs"]').forEach((b) => {
-      b.hidden = !show;
-      b.classList.toggle("on", on());
-      b.setAttribute("aria-pressed", String(on()));
-    });
+  /** La colonne à côté du clip, et l'onglet allumé qui va avec. */
+  function column() {
     const np = $("#np");
-    const was = np?.classList.contains("np-clip-lyr");
-    np?.classList.toggle("np-clip-lyr", panel());
+    if (!np) return;
+    const was = np.classList.contains("np-clip-lyr");
+    const open = aside() || (panel() ? "lyrics" : null);
+    np.classList.toggle("np-clip-lyr", !!open);
+    if (layout() && !isMobile()) {
+      const tabs = $(".np-tabs", np);
+      $$(".np-tabs [data-np]", np).forEach((b) => b.classList.toggle("on", b.dataset.np === open));
+      slideTabs(tabs);
+    }
     // Les paroles apparaissent par-dessus le clip (ou en repartent) : on les dessine / on rend la colonne à l'onglet courant.
     if (panel() && !$("#np-right #lyr")) renderLyrics();
     else if (panel() && !was) syncLyrics(true);
   }
 
-  const sync = () => { buttons(); run(); };
+  const sync = () => { column(); run(); };
   const refresh = () => { shown = "\u0000"; sync(); };
 
   const MODE_TEXT = { panel: "Paroles : affichées à côté du clip", subs: "Paroles : une ligne en sous-titre", off: "Paroles : masquées" };
 
   function setMode(m) {
     if (!MODES.includes(m)) return;
+    state.clipSide = null;
     store.set("sona.clipLyr", m === "panel" ? null : m);
     store.set("sona.clipSubs", null);
     toast(MODE_TEXT[mode()]);
     refresh();
   }
 
-  /** Touche T et bouton : paroles → sous-titre → masquées → paroles (sans la première sur téléphone). */
+  /** Onglets du lecteur devant un clip. Retoucher celui qui est ouvert le referme (Crédits, À suivre : retour aux
+      paroles si elles étaient affichées). */
+  function side(tab) {
+    if (tab === "lyrics") {
+      const open = panel();
+      state.clipSide = null;
+      if (open) return setMode("off");
+      if (mode() !== "panel") setMode("panel");
+      else refresh();
+      if (!usable()) toast("Pas de paroles pour ce titre");
+      return;
+    }
+    state.clipSide = state.clipSide === tab ? null : tab;
+    refresh();
+    if (state.clipSide === "queue") renderQueue();
+    else if (state.clipSide === "credits") renderCredits();
+  }
+
+  /** Touche T : paroles → sous-titre → masquées → paroles (sans la première sur téléphone). */
   function toggle() {
     const order = isMobile() ? ["subs", "off"] : MODES;
     setMode(order[(order.indexOf(mode()) + 1) % order.length]);
@@ -278,7 +301,7 @@ const npSubs = (() => {
   }
 
   const MODE_LABEL = { panel: "Paroles à côté du clip", subs: "Une ligne en sous-titre", off: "Masquées" };
-  return { sync: () => { bind(); sync(); }, refresh, toggle, setMode, mode, shift, on, offset, panelOffset, panel, usable, layout, STEP, MODE_LABEL,
+  return { sync: () => { bind(); sync(); }, refresh, toggle, side, setMode, mode, shift, on, offset, panelOffset, panel, usable, layout, STEP, MODE_LABEL,
     menu: (t) => (layout() && usable() && sameTrack(t, cur()) ? [{ icon: icons.quote, label: "Paroles du clip", sub: `${MODE_LABEL[mode()]} · décalage, langue`, run: () => lyricsSheet() }] : []) };
 })();
 

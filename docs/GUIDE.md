@@ -417,7 +417,7 @@ puis utilise le morceau de Sona sur les passages reconnus. « Quitter le clip »
 
 Le choix est gardé : les titres suivants démarrent directement sur leur clip quand ils en ont un (le titre d'après est
 cherché à l'avance), et se lisent normalement sinon. Rien n'est cherché ni chargé tant qu'on n'a pas choisi le clip, ni
-dans un onglet caché ou un lecteur fermé. Aller voir les paroles ou la file ne coupe pas le clip.
+dans un onglet caché ou un lecteur fermé. Aller voir les paroles, les crédits ou la file ne coupe pas le clip.
 
 Côté navigateur, le son du clip est lu par le même `<audio>` que d'habitude, donc barre de progression, file d'attente,
 titre suivant, égaliseur et écoutes comptées fonctionnent comme avant. L'image est une `<video>` muette asservie à
@@ -473,8 +473,9 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut). Jusqu'à 1080p, Sona privilégie le H.264 en MP4.
   À 1440p et 2160p, Sona choisit la plus haute résolution disponible sous le plafond demandé, avec une préférence pour le VP9
   à résolution égale. Si le navigateur refuse de décoder la piste, il réessaie en 1080p. Le menu « Qualité de l'image »
-  affiche aussi les dimensions reçues. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
-  lit le VP9, 1080p sur téléphone) et 480 si la personne a activé l'économiseur de données du navigateur.
+  affiche aussi les dimensions reçues. L'app demande le 1080p en « Automatique » (et 480 si la personne a activé l'économiseur
+  de données du navigateur) : 1440p et la 4K se choisissent dans le menu, le temps de chargement est bien plus long quand
+  le serveur doit télécharger le fichier.
 - `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
   `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
@@ -512,13 +513,23 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   s'effacent après 4 s sans mouvement. C'est la même mécanique, sans le plein écran.
 - **Format de l'image du clip** : bouton « format » en haut à droite ou touche `Z` ; *Auto* (défaut), *Adapter*, *Remplir*,
   *Étirer*, gardé d'une fois sur l'autre (`sona.clipFit`). En *Auto*, l'image remplit l'écran sauf si sa forme s'en écarte de
-  plus de 30 % (clip vertical, ultra-large, 4:3) : on la voit alors entière. Les bandes ne sont pas noires : elles
-  prennent les couleurs de l'image (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+  plus de 25 % en largeur manquante ou 30 % en trop (clip vertical, presque carré, 4:3, ultra-large) : on la voit alors
+  entière. Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+- **Clip en réduit** (ordinateur, des bandes sur les côtés ou en haut et en bas) : deux fonds au choix, dans le menu « ⋯ »
+  (« Fond du clip ») ou Réglages › Lecture (`sona.clipSides`).
+  **Carte** (défaut) : l'image entière aux coins ronds, à sa forme exacte, posée sur le fond animé de Sona qui prend en direct
+  les couleurs du clip (style « Liquide » à la place du « Maillage »). La carte et son halo battent avec les basses : le son
+  est écouté sur une copie (`captureStream`), sans passer par l'égaliseur ; là où le navigateur ne sait pas la donner, le fond
+  suit seulement l'image. Les commandes, réduites au nécessaire, sont centrées dans le bas de la carte (curseur de volume au
+  survol). **Image prolongée** : l'image garde toute sa hauteur et les couleurs de ses bords continuent jusqu'à ceux de
+  l'écran ; étroite, elle est au centre, ou à gauche quand la colonne est à côté.
+- **Onglets devant un clip** (ordinateur) : « Paroles », « Crédits » et « À suivre » ouvrent leur colonne à côté de l'image
+  sans quitter le clip. Retoucher « Paroles » les cache ; retoucher « Crédits » ou « À suivre » revient aux paroles.
   Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
-- **Ambiance** : deux choses. Le halo flou qui remplit les bandes (image « Adapter ») suit **chaque image de la vidéo**
+- **Ambiance** : deux choses. Le halo (autour de la carte, ou dans les bandes) suit **chaque image de la vidéo**
   (30 par seconde au plus ; une miniature de 64 × 36 est dessinée, aucun pixel n'est lu). La force du voile derrière les
   textes, plus marqué sur une scène claire que sur une scène sombre, est mesurée 4 fois par seconde sur 32 × 18 pixels.
-  Coupée quand l'onglet est caché, en pause, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
+  Figée sur la dernière image en pause ; coupée quand l'onglet est caché, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
   branchée ; coupée à la main avec `sona.ambient = "0"` (le réglage « Lecteur » viendra). L'image est lue en CORS pour que le
   navigateur laisse lire ses couleurs ; si le serveur ne répondait pas en CORS, elle se lit sans et l'ambiance s'éteint.
   Rien ne quitte l'appareil. La couleur d'accent des commandes reste blanche : lisibilité d'abord.
@@ -531,10 +542,10 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
   le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
   (et iOS ne laisse pas la page régler le volume).
-- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (le maximum : jusqu'à la 4K sur ordinateur, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (1080p, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
   Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
 - **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
-- **Réglages › Lecture › Lecteur plein écran** : clip d'office, paroles sur le clip, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
+- **Réglages › Lecture › Lecteur plein écran** : clip d'office, paroles sur le clip, ambiance, mode cinéma, format, fond et qualité de l'image, et « Réinitialiser le lecteur »
   (tout reste sur l'appareil ; les décalages par titre ne sont pas touchés).
 - **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
   `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
@@ -545,7 +556,7 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
 
 Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Paroles du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
 
-- **Paroles pendant le clip** : trois façons, au choix (touche `T`, bouton « paroles du clip », feuille Paroles, Réglages). Par défaut
+- **Paroles pendant le clip** : trois façons, au choix (touche `T`, onglet « Paroles » pour les montrer ou les cacher, feuille Paroles, Réglages). Par défaut
   sur ordinateur, **les vraies paroles** : la colonne de l'onglet « Paroles » (ligne chantée remplie mot à mot, lignes qui défilent,
   toucher une ligne y emmène le clip, romanisation / traduction) passe par-dessus le clip, à droite, sur un dégradé sombre ; les
   commandes restent à gauche. Sur téléphone (pas la place), ou au choix, **une seule ligne** en sous-titre, remontée au-dessus

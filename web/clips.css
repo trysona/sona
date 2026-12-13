@@ -4,6 +4,8 @@
    Tant que le clip n'est pas prêt (recherche, chargement, après sa fin), la pochette reste en place
    et se fond dans l'image quand elle arrive. */
 
+.np { --clip-glide: cubic-bezier(.32, .72, 0, 1); }   /* l'image, les commandes et les paroles glissent ensemble */
+
 .np [data-np="clip"][hidden], .np [data-np="fit"][hidden], .np [data-np="pip"][hidden] { display: none !important; }
 
 /* La scène : sans contexte d'empilement propre, pour que ses réglages (z-index 2) passent au-dessus de .np-body. */
@@ -41,6 +43,88 @@
   transition: opacity .8s var(--ease);
 }
 .np-clip.lit[data-fit="contain"] .np-clip-glow { display: block; opacity: .85; }
+
+/* Clip montré en réduit (des bandes), ordinateur : deux fonds au choix (menu du clip, ou Réglages).
+   « Carte » : l'image entière aux coins ronds, à sa taille exacte (clips.js : --card-*), posée sur le fond de Sona ;
+   avec la colonne à côté (paroles, crédits, file), elle se range dans la place qui reste. */
+.np:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-video {
+  left: var(--card-x); top: var(--card-y); right: auto; bottom: auto; width: var(--card-w); height: var(--card-h);
+  border-radius: 22px; box-shadow: 0 36px 100px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .1);
+  transition: opacity .7s var(--ease), left .85s var(--clip-glide), top .85s var(--clip-glide), width .85s var(--clip-glide), height .85s var(--clip-glide);
+}
+.np.np-clip-lyr:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-video { left: var(--card-side-x); top: var(--card-side-y); width: var(--card-side-w); height: var(--card-side-h); }
+/* La carte vit : elle respire avec les basses, et derrière elle son image très floutée fait un halo qui enfle au même
+   rythme (--beat, posé par le fond animé, qui prend aussi les couleurs du clip). */
+.np:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-video { scale: calc(1 + var(--beat, 0) * .014); }
+.np:not(.mobile) .np-clip.lit.framed[data-sides="carte"] .np-clip-glow {
+  inset: auto; left: var(--card-x); top: var(--card-y); width: var(--card-w); height: var(--card-h);
+  opacity: calc(.5 + var(--beat, 0) * .5); filter: blur(70px) saturate(2.2) brightness(1.3); transform: scale(calc(1.07 + var(--beat, 0) * .17)); will-change: transform, opacity;
+  transition: left .85s var(--clip-glide), top .85s var(--clip-glide), width .85s var(--clip-glide), height .85s var(--clip-glide);
+}
+.np.np-clip-lyr:not(.mobile) .np-clip.lit.framed[data-sides="carte"] .np-clip-glow { left: var(--card-side-x); top: var(--card-side-y); width: var(--card-side-w); height: var(--card-side-h); }
+/* Les commandes : le strict nécessaire, sans cadre, serré au bas de la carte et centré. */
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-body { padding: 0 0 calc(var(--card-b) + 30px) var(--card-x); }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-left { width: var(--card-w); margin-left: 0; }
+.np.np-clip-on.np-clip-lyr:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-body { padding: 0 0 calc(var(--card-side-b) + 30px) var(--card-side-x); }
+.np.np-clip-on.np-clip-lyr:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-left { width: var(--card-side-w); margin-left: 0; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-ctrl {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "titre titre titre" "temps temps temps" "aimer boutons volume";
+  align-items: center; gap: 16px 24px; width: min(540px, 100% - 48px); margin: 0 auto; text-shadow: 0 1px 10px rgba(0, 0, 0, .75);
+}
+/* Titre puis artiste, centrés : la note et l'album restent dans le menu « ⋯ ». */
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta { display: contents; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta > div { grid-area: titre; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta :is(.t, .a) { max-width: 100%; margin: 0; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta .t { font-size: 18px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta .a { font-size: 14px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta > div > :not(.t, .a) { display: none; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-meta > .tbtn { grid-area: aimer; justify-self: end; width: 36px; height: 36px; font-size: 19px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress { grid-area: temps; display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; gap: 12px; margin: 0; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress .np-times { display: contents; font-size: 12px; font-variant-numeric: tabular-nums; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress #np-cur { grid-area: 1 / 1; justify-self: end; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress .np-seek-wrap { grid-area: 1 / 2; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress #np-rem { grid-area: 1 / 3; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-progress input[type="range"].slider { height: 3px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-transport { grid-area: boutons; gap: 22px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-transport .tbtn { width: 38px; height: 38px; font-size: 23px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-transport .tbtn.big { width: 52px; height: 52px; font-size: 31px; background: #fff; color: #000; text-shadow: none; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-transport .tbtn.big:hover { background: #fff; transform: scale(1.06); }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-transport .tbtn.small { width: 34px; height: 34px; font-size: 17px; }
+/* Le volume : son icône seule ; le curseur sort au survol (ou au clavier), au-dessus. */
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock { grid-area: volume; justify-self: start; width: auto; margin: 0; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume { position: relative; flex: none; width: 36px; min-width: 0; justify-content: center; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume .vol-icon { width: 36px; height: 36px; flex: none; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume :is(.slider, .vol-pct) { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume .slider { width: 130px; margin-bottom: 8px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume .vol-pct { bottom: calc(100% + 22px); font-size: 12px; }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume:is(:hover, :focus-within) :is(.slider, .vol-pct) { opacity: 1; pointer-events: auto; }
+/* le survol ne se perd pas entre l'icône et le curseur */
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-dock .np-volume:is(:hover, :focus-within)::before { content: ""; position: absolute; left: 50%; bottom: 100%; translate: -50% 0; width: 140px; height: 34px; }
+.np:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-scrim {
+  inset: auto; left: var(--card-x); top: var(--card-y); width: var(--card-w); height: var(--card-h); border-radius: 22px;
+  scale: calc(1 + var(--beat, 0) * .014); background: linear-gradient(to top, rgba(0, 0, 0, .72), rgba(0, 0, 0, .36) 24%, transparent 46%);
+  transition: opacity .7s var(--ease), left .85s var(--clip-glide), top .85s var(--clip-glide), width .85s var(--clip-glide), height .85s var(--clip-glide);
+}
+.np.np-clip-lyr:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-scrim { left: var(--card-side-x); top: var(--card-side-y); width: var(--card-side-w); height: var(--card-side-h); }
+.np.np-idle:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-scrim { opacity: 0; }   /* commandes cachées : l'image seule */
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-right { width: min(38vw, 680px); }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-bg::after { background: rgba(0, 0, 0, .38); }
+.np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"])::after { opacity: 0; }
+
+/* « Image prolongée » : l'image garde toute sa hauteur et les couleurs de ses bords continuent jusqu'à ceux de l'écran.
+   Étroite, elle est au centre, ou à gauche quand la colonne est à côté. */
+@property --clip-fade-l { syntax: "<percentage>"; inherits: false; initial-value: 7%; }
+@property --clip-fade-r { syntax: "<percentage>"; inherits: false; initial-value: 7%; }
+.np:not(.mobile) .np-clip.narrow[data-sides="image"] .np-clip-video {
+  left: calc(50% - var(--clip-w) / 2); right: auto; width: var(--clip-w);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--clip-fade-l), #000 calc(100% - var(--clip-fade-r)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--clip-fade-l), #000 calc(100% - var(--clip-fade-r)), transparent);
+  transition: opacity .7s var(--ease), left .85s var(--clip-glide), width .85s var(--clip-glide), --clip-fade-l .85s var(--clip-glide), --clip-fade-r .85s var(--clip-glide);
+}
+.np.np-clip-lyr:not(.mobile) .np-clip.narrow[data-sides="image"] .np-clip-video { left: 0; --clip-fade-l: 0%; --clip-fade-r: 14%; }
+.np-clip.lit.framed[data-sides="image"] .np-clip-glow { opacity: 1; filter: blur(64px) saturate(1.6) brightness(1.1); transform: scale(1.16); }
+.np-clip.live.framed[data-sides="image"] .np-clip-scrim { opacity: .42; }
+
 .np-clip.live .np-clip-scrim { opacity: 1; }
 
 /* Ce qui se passe (« Calage du clip… », « Pas de clip ») : sous la pochette, discret. */
@@ -58,8 +142,8 @@
 
 /* ── Ordinateur : plein écran, commandes en bas ── */
 .np.np-clip-on:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); align-content: end; align-items: end; gap: 0; padding: 0 6vw 4.5vh; }
-.np.np-clip-on:not(.mobile) .np-left { width: min(100%, 1040px); margin: 0 auto; }
-.np.np-clip-on:not(.mobile) .np-art, .np.np-clip-on:not(.mobile) .np-right { display: none; }
+.np.np-clip-on:not(.mobile) .np-left { width: min(100%, 1040px); margin: 0 0 0 max(0px, calc(50% - 520px)); transition: width .85s var(--clip-glide), margin-left .85s var(--clip-glide); }
+.np.np-clip-on:not(.mobile) .np-art { display: none; }
 /* Le volume reste sous les commandes (le karaoké, lui, n'a rien à faire devant un clip). */
 .np.np-clip-on:not(.mobile) .np-dock { display: flex; position: static; grid-area: auto; width: auto; justify-self: start; margin-top: 2px; }
 .np.np-clip-on:not(.mobile) .np-dock .np-sing { display: none; }
@@ -70,6 +154,7 @@
    douces sous les textes et les icônes, piste de la barre de lecture plus marquée. */
 .np.np-clip-on:not(.mobile) .np-tabs { background: rgba(0, 0, 0, .38); box-shadow: 0 6px 24px rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .np.np-clip-on:not(.mobile) .np-tabs button { color: rgba(255, 255, 255, .9); }
+.np.np-clip-on:not(.mobile) .np-tabs button.on { color: #000; text-shadow: none; }
 .np.np-clip-on:not(.mobile) .np-meta .a, .np.np-clip-on:not(.mobile) .np-times, .np.np-clip-on:not(.mobile) .np-meta .tbtn { text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
 /* Le fond maillé et le spectre n'ont plus rien à montrer sous une image opaque. */
 .np.np-clip-on.np-clip-live .np-spectrum { display: none; }
@@ -84,6 +169,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .np-clip-video, .np-clip-poster, .np-clip-scrim, .np-clip-note, .np-clip-glow { transition: none; }
+  .np:not(.mobile) .np-clip.framed[data-sides] .np-clip-video, .np.np-clip-on:not(.mobile) .np-left, .np.np-clip-on:not(.mobile) .np-body,
+  .np.np-clip-on:not(.mobile) .np-right, .np.np-clip-on:not(.mobile)::after { transition: none; }
 }
 
 /* Double toucher sur le clip (mobile) : saut de 10 s */

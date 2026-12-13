@@ -18,15 +18,17 @@ const npClip = (() => {
   // ou s'arrête (connexion coupée en cours de route) → on la redemande, à l'endroit où en est le son.
   const LOAD_TIMEOUT_MS = 7000;  // l'image n'a rien affiché au bout de ce temps : nouvelle requête
   const FREEZE_MS = 2500;        // l'image n'avance plus alors que le son joue
+  const STARVED_MS = 15000;      // plus aucune donnée reçue depuis ce temps, image arrêtée : la connexion est perdue
   const MAX_RELOADS = 5;         // au-delà, on arrête (le son continue, avec un message)
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
   // Le serveur relaie toute la vidéo. Jusqu'à 1080p, il privilégie le H.264 ; 1440p et 2160p sont en VP9 ou AV1 :
-  // proposés si le navigateur le lit. « Automatique » prend le maximum (la 4K seulement sur ordinateur), 480p en économiseur de données.
+  // proposés si le navigateur le lit. « Automatique » s'arrête au 1080p, 480p en économiseur de données : quand YouTube refuse
+  // le relais, le serveur télécharge tout le fichier avant d'en envoyer le début, et en 4K c'est des centaines de Mo.
   const vp9 = !!document.createElement("video").canPlayType('video/webm; codecs="vp9"');
   const QUALITIES = vp9 ? [360, 480, 720, 1080, 1440, 2160] : [360, 480, 720, 1080];
   const quality = () => { const q = Number(store.get("sona.clipQuality")); return QUALITIES.includes(q) ? q : 0; };   // 0 : automatique
-  const autoHeight = () => (navigator.connection?.saveData ? 480 : vp9 && !isMobile() ? 2160 : 1080);
+  const autoHeight = () => (navigator.connection?.saveData ? 480 : 1080);
   const HEIGHT = () => quality() || autoHeight();
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
@@ -38,7 +40,7 @@ const npClip = (() => {
   const AMBIENT_MS = 250;        // la clarté de la scène (voile des textes) : 4 mesures par seconde suffisent, elles lisent des pixels
   const GLOW_MS = 33;            // le halo flou, lui, suit l'image (30 par seconde au plus) : il se dessine sans rien lire
   let glow = null, glowCtx = null, sampler = null, samplerCtx = null, glowRunning = false;
-  let lastSample = 0, ambientBlocked = false, lowPower = false;
+  let lastSample = 0, ambientBlocked = false, lowPower = false, dataAt = 0;
   const scrim = { top: 0.6, mid: 0.33, end: 0.9 };
   let engaged = "";              // clé du titre dont le clip joue (image ET son)
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
@@ -74,6 +76,7 @@ const npClip = (() => {
     ["fill", "Étirer", "Déformé pour remplir l'écran"],
   ];
   const FIT_AUTO_MAX = 1.3;      // rapport maximal entre l'écran et l'image pour remplir sans trop rogner
+  const FIT_AUTO_NARROW = 1.25;  // … plus sévère quand l'image est plus étroite que l'écran : un clip presque carré se voit entier
   const ambientOn = () => store.get("sona.ambient") !== "0" && !ambientBlocked && !lowPower && !navigator.connection?.saveData && !isMobile();
   const fitSetting = () => { const f = store.get("sona.clipFit"); return FITS.some(([k]) => k === f) ? f : "auto"; };
   const pipOn = () => !!video && document.pictureInPictureElement === video;
@@ -228,7 +231,7 @@ const npClip = (() => {
     if (stage) return;
     stage = document.createElement("div");
     stage.className = "np-clip";
-    stage.innerHTML = `<canvas class="np-clip-glow" width="64" height="36" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
+    stage.innerHTML = `<canvas class="np-clip-glow" width="48" height="27" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
       <div class="np-clip-scrim" aria-hidden="true"></div><div class="np-clip-note" role="status" aria-live="polite"></div>`;
     glow = stage.querySelector(".np-clip-glow");
     glowCtx = glow.getContext("2d");
@@ -248,6 +251,7 @@ const npClip = (() => {
       if (event.propertyName === "opacity") opaque = live && getComputedStyle(video).opacity === "1";
     });
     video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
+    video.addEventListener("progress", () => { dataAt = performance.now(); });
     video.addEventListener("enterpictureinpicture", () => {
       // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
       if (state.npTab === "clip") state.npTab = "lyrics";
@@ -417,15 +421,46 @@ const npClip = (() => {
     video.load();
   }
 
+  // Clip montré en réduit (des bandes sur les côtés, ou en haut et en bas) : une carte posée sur le fond de Sona,
+  // ou l'image prolongée jusqu'aux bords par ses propres couleurs.
+  const SIDES = [["carte", "Carte"], ["image", "Image prolongée"]];
+  const sidesSetting = () => (store.get("sona.clipSides") === "image" ? "image" : "carte");
+  function setSides(v) {
+    store.set("sona.clipSides", v === "image" ? "image" : null);
+    applyFit();
+    toast(`Clip en réduit : ${SIDES.find(([k]) => k === sidesSetting())[1]}`);
+  }
+
+  /** La carte épouse l'image : sa taille suit la forme du clip et la place libre, avec ou sans la colonne à côté
+      (clips.css choisit laquelle des deux). */
+  function frameCard(vr) {
+    const W = stage.clientWidth, H = stage.clientHeight, m = Math.round(Math.min(W, H) * 0.04);
+    const column = $("#np-right")?.offsetWidth || 0;
+    const np = $("#np");
+    for (const [name, free] of [["card", W], ["card-side", W - column]]) {
+      const w = Math.max(0, Math.min(free - 2 * m, (H - 2 * m) * vr)), h = w / vr;
+      // b : ce qui reste sous la carte. Posées sur #np, les commandes (hors de la scène) les lisent aussi.
+      for (const [k, v] of Object.entries({ x: (free - w) / 2, y: (H - h) / 2, w, h, b: (H - h) / 2 })) np.style.setProperty(`--${name}-${k}`, `${Math.round(v)}px`);
+    }
+  }
+
   /** Format de l'image. En « auto », on remplit l'écran sauf si l'image est trop différente de lui (vertical, ultra-large, 4:3) :
       on la montre alors entière. Un clip dont l'image est volontairement renversée ou tournée reste tel que le clip l'a voulu. */
   function applyFit() {
     if (!stage || !video) return;
     let f = fitSetting();
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
-    if (f === "auto") f = vr > 0 && cr > 0 && Math.max(vr / cr, cr / vr) > FIT_AUTO_MAX ? "contain" : "cover";
+    if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
+    // En réduit (ordinateur) : « framed » ; « narrow » quand les bandes sont sur les côtés.
+    const framed = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02 && !isMobile();
+    stage.classList.toggle("framed", framed);
+    stage.classList.toggle("narrow", framed && vr < cr);
+    stage.dataset.sides = sidesSetting();
+    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
+    if (framed) frameCard(vr);
+    startGlow();
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
   }
@@ -455,7 +490,8 @@ const npClip = (() => {
   function sample(now) {
     if (now - lastSample < AMBIENT_MS) return;
     lastSample = now;
-    if (!ambientOn() || video.readyState < 2 || video.paused || !samplerCtx) { stage.classList.remove("lit"); return; }
+    if (!ambientOn() || video.readyState < 2 || !samplerCtx) { stage.classList.remove("lit"); return; }
+    if (video.paused && stage.classList.contains("lit")) return;
     try {
       samplerCtx.drawImage(video, 0, 0, 32, 18);
       const px = samplerCtx.getImageData(0, 0, 32, 18).data;
@@ -482,24 +518,45 @@ const npClip = (() => {
     }
   }
 
-  const glowWanted = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && !video.paused
-    && video.readyState >= 2 && !document.hidden && ambientOn();
+  const carded = () => stage.classList.contains("framed") && stage.dataset.sides === "carte";
+  /** La vidéo montrée en carte, quand l'ambiance est permise : le fond de Sona en prend les couleurs. */
+  const card = () => (live && stage && carded() && ambientOn() ? video : null);
+  /** L'énergie des basses (0 à 1), pour la carte et son halo (clips.css). */
+  const beat = (energy) => stage?.style.setProperty("--beat", energy.toFixed(3));
+  const glowShown = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && video.readyState >= 2 && ambientOn();
+  const glowWanted = () => glowShown() && !video.paused && !document.hidden;
 
-  /** Le halo suit chaque image de la vidéo (au plus GLOW_MS), tant qu'il se voit (image adaptée, ambiance allumée) : sinon, plus rien ne tourne. */
+  /** Le halo : l'image en tout petit, que le navigateur étire et floute (clips.css). En « image prolongée », chaque
+      côté reprend le bord de l'image qu'il touche. */
+  function drawGlow() {
+    try {
+      const { videoWidth: vw, videoHeight: vh } = video, { width: w, height: h } = glow;
+      if (!stage.classList.contains("framed") || carded()) return glowCtx.drawImage(video, 0, 0, w, h);
+      if (stage.classList.contains("narrow")) {
+        const band = Math.ceil(vw * 0.04);
+        glowCtx.drawImage(video, 0, 0, band, vh, 0, 0, w / 2, h);
+        glowCtx.drawImage(video, vw - band, 0, band, vh, w / 2, 0, w / 2, h);
+      } else {
+        const band = Math.ceil(vh * 0.04);
+        glowCtx.drawImage(video, 0, 0, vw, band, 0, 0, w, h / 2);
+        glowCtx.drawImage(video, 0, vh - band, vw, band, 0, h / 2, w, h / 2);
+      }
+    } catch { /* image non dessinable : on garde la précédente */ }
+  }
+
+  /** Le halo suit chaque image de la vidéo (au plus GLOW_MS) tant qu'elle joue ; en pause, il garde la dernière. */
   function startGlow() {
+    if (!glowShown()) return;
+    drawGlow();   // tout de suite : le halo apparaît déjà à la bonne couleur, même en pause
     if (glowRunning || !glowWanted()) return;
     glowRunning = true;
     let last = 0;
     const request = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame));
     const frame = (now) => {
       if (!glowWanted()) { glowRunning = false; return; }
-      if (now - last >= GLOW_MS) {
-        last = now;
-        try { glowCtx.drawImage(video, 0, 0, 64, 36); } catch { /* image non dessinable : on garde la précédente */ }
-      }
+      if (now - last >= GLOW_MS) { last = now; drawGlow(); }
       request();
     };
-    glowCtx.drawImage(video, 0, 0, 64, 36);   // première image tout de suite : le halo apparaît déjà à la bonne couleur
     request();
   }
 
@@ -552,8 +609,8 @@ const npClip = (() => {
     const now = performance.now();
     const sounding = !audio.paused && audio.readyState >= 3 && !isSilence();
     // L'image n'arrive pas alors que le son joue : on la redemande plutôt que de laisser la personne passer au titre suivant et revenir.
-    // Un premier téléchargement 4K peut prendre plus de 40 s. Espacer les essais après la première relance.
-    const timeout = HEIGHT() > 1080 && reloads ? 30000 : LOAD_TIMEOUT_MS;
+    // Un premier téléchargement peut prendre plus de 40 s. Espacer les essais après la première relance.
+    const timeout = reloads ? 30000 : LOAD_TIMEOUT_MS;
     if (waiting && sounding && !pipOn() && now - loadedAt > timeout) return reloadVideo(e, "chargement trop long");
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
     const want = audio.currentTime;
@@ -565,10 +622,12 @@ const npClip = (() => {
     }
     const rate = audio.playbackRate || 1;
     const drift = video.currentTime - want;
-    // Image figée : le son avance, l'image non. D'abord un saut à la bonne position, puis une nouvelle requête.
+    // Image figée : le son avance, l'image non. D'abord un saut à la bonne position, puis une nouvelle requête. Une image qui
+    // attend ses données (connexion lente) n'est pas figée : recharger jetterait tout ce qui est déjà arrivé.
+    const starved = video.readyState < 3;
     if (sounding && !video.paused && !video.seeking) {
       if (video.currentTime !== frozen.t) frozen = { t: video.currentTime, at: now, tries: now - lastRecover > 20000 ? 0 : frozen.tries };
-      else if (now - frozen.at > FREEZE_MS) {
+      else if (starved ? now - frozen.at > STARVED_MS && now - dataAt > STARVED_MS : now - frozen.at > FREEZE_MS) {
         frozen.at = lastRecover = now;
         frozen.tries++;
         if (frozen.tries === 1) { video.currentTime = want; }
@@ -576,7 +635,8 @@ const npClip = (() => {
       }
     } else frozen = { t: -1, at: now, tries: frozen.tries };
     if (Math.abs(drift) >= SEEK_DRIFT || (force && Math.abs(drift) > 0.12 && audio.paused)) {
-      if (force || now - lastSeek > SEEK_EVERY_MS) { lastSeek = now; video.currentTime = want; }
+      // Pendant un chargement, chaque saut repart de zéro : on les espace.
+      if (force || (!video.seeking && now - lastSeek > (starved ? 8000 : SEEK_EVERY_MS))) { lastSeek = now; video.currentTime = want; }
     } else if (!audio.paused && Math.abs(drift) > NUDGE_DRIFT) {
       video.playbackRate = Math.min(1.12, Math.max(0.88, rate * (1 - drift * 0.7)));
     } else if (video.playbackRate !== rate) video.playbackRate = rate;
@@ -794,6 +854,7 @@ const npClip = (() => {
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
       { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: [quality() ? `${quality()}p` : "Automatique", received()].filter(Boolean).join(" · "), run: qualitySheet },
+      { icon: icons.sliders || icon(), label: "Fond du clip", sub: `${SIDES.find(([k]) => k === sidesSetting())[1]} · quand l'image ne remplit pas l'écran`, run: () => setSides(sidesSetting() === "carte" ? "image" : "carte") },
       { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.link || icon(), label: "Choisir un autre clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
@@ -802,6 +863,6 @@ const npClip = (() => {
 
   return {
     sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting,
+    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, card, beat,
   };
 })();

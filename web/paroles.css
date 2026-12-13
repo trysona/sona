@@ -55,15 +55,26 @@
 .sheet .chips + .small-note { margin: 6px 0 4px; }
 
 /* Paroles pendant le clip (ordinateur) : les vraies paroles, mot à mot, à droite de l'image — la colonne de l'onglet « Paroles »
-   passe par-dessus le clip, sur un dégradé sombre pour rester lisible quelle que soit la scène. */
+   passe par-dessus le clip, sur un dégradé sombre pour rester lisible quelle que soit la scène.
+   Sans paroles, la colonne attend hors champ : elle entre et sort en glissant, elle n'apparaît pas d'un coup. */
+.np.np-clip-on:not(.mobile) .np-right {
+  display: block; position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; left: auto; width: min(46vw, 760px); height: auto;
+  visibility: hidden; opacity: 0; transform: translateX(72px); pointer-events: none;
+  transition: opacity .45s var(--ease), transform .85s var(--clip-glide), visibility 0s .85s;
+}
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right {
-  display: block; position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: min(46vw, 760px); height: auto;
+  visibility: visible; opacity: 1; transform: none; pointer-events: auto;
+  transition: opacity .6s var(--ease) .18s, transform .95s var(--clip-glide) .08s, visibility 0s;
 }
 /* Le dégradé sombre est à part, sur toute la hauteur de l'écran : posé sur la colonne, il aurait un bord net sous la barre du haut. */
-.np.np-clip-on.np-clip-lyr:not(.mobile)::after {
+.np.np-clip-on:not(.mobile)::after {
   content: ""; position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; width: min(54vw, 880px); pointer-events: none;
+  opacity: 0; transition: opacity .85s var(--ease);
   background: linear-gradient(to left, rgba(0, 0, 0, .8), rgba(0, 0, 0, .55) 55%, transparent);
 }
+.np.np-clip-on.np-clip-lyr:not(.mobile)::after { opacity: 1; }
+/* Image étroite : à droite il y a surtout le halo, un voile plus clair suffit et laisse voir ses couleurs. */
+.np.np-clip-on.np-clip-lyr:not(.mobile):has(> .np-clip.narrow)::after { background: linear-gradient(to left, rgba(0, 0, 0, .5), rgba(0, 0, 0, .45) 55%, transparent); }
 /* Les lignes s'effacent doucement en haut et en bas de la colonne, au lieu d'être coupées net. */
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 68%, transparent 94%);
@@ -71,8 +82,13 @@
 }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics { padding-right: clamp(24px, 4vw, 64px); padding-top: 30vh; padding-bottom: 38vh; }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p { text-shadow: 0 2px 18px rgba(0, 0, 0, .7), 0 0 3px rgba(0, 0, 0, .5); }
+/* La ligne chantée est remplie mot à mot par un dégradé découpé dans le texte : une ombre de texte se peindrait
+   par-dessus et la noircirait. Son ombre suit la forme des lettres à la place. */
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p.on { text-shadow: none; filter: drop-shadow(0 2px 14px rgba(0, 0, 0, .65)); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p:not(.on) { color: rgba(255, 255, 255, .58); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics.plain p { color: rgba(255, 255, 255, .9); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right :is(.queue, .credits) { padding: 13vh clamp(24px, 3vw, 48px) 9vh 8px; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
 /* Les commandes (titre, barre, boutons) restent à gauche, sous l'image : elles ne passent pas sous les paroles. */
-.np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-right: 0; justify-items: start; }
-.np.np-clip-on.np-clip-lyr:not(.mobile) .np-left { width: min(100% - 4vw, calc(100vw - min(46vw, 760px) - 8vw), 760px); margin: 0; }
+.np.np-clip-on:not(.mobile) .np-body { justify-items: start; transition: padding .85s var(--clip-glide); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-right: 0; }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-left { width: min(100% - 4vw, calc(100vw - min(46vw, 760px) - 8vw), 760px); margin-left: 0; }

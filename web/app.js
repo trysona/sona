@@ -238,7 +238,7 @@ const state = {
   queue: [], index: -1, name: "", shuffle: false, repeat: false,
   lyrics: null, lastLyric: -1, listened: 0, lastTick: 0, scrobbled: false, startedAt: null,
   liked: new Set(), likedAlbums: new Set(), likedArtists: new Set(),
-  npOpen: false, npTab: "lyrics", smart: [], playlists: [], settings: null,
+  npOpen: false, npTab: "lyrics", clipSide: null, smart: [], playlists: [], settings: null,
   // Radio en cours (station Deezer, radio DJ…) : la file se remplit toute seule.
   station: null,
   // `control` : l'appareil choisi dans « Appareils » pour le piloter.
@@ -3392,7 +3392,8 @@ const drawerMode = () => !!desktop && !isMobile();
 
 /** Où s'affichent paroles et file : le lecteur plein écran, sinon le tiroir. */
 const panelBox = () => (state.npOpen ? $("#np-right") : state.drawer ? $("#drawer-body") : null);
-const panelTab = () => (state.npOpen ? state.npTab : state.drawer || null);
+// Devant un clip (npTab « clip »), les crédits ou la file s'ouvrent à côté de l'image sans le quitter (state.clipSide).
+const panelTab = () => (state.npOpen ? (state.npTab === "clip" && !isMobile() && state.clipSide) || state.npTab : state.drawer || null);
 /** Les paroles sont à l'écran : dans leur onglet, ou par-dessus le clip (ordinateur, voir npSubs.panel). */
 const lyricsShown = () => panelTab() === "lyrics" || (state.npOpen && state.npTab === "clip" && npSubs.panel());
 
@@ -3737,24 +3738,7 @@ const livingBg = (() => {
           c.width = c.height = 32;
           const g = c.getContext("2d", { willReadFrequently: true });
           g.drawImage(img, 0, 0, 32, 32);
-          const px = g.getImageData(0, 0, 32, 32).data;
-          const cells = [];
-          for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-            let r = 0, gr = 0, b = 0;
-            for (let y = row * 8; y < row * 8 + 8; y++) for (let x = col * 8; x < col * 8 + 8; x++) {
-              const i = (y * 32 + x) * 4;
-              r += px[i]; gr += px[i + 1]; b += px[i + 2];
-            }
-            cells.push(hsv(r / 64, gr / 64, b / 64));
-          }
-          const vivid = cells.reduce((m, c) => (c[1] * c[2] > m[1] * m[2] ? c : m));
-          const out = new Uint8Array(48);
-          cells.forEach(([h, s, v], i) => {
-            // Case grise : teintée par la couleur vive de la pochette.
-            if (s < 0.25 && vivid[1] > 0.35) { h = vivid[0]; s = Math.max(s, vivid[1] * 0.45); }
-            out.set(rgb(h, Math.min(1, s * 1.2), Math.min(0.66, Math.max(0.14, v))), i * 3);
-          });
-          resolve(out);
+          resolve(paletteOf(g));
         } catch { resolve(null); } // pochette sans CORS : image illisible
       };
       img.onerror = () => resolve(null);
@@ -3772,28 +3756,103 @@ const livingBg = (() => {
     return [f(5), f(3), f(1)];
   }
 
-  function measure() {
-    let target = 0;
-    if (sound.analyser && sound.ctx?.state === "running" && !audio.paused) {
-      sound.analyser.getByteFrequencyData(bins);
+  /** La grille 4 × 4 des couleurs d'une image de 32 × 32 : ravivées, ni trop sombres (`floor`) ni assez claires pour
+      gêner le texte blanc. */
+  function paletteOf(g, floor = 0.14, boost = 1.2) {
+    const px = g.getImageData(0, 0, 32, 32).data;
+    const cells = [];
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+      let r = 0, gr = 0, b = 0;
+      for (let y = row * 8; y < row * 8 + 8; y++) for (let x = col * 8; x < col * 8 + 8; x++) {
+        const i = (y * 32 + x) * 4;
+        r += px[i]; gr += px[i + 1]; b += px[i + 2];
+      }
+      cells.push(hsv(r / 64, gr / 64, b / 64));
+    }
+    const vivid = cells.reduce((m, c) => (c[1] * c[2] > m[1] * m[2] ? c : m));
+    const out = new Uint8Array(48);
+    cells.forEach(([h, s, v], i) => {
+      // Case grise : teintée par la couleur vive de l'image.
+      if (s < 0.25 && vivid[1] > 0.35) { h = vivid[0]; s = Math.max(s, vivid[1] * 0.45); }
+      out.set(rgb(h, Math.min(1, s * boost), Math.min(0.66, Math.max(floor, v))), i * 3);
+    });
+    return out;
+  }
+
+  // Clip en carte : le fond prend les couleurs de l'image en direct, en glissant de l'une à l'autre.
+  let filmed = null, scratch = null, filmedAt = 0;
+  function follow(video, now) {
+    if (now - filmedAt < 90 || video.readyState < 2) return;
+    filmedAt = now;
+    scratch ??= Object.assign(document.createElement("canvas"), { width: 32, height: 32 }).getContext("2d", { willReadFrequently: true });
+    let next;
+    try { scratch.drawImage(video, 0, 0, 32, 32); next = paletteOf(scratch, 0.3, 1.5); } catch { return; }   // image sans CORS
+    // Les quatre couleurs les plus vives de l'image, une par quart : le fond n'est pas un reflet de ses zones noires.
+    const chroma = (i) => Math.max(next[i * 3], next[i * 3 + 1], next[i * 3 + 2]) * 1.3 - Math.min(next[i * 3], next[i * 3 + 1], next[i * 3 + 2]);
+    const best = [...Array(16).keys()].sort((x, y) => chroma(y) - chroma(x));
+    filmed ??= Float32Array.from(palette);
+    for (let i = 0; i < 48; i++) {
+      const cell = (i / 3) | 0, quarter = (cell >= 8 ? 2 : 0) + (cell % 4 >= 2 ? 1 : 0);
+      filmed[i] += (next[best[quarter * 2] * 3 + (i % 3)] - filmed[i]) * 0.2;
+    }
+    main.colors(Uint8Array.from(filmed), true);
+  }
+
+  // La carte d'un clip bat avec la musique sans que le son passe par l'égaliseur : on en écoute une copie, en lecture
+  // seule (le son lui-même n'est pas touché). Seulement là où le navigateur sait la donner (Chrome, Edge, l'appli Windows).
+  let tap = null, tapped = "", floor = 0, beat = 0;
+  function copy() {
+    if (sound.ctx || !audio.captureStream || !navigator.userActivation?.hasBeenActive) return null;
+    try {
+      if (!tap) {
+        const ctx = new AudioContext();
+        tap = { ctx, analyser: ctx.createAnalyser() };
+        tap.analyser.fftSize = 512;
+        tap.analyser.smoothingTimeConstant = 0.6;
+      }
+      if (tap.ctx.state === "suspended") tap.ctx.resume();
+      if (tapped !== audio.currentSrc && audio.readyState >= 3) {   // autre titre, autre flux : on rebranche
+        tapped = audio.currentSrc;
+        tap.node?.disconnect();
+        tap.node = tap.ctx.createMediaStreamSource(audio.captureStream());
+        tap.node.connect(tap.analyser);
+      }
+    } catch { /* flux non copiable (autre origine) : le fond suit seulement l'image */ }
+    return tap?.node ? tap.analyser : null;
+  }
+
+  function measure(card) {
+    let target = 0, low = 0;
+    const analyser = sound.ctx ? (sound.ctx.state === "running" ? sound.analyser : null) : card ? copy() : null;
+    if (analyser && !audio.paused) {
+      analyser.getByteFrequencyData(bins);
       const bass = (bins[1] + bins[2] + bins[3] + bins[4]) / (4 * 255);
+      low = bass;
       target = Math.min(1, Math.max(0, (bass - 0.35) * 1.8));
     }
+    // Le coup de grosse caisse : ce qui dépasse le niveau moyen du moment, qui retombe vite.
+    floor += (low - floor) * 0.03;
+    beat = Math.max(Math.min(1, Math.max(0, (low - floor) * 6)), beat * 0.86);
     // Attaque rapide, retombée lente : un battement, pas un clignotement.
     energy += (target - energy) * (target > energy ? 0.35 : 0.06);
   }
 
   function draw(now) {
     const still = reduce.matches;
-    if (!still) measure();
+    const clip = npClip.card();
+    if (!still) measure(clip);
     // Une horloge à elle : une pause ne fait pas sauter l'image, et les basses accélèrent le mouvement
     // sans jamais le faire reculer.
     const dt = Math.min(0.05, Math.max(0, (now - drawn) / 1000));
     drawn = now;
     if (!still) { time += dt; flow += dt * (1 + 2.2 * energy); }
-    const div = SHADERS[shown]?.div || 3;
-    main.draw(shown, Math.max(64, Math.ceil(canvas.clientWidth / div)), Math.max(64, Math.ceil(canvas.clientHeight / div)),
-      { t: time, flow, energy: still ? 0 : energy, mixv: still ? 1 : Math.min(1, (now - fadeStart) / 1200) });
+    if (clip) follow(clip, now);
+    else if (filmed) { filmed = null; main.colors(palette, true); }
+    npClip.beat(still ? 0 : beat);   // la carte et son halo battent avec la musique
+    const name = clip && shown === "mesh" ? "liquid" : shown;   // devant un clip en carte : de l'encre aux couleurs de l'image
+    const div = SHADERS[name]?.div || 3;
+    main.draw(name, Math.max(64, Math.ceil(canvas.clientWidth / div)), Math.max(64, Math.ceil(canvas.clientHeight / div)),
+      { t: time, flow, energy: still ? 0 : clip ? Math.max(energy, beat) : energy, mixv: still ? 1 : Math.min(1, (now - fadeStart) / 1200) });
   }
 
   const live = () => main && canvas?.isConnected && SHADERS[shown] && palette;
@@ -4121,7 +4180,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="subs" title="Paroles du clip (T)" aria-label="Paroles du clip" aria-pressed="true" hidden>${icons.captions}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4149,7 +4208,7 @@ function renderNowPlayingView() {
   slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
-  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else if (state.npTab !== "clip" || npSubs.panel()) renderLyrics(); }
+  if (state.npOpen) { if (panelTab() === "queue") renderQueue(); else if (panelTab() === "credits") renderCredits(); else if (state.npTab !== "clip" || npSubs.panel()) renderLyrics(); }
   renderSing();
   renderMoments();
   updateProgress();
@@ -4217,10 +4276,10 @@ function bindNowPlaying(np, t) {
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
     if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
     if (act === "fit") { e.stopPropagation(); npClip.cycleFit(); }
-    if (act === "subs") { e.stopPropagation(); npSubs.toggle(); }
     if (act === "pip") { e.stopPropagation(); npClip.togglePip(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
+      if (!mobile && state.npTab === "clip") return npSubs.side(act);
       state.npTab = mobile && state.npTab === act ? "art" : act;
       renderNowPlaying(); renderTopbar();
     }
@@ -7975,7 +8034,7 @@ async function viewPlaybackSettings(hub = false) {
 }
 
 // ── Réglages du lecteur plein écran (gardés sur cet appareil) ──────────────
-const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipLyr", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
+const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipLyr", "sona.clipFit", "sona.clipSides", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
 function playerSettingsHtml() {
   const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
   const fit = npClip.fit(), q = npClip.quality();
@@ -7986,7 +8045,8 @@ function playerSettingsHtml() {
     ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
     ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
     <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
-    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>En automatique, Sona choisit la meilleure résolution disponible, jusqu'à la 4K sur ordinateur ou 480p en économiseur de données. Le menu du clip indique la résolution reçue.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Fond du clip</b><small>Quand l'image ne remplit pas l'écran. Ordinateur seulement.</small></span><span class="chips">${npClip.sidesList.map(([k, label]) => chip("player-sides", k, label, npClip.sides() === k)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>En automatique, Sona choisit la meilleure résolution disponible, jusqu'au 1080p (480p en économiseur de données) ; la 4K se choisit ici. Le menu du clip indique la résolution reçue.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
   </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
 }
 
@@ -7996,6 +8056,7 @@ function bindPlayerSettings() {
   const page = root.parentNode;
   const mark = () => {
     $$("[data-player-fit]", page).forEach((b) => { const on = b.dataset.playerFit === npClip.fit(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $$("[data-player-sides]", page).forEach((b) => { const on = b.dataset.playerSides === npClip.sides(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     $$("[data-player-q]", page).forEach((b) => { const on = Number(b.dataset.playerQ) === npClip.quality(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   };
   const apply = () => { npCinema.sync(); npSubs.refresh(); npClip.sync(); if (state.npOpen) renderNowPlaying(); };
@@ -8009,8 +8070,9 @@ function bindPlayerSettings() {
     apply();
   }));
   page.addEventListener("click", (e) => {
-    const f = e.target.closest("[data-player-fit]"), q = e.target.closest("[data-player-q]");
+    const f = e.target.closest("[data-player-fit]"), q = e.target.closest("[data-player-q]"), sd = e.target.closest("[data-player-sides]");
     if (f) { store.set("sona.clipFit", f.dataset.playerFit === "auto" ? null : f.dataset.playerFit); npClip.sync(); mark(); }
+    else if (sd) { npClip.setSides(sd.dataset.playerSides); mark(); }
     else if (q) { npClip.setQuality(Number(q.dataset.playerQ)); mark(); }
     else if (e.target.closest("[data-player-reset]")) {
       PLAYER_KEYS.forEach((k) => store.set(k, null));
