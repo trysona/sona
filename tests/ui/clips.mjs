@@ -159,8 +159,8 @@ check(true, "la durée affichée est celle du clip (14 s), pas du morceau (40 s)
 const geo = await page.$eval(".np-clip", (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight]; });
 check(geo[0] === geo[2] && geo[1] === geo[3], `la scène couvre l'écran (${geo.join("x")})`);
 check(await page.$eval(".np-art", (e) => getComputedStyle(e).display === "none"), "la pochette cède la place");
-check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith(`&h=${npClip.autoHeight()}`) && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "image muette (le son vient du clip), adresse avec jeton, qualité automatique (le maximum)");
-check(await page.evaluate(() => npClip.autoHeight() === (npClip.QUALITIES.includes(2160) ? 2160 : 1080) && npClip.QUALITIES.includes(1080)), "automatique : 4K quand le navigateur lit le VP9, 1080p sinon");
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.includes("/stream/deezer/1/clip.mp4?token=") && v.src.endsWith(`&h=${npClip.autoHeight()}`) && v.muted; }, null, { timeout: 3000 }).then(() => true, () => false), "image muette (le son vient du clip), adresse avec jeton, qualité automatique");
+check(await page.evaluate(() => npClip.autoHeight() === 1080 && npClip.QUALITIES.includes(1080)), "automatique : 1080p, qui se charge vite ; la 4K se choisit");
 check(await page.$eval("#np-toggle", (b) => b.getBoundingClientRect().bottom <= innerHeight), "les commandes restent à l'écran");
 // La pastille blanche des onglets (app Windows) ne reste pas sous « Paroles » quand aucun onglet n'est choisi.
 check(await page.$eval("#np .np-tabs", (t) => t.hasAttribute("data-none") && !t.querySelector(".on")), "vue clip : aucun onglet choisi, la pastille se retire");
@@ -433,7 +433,7 @@ check(await page.waitForFunction(() => {
 check(await page.evaluate((src) => audio.src === src && !audio.paused, audioBefore), "qualité : le passage à la 4K conserve le son");
 serveUhd = false;
 await page.evaluate(() => npClip.setQuality(0));
-check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith(`&h=${npClip.autoHeight()}`), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au maximum");
+check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith(`&h=${npClip.autoHeight()}`), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au 1080p");
 
 // 11 quater. fichiers de la personne (envois, exclus, CD…) : pas de clip, la demande ne part même pas
 const ownAsked = [];
@@ -449,6 +449,14 @@ check(await onSound(7), "image perdue : le son du clip joue d'abord");
 await page.waitForSelector(".np-clip.live", { timeout: 15000 });
 check(calls.filter((c) => c === "GET video 7").length >= 2, "image perdue : la vidéo est redemandée sans rien faire");
 check(await page.waitForFunction(() => Math.abs(document.querySelector(".np-clip video").currentTime - audio.currentTime) < 1.5, null, { timeout: 4000 }).then(() => true, () => false), "image perdue : l'image se cale ensuite sur le son");
+
+// 11 quinquies bis. une image qui attend ses données (connexion lente) n'est pas rechargée : ce serait repartir de zéro
+await page.evaluate(() => { const v = document.querySelector(".np-clip video"); const at = v.currentTime;
+  Object.defineProperty(v, "currentTime", { configurable: true, get: () => at, set: () => {} });
+  Object.defineProperty(v, "readyState", { configurable: true, get: () => 2 });
+  window.__reloaded = false; v.addEventListener("emptied", () => { window.__reloaded = true; }, { once: true }); });
+await page.waitForTimeout(7000);
+check(await page.evaluate(() => { const v = document.querySelector(".np-clip video"); const ok = !window.__reloaded; delete v.currentTime; delete v.readyState; return ok; }), "image en attente de données : elle n'est pas rechargée");
 
 // 11 sexies. l'image se fige alors que le son continue : saut, puis nouvelle requête
 await page.evaluate(() => playList([{ source: "deezer", source_id: "8", title: "Titre 8", artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null, artists: [] }], 0, "Essai"));
