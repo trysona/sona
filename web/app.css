@@ -3147,3 +3147,11 @@ html body .sheet-wrap.ss .sheet input.field:not(.small) { width: 100%; height: 4
 .party-invite .pt { display: flex; flex-direction: column; min-width: 0; margin-right: 6px; }
 .party-invite .pt > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party-invite small { color: var(--text-2); }
+
+/* ── Station publique : en direct, on ne peut que mettre en pause (voir stationUi) ── */
+html.on-station :is(.topbar, .np, .mp-inner) :is([data-act="prev"], [data-act="next"], [data-act="shuffle"], [data-act="repeat"], [data-act="queue"], [data-np="prev"], [data-np="next"], [data-np="shuffle"], [data-np="repeat"], [data-np="queue"], [data-np="clip"], [data-mp="next"]) { display: none !important; }
+html.on-station :is(.topbar .lcd .progress, .topbar .lcd .tm, .np .np-seek-wrap, .np .np-times) { display: none !important; }
+html.on-station :is(.np .np-progress, .topbar .lcd)::after { content: "● En direct"; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+html.on-station .np .np-progress::after { display: block; text-align: center; }
+html.on-station .np .np-transport { justify-content: center; }
+

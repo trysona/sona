@@ -588,7 +588,85 @@ for (const [theme, canvas] of [["pnl", "#000"], ["gtavi", "#0d0220"], ["archive"
     root.classList.remove(theme);
     return ok;
   }, [theme, canvas]), `app Windows : le thème ${theme} garde ses couleurs`);
+  // Le bouton lecture est un aplat clair : son icône doit rester visible (`--bg` est transparent sous PNL).
+  check(await win.evaluate((theme) => {
+    const root = document.documentElement;
+    root.classList.add(theme);
+    const style = getComputedStyle(document.querySelector(".topbar .tbtn.big"));
+    const ok = style.color !== "rgba(0, 0, 0, 0)" && style.color !== style.backgroundColor;
+    root.classList.remove(theme);
+    return ok;
+  }, theme), `app Windows : thème ${theme}, l'icône lecture se voit`);
 }
+
+// 14. la page Clips et la section « Clips » d'un album : le serveur cherche encore → l'appli redemande
+const item = (i) => ({ track: track(i), video_id: `v${i}` });
+let homeAsked = 0;
+await page.route(/\/clips\/home$/, (route) => { homeAsked++; const items = (homeAsked > 1 ? [1, 3, 6] : [1]).map(item);
+  return route.fulfill({ json: { pending: homeAsked > 1 ? 0 : 1, sections: [{ id: "trending", title: "En ce moment sur Sona", items }, { id: "yours", title: "Tes titres en clip", items }, { id: "new", title: "Nouvelles sorties", items: [] }] } }); });
+await page.route(/\/clips\/album\/deezer\/99$/, (route) => route.fulfill({ json: { pending: 0, items: [1, 3].map(item) } }));
+await page.route(/\/albums\/deezer\/99$/, (route) => route.fulfill({ json: { source: "deezer", source_id: "99", title: "Double", artist: "Favé", artist_source_id: "10", year: "2024", cover_url: null, tracks: [1, 2, 3].map(track) } }));
+await page.evaluate(() => { closeNowPlaying(); location.hash = "#/clips"; });
+await page.waitForSelector("#clips-page .clip-hero", { timeout: 6000 });
+check(await page.waitForFunction(() => document.querySelectorAll('#clips-page .clip-card[data-set="trending"]').length === 3, null, { timeout: 9000 }).then(() => true, () => false), "page Clips : les clips trouvés ensuite apparaissent");
+check(await page.$$eval("#clips-page .v3-mix .t", (els) => els.map((e) => e.textContent).join("|")) === "Mix du moment|Mix de tes titres|Clips de Favé", "page Clips : les mixes viennent des rubriques et des artistes");
+check(await page.evaluate(() => document.querySelectorAll("#clips-page .clip-slide.on").length === 1 && document.querySelectorAll("#clips-page .clip-rank").length === 3), "page Clips : un clip à la une à la fois, et un classement numéroté");
+await page.click("#clips-page .clip-pick:nth-child(2)");
+check(await page.evaluate(() => [...document.querySelectorAll("#clips-page .clip-slide")].findIndex((s) => s.classList.contains("on") && !s.inert) === 1), "page Clips : une vignette met son clip à la une");
+await page.click('#clips-page .clip-card[data-set="trending"][data-clip="1"]');
+check(await onSound(3) && await page.evaluate(() => state.npOpen && state.npTab === "clip" && state.queue.length === 3), "page Clips : un clip se regarde, les suivants s'enchaînent");
+await page.evaluate(() => { closeNowPlaying(); location.hash = "#/album/deezer/99"; });
+await page.waitForSelector("#album-clips .clip-card", { timeout: 6000 });
+check(await page.evaluate(() => document.querySelector("#album-clips").nextElementSibling.id === "album-versions" && document.querySelectorAll("#album-clips .clip-card").length === 2), "album : ses clips en bas, au-dessus des autres versions");
+await page.click("#album-clips .more");
+check(await onSound(1) && await page.evaluate(() => state.queue.length === 2 && state.npTab === "clip"), "album : « Tout regarder » enchaîne ses clips");
+
+// 15. station publique : il ne reste que la pause
+await page.evaluate(() => npClip.toggle(false));
+await onTrack(1);
+await page.evaluate(() => { station.state = { code: "abc", track: state.queue[state.index] }; stationUi(); openNowPlaying("lyrics"); audio.currentTime = 2; });
+await page.waitForTimeout(300);
+const shown = () => page.evaluate(() => ['[data-np="prev"]', '[data-np="next"]', '[data-np="toggle"]', ".np-seek-wrap"].map((q) => !!document.querySelector(`#np ${q}`)?.getClientRects().length).join(","));
+check(await shown() === "false,false,true,false", "station : ni précédent, ni suivant, ni barre de temps ; la pause reste");
+await page.keyboard.press("ArrowRight");
+await page.waitForTimeout(300);
+check(await page.evaluate(() => audio.currentTime < 4), "station : les flèches n'avancent pas le son");
+await page.evaluate(() => { station.state = null; stationUi(); });
+check((await shown()).startsWith("true,true,true"), "station quittée : les commandes reviennent");
+
+// 16. l'icône des titres qui ont un clip, et le rayon « Clips » d'un artiste
+let asked = null;
+await page.route(/\/clips\/which$/, (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { pending: 0, ids: asked.items.map((i) => `deezer:${i.source_id}`).filter((id) => id !== "deezer:2") } }); });
+await page.route(/\/clips\/artist\/deezer\/10$/, (route) => route.fulfill({ json: { pending: 0, items: [1, 3].map(item) } }));
+await page.route(/\/artists\/deezer\/10(\/top-tracks)?$/, (route) => route.fulfill({ json: route.request().url().endsWith("top-tracks")
+  ? [1, 2, 3].map(track) : { source: "deezer", source_id: "10", name: "Favé", picture_url: null, fans: 0 } }));
+await page.evaluate(() => { closeNowPlaying(); location.hash = "#/artist/deezer/10"; });
+await page.waitForSelector("#artist-clips .clip-card", { timeout: 6000 });
+check(await page.waitForFunction(() => [...document.querySelectorAll("#content .tr")].map((r) => (r.querySelector(".clip-mark") ? "o" : "-")).join("") === "o-o", null, { timeout: 4000 }).then(() => true, () => false), "liste : l'icône seulement sur les titres qui ont un clip");
+check(await page.evaluate(() => document.querySelectorAll("#artist-clips .clip-card").length === 2), "artiste : son rayon de clips");
+
+// 17. file de clips terminée : la suite se choisit parmi les titres qui en ont un
+await page.route(/\/djradio\//, (route) => route.fulfill({ json: [track(2), track(6)] }));
+await page.evaluate((t) => { state.settings.autoplay = true; store.set("sona.clip", "1"); playList([t], 0, "Essai"); }, track(1));
+check(await page.waitForFunction(() => state.queue.map((t) => t.source_id).join(",") === "1,6", null, { timeout: 8000 }).then(() => true, () => false), "suite : seul le titre proche qui a un clip est ajouté, dès le dernier titre");
+check(asked.hunt === true, "suite : les clips inconnus sont cherchés");
+await page.evaluate(() => { state.settings.autoplay = false; });
+
+// 18. session entre potes : le pilote regarde le clip, l'invité le regarde avec lui sans que ça devienne son choix
+await page.evaluate((t) => { closeNowPlaying(); store.set("sona.clip", null); playList([t], 0, "Essai"); }, track(3));
+await onTrack(3);
+const room = { code: "abc", is_host: false, clip: true, track: null, paused: false, members: [], permissions: {}, reactions: [], messages: [], queue: [], history: [], skip: { votes: 0, needed: 1 } };
+await page.evaluate((s) => { party.state = s; npClip.follow(); }, room);
+check(await onSound(3) && await page.evaluate(() => store.get("sona.clip") === null), "session : l'invité passe sur le clip, sans retenir ce choix");
+await page.evaluate(() => { party.state.clip = false; npClip.follow(); });
+check(await onTrack(3), "session : le pilote quitte le clip, l'invité reprend le morceau");
+let published = null;
+await page.route(/\/party\/abc\/state$/, (route) => { published = route.request().postDataJSON(); return route.fulfill({ json: { code: "ignorée" } }); });
+await page.evaluate((s) => { store.set("sona.clip", "1"); party.state = { ...s, is_host: true, clip: false }; party.seq = 0; playAt(0); }, room);
+await onSound(3);
+await page.evaluate(() => partyPublish(true));
+check(published?.clip === true, "session : le pilote annonce qu'il regarde le clip");
+await page.evaluate(() => { party.state = null; store.set("sona.clip", null); });
 
 await browser.close();
 closeServer();

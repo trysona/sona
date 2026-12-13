@@ -23,6 +23,7 @@ const Sidebar = (() => {
       { id: "home", label: "Écouter", icon: "listen", key: 1 },
       { id: "search", label: "Rechercher", icon: "search", key: 2 },
       { id: "radios", label: "Radios", icon: "radio", key: 3 },
+      { id: "clips", label: "Clips", icon: "tv" },
     ]],
     ["Ma musique", [
       { id: "library", label: "Bibliothèque", icon: "library", key: 4 },

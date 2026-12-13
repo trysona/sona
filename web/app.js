@@ -705,6 +705,7 @@ const TABS = [
   ["search", "Rechercher", icons.search],
   ["party", "Sessions", icons.headphones],
   ["radios", "Radios", icons.radio],
+  ["clips", "Clips", icons.tv],
   ["ideas", "SonaBox", icons.bulb],
 ];
 function renderShell() {
@@ -951,7 +952,7 @@ async function route() {
     smart: () => viewSmart(parts[1]), mix: () => viewMix(parts[1]),
     friends: () => SonaSocial.viewFriends(), friend: () => viewFriend(parts[1]), blend: () => viewBlend(parts[1]),
     ideas: () => SonaBox.view(), idea: () => SonaBox.detail(parts[1]),
-    stats: viewStats, recent: viewRecent, radios: viewRadios, exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
+    stats: viewStats, recent: viewRecent, radios: viewRadios, clips: () => ClipShow.view(), exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
     ...(desktop?.cd ? { cd: viewCd } : {}),
@@ -1167,6 +1168,7 @@ function bindPage(root) {
   }));
   $$("[data-list]", root).forEach((listEl) => {
     const data = registry.get(listEl.dataset.list);
+    ClipShow.mark(listEl, data.tracks);
     listEl.addEventListener("click", (e) => {
       const artist = e.target.closest("[data-artist]");
       if (artist) { e.stopPropagation(); location.hash = `#/artist/${artist.dataset.artist}`; return; }
@@ -2072,6 +2074,7 @@ async function viewAlbum(source, id, isPlaylist = false) {
     $("[data-addall]")?.addEventListener("click", () => addToPlaylistSheet(tracks));
     $("[data-dlall]")?.addEventListener("click", () => offlineDownloadAll(tracks));
     $("[data-share-album]")?.addEventListener("click", () => sonaShareSheet({ kind: "album", source: album.source, id: album.source_id, title: album.title, subtitle: album.artist, cover_url: album.cover_url }));
+    if (!isPlaylist) ClipShow.album(source, id, album.title, $("#album-clips"));
     // « Autres versions » (deluxe, remasterisé…) en bas de l'album, comme Apple Music.
     if (!isPlaylist) api(`/albums/${encodeURIComponent(source)}/${encodeURIComponent(id)}/versions`).then((versions) => {
       const box = $("#album-versions");
@@ -2089,7 +2092,7 @@ async function viewAlbum(source, id, isPlaylist = false) {
       + (offline.supported && !isPlaylist ? `<button class="btn ghost icon-only" data-dlall title="Télécharger l'album pour l'écoute hors ligne">${icons.download}</button>` : "")
       + (isPlaylist ? "" : `<button class="btn ghost icon-only" data-share-album title="Partager l'album">${icons.share}</button>`),
   }) + pageSearchBar({ show: tracks.length > 5, noun: isPlaylist ? "cette playlist" : "cet album" })
-    + `<div id="pl-tracks">${trackTable(tracks, album.title, tableOpts)}</div><div id="album-versions"></div>`);
+    + `<div id="pl-tracks">${trackTable(tracks, album.title, tableOpts)}</div><div id="album-clips"></div><div id="album-versions"></div>`);
 }
 
 const KIND_LABEL = { album: "Album", ep: "EP", single: "Single" };
@@ -2292,6 +2295,7 @@ async function viewArtist(source, id) {
       bindPage($("#artist-disco"));
     };
     bindDisco();
+    ClipShow.artist(source, id, artist.name, $("#artist-clips"));
     // Biographie (Wikipédia) : arrivent après la page, sans la retarder.
     api(`${base}/bio`).then((bio) => {
       const box = $("#artist-bio");
@@ -2308,7 +2312,7 @@ async function viewArtist(source, id) {
     extra: `<button class="btn ghost" data-artist-radio>${icons.radio} Radio</button>` + likeButton("artist", artist.source, artist.source_id, state.likedArtists),
   }) + (exclusives.length ? `<section class="section exclusives"><div class="section-head"><h2>Exclus</h2></div>${trackTable(exclusives, `Exclus · ${artist.name}`, { showAlbum: false, numbers: false })}</section>` : "")
     + (top.length ? `<section class="section"><div class="section-head"><h2>Titres populaires</h2></div>${trackTable(top.slice(0, 10), artist.name)}</section>` : "")
-    + `<div id="artist-disco">${discoHtml()}</div><div id="artist-bio"></div>`
+    + `<div id="artist-clips"></div><div id="artist-disco">${discoHtml()}</div><div id="artist-bio"></div>`
     + shelf("Artistes similaires", related.map((a) => card({ href: `#/artist/${a.source}/${a.source_id}`, cover: a.picture_url, title: a.name, round: true })), { kind: "round" }));
 }
 
@@ -2911,8 +2915,14 @@ async function extendQueue() {
   let loader = state.station?.loader;
   if (!loader && state.settings?.autoplay !== false) loader = djLoader(last);
   if (!loader) return false;
+  const queue = state.queue;
+  const unheard = (list) => list.filter((t) => !state.queue.some((q) => sameTrack(q, t)));
   try {
-    const fresh = (await loader()).filter((t) => !state.queue.some((q) => sameTrack(q, t)));
+    let fresh = unheard(await loader());
+    if (fresh.length && npClip.active()) fresh = await ClipShow.near(fresh);
+    // Une autre file a été lancée entre-temps, ou un envoi parallèle a déjà ajouté les mêmes titres.
+    if (state.queue !== queue) return false;
+    fresh = unheard(fresh);
     if (!fresh.length) return false;
     state.queue.push(...fresh);
     if (!state.station) state.name = state.name || "Lecture automatique";
@@ -2920,6 +2930,14 @@ async function extendQueue() {
     return true;
   } catch { return false; }
 }
+
+let extendedAfter = "";
+audio.addEventListener("playing", () => {
+  const t = state.queue[state.index];
+  if (!t || state.index !== state.queue.length - 1 || !npClip.active() || partyGuest() || extendedAfter === trackKey(t)) return;
+  extendedAfter = trackKey(t);
+  extendQueue();
+});
 
 function playNext(track) {
   if (state.index < 0) return playList([track], 0, "");
@@ -4810,7 +4828,7 @@ function renderLyrics() {
     lyr.addEventListener("scroll", () => { if (state.lyrFree && !touching) release(); }, { passive: true });
     $$("[data-l]", box).forEach((p) => (p.onclick = () => {
       const time = ly.lines[+p.dataset.l].time;
-      if (time != null) { audio.currentTime = Math.max(0, time - lyricsOffset(cur)); if (audio.paused) audio.play(); }
+      if (time != null && !partyGuest()) { audio.currentTime = Math.max(0, time - lyricsOffset(cur)); if (audio.paused) audio.play(); }
     }));
     // Décalage fin : 0,1 s par appui, et en continu (de plus en plus vite) en
     // restant appuyé.
@@ -7480,6 +7498,7 @@ function partyStop(message) {
   audio.playbackRate = 1;
   store.set("sona.party", null);
   if (message) toast(message);
+  npClip.follow();
   renderParty();
 }
 
@@ -7596,17 +7615,18 @@ async function partyPublish(force, take = false) {
   // reviennent au début. Au bout de 8 s on l'annonce quand même.
   if (!force && t && !party.armed && (party.sent?.id === id || Date.now() - party.loadingSince < 8000)) return;
   const paused = audio.paused && party.armed;
+  const clip = npClip.active();
   const position = audio.currentTime || 0;
   const upcoming = state.queue.slice(state.index + 1, state.index + 31);
   const next = upcoming.map(trackKey).join();
-  let changed = force || !party.sent || party.sent.id !== id || party.sent.paused !== paused || party.sent.next !== next;
+  let changed = force || !party.sent || party.sent.id !== id || party.sent.paused !== paused || party.sent.next !== next || party.sent.clip !== clip;
   if (!changed && !paused) changed = Math.abs(party.sent.position + (Date.now() - party.sent.at) / 1000 - position) > 0.4;
   if (!changed) return;
-  party.sent = { id, paused, position, at: Date.now(), next };
+  party.sent = { id, paused, position, at: Date.now(), next, clip };
   try {
     // La durée réelle du fichier (le catalogue se trompe parfois), et l'heure à laquelle la position a été lue.
     const track = t && { ...cleanTrack(t), ...(party.armed && isFinite(audio.duration) && { duration_seconds: Math.round(audio.duration) }) };
-    partyHandle(await api(partyPath("/state"), { method: "POST", body: JSON.stringify({ track, position, paused, upcoming: upcoming.map(cleanTrack), seq: party.seq, device: deviceId, take, at: liveNow() }) }));
+    partyHandle(await api(partyPath("/state"), { method: "POST", body: JSON.stringify({ track, position, paused, clip, upcoming: upcoming.map(cleanTrack), seq: party.seq, device: deviceId, take, at: liveNow() }) }));
   } catch { party.sent = null; }
 }
 
@@ -7672,7 +7692,9 @@ async function partyPlayNow(item) {
 
 function partyFollow() {
   const s = party.state;
-  if (s?.track && !partyPilot()) liveFollow(s, party.localPause, "Écoute ensemble");
+  if (!s?.track || partyPilot()) return;
+  liveFollow(s, party.localPause, "Écoute ensemble");
+  npClip.follow();
 }
 
 /** Invité : pause/lecture chez soi seulement (la session ou la station continue). */
@@ -8325,10 +8347,10 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape" && state.npOpen) { if (npCinema.immersive()) npCinema.toggle(false); else closeNowPlaying(); }
   else if (e.key === "ArrowRight" && (e.metaKey || e.ctrlKey)) next();
   else if (e.key === "ArrowLeft" && (e.metaKey || e.ctrlKey)) prev();
-  else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 10;
-  else if (e.key === "ArrowLeft" && audio.src) audio.currentTime -= 10;
+  else if (e.key === "ArrowRight" && audio.src) { if (!partyGuest()) audio.currentTime += 10; }
+  else if (e.key === "ArrowLeft" && audio.src) { if (!partyGuest()) audio.currentTime -= 10; }
   else if (e.key.toLowerCase() === "l" && audio.src && !e.ctrlKey && !e.metaKey) openNowPlaying("lyrics", true);
-  else if (e.key.toLowerCase() === "q" && audio.src && !e.ctrlKey && !e.metaKey) (drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true));
+  else if (e.key.toLowerCase() === "q" && audio.src && !station.state?.track && !e.ctrlKey && !e.metaKey) (drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true));
   else if (e.key.toLowerCase() === "c" && audio.src && !e.ctrlKey && !e.metaKey) (drawerMode() ? toggleDrawer("credits") : openNowPlaying("credits", true));
   else if (e.key.toLowerCase() === "v" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpStyle();
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();

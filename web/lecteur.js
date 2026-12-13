@@ -142,7 +142,7 @@ const npCinema = (() => {
 
   function skip(dir, stage) {
     const dur = audio.duration;
-    if (!isFinite(dur) || !dur) return;
+    if (!isFinite(dur) || !dur || partyGuest()) return;
     audio.currentTime = Math.max(0, Math.min(dur - 0.5, audio.currentTime + dir * SKIP_S));
     const r = document.createElement("div");
     r.className = `np-tap-ripple ${dir < 0 ? "back" : "fwd"}`;

@@ -46,7 +46,9 @@ const npClip = (() => {
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
 
   const trackOf = () => state.queue[state.index];
-  const wanted = () => store.get("sona.clip") === "1";
+  /** Invité d'une écoute entre potes dont le pilote regarde le clip : on le regarde avec lui. */
+  const together = () => !station.state && !!party.state?.clip && partyGuest();
+  const wanted = () => together() || store.get("sona.clip") === "1";
   // Les fiches « prêt » et « en préparation » sont propres à la qualité audio demandée.
   const entryOf = (t) => {
     const e = t && entries.get(trackKey(t));
@@ -61,6 +63,8 @@ const npClip = (() => {
   const infoPath = (t) => `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=${HEIGHT()}&q=${listening()}`;
   /** Ici, ce téléphone ou cet ordinateur est bien celui qui joue (ni un autre appareil, ni une écoute en groupe). */
   const controls = () => !remoteDevice() && !partyGuest();
+  /** Le clip peut jouer ici : les commandes sont à moi, ou je suis le pilote d'une session. */
+  const may = () => controls() || together();
   /** La vue « clip » est celle qu'on affiche (le clip existe, ou on attend encore la réponse du serveur). */
   const layout = () => {
     const t = trackOf();
@@ -107,8 +111,8 @@ const npClip = (() => {
 
   /** Le serveur a répondu pour le titre en cours : s'il a un clip et que la personne les aime, on s'y met. */
   function settled(t) {
-    const early = audio.paused ? audio.currentTime < 1 : audio.currentTime < LATE_START_S;
-    if (wanted() && engaged !== trackKey(t) && available(t) && controls() && early) engage(t);
+    const early = together() || (audio.paused ? audio.currentTime < 1 : audio.currentTime < LATE_START_S);
+    if (wanted() && engaged !== trackKey(t) && available(t) && may() && early) engage(t);
     else sync();
   }
 
@@ -135,7 +139,7 @@ const npClip = (() => {
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
   function prepare(t) {
-    engaged = wanted() && catalogue(t) && available(t) && controls() ? trackKey(t) : "";
+    engaged = wanted() && catalogue(t) && available(t) && may() ? trackKey(t) : "";
     if (engaged) watchMix(t);
   }
 
@@ -188,7 +192,7 @@ const npClip = (() => {
   function engage(t) {
     const position = resumeAt(t, true);
     engaged = trackKey(t);
-    store.set("sona.clip", "1");
+    if (controls()) store.set("sona.clip", "1");   // suivre une session n'est pas un choix à retenir
     playAt(state.index, { position });
     watchMix(t);
   }
@@ -741,7 +745,7 @@ const npClip = (() => {
       if (video) resetVideo();
     }
     // Quand la personne a choisi les clips, le titre en cours et le suivant sont cherchés sans attendre : le suivant démarre sur le sien.
-    if (wanted() && controls()) {
+    if (wanted() && may()) {
       if (catalogue(t)) ensure(t);
       const next = state.queue[state.index + 1];
       if (catalogue(next)) ensure(next);
@@ -755,7 +759,7 @@ const npClip = (() => {
       state.npTab = isMobile() ? "art" : "lyrics";
       return renderNowPlaying();
     }
-    if (state.npTab === "clip" && engaged !== k && available(t) && controls()) return engage(t);
+    if (state.npTab === "clip" && engaged !== k && available(t) && may()) return engage(t);
     if (engaged === k && shown !== k && available(t)) {
       // Le clip joue pour ce titre : la vue s'ouvre dessus, une seule fois (on peut ensuite aller voir les paroles).
       shown = k;
@@ -763,6 +767,31 @@ const npClip = (() => {
     }
     paint();
   }
+
+  let followed = false;   // le clip vient de la session, pas d'un choix fait ici
+  /** Session entre potes : le pilote est passé sur le clip (ou l'a quitté), l'invité suit. */
+  function follow() {
+    const t = trackOf();
+    if (together()) {
+      if (!t || !catalogue(t)) return;
+      ensure(t);
+      if (!available(t) || engaged === trackKey(t)) return;
+      if (!followed) toast("Vous regardez le clip ensemble");
+      followed = true;
+      engage(t);
+      if (party.state.paused || party.localPause) audio.pause();
+    } else if (followed) {
+      followed = false;
+      if (state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
+      if (!t || engaged !== trackKey(t)) return;
+      const position = resumeAt(t, false);
+      engaged = "";
+      playAt(state.index, { position });
+    }
+  }
+
+  /** Le clip du titre en cours est celui qu'on entend. */
+  const active = () => !!engaged && !!trackOf() && engaged === trackKey(trackOf());
 
   /** Lance le clip du titre en cours (image et son) et ouvre sa vue. */
   function open() {
@@ -934,7 +963,7 @@ const npClip = (() => {
   }
 
   return {
-    sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
+    sync, follow, active, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
     has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
     bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },
   };

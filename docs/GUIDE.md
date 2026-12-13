@@ -426,7 +426,7 @@ Côté navigateur, le son du clip est lu par le même `<audio>` que d'habitude, 
 titre suivant, égaliseur et écoutes comptées fonctionnent comme avant. L'image est une `<video>` muette asservie à
 l'horloge de l'audio (les deux viennent du même clip) : saut quand elle s'écarte de plus de 0,35 s, rattrapage de
 vitesse (±12 % au plus) sinon, pause avec l'audio. Si l'image ne charge pas, le son continue ; si c'est le son qui ne
-charge pas, le morceau reprend. Le clip ne se lance que sur l'appareil qui joue (pas en télécommande ni en écoute en groupe).
+charge pas, le morceau reprend. Le clip ne se lance que sur l'appareil qui joue (pas en télécommande ; en écoute entre potes, les invités suivent le pilote).
 
 **Image qui tarde ou qui se fige.** L'appli surveille l'image : si le son du clip joue depuis 7 s sans que l'image soit
 arrivée, elle la redemande ; si l'image s'arrête alors que le son avance (plus d'avancée pendant 2,5 s), elle saute à la
@@ -459,6 +459,26 @@ music.youtube.com ou l'identifiant seul, lit son titre chez YouTube (avec les co
 plus de recherche pour ce titre).
 
 **Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).
+
+**La page Clips et les clips d'un album** (`web/vitrine.js`). La page « Clips » (`#/clips`) propose des clips à la une qui
+défilent, des mixes faits uniquement de clips (comme ceux de l'accueil : le moment, tes titres, les nouveautés, un artiste)
+et trois rubriques : les titres les plus écoutés sur Sona ces derniers jours (classés), ceux que tu écoutes le plus, et les
+sorties récentes de tes artistes. En bas d'un album ou d'un single (pas d'une playlist), au-dessus de « Autres versions »,
+la section « Clips de l'album » montre ses clips ; la page d'un artiste a aussi son rayon « Clips ». Dans les listes, une
+petite icône marque les titres dont le clip est déjà connu.
+`GET /clips/home`, `GET /clips/album/{source}/{id}` et `GET /clips/artist/{source}/{id}` répondent tout de suite avec les
+clips connus, cherchent les autres en tâche de fond (deux à la fois) et disent combien il en reste (`pending`) : l'appli
+redemande tant qu'il en reste. `POST /clips/which` `{"items": [{source, source_id}], "hunt"}` dit lesquels ont un clip ; la
+fiche du titre vient toujours de la source, jamais de l'appli (le clip retenu est le même pour tous les comptes).
+
+**File de clips terminée.** Si la lecture automatique est activée et qu'un clip joue sur le dernier titre, la suite est
+choisie parmi les titres proches qui ont un clip.
+
+**Regarder à plusieurs.** Dans une écoute entre potes, quand le pilote regarde le clip, les invités y passent aussi (`clip`
+dans l'état de la session) ; il le quitte, ils reprennent le morceau. Leur réglage personnel n'est pas touché.
+
+**Stations publiques.** Tout le monde entend la même chose au même moment : pendant une station il ne reste que la pause (pas
+de barre de temps, de précédent, de suivant, d'aléatoire, de répétition ni de clip). Passer un titre se vote.
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
