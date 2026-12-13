@@ -18,7 +18,7 @@
   display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 20px; border-radius: 6px; cursor: pointer;
   font: 600 14px "Bricolage", var(--font); color: var(--text); background: none; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
 }
-.v3-solid { padding: 0 24px; font-weight: 700; background: var(--text); border-color: var(--text); color: var(--bg, #0a0a0a); }
+.v3-solid { padding: 0 24px; font-weight: 700; background: var(--text); border-color: var(--text); color: var(--canvas); }
 .v3-outline:hover { border-color: var(--text-2); }
 .v3-outline svg { width: 16px; height: 16px; }
 
