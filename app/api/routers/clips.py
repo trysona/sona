@@ -24,6 +24,7 @@ from app.api import limits
 from app.api.auth import require_owner, require_token
 from app.api.routers import stream
 from app.api.state import ApiDeps
+from app.db.repository import QUALITY_CHOICES
 from app.services import audio_match, clip_mix, clips, live_stream
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,15 @@ def reset() -> None:
     _mix_tasks.clear()
 
 
-def _info(source: str, source_id: str, row: dict | None) -> dict:
+def _quality(q: str, deps: ApiDeps) -> str:
+    """La qualité d'écoute demandée par l'appli (celle du mode Sona) ; une valeur inconnue vaut « meilleure »."""
+    # Seul l'administrateur peut écouter les fichiers locaux. Son mélange doit rester séparé, même sur disque.
+    if q == "lossless" and deps.is_admin and deps.settings.local_music_dir is not None:
+        return "local"
+    return q if q in QUALITY_CHOICES else "best"
+
+
+def _info(source: str, source_id: str, row: dict | None, quality: str = "best") -> dict:
     if row is None:
         return {"available": False, **_why.get((source, source_id), {})}
     base = f"/stream/{source}/{source_id}"
@@ -71,14 +80,14 @@ def _info(source: str, source_id: str, row: dict | None) -> dict:
         "video_path": f"{base}/clip.mp4",
         "audio_path": f"{base}/clip-audio",
     }
-    mix = _mixes.get((source, source_id))
+    mix = _known_mix((source, source_id, quality))
     if mix is not None and mix["video_id"] == row["video_id"]:
         # « pending » : le son de Sona est en préparation (l'app redemande) ; « ready » : `audio_path` devient le son mélangé
         # (même durée et mêmes instants que le son de YouTube) et `shift` dit où est le morceau dans le clip.
         info["mix"] = mix["state"]
         if mix.get("why"):
             info["mix_why"] = mix["why"]
-        if mix["state"] == "ready" and Path(mix["path"]).is_file():
+        if mix["state"] == "ready":
             info["audio_path"] = f"{base}/clip-mix"
             info["shift"] = mix["shift"]
             info["mix_runs"] = mix.get("runs", [])   # où le son de Sona est dans le clip (début, fin en secondes)
@@ -122,6 +131,7 @@ async def get_clip(
     source: str,
     source_id: str,
     h: int = Query(clips.DEFAULT_HEIGHT, description="Hauteur d'image que l'app va demander : préparée à l'avance"),
+    q: str = Query("best", description="Qualité d'écoute de la personne : le mélange part du même fichier"),
     deps: ApiDeps = Depends(require_token),
 ) -> dict:
     """Le clip du morceau (adresses de son image et de son son), ou `available: false`
@@ -129,27 +139,37 @@ async def get_clip(
     if source not in clips.CATALOG_SOURCES:
         return {"available": False}
     row = await _ensure_clip(deps, source, source_id)
+    quality = _quality(q, deps)
     if row is not None:
         _prepare(deps, source, source_id, row["video_id"], _height(h))
-        _recall_mix(deps, source, source_id, row["video_id"])
-    return _info(source, source_id, row)
+        _recall_mix(deps, source, source_id, row["video_id"], quality)
+    return _info(source, source_id, row, quality)
 
 
 # Le son du clip mélangé au son de Sona (voir services/clip_mix.py) : fabriqué en arrière-plan, une fois par clip.
 MIX_RETRY = 10 * 60   # une panne passagère (téléchargement, YouTube) : nouvel essai au bout de ce délai
-_mixes: dict[tuple[str, str], dict] = {}
-_mix_tasks: dict[tuple[str, str], asyncio.Task] = {}
+_mixes: dict[tuple[str, str, str], dict] = {}   # (source, titre, qualité d'écoute)
+_mix_tasks: dict[tuple[str, str, str], asyncio.Task] = {}
 
 
-def _mix_paths(deps: ApiDeps, source: str, source_id: str, video_id: str) -> tuple[Path, Path]:
-    stem = f"mix-{video_id}-{hashlib.sha1(f'{source}:{source_id}'.encode()).hexdigest()[:10]}"
-    return deps.settings.clips_cache_dir / f"{stem}.m4a", deps.settings.clips_cache_dir / f"{stem}.json"
+def _known_mix(key: tuple[str, str, str]) -> dict | None:
+    mix = _mixes.get(key)
+    if mix and mix["state"] == "ready" and not Path(mix["path"]).is_file():
+        # Le cache disque a pu être purgé entre deux écoutes. Autoriser une nouvelle préparation.
+        _mixes.pop(key)
+        return None
+    return mix
 
 
-def _recall_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> bool:
+def _mix_paths(deps: ApiDeps, source: str, source_id: str, video_id: str, quality: str = "best") -> tuple[Path, Path]:
+    stem = f"mix-{video_id}-{hashlib.sha1(f'{source}:{source_id}:{quality}'.encode()).hexdigest()[:10]}"
+    return deps.settings.clips_cache_dir / f"{stem}.flac", deps.settings.clips_cache_dir / f"{stem}.json"
+
+
+def _recall_mix(deps: ApiDeps, source: str, source_id: str, video_id: str, quality: str = "best") -> bool:
     """Reprend le mélange déjà fabriqué (ou le constat qu'il n'y en a pas) s'il est sur le disque : le clip démarre alors
     directement avec le son de Sona, même après un redémarrage du serveur."""
-    audio, sidecar = _mix_paths(deps, source, source_id, video_id)
+    audio, sidecar = _mix_paths(deps, source, source_id, video_id, quality)
     try:
         saved = json.loads(sidecar.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -157,25 +177,25 @@ def _recall_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> bo
     if saved.get("v") != clip_mix.VERSION:
         return False  # fabriqué avec une ancienne version du calcul : à refaire
     if saved.get("none"):
-        _mixes[(source, source_id)] = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
+        _mixes[(source, source_id, quality)] = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
     elif audio.is_file():
-        _mixes[(source, source_id)] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "runs": saved.get("runs", []), "path": str(audio)}
+        _mixes[(source, source_id, quality)] = {"video_id": video_id, "state": "ready", "shift": saved["shift"], "runs": saved.get("runs", []), "path": str(audio)}
     else:
         return False
     return True
 
 
-def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> None:
+def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str, quality: str = "best") -> None:
     """Lance (une fois) la recherche du morceau dans le son du clip et la fabrication du son mélangé ; relit le résultat
     déjà fabriqué s'il est sur le disque."""
-    key = (source, source_id)
-    known = _mixes.get(key)
+    key = (source, source_id, quality)
+    known = _known_mix(key)
     if known is not None and known["video_id"] == video_id and (known["state"] != "pending" or key in _mix_tasks):
         if known["state"] != "none" or time.monotonic() < known.get("retry", float("inf")):
             return
-    if _recall_mix(deps, source, source_id, video_id):
+    if _recall_mix(deps, source, source_id, video_id, quality):
         return
-    audio, sidecar = _mix_paths(deps, source, source_id, video_id)
+    audio, sidecar = _mix_paths(deps, source, source_id, video_id, quality)
     _mixes[key] = {"video_id": video_id, "state": "pending"}
 
     async def build() -> None:
@@ -187,11 +207,14 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
                 outcome["why"] = "ffmpeg du serveur sans chromaprint"
                 return
             try:
-                track_path, _ = await stream.ensure_file(deps, source, source_id, "best", "auto")
+                # Le même fichier que le mode Sona : ta musique locale (qualité Lossless), sinon le fichier du serveur.
+                listening = "lossless" if quality == "local" else quality
+                local = await stream.local_file(deps, source, source_id, listening)
+                track_path = local[0] if local is not None else (await stream.ensure_file(deps, source, source_id, listening, "auto"))[0]
             except HTTPException as exc:
                 outcome["why"] = f"le morceau n'a pas pu être récupéré ({exc.detail})"
                 return
-            clip_path = await _downloaded(deps, video_id, "audio", clips.FALLBACK_HEIGHT)
+            clip_path = await _downloaded(deps, video_id, "audio", clips.DEFAULT_HEIGHT)
             if clip_path is None:
                 outcome["why"] = "le son du clip n'a pas pu être téléchargé"
                 return
@@ -206,7 +229,7 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str) -> Non
                 logger.info("Clip %s : le morceau %s:%s ne s'y retrouve pas, le son reste celui de YouTube", video_id, source, source_id)
                 outcome = {"video_id": video_id, "state": "none", "why": "le morceau ne se retrouve pas dans le son du clip (autre version ?)"}
                 return
-            partial = audio.with_name(audio.stem + ".part.m4a")
+            partial = audio.with_name(audio.stem + ".part.flac")
             await asyncio.to_thread(clip_mix.render, ffmpeg, clip_path, Path(track_path), found, partial)
             partial.replace(audio)
             sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "shift": found.shift, "runs": found.runs}), encoding="utf-8")
@@ -294,9 +317,8 @@ def _prepare(deps: ApiDeps, source: str, source_id: str, video_id: str, height: 
     async def warm() -> None:
         try:
             if _direct_broken.get(video_id, 0) > time.monotonic():
-                low = min(height, clips.FALLBACK_HEIGHT)
-                await _downloaded(deps, video_id, "audio", low)
-                await _downloaded(deps, video_id, "video", low)
+                await _downloaded(deps, video_id, "audio", height)
+                await _downloaded(deps, video_id, "video", height)
             else:
                 await _direct(deps, source, source_id, video_id, height, "video")
         except Exception as exc:  # préparation facultative : la vraie demande réessaiera et dira l'erreur
@@ -329,7 +351,7 @@ async def _relay(request: Request, deps: ApiDeps, source: str, source_id: str, k
                     _streams.drop(key)
         _direct_broken[video_id] = time.monotonic() + DIRECT_RETRY
         logger.info("Relais direct du clip %s impossible : téléchargement", video_id)
-    path = await _downloaded(deps, video_id, kind, min(height, clips.FALLBACK_HEIGHT))
+    path = await _downloaded(deps, video_id, kind, height)
     if path is None:
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, f"Le clip n'a pas pu être récupéré chez YouTube ({'image' if kind == 'video' else 'son'}).",
@@ -361,22 +383,24 @@ async def stream_clip_audio(
     source: str,
     source_id: str,
     h: int = Query(clips.DEFAULT_HEIGHT, description="La hauteur demandée pour l'image : le son sort de la même extraction"),
+    q: str = Query("best"),
     deps: ApiDeps = Depends(require_token),
 ):
     """Le son du clip, à sa meilleure qualité. Quelqu'un regarde ce clip : c'est le moment de préparer son mélange avec le son
     de Sona (pas avant : ça télécharge le son du clip et le morceau)."""
     row = await deps.repo.clip_get(source, source_id) if source in clips.CATALOG_SOURCES else None
     if row is not None:
-        _start_mix(deps, source, source_id, row["video_id"])
+        _start_mix(deps, source, source_id, row["video_id"], _quality(q, deps))
     return await _relay(request, deps, source, source_id, "audio", _height(h))
 
 
 @router.get("/stream/{source}/{source_id}/clip-mix")
-async def stream_clip_mix(source: str, source_id: str, deps: ApiDeps = Depends(require_token)):
+async def stream_clip_mix(source: str, source_id: str, q: str = Query("best"), deps: ApiDeps = Depends(require_token)):
     """Le son du clip avec le son de Sona à la place du morceau (quand il est prêt : `mix: "ready"` dans la fiche du clip)."""
-    mix = _mixes.get((source, source_id))
-    if mix is None or mix["state"] != "ready" or not Path(mix["path"]).is_file():
+    mix = _known_mix((source, source_id, _quality(q, deps)))
+    if mix is None or mix["state"] != "ready":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de son mélangé pour ce clip.")
+    stream._touch(mix["path"])
     return _file_response(Path(mix["path"]), "audio")
 
 
@@ -413,7 +437,8 @@ async def wrong_clip(source: str, source_id: str, deps: ApiDeps = Depends(requir
     if row is not None:
         await deps.repo.clip_reject(source, source_id, row["video_id"])
         logger.info("Clip %s écarté pour %s:%s (mauvais clip signalé)", row["video_id"], source, source_id)
-    _mixes.pop((source, source_id), None)
+    for stale_mix in [k for k in _mixes if k[:2] == (source, source_id)]:
+        _mixes.pop(stale_mix)
     _misses.pop((source, source_id), None)
     _why.pop((source, source_id), None)
     for stale in [k for k in _streams._entries if k[:2] == (source, source_id)]:

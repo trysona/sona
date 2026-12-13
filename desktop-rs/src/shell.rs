@@ -2,6 +2,7 @@
 //! mini-lecteur, raccourcis, notifications et état de lecture (port de main.js).
 
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -109,8 +110,7 @@ pub fn page_command(app: &AppHandle, mut body: Value, timeout: Duration) -> Resu
 // ── État de lecture ────────────────────────────────────────────────────
 
 /// L'état, position remise à l'heure (elle avance toute seule pendant la lecture).
-fn advance(state: &Value, elapsed: f64) -> Value {
-    let mut live = state.clone();
+fn advance(mut live: Value, elapsed: f64) -> Value {
     let mut position = live["position"].as_f64().unwrap_or(0.0);
     if live["paused"].as_bool() != Some(true) && live["track"].is_object() {
         position += elapsed;
@@ -122,35 +122,73 @@ fn advance(state: &Value, elapsed: f64) -> Value {
     live
 }
 
-pub fn live_state(app: &AppHandle) -> Value {
-    let mut live = match &*lock(&app.state::<App>().now) {
-        Some((state, at)) => advance(state, at.elapsed().as_secs_f64()),
+/// La file, les autres appareils et les paroles mot à mot ne servent qu'à la télécommande.
+fn summary(state: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    for key in ["track", "position", "duration", "paused", "remoteDevice", "volume", "liked", "links"] {
+        if let Some(value) = state.get(key) {
+            out.insert(key.into(), value.clone());
+        }
+    }
+    Value::Object(out)
+}
+
+fn snapshot(app: &AppHandle, select: fn(&Value) -> Value) -> Value {
+    let now = lock(&app.state::<App>().now).clone();
+    match now {
+        Some((state, at)) => advance(select(&state), at.elapsed().as_secs_f64()),
         None => json!({ "track": null }),
-    };
+    }
+}
+
+pub fn playback(app: &AppHandle) -> Value {
+    snapshot(app, summary)
+}
+
+pub fn live_state(app: &AppHandle) -> Value {
+    let mut live = snapshot(app, Value::clone);
     live["device"] = device_name(app).into();
     live
+}
+
+pub fn refresh_playback(app: &AppHandle) {
+    let live = playback(app);
+    if !live["track"].is_object() {
+        return;
+    }
+    app.state::<App>().discord.update(&live);
+    // Les changements de pause, de thème et de réglages sont déjà appliqués dès leur réception.
+    if live["paused"] != true {
+        taskbar_from(app, false, &live);
+    }
 }
 
 /// Nouvel état envoyé par la page : tout ce qui l'affiche est mis à jour.
 pub fn report(app: &AppHandle, state: Value) {
     let app_state = app.state::<App>();
-    *lock(&app_state.now) = state.is_object().then(|| (state, Instant::now()));
-    let live = live_state(app);
+    let valid = state.is_object();
+    let mut live = if valid { advance(state, 0.0) } else { json!({ "track": null }) };
+    live["device"] = device_name(app).into();
+    let live = Arc::new(live);
+    *lock(&app_state.now) = valid.then(|| (Arc::clone(&live), Instant::now()));
     if let Some(remote) = &*lock(&app_state.remote) {
         remote.broadcast(&live);
     }
-    let _ = app.emit_to("mini", "mini:state", &live);
+    if let Some(mini) = app.get_webview_window("mini") {
+        let _ = mini.emit_to("mini", "mini:state", summary(&live));
+    }
     if let Some(media) = &*lock(&app_state.media) {
         if let Err(e) = media.update(&live) {
             eprintln!("panneau multimédia : {e}");
         }
     }
     app_state.discord.update(&live);
-    if let Some(Ok(Some(monitor))) = app.get_webview_window("main").map(|w| w.primary_monitor()) {
-        app_state.wallpaper.update(&live, (monitor.size().width, monitor.size().height));
-    }
-    update_tray(app, false);
-    update_taskbar(app, false);
+    app_state.wallpaper.update(&live, || {
+        let monitor = app.get_webview_window("main")?.primary_monitor().ok()??;
+        Some((monitor.size().width, monitor.size().height))
+    });
+    tray_from(app, false, &live);
+    taskbar_from(app, false, &live);
     if let Some(win) = app.get_webview_window("main") {
         let title = match (live["track"]["title"].as_str(), live["track"]["artist"].as_str()) {
             (Some(t), Some(a)) => format!("{t} · {a} — Sona"),
@@ -429,10 +467,7 @@ fn glyph_image(name: &str, light: bool) -> tauri::image::Image<'static> {
     tauri::image::Image::new_owned(crate::glyphs::glyph(name, 16, light), 16, 16)
 }
 
-fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let live = live_state(app);
-    let light = light_theme(app);
-    let mini = app.get_webview_window("mini").is_some();
+fn tray_menu(app: &AppHandle, live: &Value, light: bool, mini: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = Vec::new();
     let text = |s: &str| -> String { s.chars().take(60).collect() };
     if let Some(title) = live["track"]["title"].as_str() {
@@ -467,13 +502,18 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn update_tray(app: &AppHandle, force: bool) {
+    tray_from(app, force, &playback(app));
+}
+
+fn tray_from(app: &AppHandle, force: bool, live: &Value) {
     let Some(tray) = app.tray_by_id("sona") else { return };
     let state = app.state::<App>();
-    let live = live_state(app);
+    let light = light_theme(app);
+    let mini = app.get_webview_window("mini").is_some();
     let game = state.game_active.load(Ordering::SeqCst);
     let key = json!([
         live["track"]["title"], live["track"]["artist"], live["paused"], live["remoteDevice"],
-        app.get_webview_window("mini").is_some(), game, light_theme(app),
+        mini, game, light,
     ])
     .to_string();
     {
@@ -491,7 +531,7 @@ pub fn update_tray(app: &AppHandle, force: bool) {
         tooltip.push_str(" · mode jeu");
     }
     let _ = tray.set_tooltip(Some(tooltip.chars().take(127).collect::<String>()));
-    if let Ok(menu) = tray_menu(app) {
+    if let Ok(menu) = tray_menu(app, live, light, mini) {
         let _ = tray.set_menu(Some(menu));
     }
 }
@@ -499,7 +539,7 @@ pub fn update_tray(app: &AppHandle, force: bool) {
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id("sona")
         .tooltip("Sona")
-        .menu(&tray_menu(app)?)
+        .menu(&tray_menu(app, &playback(app), light_theme(app), app.get_webview_window("mini").is_some())?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app),
@@ -549,9 +589,12 @@ pub const THUMB_ACTIONS: [&str; 4] = ["previous", "toggle", "next", "like"];
 
 /// Boutons de l'aperçu et progression du titre sur l'icône (orange en pause).
 pub fn update_taskbar(app: &AppHandle, force: bool) {
+    taskbar_from(app, force, &playback(app));
+}
+
+fn taskbar_from(app: &AppHandle, force: bool, live: &Value) {
     let Some(window) = app.get_webview_window("main") else { return };
     let state = app.state::<App>();
-    let live = live_state(app);
     let has_track = live["track"].is_object();
     let playing = live["paused"] == false;
     let liked = live["liked"] == true;
@@ -700,7 +743,7 @@ fn shortcut_pressed(app: &AppHandle, action: &str) {
     match action {
         "show" => show(app),
         "volumeUp" | "volumeDown" => {
-            let now = live_state(app)["volume"].as_f64().unwrap_or(1.0);
+            let now = playback(app)["volume"].as_f64().unwrap_or(1.0);
             let step = if action == "volumeUp" { 0.02 } else { -0.02 };
             send_command(app, json!({ "action": "volume", "volume": (now + step).clamp(0.0, 1.0) }));
         }
@@ -759,13 +802,30 @@ mod tests {
     #[test]
     fn position_qui_avance_et_raccourcis() {
         let state = json!({ "track": {}, "paused": false, "position": 10.0, "duration": 12.0 });
-        assert_eq!(advance(&state, 1.5)["position"], 11.5);
-        assert_eq!(advance(&state, 60.0)["position"], 12.0);
+        assert_eq!(advance(summary(&state), 1.5)["position"], 11.5);
+        assert_eq!(advance(summary(&state), 60.0)["position"], 12.0);
         assert!(valid_accelerator("CommandOrControl+Alt+Right"));
         assert!(!valid_accelerator("A"));
         assert!(!valid_accelerator("Ctrl+<script>"));
         for a in ["CommandOrControl+Alt+Right", "Alt+Shift+Space", "CommandOrControl+Plus", "Super+;", "Alt+F5"] {
             assert!(native_accelerator(a).parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{a}");
+        }
+    }
+
+    #[test]
+    fn les_controles_locaux_ne_recopient_pas_la_file_ni_les_paroles() {
+        let state = json!({
+            "track": {"title": "Titre"}, "paused": true, "position": 42.0, "duration": 120,
+            "volume": 0.5, "liked": true, "remoteDevice": "Téléphone", "links": {"track": "url"},
+            "lyrics": {"lines": ["texte"]}, "queue": [{"title": "Suite"}], "devices": [{}]
+        });
+        let local = advance(summary(&state), 10.0);
+        for key in ["track", "paused", "position", "duration", "volume", "liked", "remoteDevice", "links"] {
+            assert_eq!(local[key], state[key]);
+        }
+        for key in ["lyrics", "queue", "devices"] {
+            assert!(local.get(key).is_none());
+            assert!(state.get(key).is_some());
         }
     }
 

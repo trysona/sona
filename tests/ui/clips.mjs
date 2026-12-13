@@ -39,6 +39,10 @@ try {
 
 const audioBody = wav(40);      // le morceau : 40 s
 const clipSound = wav(14);      // le son du clip : 14 s, comme sa vidéo
+const mixSound = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=14", "-ac", "2", "-c:a", "flac", "-f", "flac", "-"]);
+const uhdFile = join(mkdtempSync(join(tmpdir(), "sona-uhd-")), "2160p.webm");
+execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=blue:size=3840x2160:rate=1:duration=14", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-an", uhdFile]);
+const uhdVideo = readFileSync(uhdFile);
 const { port, close: closeServer } = startServer();
 const track = (i) => ({ source: "deezer", source_id: String(i), title: `Titre ${i}`, artist: "Favé", album: "Double", year: "2024", duration_seconds: 30, cover_url: null,
   artist_source_id: "10", album_source_id: "99", artists: [{ name: "Favé", source_id: "10", role: "main" }] });
@@ -61,6 +65,7 @@ const infos = {
 };
 let mixLater = false;
 let hungVideo7 = false;
+let serveUhd = false;
 
 const errors = [];
 const lines = [];
@@ -104,10 +109,11 @@ const handler = async (route) => {
     calls.push(`GET video ${video[1]}`);
     if (video[1] === "4") return route.fulfill({ status: 404, body: "" });
     if (video[1] === "7" && !hungVideo7) { hungVideo7 = true; return; }   // requête perdue : sans réponse, jamais
+    if (serveUhd && url.searchParams.get("h") === "2160") return ranged(route, uhdVideo, "video/webm");
     return ranged(route, video[1] === "6" ? clipVertical : clipFile, "video/webm");
   }
   const mixed = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip-mix$/);
-  if (mixed) { calls.push(`GET mix ${mixed[1]}`); return ranged(route, clipSound, "audio/wav"); }
+  if (mixed) { calls.push(`GET mix ${mixed[1]}`); return ranged(route, mixSound, "audio/flac"); }
   const sound = url.pathname.match(/^\/stream\/deezer\/(\d+)\/clip-audio$/);
   if (sound) {
     calls.push(`GET sound ${sound[1]}`);
@@ -166,6 +172,7 @@ await page.waitForFunction(() => getComputedStyle(document.querySelector(".np-cl
 check(true, "la pochette se fond dans l'image");
 const gap = () => page.evaluate(() => Math.abs(document.querySelector(".np-clip video").currentTime - audio.currentTime));
 await page.waitForTimeout(1500);
+check(await page.evaluate(() => npClip.coversBackground()), "le fond animé peut se mettre au repos après le fondu du clip plein écran");
 check((await gap()) < 0.5, `image et son ensemble : écart ${(await gap()).toFixed(2)} s`);
 check(await page.$eval(".np-clip video", (v) => !v.paused), "la vidéo joue avec l'audio");
 await page.evaluate(() => { audio.currentTime = 9; });
@@ -174,6 +181,9 @@ check(true, "saut dans le clip : l'image suit");
 await page.evaluate(() => audio.pause());
 await page.waitForFunction(() => document.querySelector(".np-clip video").paused, null, { timeout: 2000 });
 check(true, "pause de l'audio : la vidéo s'arrête");
+// L'image finit son saut après le dernier événement du son (cas d'un vrai clip, plus lent) : seul l'événement de la vidéo la réaffiche.
+await page.evaluate(() => { document.querySelector(".np-clip video").currentTime = 2; audio.dispatchEvent(new Event("seeked")); });
+check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !v.seeking && Math.abs(v.currentTime - audio.currentTime) < 0.5 && !!document.querySelector(".np-clip.live"); }, null, { timeout: 4000 }).then(() => true, () => false), "saut en pause : la nouvelle image s'affiche");
 await page.evaluate(() => audio.play());
 
 // 4. aller voir les paroles ne coupe pas le clip ; revenir au clip reprend l'image
@@ -195,6 +205,7 @@ check(await fit() === "cover" && await objectFit() === "cover", "format auto : u
 await page.click('#np [data-np="fit"]');
 check(await fit() === "contain" && await objectFit() === "contain", "bouton Format : Adapter");
 check(await page.$eval(".np-clip-video", (v) => getComputedStyle(v).backgroundColor === "rgba(0, 0, 0, 0)"), "… les bandes laissent voir le fond flou");
+check(await page.evaluate(() => !npClip.coversBackground()), "le fond reste actif sous les bandes visibles");
 check(await page.evaluate(() => store.get("sona.clipFit")) === "contain", "le format est gardé");
 await page.keyboard.press("z");
 check(await fit() === "cover", "Z : Remplir");
@@ -404,6 +415,7 @@ check(await page.waitForFunction(() => document.querySelector(".np-clip video").
 check(await page.evaluate((a) => audio.src === a && !audio.paused, audioBefore), "qualité : le son du clip ne change pas en cours de titre");
 check(await page.waitForFunction(() => Math.abs(document.querySelector(".np-clip video").currentTime - audio.currentTime) < 1.2, null, { timeout: 5000 }).then(() => true, () => false), "qualité : la nouvelle image se cale sur le son");
 check(await page.evaluate(() => store.get("sona.clipQuality") === "720" && npClip.quality() === 720), "qualité : le choix est gardé");
+check(await page.waitForFunction(() => npClip.menu(state.queue[state.index]).some((i) => i?.sub?.includes("720p · 320 × 180 reçus")), null, { timeout: 3000 }).then(() => true, () => false), "qualité : le menu distingue la demande de la résolution décodée");
 await page.evaluate(() => trackMenu(state.queue[state.index]));
 await page.waitForSelector(".sheet-wrap.open .menu-item", { timeout: 3000 });
 check(await page.$$eval(".sheet-wrap .mi-label", (l) => l.some((x) => x.textContent === "Qualité de l'image") && l.some((x) => x.textContent === "Infos sur le clip")), "menu : « Qualité de l'image » et « Infos sur le clip »");
@@ -412,6 +424,14 @@ await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 
 check(await page.$eval(".sheet-wrap.open:has([data-clip-open])", (w) => /Clip officiel/.test(w.textContent) && /Favé/.test(w.textContent) && /720p/.test(w.textContent)), "infos : type, chaîne et qualité demandée");
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, { timeout: 2000 });
+serveUhd = true;
+await page.evaluate(() => npClip.setQuality(2160));
+check(await page.waitForFunction(() => {
+  const v = document.querySelector(".np-clip video");
+  return v.readyState >= 2 && v.videoWidth === 3840 && v.videoHeight === 2160;
+}, null, { timeout: 6000 }).then(() => true, () => false), "qualité : l'image 2160p est réellement décodée");
+check(await page.evaluate((src) => audio.src === src && !audio.paused, audioBefore), "qualité : le passage à la 4K conserve le son");
+serveUhd = false;
 await page.evaluate(() => npClip.setQuality(0));
 check(await page.waitForFunction(() => document.querySelector(".np-clip video").src.endsWith(`&h=${npClip.autoHeight()}`), null, { timeout: 3000 }).then(() => true, () => false), "qualité : « Automatique » revient au maximum");
 
@@ -469,8 +489,9 @@ check(await page.evaluate(() => !!document.querySelector("#np .np-volume")) , "l
 
 // 11 octies. le son de Sona dans le clip : le serveur prépare un son qui a la durée du clip ; les paroles se calent toutes seules
 const onMix = (n) => page.waitForFunction((n) => audio.src.includes(`/stream/deezer/${n}/clip-mix?token=`), n, { timeout: 6000 }).then(() => true, () => false);
-await page.evaluate((tracks) => { store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); }, [9, 2].map(track));
+await page.evaluate((tracks) => { state.settings.quality = "lossless"; store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); }, [9, 2].map(track));
 check(await onMix(9), "son de Sona : le son mélangé joue à la place de celui de YouTube");
+check(await page.waitForFunction(() => new URL(audio.src).searchParams.get("q") === "lossless" && audio.readyState >= 2, null, { timeout: 4000 }).then(() => true, () => false), "son de Sona : le navigateur lit le FLAC à la qualité choisie");
 check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -3), "son de Sona : les paroles se calent d'elles-mêmes sur l'arrivée du morceau (−3 s)");
 await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => i && i.label === "Infos sur le clip").run());
 await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 });

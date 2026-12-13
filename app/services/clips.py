@@ -119,15 +119,10 @@ async def describe_video(video_id: str, cookies_file: Path | None = None) -> Cli
 # Sources dont on cherche un clip : celles d'un catalogue (les fichiers de la
 # personne, les exclus et la musique locale n'ont pas de clip, voulu).
 CATALOG_SOURCES = frozenset({"deezer", "apple", "spotify", "youtube", "soundcloud"})
-# Le téléchargement de repli (quand YouTube refuse le relais direct) est préparé à l'avance ; au-delà de 1080p il pèse
-# des centaines de Mo : il se limite au 1080p H.264 (lu partout), le relais direct, lui, peut aller jusqu'à la 4K.
-FALLBACK_HEIGHT = 1080
-
-# Hauteurs proposées ; 1080p est le maximum lisible partout (YouTube ne sert du H.264 que jusqu'à là), 1440p et 2160p
-# (VP9, en WebM) sont pour les navigateurs qui le lisent : l'appli ne les demande que si le sien le sait. Le serveur relaie toute la vidéo : compter 15 à 30 Mo par
-# minute en 1080p, la moitié en 720p ; 480p et 360p pour l'économiseur de données.
+# Même plafond en direct et sur disque. Au-delà du H.264, on privilégie le VP9 à hauteur égale.
 HEIGHTS = (360, 480, 720, 1080, 1440, 2160)
 DEFAULT_HEIGHT = 1080
+_FORMAT_SORT = ["height", "vcodec:vp9"]
 
 # Vidéo de paroles, audio seul : une image fixe, pas un clip (Sona a déjà les
 # paroles synchronisées). Un « visualizer » est une boucle animée : gardé, mais
@@ -333,12 +328,11 @@ def _clip_selector(height: int) -> str:
 
 
 def _video_selector(height: int) -> str:
-    base = f"bv*[ext=mp4][vcodec^=avc1][height<={min(height, 1080)}]/bv*[ext=mp4][height<={min(height, 1080)}]/bv*[height<={height}]"
     if height <= 1080:
-        return base
-    # Au-delà de 1080p, YouTube ne sert que du VP9 / AV1 : VP9 d'abord (lu par Chrome, Edge, Firefox, Safari récent),
-    # et si ce clip n'a pas cette hauteur, le meilleur H.264.
-    return f"bv*[vcodec^=vp09][height<={height}]/{base}"
+        return f"bv*[ext=mp4][vcodec^=avc1][height<={height}]/bv*[ext=mp4][height<={height}]/bv*[height<={height}]"
+    # Un sélecteur par codec faisait passer du VP9 720p devant de l'AV1 2160p et ignorait le libellé « vp9 ».
+    # Classer toutes les pistes par hauteur avant le codec, y compris si la meilleure est en dessous de 1080p.
+    return f"bv*[height<={height}]"
 
 
 # Meilleure piste son en AAC (M4A : lue partout), sinon la meilleure disponible.
@@ -356,6 +350,7 @@ def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) 
             "skip_download": True,
             "noplaylist": True,
             "format": selector,
+            "format_sort": _FORMAT_SORT,
             "socket_timeout": 15,
         }
         if cookies_file is not None:
@@ -452,6 +447,7 @@ def _download_sync(video_id: str, selector: str, directory: Path, stem: str, coo
             "noprogress": True,
             "noplaylist": True,
             "format": selector,
+            "format_sort": _FORMAT_SORT,
             "outtmpl": str(directory / f"{stem}.%(ext)s"),
             "socket_timeout": 20,
             "retries": 3,
