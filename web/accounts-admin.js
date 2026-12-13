@@ -323,6 +323,8 @@ const SonaAdmin = (() => {
 
   // ── Annonces à l'ouverture de l'app ──────────────────────────────────────
 
+  const NEWS_FORMS = [["simple", "Simple"], ["changelog", "Changelog"], ["sonadump", "Sonadump 26"]];
+  const CHANGELOG_HINT = "Une rubrique par ligne, puis ses nouveautés avec une puce :\nClips\n• Mode carte\n• Plus de bandes noires";
   const NEWS_DUMP = { title: "Il est là", body: "Tes titres, tes artistes, tes minutes : ton année en musique est prête." };
   const NEWS_LINKS = [["", "Rien (juste le message)"], ["#/stats", "Les stats"], ["#/exclusives", "Les exclus"], ["#/friends", "Les amis"], ["#/library", "La bibliothèque"], ["#/settings", "Les réglages"]];
 
@@ -332,31 +334,33 @@ const SonaAdmin = (() => {
     const first = !sent.length;
     setTimeout(() => bindNews(sent));
     return `<form class="news-form" id="news-form">
-        <div class="segmented small" role="group" aria-label="Forme de l'annonce">${[["simple", "Simple"], ["sonadump", "Sonadump 26"]].map(([v, l]) => `<button type="button" data-style="${v}" class="${(v === "sonadump") === first ? "on" : ""}" aria-pressed="${(v === "sonadump") === first}">${l}</button>`).join("")}</div>
+        <div class="segmented small" role="group" aria-label="Forme de l'annonce">${NEWS_FORMS.map(([v, l]) => `<button type="button" data-style="${v}" class="${(v === "sonadump") === first ? "on" : ""}" aria-pressed="${(v === "sonadump") === first}">${l}</button>`).join("")}</div>
         <label>Titre<input class="field" name="title" maxlength="80" required value="${first ? h(NEWS_DUMP.title) : ""}"></label>
-        <label>Message<textarea class="field area" name="body" maxlength="600" rows="3">${first ? h(NEWS_DUMP.body) : ""}</textarea></label>
+        <label>Message<textarea class="field area" name="body" maxlength="1500" rows="3">${first ? h(NEWS_DUMP.body) : ""}</textarea></label>
         <label data-link ${first ? "hidden" : ""}>Le bouton « Voir » ouvre<select class="field" name="link">${NEWS_LINKS.map(([v, l]) => `<option value="${v}">${h(l)}</option>`).join("")}</select></label>
         <div class="pill-row"><button type="button" class="btn ghost" data-preview>Aperçu</button><button class="btn" type="submit">Envoyer à tout le monde</button></div>
       </form>
       <p class="muted">Chaque personne la voit une fois par appareil, à l'ouverture de Sona. Seule la plus récente s'affiche.</p>
       <h3 class="set-head">En ligne</h3>
-      <div class="set-group">${sent.map((n, i) => `<div class="set-row"><span class="set-text"><b>${h(n.title)}</b><small>${n.style === "sonadump" ? "Sonadump 26" : "Simple"} · ${date(n.created_at)}${i ? " · remplacée par une plus récente" : ""}</small></span><button class="btn small ghost" data-withdraw="${n.id}">Retirer</button></div>`).join("") || `<p class="set-row muted">Aucune annonce.</p>`}</div>`;
+      <div class="set-group">${sent.map((n, i) => `<div class="set-row"><span class="set-text"><b>${h(n.title)}</b><small>${(NEWS_FORMS.find(([v]) => v === n.style) || NEWS_FORMS[0])[1]} · ${date(n.created_at)}${i ? " · remplacée par une plus récente" : ""}</small></span><button class="btn small ghost" data-withdraw="${n.id}">Retirer</button></div>`).join("") || `<p class="set-row muted">Aucune annonce.</p>`}</div>`;
   }
 
   function bindNews() {
     const form = $("#news-form");
     if (!form) return;
     let style = $("[data-style].on", form).dataset.style;
-    const draft = () => ({ title: form.elements.title.value.trim(), body: form.elements.body.value.trim(), style, link: style === "sonadump" ? "" : form.elements.link.value });
+    const draft = () => ({ title: form.elements.title.value.trim(), body: form.elements.body.value.trim(), style, link: style === "simple" ? form.elements.link.value : "" });
     $$("[data-style]", form).forEach((b) => (b.onclick = () => {
       style = b.dataset.style;
       $$("[data-style]", form).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
-      $("[data-link]", form).hidden = style === "sonadump";
+      $("[data-link]", form).hidden = style !== "simple";
+      form.elements.body.rows = style === "changelog" ? 12 : 3;
+      form.elements.body.placeholder = style === "changelog" ? CHANGELOG_HINT : "";
       // Le texte proposé suit la forme, sans écraser ce qui a été écrit.
       for (const key of ["title", "body"]) {
         const field = form.elements[key];
         if (style === "sonadump" && !field.value) field.value = NEWS_DUMP[key];
-        else if (style === "simple" && field.value === NEWS_DUMP[key]) field.value = "";
+        else if (style !== "sonadump" && field.value === NEWS_DUMP[key]) field.value = "";
       }
     }));
     $("[data-preview]", form).onclick = () => {

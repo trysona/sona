@@ -535,3 +535,6 @@ def test_only_the_owner_publishes_announcements_and_everyone_reads_them(client):
     assert client.get("/announcements", headers=user).json() == []
     # Le numéro retiré ne resert pas : sinon un appareil croirait avoir déjà vu la suivante.
     assert client.post("/announcements", headers=boss, json={"title": "Suite"}).json()["id"] > first.json()["id"]
+    changelog = {"title": "Semaine", "style": "changelog", "body": "Clips\n" + "• ligne\n" * 150}
+    assert client.post("/announcements", headers=boss, json=changelog).json()["style"] == "changelog"
+    assert client.post("/announcements", headers=boss, json=changelog | {"body": "x" * 1501}).status_code == 422

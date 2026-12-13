@@ -202,6 +202,20 @@
 /* ══ Annonces à l'ouverture (annonces.js) ══ */
 .news-body { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
 
+/* Le changelog : le mot en très grand, la semaine dessous, puis des rubriques numérotées qui montent une à une. */
+@media (min-width: 761px) { .sheet-wrap.chg-sheet .sheet { width: min(760px, 94vw); } }
+.chg-head { padding: 14px 4px 18px; border-bottom: 1px solid var(--hairline); }
+.chg-kicker { margin: 0; font-size: clamp(40px, 8vw, 76px); line-height: .92; font-weight: 800; letter-spacing: -.035em; text-transform: uppercase; }
+.sheet .chg-head .sheet-title { margin: 12px 0 0; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.chg-body { columns: 2 280px; column-gap: 34px; padding: 20px 4px 0; }
+.chg-sec { break-inside: avoid; margin: 0 0 22px; animation: chg-in .55s calc(.15s + var(--n) * .09s) cubic-bezier(.2, 1, .3, 1) both; }
+.chg-sec h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 17px; font-weight: 700; }
+.chg-sec h3 span { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.chg-sec ul { margin: 0; padding: 0; list-style: none; }
+.chg-sec li { padding: 8px 0; border-top: 1px solid var(--hairline); font-size: 14px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
+@keyframes chg-in { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .chg-sec { animation: none; } }
+
 /* Le grand écran Sonadump : deux bandeaux, cinq pochettes en mosaïque, le titre qui tombe. */
 .sdn { z-index: 120; flex-direction: column; align-items: stretch; container-type: size; animation: sdn-in .25s ease-out both; }
 .sdn.closing { animation: sdn-out .36s cubic-bezier(.5, 0, .75, 0) both; pointer-events: none; }
