@@ -473,8 +473,8 @@ const npClip = (() => {
       };
       const top = luma(0, 4), bottom = luma(9, 18);
       const mean = [0, 1, 2].map((c) => { let sum = 0; for (let i = c; i < px.length; i += 4) sum += px[i]; return sum / (px.length / 4); });
-      const lift = Math.min(5, 70 / Math.max(1, luma(0, 18) * 255));
-      tint = `rgb(${mean.map((v) => Math.min(150, Math.round(v * lift))).join(",")})`;
+      const lift = Math.min(5, 68 / Math.max(1, luma(0, 18) * 255));
+      tint = mean.map((v) => Math.min(150, Math.round(v * lift))).join(",");
       // Lissé : le voile ne doit pas clignoter d'une scène à l'autre.
       const ease = (cur, goal) => cur + (goal - cur) * 0.4;
       scrim.top = ease(scrim.top, Math.min(0.8, 0.28 + top * 0.6));
@@ -495,7 +495,7 @@ const npClip = (() => {
   const glowShown = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && video.readyState >= 2 && ambientOn();
   const glowWanted = () => glowShown() && !video.paused && !document.hidden;
 
-  let tint = "rgb(0,0,0)";      // la teinte moyenne de l'image, remontée : le fond n'est jamais noir, même devant un clip sombre
+  let tint = "0,0,0";           // la teinte moyenne de l'image, remontée : le fond n'est jamais noir, même devant un clip sombre
 
   /** Le halo : l'image en tout petit, que le navigateur étire et floute (clips.css). Devant une image étroite, ses zones
       plus sombres que la teinte la prennent. */
@@ -505,7 +505,12 @@ const npClip = (() => {
       glowCtx.drawImage(video, 0, 0, glow.width, glow.height);
       if (!stage.classList.contains("narrow")) return;
       glowCtx.globalCompositeOperation = "lighten";
-      glowCtx.fillStyle = tint;
+      // Une lumière qui part de l'image et s'éteint vers les bords de l'écran : de la profondeur, pas deux aplats.
+      const { width: w, height: h } = glow;
+      const light = glowCtx.createRadialGradient(w / 2, h * 0.38, h * 0.25, w / 2, h * 0.38, w * 0.56);
+      light.addColorStop(0, `rgb(${tint})`);
+      light.addColorStop(1, `rgba(${tint},.2)`);
+      glowCtx.fillStyle = light;
       glowCtx.fillRect(0, 0, glow.width, glow.height);
     } catch { /* image non dessinable : on garde la précédente */ }
   }

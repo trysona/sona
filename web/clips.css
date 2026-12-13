@@ -46,8 +46,8 @@
 
 /* Image plus étroite que l'écran : à sa vraie largeur, au centre, bords fondus dans un grand halo de ses couleurs ;
    avec les paroles à côté, elle glisse à gauche et son bord droit se fond plus largement sous elles. */
-@property --clip-fade-l { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
-@property --clip-fade-r { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
+@property --clip-fade-l { syntax: "<percentage>"; inherits: false; initial-value: 7%; }
+@property --clip-fade-r { syntax: "<percentage>"; inherits: false; initial-value: 7%; }
 .np:not(.mobile) .np-clip.narrow .np-clip-video {
   left: calc(50% - var(--clip-w) / 2); right: auto; width: var(--clip-w);
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--clip-fade-l), #000 calc(100% - var(--clip-fade-r)), transparent);
@@ -56,7 +56,7 @@
 }
 .np.np-clip-lyr:not(.mobile) .np-clip.narrow .np-clip-video { left: 0; --clip-fade-l: 0%; --clip-fade-r: 14%; }
 /* Le fond : des couleurs, aucune forme (très flouté, agrandi, ravivé), et un voile plus léger pour ne pas les éteindre. */
-.np-clip.lit.narrow .np-clip-glow { opacity: 1; filter: blur(80px) saturate(1.7) brightness(1.15); transform: scale(1.25); }
+.np-clip.lit.narrow .np-clip-glow { opacity: 1; filter: blur(56px) saturate(1.8) brightness(1.15); transform: scale(1.25); }
 .np-clip.live.narrow .np-clip-scrim { opacity: .42; }
 .np-clip.live .np-clip-scrim { opacity: 1; }
 
