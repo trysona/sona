@@ -2919,7 +2919,7 @@ async function extendQueue() {
   const unheard = (list) => list.filter((t) => !state.queue.some((q) => sameTrack(q, t)));
   try {
     let fresh = unheard(await loader());
-    if (fresh.length && npClip.active()) fresh = await ClipShow.near(fresh);
+    if (fresh.length && npClip.expected()) fresh = await ClipShow.near(fresh);
     // Une autre file a été lancée entre-temps, ou un envoi parallèle a déjà ajouté les mêmes titres.
     if (state.queue !== queue) return false;
     fresh = unheard(fresh);
@@ -2930,14 +2930,6 @@ async function extendQueue() {
     return true;
   } catch { return false; }
 }
-
-let extendedAfter = "";
-audio.addEventListener("playing", () => {
-  const t = state.queue[state.index];
-  if (!t || state.index !== state.queue.length - 1 || !npClip.active() || partyGuest() || extendedAfter === trackKey(t)) return;
-  extendedAfter = trackKey(t);
-  extendQueue();
-});
 
 function playNext(track) {
   if (state.index < 0) return playList([track], 0, "");

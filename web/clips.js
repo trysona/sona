@@ -790,6 +790,9 @@ const npClip = (() => {
     }
   }
 
+  /** Le titre en cours s'écoute en clip, ou va l'être si le serveur en trouve un (sa réponse n'est pas forcément arrivée). */
+  const expected = () => { const t = trackOf(); return wanted() && may() && catalogue(t) && entryOf(t)?.info?.available !== false; };
+
   /** Le clip du titre en cours est celui qu'on entend. */
   const active = () => !!engaged && !!trackOf() && engaged === trackKey(trackOf());
 
@@ -963,7 +966,7 @@ const npClip = (() => {
   }
 
   return {
-    sync, follow, active, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
+    sync, follow, active, expected, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
     has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
     bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },
   };

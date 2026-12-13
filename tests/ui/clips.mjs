@@ -647,8 +647,10 @@ check(await page.evaluate(() => document.querySelectorAll("#artist-clips .clip-c
 
 // 17. file de clips terminée : la suite se choisit parmi les titres qui en ont un
 await page.route(/\/djradio\//, (route) => route.fulfill({ json: [track(2), track(6)] }));
-await page.evaluate((t) => { state.settings.autoplay = true; store.set("sona.clip", "1"); playList([t], 0, "Essai"); }, track(1));
-check(await page.waitForFunction(() => state.queue.map((t) => t.source_id).join(",") === "1,6", null, { timeout: 8000 }).then(() => true, () => false), "suite : seul le titre proche qui a un clip est ajouté, dès le dernier titre");
+// Le clip du dernier titre n'est pas encore connu au lancement : la réponse arrive après la suite proposée par la radio.
+await page.route(/\/tracks\/deezer\/12\/clip\?/, async (route) => { await new Promise((r) => setTimeout(r, 800)); await route.fulfill({ json: clip(12) }); });
+await page.evaluate((t) => { state.settings.autoplay = true; store.set("sona.clip", "1"); playList([t], 0, "Essai"); }, track(12));
+check(await page.waitForFunction(() => state.queue.map((t) => t.source_id).join(",") === "12,6", null, { timeout: 8000 }).then(() => true, () => false), "suite : seul le titre proche qui a un clip est ajouté, même avant que le clip du dernier soit connu");
 check(asked.hunt === true, "suite : les clips inconnus sont cherchés");
 await page.evaluate(() => { state.settings.autoplay = false; });
 
