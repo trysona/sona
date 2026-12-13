@@ -54,6 +54,27 @@ for (const shape of ["compact", "plein"]) {
   await page.waitForFunction((id) => document.documentElement.dataset.bar === id && !document.documentElement.classList.contains("bar-morph"), shape, { timeout: 5000 });
 }
 check("le lecteur change de forme et l'animation se termine", true);
+// Soirée d'écoute : compte à rebours sans brider le lecteur, puis notes sur les titres passés seulement.
+await page.evaluate(() => { party.state = null; location.hash = "#/party/publiques"; });
+await page.waitForSelector(".session-tabs");
+await page.evaluate(() => {
+  const root = document.querySelector("#content");
+  root.innerHTML = '<div id="station-root"></div>';
+  window.evening = (soiree, patch) => ({ code: "HRD", name: "Ziak · hard", track: null, position: 0, server_time: Date.now() / 1000, listeners: 2, members: [], reactions: [], messages: [], history: [],
+    choices: [], skip: { votes: 0, needed: 2, voted: false }, can_participate: true, is_staff: false, version: 1,
+    soiree: { artist: "Ziak", title: "hard", cover: "", opens: Date.now() / 1000 + 3700, starts_in: 3700, tracks: [{ title: "CATWALK", duration_seconds: 201 }], ...soiree }, ...patch });
+  Object.assign(station, { state: evening({ state: "avant" }), at: Date.now(), tab: "album" });
+  renderStation();
+});
+check("avant l'heure : compte à rebours, lecteur libre", (await page.locator(".countdown b").count()) === 4 && !(await page.evaluate(() => partyGuest())));
+check("avant l'heure : rien à noter", (await page.locator(".soiree-tracks .stars").count()) === 0);
+await page.evaluate(() => {
+  station.state = evening({ state: "finie", tracks: [{ key: "deezer:1", title: "CATWALK", played: true, average: 4.5, count: 2, mine: 4 }, { key: "deezer:2", title: "KARTEL", played: true, average: 5, count: 1 }] });
+  renderStation();
+});
+check("à la fin : le mieux noté en tête", (await page.locator(".podium li b").first().textContent()) === "KARTEL");
+check("à la fin : sa note reste affichée", (await page.locator('[data-rate="deezer:1"].on').count()) === 4);
+await page.evaluate(() => { station.state = null; });
 check(`aucune erreur JavaScript ${errors.join(" | ")}`, !errors.length);
 await browser.close();
 close();

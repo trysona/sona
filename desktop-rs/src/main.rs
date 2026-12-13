@@ -36,7 +36,7 @@ const RELEASE_ID: &str = "app.sona.desktop";
 pub struct App {
     pub settings: Arc<Settings>,
     /// Dernier état de lecture envoyé par la page, et son heure.
-    pub now: Mutex<Option<(Value, Instant)>>,
+    pub now: Mutex<Option<(Arc<Value>, Instant)>>,
     pub pending: Mutex<HashMap<u64, std::sync::mpsc::Sender<Result<Value, String>>>>,
     pub seq: AtomicU64,
     pub remote: Mutex<Option<remote::Remote>>,
@@ -151,7 +151,7 @@ pub fn system_event(app: &AppHandle, event: win::Event) {
     let state = app.state::<App>();
     match event {
         win::Event::Away => {
-            let live = shell::live_state(app);
+            let live = shell::playback(app);
             if state.settings.bool("pauseOnLock") && live["track"].is_object() && live["paused"] == false && live["remoteDevice"].is_null() {
                 state.paused_by_lock.store(true, Ordering::SeqCst);
                 shell::control(app, "pause");
@@ -186,15 +186,18 @@ pub fn system_event(app: &AppHandle, event: win::Event) {
 /// Surveillance régulière : mode jeu, micro, fenêtre à retenir, statut Discord.
 fn watch(app: AppHandle) {
     std::thread::spawn(move || {
+        let changes = win::outputs::Watch::new().ok();
         let mut outputs = win::audio_outputs();
         for tick in 0u64.. {
             std::thread::sleep(Duration::from_secs(1));
             let state = app.state::<App>();
-            // shortcut: relu chaque seconde ; passer à IMMNotificationClient si cette seconde s'entend.
-            let now = win::audio_outputs();
-            if now != outputs {
-                outputs = now;
-                let _ = app.emit_to("main", "desktop:outputs", ());
+            // Vérification périodique en cas d'événement perdu, ancien rythme si COM est indisponible.
+            if changes.as_ref().is_none_or(|watch| watch.changed()) || tick % 30 == 29 {
+                let now = win::audio_outputs();
+                if now != outputs {
+                    outputs = now;
+                    let _ = app.emit_to("main", "desktop:outputs", ());
+                }
             }
             if tick % 5 == 0 {
                 let busy = state.settings.bool("gameMode") && win::fullscreen_busy();
@@ -208,7 +211,7 @@ fn watch(app: AppHandle) {
                 let changed = {
                     let mut mic = lock(&state.mic);
                     let changed = *mic != apps;
-                    mic.clone_from(&apps);
+                    if changed { mic.clone_from(&apps); }
                     changed
                 };
                 if changed {
@@ -216,8 +219,7 @@ fn watch(app: AppHandle) {
                 }
                 shell::save_bounds(&app);
                 shell::save_mini_position(&app);
-                state.discord.update(&shell::live_state(&app));
-                shell::update_taskbar(&app, false);
+                shell::refresh_playback(&app);
             }
         }
     });
@@ -310,8 +312,9 @@ fn start_remote(app: &AppHandle) {
 // ── Pont avec la page ──────────────────────────────────────────────────
 
 #[tauri::command]
-fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str) {
+fn desktop_window(app: AppHandle, window: WebviewWindow, action: &str, text: Option<String>) {
     match action {
+        "invite" => shell::notify(&app, "Invitation à écouter", text.as_deref().unwrap_or("Un ami t'invite sur Sona.")),
         "minimize" => drop(window.minimize()),
         // En plein écran (F11), le bouton en sort au lieu d'agrandir par-dessus.
         "maximize" if window.is_fullscreen().unwrap_or(false) => shell::toggle_fullscreen(&app),
@@ -451,7 +454,7 @@ async fn desktop_set(app: AppHandle, key: String, value: Value) -> Result<Value,
                 state.settings.set(&key, text(30));
             }
             state.discord.configure(state.settings.bool("discordEnabled"), &state.settings.str("discordClientId"));
-            state.discord.update(&shell::live_state(&app));
+            state.discord.update(&shell::playback(&app));
         }
         "shortcuts" => {
             let map: serde_json::Map<String, Value> = value
@@ -631,7 +634,7 @@ async fn desktop_auth(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 async fn mini_command(app: AppHandle, action: String) {
     match action.as_str() {
-        "ready" => drop(app.emit_to("mini", "mini:state", shell::live_state(&app))),
+        "ready" => drop(app.emit_to("mini", "mini:state", shell::playback(&app))),
         "expand" => shell::show(&app),
         "close" => {
             if app.get_webview_window("mini").is_some() {

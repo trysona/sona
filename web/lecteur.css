@@ -1,0 +1,53 @@
+/* ═══ Lecteur plein écran : immersion, raccourcis, gestes (voir lecteur.js) ═══════════════════════════════
+   Mode immersif : tout s'efface en fondu (barre du haut, titre, commandes, boutons de la fenêtre, curseur) ;
+   il ne reste que l'image, ou les paroles. Le titre qui change s'annonce un instant, façon cinéma. */
+
+/* Ordinateur : les onglets et le haut s'effacent avec les commandes (règle d'origine : app.css, « Mode cinéma »). */
+.np-top, .np-ctrl, .np-tabs, .np-ctrl > * { transition: opacity .6s var(--ease); }
+/* `.np-ctrl` n'a pas de boîte (display: contents) : son opacité ne cacherait rien, ce sont ses enfants qui s'effacent. */
+.np.np-idle .np-ctrl > * { opacity: 0; pointer-events: none; }
+.np.np-idle { cursor: none; }
+.np.np-idle * { cursor: none; }
+
+/* Téléphone : même chose pour les éléments de la colonne (le haut du lecteur n'a pas de barre). */
+.np.mobile .np-grab, .np.mobile .np-from, .np.mobile .np-meta, .np.mobile .np-progress, .np.mobile .np-transport,
+.np.mobile .np-volume, .np.mobile .np-sing, .np.mobile .np-bottom { transition: opacity .6s var(--ease); }
+.np.mobile.np-idle .np-grab, .np.mobile.np-idle .np-from, .np.mobile.np-idle .np-meta, .np.mobile.np-idle .np-progress,
+.np.mobile.np-idle .np-transport, .np.mobile.np-idle .np-volume, .np.mobile.np-idle .np-sing, .np.mobile.np-idle .np-bottom { opacity: 0; pointer-events: none; }
+
+/* Boutons de la fenêtre (app Windows) : hors du lecteur, ils s'effacent avec lui. */
+html .wctl, html .drag-top { transition: opacity .6s var(--ease); }
+html.np-hush .wctl { opacity: 0; pointer-events: none; }
+
+.np-top .tbtn[data-np="immersive"].on { background: #fff; color: #000; }
+
+/* Titre annoncé au changement de morceau : bas à gauche, en verre, quelques secondes. */
+.np-title-toast {
+  position: absolute; left: max(24px, 5vw); bottom: max(24px, 6vh); z-index: 6; max-width: min(520px, 80vw);
+  display: flex; align-items: center; gap: 14px; padding: 10px 20px 10px 10px; border-radius: 18px; pointer-events: none;
+  color: #fff; background: rgba(0, 0, 0, .46); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .1);
+  opacity: 0; transform: translateY(14px); transition: opacity .55s var(--ease), transform .7s var(--ease);
+}
+.np-title-toast.show { opacity: 1; transform: none; }
+.np-title-toast img { width: 52px; height: 52px; flex: none; border-radius: 10px; object-fit: cover; background: rgba(255, 255, 255, .1); }
+.np-title-toast img:not([src]) { visibility: hidden; }
+.np-title-toast span { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.np-title-toast b { font-size: 16px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-title-toast i { font-style: normal; font-size: 13px; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np.mobile .np-title-toast { left: 50%; bottom: auto; top: max(18px, env(safe-area-inset-top)); transform: translate(-50%, -12px); }
+.np.mobile .np-title-toast.show { transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .np-top, .np-ctrl, .np-ctrl > *, .np-tabs, .np-title-toast, html .wctl, html .drag-top { transition: opacity .2s linear; }
+  .np-title-toast, .np.mobile .np-title-toast { transform: none; }
+  .np.mobile .np-title-toast { transform: translateX(-50%); }
+}
+
+/* Aide « ? » : les raccourcis rangés par famille. */
+.shortcuts .sc-group { margin: 14px 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.shortcuts .sc-group:first-child { margin-top: 2px; }
+@media (min-width: 900px) {
+  .sheet-wrap.sc-sheet .sheet { width: min(860px, 94vw); }
+  .sc-sheet .shortcuts { grid-template-columns: 1fr 1fr; column-gap: 40px; align-items: start; }
+}

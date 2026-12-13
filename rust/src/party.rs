@@ -5,7 +5,7 @@
 //! Les sessions sont recopiées dans la base (`live_state`) et reprises au redémarrage. Les stations publiques : `station.rs`.
 //! Les membres et les sessions gardent leur ordre d'arrivée (comme les `dict` de Python).
 
-use std::{collections::HashSet, sync::Mutex, time::Duration};
+use std::{collections::{HashMap, HashSet}, sync::Mutex, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::RngExt;
@@ -131,6 +131,8 @@ pub struct Party {
     /// Invitation : seule l'empreinte du jeton est gardée ; il expire.
     invite_hash: Option<String>,
     invite_expires: f64,
+    /// Amis invités depuis l'application : compte → (qui invite, son avatar, expiration).
+    invited: HashMap<i64, (String, Option<String>, f64)>,
     version: i64,
     next_id: i64,
     /// Ce que l'hôte jouera ensuite : le serveur enchaîne dessus quand on passe ou quand l'hôte est absent.
@@ -195,6 +197,7 @@ impl Party {
             muted: HashSet::new(),
             invite_hash: None,
             invite_expires: 0.0,
+            invited: HashMap::new(),
             version: 0,
             next_id: 1,
             upcoming: vec![],
@@ -479,12 +482,14 @@ impl Parties {
         let real = p.code.clone();
         if p.banned.contains(&user_id) || p.member(user_id).is_none() {
             let invited = || invite.filter(|v| !v.is_empty()).is_some_and(|v| p.invite_hash.as_deref() == Some(hash_invite(v).as_str()) && t <= p.invite_expires);
+            // Invité depuis l'application : l'accès est donné, mais ni le verrou ni la limite ne sautent.
+            let direct = p.invited.get(&user_id).is_some_and(|i| t <= i.2);
             if p.banned.contains(&user_id)
                 || blocked
                 || p.locked
                 || p.members.len() >= p.max_participants
-                || (p.access == "friends" && !is_friend)
-                || (p.access == "invite" && !invited())
+                || (p.access == "friends" && !is_friend && !direct)
+                || (p.access == "invite" && !invited() && !direct)
             {
                 return err(404, NOT_AVAILABLE);
             }
@@ -492,6 +497,7 @@ impl Parties {
             cleanup(&mut all, t);
             let p = find(&mut all, &real)?;
             p.members.push(Member { user_id, name: name.to_owned(), avatar_url, last_seen: t, uid });
+            p.invited.remove(&user_id);
             p.version += 1;
         }
         let p = find(&mut all, &real)?;
@@ -499,6 +505,20 @@ impl Parties {
             m.last_seen = t;
         }
         Ok(snapshot(p, user_id, t))
+    }
+
+    /// Invitations reçues et encore valables, hors sessions déjà rejointes.
+    pub fn invites_for(&self, user_id: i64) -> Vec<Value> {
+        let t = now();
+        let mut all = self.live.lock().unwrap();
+        cleanup(&mut all, t);
+        all.iter()
+            .filter(|p| p.member(user_id).is_none())
+            .filter_map(|p| {
+                let (from, avatar, _) = p.invited.get(&user_id).filter(|i| t <= i.2)?;
+                Some(json!({ "code": p.code, "from": from, "avatar_url": avatar }))
+            })
+            .collect()
     }
 
     /// La personne quitte toutes les sessions (compte supprimé).
@@ -856,6 +876,23 @@ impl Party {
         Ok((token, self.invite_expires))
     }
 
+    /// Invite un ami (`friend` : son compte, vérifié par l'appelant) pour dix minutes.
+    pub fn invite_friend(&mut self, user_id: i64, friend: i64) -> Res {
+        if !self.is_staff(user_id) {
+            return err(403, "Seul l'hôte ou un modérateur invite.");
+        }
+        if self.banned.contains(&friend) {
+            return err(403, "Cette personne a été bannie de la session.");
+        }
+        let Some((name, avatar)) = self.member(user_id).map(|m| (m.name.clone(), m.avatar_url.clone())) else { return err(403, "Tu ne fais plus partie de cette session.") };
+        self.invited.insert(friend, (name, avatar, now() + 600.0));
+        Ok(())
+    }
+
+    pub fn decline_invite(&mut self, user_id: i64) {
+        self.invited.remove(&user_id);
+    }
+
     pub fn revoke_invite(&mut self, user_id: i64) -> Res {
         if !self.is_staff(user_id) {
             return err(403, "Seul l'hôte ou un modérateur révoque.");
@@ -1084,5 +1121,14 @@ mod tests {
         .0;
         assert!(join(3, true, false, Some("faux")).is_err());
         assert_eq!(join(3, false, false, Some(&token)).unwrap()["role"], "listener");
+        // Invitation directe : seul l'hôte ou un modérateur ; elle ouvre la porte puis disparaît.
+        assert!(parties.with(&code, |p, _| p.invite_friend(3, 4)).is_err());
+        parties.with(&code, |p, _| p.invite_friend(1, 4)).unwrap();
+        assert_eq!(parties.invites_for(4)[0]["from"], "Hote");
+        assert!(join(4, false, false, None).is_ok());
+        assert!(parties.invites_for(4).is_empty());
+        parties.with(&code, |p, _| p.invite_friend(1, 5)).unwrap();
+        parties.with(&code, |p, _| Ok(p.decline_invite(5))).unwrap();
+        assert!(join(5, false, false, None).is_err());
     }
 }

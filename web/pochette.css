@@ -158,7 +158,7 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 /* Une liste en groupes n'a de trait qu'entre les groupes ; une explication passe à la ligne au lieu d'être coupée. */
 .menu:has(hr) .menu-item { border-bottom: 0; }
 .sheet .menu-item :is(.mi-label, .mi-sub) { white-space: normal; overflow-wrap: anywhere; }
-.sheet-body { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
+
 
 /* Fenêtre étroite (navigateur) : la barre de lecture débordait et coupait le volume. Le curseur laisse
    sa place au bouton, qui ouvre la feuille « Volume ». */

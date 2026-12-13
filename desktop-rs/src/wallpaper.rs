@@ -81,11 +81,15 @@ impl Wallpaper {
     }
 
     /// Nouvel état de lecture : la pochette passe en fond d'écran après 3 s.
-    pub fn update(self: &Arc<Self>, state: &Value, screen: (u32, u32)) {
+    pub fn update(self: &Arc<Self>, state: &Value, screen_size: impl FnOnce() -> Option<(u32, u32)>) {
         let url = state["track"]["cover_url"].as_str().unwrap_or_default();
         if !self.enabled.load(Ordering::SeqCst) || !url.starts_with("https://") || state["paused"].as_bool() == Some(true) {
             return;
         }
+        if self.cover.lock().unwrap_or_else(|e| e.into_inner()).0 == url {
+            return;
+        }
+        let Some(screen) = screen_size() else { return };
         {
             let mut cover = self.cover.lock().unwrap_or_else(|e| e.into_inner());
             if cover.0 == url {
@@ -100,8 +104,19 @@ impl Wallpaper {
             if this.wanted.load(Ordering::SeqCst) != ticket {
                 return;
             }
-            let Some(bytes) = fetch(&larger(&url)).await.or(fetch(&url).await) else { return };
-            let Some(image) = blurred(&bytes, screen.0, screen.1) else { return };
+            let large = larger(&url);
+            let bytes = match fetch(&large).await {
+                Some(bytes) => bytes,
+                None if large != url => match fetch(&url).await {
+                    Some(bytes) => bytes,
+                    None => return,
+                },
+                None => return,
+            };
+            if this.wanted.load(Ordering::SeqCst) != ticket {
+                return;
+            }
+            let Ok(Some(image)) = tokio::task::spawn_blocking(move || blurred(&bytes, screen.0, screen.1)).await else { return };
             if this.wanted.load(Ordering::SeqCst) != ticket || !this.enabled.load(Ordering::SeqCst) {
                 return;
             }

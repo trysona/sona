@@ -17,7 +17,7 @@ fn defaults() -> Value {
         "closeToTray": true, "launchAtLogin": false,
         "remoteEnabled": true, "remotePort": 7650, "remoteKey": "",
         "serverUrl": "", "deviceName": "",
-        "bounds": null, "maximized": false, "miniBounds": null, "trayHintShown": false,
+        "bounds": null, "miniBounds": null, "trayHintShown": false,
         "discordEnabled": true, "discordClientId": "",
         "shortcuts": {},
         "pauseOnLock": true, "resumeOnUnlock": true, "pauseOnHeadphones": true,

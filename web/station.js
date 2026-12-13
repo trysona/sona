@@ -12,7 +12,7 @@ async function stationEnter(code) {
   station.gen++;
   live.offsets = [];
   liveSample(fresh.server_time);
-  Object.assign(station, { state: fresh, localPause: false, tab: "vote", catalog: null, ownReactions: 0, lastReaction: Math.max(0, ...fresh.reactions.map((r) => r.id)) });
+  Object.assign(station, { state: fresh, at: Date.now(), localPause: false, tab: fresh.soiree ? "album" : "vote", catalog: null, ownReactions: 0, lastReaction: Math.max(0, ...fresh.reactions.map((r) => r.id)) });
   store.set("sona.station", code);
   clearInterval(station.timer);
   station.timer = setInterval(stationClock, 1000);
@@ -24,11 +24,12 @@ async function stationEnter(code) {
 function stationLeave(silent = false) {
   if (!station.state) return;
   const path = stationPath("/leave");
+  const playing = !!station.state.track;
   station.gen++;
   clearInterval(station.timer);
   station.state = null;
   audio.playbackRate = 1;
-  audio.pause();
+  if (playing) audio.pause();
   store.set("sona.station", null);
   if (!silent) api(path, { method: "POST" }).catch(() => {});
   renderStation();
@@ -36,7 +37,8 @@ function stationLeave(silent = false) {
 
 async function stationRestore() {
   const code = store.get("sona.station");
-  if (!code || station.state) return;
+  // Une salle ouverte par l'adresse passe avant la reprise : les deux se marcheraient dessus.
+  if (!code || station.state || /^#\/party\/[a-z]{3}$/i.test(location.hash)) return;
   try { await stationEnter(code); renderMini(); }
   catch (e) { if (e.status === 404) store.set("sona.station", null); else setTimeout(stationRestore, 5000); }
 }
@@ -47,8 +49,9 @@ async function stationLoop(gen) {
       const fresh = await api(stationPath(`?since=${station.state.version}&wait=20`));
       if (gen !== station.gen) return;
       stationHandle(fresh);
-    } catch {
+    } catch (e) {
       if (gen !== station.gen) return;
+      if (e.status === 404) { stationLeave(true); toast("Cette salle n'existe plus"); return; }
       await new Promise((r) => setTimeout(r, 2500));
     }
   }
@@ -57,6 +60,7 @@ async function stationLoop(gen) {
 function stationHandle(fresh) {
   if (!station.state || fresh.code !== station.state.code || fresh.server_time < station.state.server_time) return;
   station.state = fresh;
+  station.at = Date.now();
   liveSample(fresh.server_time);
   for (const r of fresh.reactions.filter((x) => x.id > station.lastReaction)) {
     if (station.ownReactions > 0 && r.by === myName()) { station.ownReactions--; continue; }
@@ -237,11 +241,13 @@ function renderLobby(root) {
       <div class="lobby-start"><button class="btn big" data-party-create>${icons.plus} Lancer une session</button>
         <form class="lobby-join"><input class="field" name="code" maxlength="5" placeholder="CODE" aria-label="Code de la session" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn big ghost" type="submit">Rejoindre</button></form></div>
       <div class="lobby-friends"></div>
+      <div class="soiree-slot"></div>
       <p class="muted lobby-how">Tu lances, tu choisis la musique. Tes amis proposent des titres, votent, discutent et réagissent. Tu peux leur ouvrir les commandes ou passer la main.</p></div>`;
     $("[data-party-create]", root).onclick = async () => {
       unlockAudio();
       try { await partyEnter(await api("/party", { method: "POST" })); } catch (e) { toast(e.message); }
     };
+    soireeSlot($(".soiree-slot", root));
     $(".lobby-join", root).onsubmit = (e) => {
       e.preventDefault();
       const code = e.target.elements.code.value.toUpperCase().replace(/[^A-Z]/g, "");
@@ -282,10 +288,7 @@ function renderParty() {
       ${host && SonaParty.supported(s) ? `<button class="btn ghost small" data-party-settings aria-label="Réglages">${icons.gear}</button>` : ""}
       <button class="btn ghost small danger" data-party-leave>${host ? "Terminer" : "Quitter"}</button></div>`, (el) => {
     onAll(el, "[data-party-copy]", () => navigator.clipboard?.writeText(party.state.code).then(() => toast("Code copié")).catch(() => toast(party.state.code)));
-    onAll(el, "[data-party-share]", () => {
-      const url = `${location.origin}${location.pathname}?party=${party.state.code}`;
-      navigator.share ? navigator.share({ text: `Écoute avec moi sur Sona ! Code : ${party.state.code}`, url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
-    });
+    onAll(el, "[data-party-share]", () => partyInviteSheet(party.state));
     onAll(el, "[data-party-settings]", () => SonaParty.settingsSheet(party.state));
     onAll(el, "[data-party-leave]", partyAskLeave);
   });
@@ -386,6 +389,56 @@ function partyAskLeave() {
   ]);
 }
 
+// Adresse publique : dans l'application, location.origin n'est pas partageable.
+function partyShareLink(code) {
+  const url = `https://trysona.fr/?party=${code}`;
+  navigator.share ? navigator.share({ text: `Écoute avec moi sur Sona ! Code : ${code}`, url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
+}
+
+/** « Inviter » : les amis, qui reçoivent l'invitation dans leur application ; sinon le lien. */
+function partyInviteSheet(s) {
+  if (!s.is_host && s.role !== "moderator") return partyShareLink(s.code);
+  const wrap = openSheet(`<h2 class="sheet-title">Inviter</h2><div class="invite-list" data-friends><p class="muted">Chargement de tes amis…</p></div>
+    <div class="pill-row"><button class="btn ghost" data-link>${icons.share} Partager le lien</button></div>`);
+  $("[data-link]", wrap).onclick = () => partyShareLink(s.code);
+  const list = $("[data-friends]", wrap);
+  api("/friends").then((friends) => {
+    list.innerHTML = friends.map((f) => `<button class="invite-row" data-id="${f.account_id}">${avatar(f.avatar_url, f.display_name || f.username)}<b>${esc(f.display_name || f.username)}</b><span class="invite-do">Inviter</span></button>`).join("") || `<p class="muted">Aucun ami pour l'instant : ajoute-en depuis l'onglet Amis.</p>`;
+    $$("[data-id]", list).forEach((b) => (b.onclick = async () => {
+      try {
+        await api(`/party/${encodeURIComponent(s.code)}/invite-friend`, { method: "POST", body: JSON.stringify({ account_id: Number(b.dataset.id) }) });
+        $(".invite-do", b).textContent = "Invité ✓";
+        b.disabled = true;
+      } catch (e) { toast(e.message); }
+    }));
+  }).catch((e) => (list.innerHTML = `<p class="muted">${esc(e.message)}</p>`));
+}
+
+// Invitations reçues : un bandeau sur toutes les pages, tant qu'elles sont valables.
+// shortcut: relecture toutes les 5 s, passer à une attente longue si le serveur peine.
+async function partyInvitesPoll() {
+  if (!account) return;
+  let invites;
+  try { invites = await api("/party/invites"); } catch { return; }
+  const invite = invites.find((i) => i.code !== party.state?.code);
+  let bar = document.querySelector(".party-invite");
+  if (bar && bar.dataset.code !== invite?.code) { bar.remove(); bar = null; }
+  if (!invite || bar) return;
+  bar = document.body.appendChild(document.createElement("div"));
+  bar.className = "party-invite";
+  bar.dataset.code = invite.code;
+  bar.setAttribute("role", "alertdialog");
+  bar.innerHTML = `${avatar(invite.avatar_url, invite.from)}<span class="pt"><b>${esc(invite.from)}</b><small>t'invite à écouter ensemble</small></span>
+    <button class="btn small" data-yes>Rejoindre</button><button class="btn ghost small" data-no aria-label="Ignorer">${icons.close}</button>`;
+  // Sona réduit ou derrière une autre fenêtre : Windows prévient aussi.
+  if (!document.hasFocus()) desktop?.window.invite?.(`${invite.from} t'invite à écouter ensemble.`)?.catch(() => {});
+  $("[data-yes]", bar).onclick = () => { bar.remove(); go(`#/party/${invite.code}`); };
+  $("[data-no]", bar).onclick = async () => {
+    try { await api(`/party/${invite.code}/decline`, { method: "POST" }); bar.remove(); } catch (e) { toast(e.message); }
+  };
+}
+setInterval(partyInvitesPoll, 5000);
+
 function partyTick() {
   const s = party.state;
   if (s) roomTick(s, { guest: !partyPilot(), held: !partyPilot() && party.localPause, who: s.host_name || "l'hôte" });
@@ -394,14 +447,169 @@ function partyTick() {
 // ── Stations publiques ──
 
 async function viewStations() {
-  const list = await api("/stations").catch(() => null);
+  const [list, soirees] = await Promise.all([api("/stations").catch(() => null), api("/soirees").catch(() => [])]);
+  setTimeout(() => onAll($("#content"), "[data-soiree-new]", () => soireeForm()));
   return page(`${sessionTabs("public")}
-    <p class="lobby-pitch">Des stations ouvertes à tous, en direct 24 h/24. On n'y passe pas les titres tout seul&nbsp;: on vote.</p>
-    ${list ? list.map((x) => `<a class="live-row" href="#/party/${esc(x.code.toLowerCase())}">
-        <img src="${esc(x.track ? big(x.track.cover_url, 200) : "icons/icon-192.png")}" alt="">
-        <span class="pt"><b>${esc(x.name)}</b><small>${x.track ? `${esc(x.track.title)} · ${esc(x.track.artist)}` : "Ouverture du répertoire…"}</small></span>
-        <span class="live-count">${icons.headphones} ${x.listeners}</span><span class="btn small">${station.state?.code === x.code ? "Ouvrir" : "Écouter"}</span></a>`).join("")
+    ${soirees.map(soireeCard).join("")}
+    ${account?.is_admin ? `<button class="btn ghost small" data-soiree-new>${icons.plus} Programmer une soirée</button>` : ""}
+    <h2 class="sessions-h">Stations en direct</h2>
+    <p class="lobby-pitch">Ouvertes à tous, 24 h/24. On n'y passe pas les titres tout seul&nbsp;: on vote.</p>
+    ${list ? `<div class="station-cards">${list.map((x) => `<a class="station-card" href="#/party/${esc(x.code.toLowerCase())}">
+        <img src="${esc(x.track ? big(x.track.cover_url, 500) : "icons/icon-192.png")}" alt="">
+        <span class="on-air">En direct</span>
+        <span class="pt"><b>${esc(x.name)}</b><small>${x.track ? `${esc(x.track.title)} · ${esc(x.track.artist)}` : "Ouverture du répertoire…"}</small>
+          <small class="live-count">${icons.headphones} ${plural(x.listeners, "auditeur")} · ${plural(x.catalog_size, "titre")}</small></span></a>`).join("")}</div>`
       : `<p class="muted">Les stations sont injoignables pour le moment.</p>`}`);
+}
+
+// ── Soirées d'écoute : un album, à l'heure dite, pour tout le monde ──
+
+const soireeDate = (opens) => new Date(opens * 1000).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const countParts = (left) => [[Math.floor(left / 86400), "jours"], [Math.floor((left % 86400) / 3600), "heures"], [Math.floor((left % 3600) / 60), "min"], [Math.floor(left % 60), "s"]];
+/** « 49 jours et 3 heures » : les deux plus grandes unités qui restent. */
+const countIn = (left) => countParts(left).filter(([n]) => n > 0).slice(0, 2).map(([n, u]) => `${n} ${n > 1 ? u : u.replace(/(jour|heure)s$/, "$1")}`).join(" et ") || "un instant";
+const countdown = (left) => `<div class="countdown" role="timer">${countParts(left).map(([n, unit]) => `<span><b>${n}</b><small>${unit}</small></span>`).join("")}</div>`;
+
+function soireeCard(e) {
+  const when = { avant: soireeDate(e.opens), attente: "L'album arrive…", direct: "En ce moment", finie: "Terminée, le classement est là" }[e.state];
+  const action = { avant: "Entrer dans la salle", attente: "Entrer", direct: "Rejoindre l'écoute", finie: "Voir le verdict" }[e.state];
+  return `<a class="soiree-card" href="#/party/${esc(e.code.toLowerCase())}" style="--soiree:url('${esc(e.cover)}')">
+    <img src="${esc(e.cover)}" alt="Pochette de ${esc(e.title)}">
+    <span class="pt"><small class="soiree-kicker">Soirée d'écoute</small><b>${esc(e.artist)} · ${esc(e.title)}</b><small>${esc(when)}</small>
+      ${e.state === "avant" ? `<small>Dans ${countIn(e.starts_in)}</small>` : ""}
+      <span class="btn small">${action}</span></span></a>`;
+}
+
+async function soireeSlot(slot) {
+  const list = await api("/soirees").catch(() => []);
+  slot.innerHTML = list.map(soireeCard).join("");
+}
+
+const stars = (k, mine) => `<span class="stars" role="group" aria-label="Ta note">${[1, 2, 3, 4, 5].map((n) =>
+  `<button data-rate="${esc(k)}" data-score="${n}" class="${mine >= n ? "on" : ""}" aria-pressed="${mine === n}" aria-label="${n} sur 5">★</button>`).join("")}</span>`;
+const bindStars = (el) => onAll(el, "[data-rate]", (b) => {
+  const now = station.state.soiree.tracks.find((x) => x.key === b.dataset.rate);
+  const score = Number(b.dataset.score);
+  stationPost("/rate", { key: b.dataset.rate, score: now?.mine === score ? 0 : score });
+});
+
+/** Les titres notés, du mieux au moins bien (à égalité : le plus de votants). */
+const soireeRanking = (tracks) => tracks.filter((x) => x.average).sort((a, b) => b.average - a.average || b.count - a.count);
+
+// ── Programmer (administration) ──
+
+/** La date au format attendu par un champ `datetime-local` (heure de l'appareil). */
+const localInput = (unix) => new Date((unix - new Date(unix * 1000).getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 16);
+
+/** Sans `code` : nouvelle soirée. Avec : nouvel horaire. */
+function soireeForm(code, current) {
+  const wrap = openSheet(`<h2 class="sheet-title">${code ? "Changer la date" : "Programmer une soirée"}</h2>
+    <form class="soiree-form">
+      ${code ? "" : `<label>Artiste<input class="field" name="artist" required maxlength="100" placeholder="Son nom exact"></label>
+      <label>Album<input class="field" name="title" required maxlength="150" placeholder="Titre de l'album, sorti ou à venir"></label>`}
+      <label>Date et heure<input class="field" type="datetime-local" name="opens" required value="${localInput(current || Date.now() / 1000 + 86400)}"></label>
+      ${code ? `<p class="muted small-note">La soirée repart de zéro : les notes sont effacées.</p>` : ""}
+      <button class="btn" type="submit">${code ? "Enregistrer" : "Programmer"}</button>
+    </form>`);
+  $("form", wrap).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const opens = new Date(f.opens.value).getTime() / 1000;
+    const done = code ? await soireeAdmin(code, "PATCH", { opens }) : await soireeAdmin("", "POST", { artist: f.artist.value, title: f.title.value, opens });
+    if (done) wrap.close();
+  };
+}
+
+async function soireeAdmin(code, method, body) {
+  try {
+    await api(`/soirees${code ? `/${encodeURIComponent(code)}` : ""}`, { method, body: body ? JSON.stringify(body) : undefined });
+    toast("C'est fait");
+    if (location.hash === "#/party/publiques") route();
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+
+function soireeManage() {
+  const { code, soiree: e } = station.state;
+  actionSheet("Gérer la soirée", [
+    (e.state === "avant" || e.state === "finie") && { icon: icons.play, label: e.state === "finie" ? "La rejouer maintenant" : "Lancer maintenant", sub: "Pour tout le monde dans la salle", run: () => soireeAdmin(code, "PATCH", { opens: Date.now() / 1000 }) },
+    { icon: icons.calendar, label: "Changer la date et l'heure", run: () => soireeForm(code, e.opens) },
+    (e.state === "direct" || e.state === "attente") && { icon: icons.close, label: "Arrêter la soirée", sub: "Le classement reste affiché", danger: true, run: async () => { if (await confirmSheet("Arrêter la soirée pour tout le monde ?", "Arrêter")) soireeAdmin(code, "PATCH", { stop: true }); } },
+    { icon: icons.trash, label: "Supprimer la soirée", danger: true, run: async () => {
+      if (!(await confirmSheet("Supprimer cette soirée ? La salle et ses notes disparaissent.", "Supprimer"))) return;
+      stationLeave();
+      if (await soireeAdmin(code, "DELETE")) go("#/party/publiques");
+    } },
+  ]);
+}
+
+function soireeShare({ soiree: e }) {
+  const url = "https://trysona.fr/";
+  const best = soireeRanking(e.tracks).slice(0, 3);
+  const text = e.state === "finie" && best.length ? `${e.artist} · ${e.title}, notre podium : ${best.map((x, i) => `${i + 1}. ${x.title} (${x.average}/5)`).join(", ")}`
+    : `Soirée d'écoute ${e.artist} · ${e.title} sur Sona, ${soireeDate(e.opens)}`;
+  navigator.share ? navigator.share({ text, url }).catch(() => {}) : navigator.clipboard?.writeText(`${text} ${url}`).then(() => toast("Copié")).catch(() => toast(url));
+}
+
+function renderSoiree(root, s) {
+  const e = s.soiree, t = s.track, zone = roomShell(root, s.code);
+  const current = e.tracks.find((x) => x.playing);
+  const label = { avant: `Ouverture ${soireeDate(e.opens)}`, attente: "C'est l'heure : on attend l'album", direct: "En direct", finie: "Terminée" }[e.state];
+  paintHtml(zone.head, `<div class="rh-title"><h1>${esc(e.artist)} · ${esc(e.title)}</h1><p class="muted">${esc(label)} · ${plural(s.listeners, "personne")} dans la salle</p></div>
+    <div class="rh-actions">${s.is_staff ? `<button class="btn small" data-soiree-manage>${icons.gear} Gérer</button>` : ""}<button class="btn ghost small" data-soiree-share>${icons.share} Partager</button><a class="btn ghost small" href="#/party/publiques">Sessions</a><button class="btn ghost small danger" data-station-leave>Quitter</button></div>`, (el) => {
+    onAll(el, "[data-soiree-share]", () => soireeShare(station.state));
+    onAll(el, "[data-soiree-manage]", soireeManage);
+    onAll(el, "[data-station-leave]", () => { stationLeave(); go("#/party/publiques"); });
+  });
+
+  if (t) roomNow(zone, t, "", "");
+  else {
+    const best = soireeRanking(e.tracks).slice(0, 3);
+    const album = s.history[0]?.album_source_id;
+    paint(zone.now, `soiree:${e.state}:${e.opens}:${e.tracks.length}:${e.cover}:${best.map((x) => x.key + x.average).join()}`, () => `<img src="${esc(e.cover)}" alt="Pochette de ${esc(e.title)}"><div class="rs-text">${
+      e.state === "avant" ? `${countdown(e.starts_in)}<p class="muted">${plural(e.tracks.length, "titre")}, dans l'ordre, tous en même temps.</p>`
+      : e.state === "attente" ? `<h2>L'album arrive…</h2><p class="muted">Il démarre tout seul dès qu'il est disponible.</p>`
+      : `<h2>Le verdict</h2>${best.length ? `<ol class="podium">${best.map((x) => `<li><b>${esc(x.title)}</b><span>${x.average}/5</span></li>`).join("")}</ol>` : `<p class="muted">Personne n'a noté de titre.</p>`}
+        ${album ? `<a class="btn small" href="#/album/deezer/${esc(album)}">${icons.play} Réécouter l'album</a>` : ""}`}</div>`);
+    zone.live.hidden = true;
+    zone.react.hidden = false;
+  }
+
+  paintHtml(zone.actions, !t || !current ? "" : `<div class="rs-rate"><small class="muted">Ta note pour ce titre${current.average ? ` · la salle : ${current.average}/5` : ""}</small>${s.can_participate ? stars(current.key, current.mine) : `<p class="muted">Crée un compte pour noter.</p>`}</div>
+    <div class="rs-mine"><button class="btn ghost small ${station.localPause ? "on" : ""}" data-local>${station.localPause ? `${icons.play} Revenir au direct` : `${icons.pause} Couper chez moi`}</button></div>`, (el) => {
+    onAll(el, "[data-local]", stationToggle);
+    bindStars(el);
+  });
+
+  onAll(zone.react, "[data-react]", (b) => { floatReaction(b.dataset.react); station.ownReactions++; stationPost("/react", { emoji: b.dataset.react }); });
+  roomTabs(zone, [["album", "L'album"], ["chat", "Discussion"], ["people", `Dans la salle <i class="tab-n">${s.listeners}</i>`]], station.tab, (tab) => { station.tab = tab; renderStation(); });
+  stationChatForm(zone, s);
+  zone.panel.dataset.tab = station.tab;
+  if (station.tab === "chat") stationChat(zone.panel, s);
+  else if (station.tab === "people") paintHtml(zone.panel, `<div class="people">${s.members.map((m) => `<div class="person">${avatar(m.avatar_url, m.name)}<span class="pt"><b>${esc(m.name)}${m.is_me ? " (toi)" : ""}</b></span></div>`).join("")}</div>`);
+  else paintHtml(zone.panel, `<ol class="soiree-tracks">${e.tracks.map((x, i) => `<li class="${x.playing ? "playing" : ""} ${x.played ? "" : "later"}"><span class="n">${i + 1}</span>
+      <span class="pt"><b>${esc(x.title)}</b><small>${x.average ? `${x.average}/5 · ${plural(x.count, "note")}` : x.playing ? "En train de passer" : x.duration_seconds ? fmt(x.duration_seconds) : ""}</small></span>
+      ${x.played && s.can_participate ? stars(x.key, x.mine) : ""}</li>`).join("")}</ol>`, bindStars);
+  stationTick();
+}
+
+function stationChatForm(zone, s) {
+  zone.form.hidden = station.tab !== "chat" || !s.can_participate;
+  roomForm(zone, async (text) => {
+    try { stationHandle(await api(stationPath("/chat"), { method: "POST", body: JSON.stringify({ text }) })); return true; }
+    catch (e) { toast(e.message); return false; }
+  });
+}
+
+function stationChat(panel, s) {
+  roomChat(panel, s.messages, (m) => !m.mine || s.is_staff, (el) => onAll(el, "[data-msg-act]", (b) => {
+    const now = station.state, m = now.messages[Number(b.dataset.msgAct)];
+    actionSheet("Message", [
+      !m.mine && { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(now, m, m.id) },
+      now.is_staff && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => stationPost(`/chat/${m.id}`, null, "DELETE") },
+      now.is_staff && !m.mine && { icon: icons.mic, label: `Couper le chat de ${m.by}`, sub: "Et retirer ses messages", danger: true, run: () => stationPost("/mute", { member_id: m.user_id, muted: true }) },
+    ]);
+  }));
 }
 
 async function viewStation(code) {
@@ -426,6 +634,7 @@ function renderStation() {
   if (!root) return;
   const s = station.state;
   if (!s) { delete root.dataset.room; root.innerHTML = `<p class="muted">Tu n'écoutes plus la station. <a href="#/party/publiques">Revenir aux stations</a></p>`; return; }
+  if (s.soiree) return renderSoiree(root, s);
   const zone = roomShell(root, s.code);
   const t = s.track;
 
@@ -447,22 +656,10 @@ function renderStation() {
 
   roomTabs(zone, [["vote", "Prochain titre"], ["chat", "Discussion"], ["history", "Passés"]], station.tab, (tab) => { station.tab = tab; renderStation(); });
 
-  const chatting = station.tab === "chat";
-  zone.form.hidden = !chatting || !s.can_participate;
-  roomForm(zone, async (text) => {
-    try { stationHandle(await api(stationPath("/chat"), { method: "POST", body: JSON.stringify({ text }) })); return true; }
-    catch (e) { toast(e.message); return false; }
-  });
+  stationChatForm(zone, s);
   zone.panel.dataset.tab = station.tab;
-  if (chatting) {
-    roomChat(zone.panel, s.messages, (m) => !m.mine || s.is_staff, (el) => onAll(el, "[data-msg-act]", (b) => {
-      const now = station.state, m = now.messages[Number(b.dataset.msgAct)];
-      actionSheet("Message", [
-        !m.mine && { icon: icons.flag, label: "Signaler ce message", danger: true, run: () => SonaParty.reportMessage(now, m, m.id) },
-        now.is_staff && { icon: icons.trash, label: "Supprimer le message", danger: true, run: () => stationPost(`/chat/${m.id}`, null, "DELETE") },
-        now.is_staff && !m.mine && { icon: icons.mic, label: `Couper le chat de ${m.by}`, sub: "Et retirer ses messages", danger: true, run: () => stationPost("/mute", { member_id: m.user_id, muted: true }) },
-      ]);
-    }));
+  if (station.tab === "chat") {
+    stationChat(zone.panel, s);
   } else if (station.tab === "history") roomHistory(zone.panel, s.history.slice(0, 12), s.name);
   else {
     paintHtml(zone.panel, `<p class="muted station-closes" id="station-closes"></p>
@@ -500,8 +697,13 @@ async function stationPicker() {
 
 function stationTick() {
   const s = station.state;
+  const count = $(".countdown");
+  if (count && s?.soiree) {
+    const parts = countParts(Math.max(0, s.soiree.starts_in - (Date.now() - station.at) / 1000));
+    $$("b", count).forEach((el, i) => (el.textContent = parts[i][0]));
+  }
   if (!s?.track) return;
-  roomTick(s, { guest: true, held: station.localPause, who: "la station" });
+  roomTick(s, { guest: true, held: station.localPause, who: s.soiree ? "la salle" : "la station" });
   const closes = $("#station-closes");
   if (closes) {
     const left = Math.max(0, Math.round(s.closes_in - (liveTarget(s) - s.position)));

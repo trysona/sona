@@ -1253,6 +1253,53 @@ class Repository:
         )
         return {r["video_id"] for r in await cursor.fetchall()}
 
+    # -- Clips vidéo (services/clips.py) -------------------------------
+
+    async def clip_get(self, source: str, source_id: str) -> dict | None:
+        cursor = await self._db.conn.execute(
+            """SELECT video_id, title, channel, kind, duration_seconds
+               FROM clip_sources WHERE source=? AND source_id=?""",
+            (source, source_id),
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def clip_set(
+        self, source: str, source_id: str, video_id: str, title: str, channel: str, kind: str,
+        duration_seconds: int | None,
+    ) -> None:
+        """Retient ce clip pour le morceau."""
+        await self._db.conn.execute(
+            """INSERT INTO clip_sources
+                   (source, source_id, video_id, title, channel, kind, duration_seconds, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(source, source_id) DO UPDATE SET
+                   video_id=excluded.video_id, title=excluded.title, channel=excluded.channel, kind=excluded.kind,
+                   duration_seconds=excluded.duration_seconds, updated_at=excluded.updated_at""",
+            (source, source_id, video_id, title, channel, kind, duration_seconds, _now()),
+        )
+        await self._db.conn.commit()
+
+    async def clip_reject(self, source: str, source_id: str, video_id: str) -> None:
+        await self._db.conn.execute(
+            "INSERT OR IGNORE INTO rejected_clips (source, source_id, video_id, rejected_at) VALUES (?, ?, ?, ?)",
+            (source, source_id, video_id, _now()),
+        )
+        await self._db.conn.execute(
+            "DELETE FROM clip_sources WHERE source=? AND source_id=? AND video_id=?", (source, source_id, video_id)
+        )
+        await self._db.conn.commit()
+
+    async def clip_rejected(self, source: str, source_id: str) -> set[str]:
+        cursor = await self._db.conn.execute(
+            "SELECT video_id FROM rejected_clips WHERE source=? AND source_id=?", (source, source_id)
+        )
+        return {r["video_id"] for r in await cursor.fetchall()}
+
+    async def clip_unreject_all(self, source: str, source_id: str) -> None:
+        await self._db.conn.execute("DELETE FROM rejected_clips WHERE source=? AND source_id=?", (source, source_id))
+        await self._db.conn.commit()
+
     # -- Accès (whitelist + invitations) -------------------------------
 
     async def bootstrap_admins(self, user_ids: list[int]) -> None:

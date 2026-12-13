@@ -222,8 +222,9 @@ html.desktop .queue .qd { font-variant-numeric: tabular-nums; }
 html.desktop :is(.np-tabs, .drawer-tabs) { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: 999px; }
 html.desktop :is(.np-tabs, .drawer-tabs)::before {
   content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3);
-  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%));
+  border-radius: 999px; background: #fff; transform: translateX(calc(var(--tab, 0) * 100%)); transition: opacity 0.25s;
 }
+html.desktop :is(.np-tabs, .drawer-tabs)[data-none]::before { opacity: 0; }
 html.desktop :is(.np-tabs, .drawer-tabs) button { border-radius: 999px; background: transparent; box-shadow: none; transition: color 0.25s, scale 0.2s; }
 html.desktop :is(.np-tabs, .drawer-tabs) button:hover:not(.on) { color: #fff; }
 html.desktop :is(.np-tabs, .drawer-tabs) button:active { scale: 0.94; }
@@ -347,7 +348,7 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop .track-grid .mini { padding-block: 10px; padding-inline: 12px; gap: 16px; border-radius: 16px; }
 
   html.desktop .drawer-head { padding: 14px 14px 12px; gap: 8px; }
-  html.desktop .queue { padding-inline: 14px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+  html.desktop .queue { padding-inline: 14px; }
   html.desktop .queue .q-switch { margin: 4px 0 22px; gap: 8px; }
   html.desktop .queue .q-head { margin: 0 0 0 12px; align-items: center; min-height: 36px; }
   /* « À suivre » est déjà écrit sur l'onglet et sur la bascule : le titre, c'est la liste en cours. */

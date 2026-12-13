@@ -272,9 +272,12 @@ function renderPlayHistory(box) {
 const tabAt = {};
 
 function slideTabs(tabs, panel) {
-  if (!tabs || !desktop) return;
+  if (!tabs) return;
   const to = [...tabs.children].findIndex((b) => b.classList.contains("on"));
-  if (to < 0) return;
+  // Aucun onglet choisi (vue « Clip » : son bouton est ailleurs) : la pastille blanche se retire au lieu de
+  // rester sous le premier onglet, dont le texte est blanc.
+  tabs.toggleAttribute("data-none", to < 0);
+  if (!desktop || to < 0) return;
   const from = tabAt[tabs.className] ?? to;
   tabAt[tabs.className] = to;
   tabs.style.setProperty("--tab", to);

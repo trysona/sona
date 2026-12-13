@@ -952,7 +952,8 @@ final class PlayerManager: ObservableObject {
             return
         }
         // Station publique : choisir un titre à soi, c'est la quitter.
-        if StationManager.shared.isOn { Task { await StationManager.shared.leave(stop: false) } }
+        // Dans une salle sans titre (soirée pas commencée ou terminée), on reste.
+        if StationManager.shared.state?.track != nil { Task { await StationManager.shared.leave(stop: false) } }
         endStation()
         resetQueueState(name: name)
         start(track, context: playbackContext)

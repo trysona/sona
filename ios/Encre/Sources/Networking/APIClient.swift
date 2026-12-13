@@ -640,6 +640,18 @@ final class APIClient {
         try await send(try request("/party/active"))
     }
 
+    func partyInvites() async throws -> [PartyInvite] {
+        try await send(try request("/party/invites"))
+    }
+
+    func inviteFriend(code: String, accountId: Int) async throws {
+        try await sendNoContent(try request("/party/\(code)/invite-friend", method: "POST", bodyData: try encode(["account_id": accountId])))
+    }
+
+    func declineInvite(code: String) async throws {
+        try await sendNoContent(try request("/party/\(code)/decline", method: "POST"))
+    }
+
     func partyState(code: String) async throws -> PartyState {
         try await send(try request("/party/\(code)"))
     }
@@ -698,6 +710,16 @@ final class APIClient {
     /// `action` : vote, skip, react ou chat.
     func stationAction(code: String, _ action: String, body: [String: String] = [:]) async throws -> StationState {
         try await send(try request("/stations/\(code)/\(action)", method: "POST", bodyData: try encode(body)))
+    }
+
+    func soirees() async throws -> [Soiree] {
+        try await send(try request("/soirees"))
+    }
+
+    /// Note de 1 à 5 ; 0 la retire.
+    func stationRate(code: String, key: String, score: Int) async throws -> StationState {
+        struct Body: Encodable { let key: String; let score: Int }
+        return try await send(try request("/stations/\(code)/rate", method: "POST", bodyData: try encode(Body(key: key, score: score))))
     }
 
     func stationCatalog(code: String) async throws -> [StationChoice] {

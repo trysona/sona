@@ -407,6 +407,163 @@ L'installateur `.exe` est fabriqué par GitHub Actions (workflow
 Détails, sécurité de la télécommande et développement :
 [desktop/README.md](../desktop/README.md) et [desktop-rs/README.md](../desktop-rs/README.md).
 
+### Clips (lecteur plein écran)
+
+Le lecteur web (navigateur, appli installée, app Windows) lit le **clip officiel** du titre en cours : bouton
+« Clip » en haut à droite (sur téléphone, dans la barre du bas), touche `K`, ou « Voir le clip » dans le menu ⋯ du
+titre. L'image peut aller jusqu'à la 4K. Le lecteur garde le son du clip pour les dialogues et les introductions,
+puis utilise le morceau de Sona sur les passages reconnus. « Quitter le clip » (`K` à nouveau) reprend le morceau
+à la position correspondante.
+
+Le choix est gardé : les titres suivants démarrent directement sur leur clip quand ils en ont un (le titre d'après est
+cherché à l'avance), et se lisent normalement sinon. Rien n'est cherché ni chargé tant qu'on n'a pas choisi le clip, ni
+dans un onglet caché ou un lecteur fermé. Aller voir les paroles ou la file ne coupe pas le clip.
+
+Côté navigateur, le son du clip est lu par le même `<audio>` que d'habitude, donc barre de progression, file d'attente,
+titre suivant, égaliseur et écoutes comptées fonctionnent comme avant. L'image est une `<video>` muette asservie à
+l'horloge de l'audio (les deux viennent du même clip) : saut quand elle s'écarte de plus de 0,35 s, rattrapage de
+vitesse (±12 % au plus) sinon, pause avec l'audio. Si l'image ne charge pas, le son continue ; si c'est le son qui ne
+charge pas, le morceau reprend. Le clip ne se lance que sur l'appareil qui joue (pas en télécommande ni en écoute en groupe).
+
+**Image qui tarde ou qui se fige.** L'appli surveille l'image : si le son du clip joue depuis 7 s sans que l'image soit
+arrivée, elle la redemande ; si l'image s'arrête alors que le son avance (plus d'avancée pendant 2,5 s), elle saute à la
+position du son, puis redemande la vidéo si ça ne suffit pas. Au bout de 5 redemandes elle abandonne l'image (le son
+continue, avec un message). Plus besoin de passer au titre suivant et de revenir.
+
+**Passer du clip au morceau (et inversement)** garde l'endroit où on en est, au décalage du clip près (celui des paroles,
+voir plus bas) ; si on arrive dans les 3 dernières secondes de l'autre version, elle repart du début. Le **volume** reste
+réglable devant le clip (ordinateur : sous les commandes ; téléphone : sa rangée habituelle).
+
+**Le son de Sona dans le clip.** Pendant un clip, le son est celui de YouTube là où le clip a autre chose que le morceau (intro
+parlée, sketch, fin) et celui de Sona là où c'est le morceau. Quand tu regardes un clip, le serveur télécharge le son du clip et le
+morceau, les compare par empreinte (chromaprint, comme pour vérifier les sources), retrouve où le morceau commence dans le clip et
+fabrique **un seul fichier son de la durée du clip**, qui passe de l'un à l'autre en fondu de 0,15 s
+(`GET /stream/{source}/{id}/clip-mix`, gardé dans `clips_cache_dir`, une fois par clip et par qualité d'écoute).
+Le mélange en **FLAC** évite une nouvelle compression avec perte. Il conserve la fréquence du morceau quand elle est connue
+et jusqu'à 24 bits en stéréo. Les routes `clip`, `clip-audio` et `clip-mix` reçoivent la qualité audio dans `q`
+(`best` par défaut, `standard` ou `lossless`). Les mélanges issus de la bibliothèque locale restent réservés aux administrateurs.
+La préparation prend quelques dizaines de secondes.
+Le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
+`mix: "pending"`, `"ready"` ou `"none"` quand le morceau ne se retrouve pas dans le clip). Les paroles se calent toutes seules sur
+l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. « Infos sur le clip » dit où en est le mélange (actif, avec la part du clip en son de Sona, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. La ligne « En ce moment » dit ce qu'on entend (Sona, ou YouTube hors du morceau). Un mélange déjà fabriqué est annoncé dès la fiche du clip : il joue dès la première seconde. Des bruitages posés sur la musique du clip n'interrompent pas le son de Sona (ils sont perdus pendant ce temps : jusqu'à 30 s d'écart sont comblés). Limites : un seul décalage par clip (un sketch
+au milieu qui décale la suite n'est repris que sur le plus long passage), précision d'environ un dixième de seconde, pas d'égalisation
+du volume entre les deux sons.
+
+**Ce n'est pas le bon clip ?** Le propriétaire peut coller le lien de la bonne vidéo YouTube (menu « ⋯ » du lecteur :
+« Choisir un autre clip (lien YouTube) », ou « Choisir le clip » quand il n'y en avait aucun). `POST
+/tracks/{source}/{id}/clip/url` `{"url": …}` (propriétaire seulement) accepte watch, youtu.be, shorts, embed, live,
+music.youtube.com ou l'identifiant seul, lit son titre chez YouTube (avec les cookies du serveur ; s'il n'y arrive pas, le lien est gardé avec un titre générique et c'est la lecture qui dira s'il ne passe pas), et la retient à la place du clip trouvé (gardée en base,
+plus de recherche pour ce titre).
+
+**Fichiers de la personne.** Les envois, les exclus (« Prohibé »…), les CD et la musique locale n'ont pas de clip (voulu).
+
+Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
+
+- `GET /tracks/{source}/{id}/clip?h=1080` renvoie le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
+  Dès qu'un
+  clip est connu, le serveur **prépare l'image et le son en tâche de fond** à la hauteur `h` (extraction `yt-dlp`, ou
+  téléchargement quand le relais direct est en échec) : quand l'app demande l'image, elle est prête. La
+  première fois, il est cherché sur YouTube Music (type « clip officiel », ou chaîne de l'artiste), jamais un live, un
+  remix, une reprise, une vidéo de paroles ni une copie de fan. Un clip plus court que l'album est accepté jusqu'à la
+  moitié du morceau (le clip est souvent monté sur la version single). « Aucun clip » est une réponse normale (retentée au
+  bout de 6 h) ; une recherche qui échoue (réseau, YouTube) ne l'est pas : retentée au bout d'une minute. Dans les deux
+  cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯). Si un clip est trouvé mais que son son ne vient pas, le menu devient « Clip illisible : pourquoi ? » et donne le code HTTP et le message du serveur.
+  Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
+- `GET /stream/{source}/{id}/clip.mp4?h=1080` relaie l'image avec prise en charge de `Range` et du jeton dans l'adresse.
+  `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut). Jusqu'à 1080p, Sona privilégie le H.264 en MP4.
+  À 1440p et 2160p, Sona choisit la plus haute résolution disponible sous le plafond demandé, avec une préférence pour le VP9
+  à résolution égale. Si le navigateur refuse de décoder la piste, il réessaie en 1080p. Le menu « Qualité de l'image »
+  affiche aussi les dimensions reçues. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
+  lit le VP9, 1080p sur téléphone) et 480 si la personne a activé l'économiseur de données du navigateur.
+- `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
+  `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
+  extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
+- **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
+  alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
+  lui-même, avec le même plafond de résolution qu'en direct, **jusqu'à 2160p**. Le serveur conserve chaque résolution
+  séparément dans `data/clips/` (`CLIPS_CACHE_DIR`), puis la sert depuis le disque avec `Range`. Le son (quelques Mo) arrive
+  en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
+  pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).
+- Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
+  (environ 15 à 30 Mo par minute en 1080p). Même cascade de clients `yt-dlp` et mêmes cookies que l'audio ; une seule
+  extraction à la fois.
+- `POST /tracks/{source}/{id}/clip/wrong` (propriétaire) : « Mauvais clip ? ». Ce clip n'est plus jamais proposé pour
+  ce titre (`rejected_clips`), un autre est cherché.
+
+Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule interface), les titres des fichiers
+envoyés, de la musique locale et des exclus (aucun clip à retrouver), ni le 4K (YouTube ne le sert pas en H.264). Le
+serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
+
+### Lecteur plein écran : immersion et raccourcis
+
+Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`, comme `clips.js`).
+
+- **Mode immersif** : touche `H`, bouton « œil barré » en haut à droite, ou double clic sur l'image. Tout s'efface en fondu
+  (barre du haut, onglets, titre, barre de lecture, boutons, curseur de la souris et boutons de la fenêtre de l'app Windows) :
+  il ne reste que le clip, ou les paroles. Il se cache tout de suite quand on l'allume, puis revient au moindre mouvement de
+  souris (plus de 4 px), à un appui sur une touche ou à un toucher, et se recache après 3 s de lecture. **Jamais en pause**.
+  Sur ordinateur il passe aussi la page en plein écran (API Fullscreen) ; sans cette API (iPhone) seule l'interface se
+  cache. `Échap` sort d'abord de l'immersion, puis ferme le lecteur ; sortir du plein écran avec `Échap` sort aussi de l'immersion.
+- **Titre qui s'annonce** : quand le morceau change pendant que tout est caché, son titre et sa pochette s'affichent quelques
+  secondes en bas à gauche (en haut sur téléphone), sans ramener l'interface.
+- **Mode cinéma** (réglage du style immersif, app Windows) : dans les styles immersifs et devant un clip, les commandes
+  s'effacent après 4 s sans mouvement. C'est la même mécanique, sans le plein écran.
+- **Format de l'image du clip** : bouton « format » en haut à droite ou touche `Z` ; *Auto* (défaut), *Adapter*, *Remplir*,
+  *Étirer*, gardé d'une fois sur l'autre (`sona.clipFit`). En *Auto*, l'image remplit l'écran sauf si sa forme s'en écarte de
+  plus de 30 % (clip vertical, ultra-large, 4:3) : on la voit alors entière. Les bandes ne sont pas noires : elles
+  prennent les couleurs de l'image (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+  Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
+- **Ambiance** : deux choses. Le halo flou qui remplit les bandes (image « Adapter ») suit **chaque image de la vidéo**
+  (30 par seconde au plus ; une miniature de 64 × 36 est dessinée, aucun pixel n'est lu). La force du voile derrière les
+  textes, plus marqué sur une scène claire que sur une scène sombre, est mesurée 4 fois par seconde sur 32 × 18 pixels.
+  Coupée quand l'onglet est caché, en pause, sur téléphone, avec l'économiseur de données ou une batterie sous 20 % non
+  branchée ; coupée à la main avec `sona.ambient = "0"` (le réglage « Lecteur » viendra). L'image est lue en CORS pour que le
+  navigateur laisse lire ses couleurs ; si le serveur ne répondait pas en CORS, elle se lit sans et l'ambiance s'éteint.
+  Rien ne quitte l'appareil. La couleur d'accent des commandes reste blanche : lisibilité d'abord.
+- **Image dans l'image** : bouton ou touche `I` (ordinateur, navigateurs qui savent le faire ; masqué sinon). La vidéo (muette)
+  flotte au-dessus des autres fenêtres, le son reste celui de l'appli et ses commandes (lecture, suivant, précédent, saut) sont
+  celles de `mediaSession`. Le lecteur peut être fermé : la fenêtre continue, et change de clip avec le titre ; elle se ferme
+  quand le titre n'a plus de clip. Chrome la propose aussi tout seul quand on quitte l'onglet (action `enterpictureinpicture`).
+  Pas sur téléphone (la disposition y est refaite à chaque rendu, ce qui retirerait la vidéo de la page).
+- **Gestes sur le clip (téléphone)** : un toucher masque l'interface (immersif), un second la ramène ; un double toucher à gauche
+  / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
+  le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
+  (et iOS ne laisse pas la page régler le volume).
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (le maximum : jusqu'à la 4K sur ordinateur, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
+  Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
+- **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
+- **Réglages › Lecture › Lecteur plein écran** : clip d'office, paroles sur le clip, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »
+  (tout reste sur l'appareil ; les décalages par titre ne sont pas touchés).
+- **Raccourcis** (`?` pour les voir, rangés par famille) : `Espace` lecture/pause, `←`/`→` ±10 s, `N`/`P` titre suivant/précédent,
+  `↑`/`↓` volume (lecteur ouvert, 5 % par appui, 10 % avec Maj), `M` muet (le volume d'avant revient, le réglage gardé
+  n'est pas écrasé), `L` paroles, `C` crédits, `Q` à suivre, `K` clip, `T` paroles du clip (à côté de l'image → une ligne → masquées), `H` immersif, `F` plein écran.
+  `C` reste réservé aux crédits : le clip a `K`.
+
+### Paroles : sous-titres du clip, romanisation, traduction, extrait à partager
+
+Le bouton « ⋯ » du panneau « Paroles » (et l'entrée « Paroles du clip » du menu « ⋯ » du lecteur) ouvre la feuille **Paroles** :
+
+- **Paroles pendant le clip** : trois façons, au choix (touche `T`, bouton « paroles du clip », feuille Paroles, Réglages). Par défaut
+  sur ordinateur, **les vraies paroles** : la colonne de l'onglet « Paroles » (ligne chantée remplie mot à mot, lignes qui défilent,
+  toucher une ligne y emmène le clip, romanisation / traduction) passe par-dessus le clip, à droite, sur un dégradé sombre ; les
+  commandes restent à gauche. Sur téléphone (pas la place), ou au choix, **une seule ligne** en sous-titre, remontée au-dessus
+  des commandes et redescendue quand l'interface se cache. Ou **masquées** (`sona.clipLyr` = `panel` par défaut, `subs`, `off`). Le son du clip n'a pas la chronologie du titre
+  (intro, version différente) : un **décalage propre au clip**, par pas de 0,5 s, est gardé par titre (`sona.clipLyrOffset.<titre>`) et ne touche
+  pas au décalage de l'onglet « Paroles ». Une ligne ne reste pas plus de 9 s à l'écran (passage instrumental). Ni lecture ni calcul
+  quand le clip ne joue pas ou que l'onglet est caché.
+- **Romanisation** (hangul, cyrillique, kana sans kanji) : calculée sur l'appareil. Approximative (pas d'assimilation entre syllabes en coréen) ;
+  une ligne avec des kanji n'est pas romanisée plutôt que fausse. Proposée seulement si 40 % des lignes s'y prêtent.
+- **Traduction** : par le traducteur intégré du navigateur (API `Translator` + `LanguageDetector`, Chrome / Edge récents), donc sur l'appareil :
+  les paroles ne sont envoyées à aucun service. Masquée ailleurs. La langue cible est celle du navigateur ; le modèle peut se télécharger la première fois.
+  Le choix (`sona.lyrAlt`) vaut pour le panneau et les sous-titres, où la seconde ligne s'affiche sous la première.
+- **Carte d'un extrait** : jusqu'à 6 lignes au choix, image 1080 × 1350 dessinée sur l'appareil (pochette, titre, artiste, signature),
+  partagée par le menu de partage du système, sinon enregistrée. Sans accès à la pochette (CORS), la carte est faite sans elle.
+- **Chercher avec un autre titre** : quand aucune parole n'est trouvée, on peut relancer la recherche avec un titre ou un artiste
+  réécrit ; le résultat est gardé sur l'appareil.
+
+Le serveur n'a pas changé : l'analyse des LRC (`tests/test_lrc_formats.py`) couvre minutes sans zéro, fractions à 3 chiffres ou avec `:`,
+fins de ligne Windows, BOM, métadonnées, lignes vides et `[offset:]`.
+
 ## API (backend pour une app iPhone)
 
 En plus du bot Telegram, Sona expose une API HTTP privée qui réutilise les

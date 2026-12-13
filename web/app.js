@@ -321,6 +321,8 @@ const icons = {
   warning: il("M12 3 2 20h20zM12 10v4M12 17h.01"),
   ban: il("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.9 4.9l14.2 14.2"),
   expand: il("M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"),
+  captions: il("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 11h3M13 11h4M7 15h5M15 15h2"),
+  eyeOff: il("M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22"),
   up: il("M6 15l6-6 6 6"),
   play: ic("M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.2-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"),
   pause: ic("M7 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H7c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm6.8 0H17c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z"),
@@ -390,6 +392,16 @@ const icons = {
 const bars = () => `<span class="bars ${audio.paused ? "paused" : ""}"><i></i><i></i><i></i><i></i></span>`;
 
 // ── Connexion ──────────────────────────────────────────────────────────────
+
+/** Onglet de navigateur sur le site : on n'y écoute plus rien. Restent le compte et le jumelage d'une TV, dont les applis
+    ont besoin. L'application ajoutée à l'écran d'accueil et le développement local ne sont pas concernés. */
+const webOnly = !(standalone || desktop || ["localhost", "127.0.0.1"].includes(location.hostname));
+function viewAppOnly(parts) {
+  const code = parts[0] === "party" && /^[A-Za-z]{3,5}$/.test(parts[1] || "") ? parts[1].toUpperCase() : "";
+  return page(`<div class="app-only"><h1>Sona s'écoute dans l'application</h1>
+    <p>${code ? `Ouvre Sona, va dans Sessions et entre le code <b>${esc(code)}</b>.` : "Sur Windows, Android, iPhone et iPad."}</p>
+    <p><a class="btn" href="presentation#installer">Télécharger Sona</a> <a class="btn ghost" href="#/settings/account">Mon compte</a></p></div>`);
+}
 
 /** Sona ne s'utilise plus dans un onglet : il faut l'installer (app Windows, ou ajout à l'écran d'accueil).
     Passent quand même : l'app installée et l'app Windows, le développement local, et les liens techniques
@@ -531,6 +543,7 @@ async function startApp() {
     document.body.style.overflow = "";
     renderShell();
     bindDrawer();
+    if (webOnly) return startWebOnly(acc);
     restoreResume();
     startConnect();
     loadSidebar();
@@ -553,6 +566,23 @@ async function startApp() {
   } finally { startApp.running = false; }
 }
 
+/** Dans le navigateur : seulement ce qui touche au compte. Ni lecteur, ni appareil Connect, ni session. */
+function startWebOnly(acc) {
+  document.documentElement.classList.add("web-only");
+  SonaSettings.enforce(acc.profile);
+  SonaSocial.redeemPendingInvite();
+  adoptOldAccount(acc);
+  const lfm = store.get("sona.lastfmToken");
+  if (lfm) { store.set("sona.lastfmToken", null); SonaSettings.finishLastfm(lfm); }
+  const linkCode = store.get("sona.linkCode");
+  const joinCode = store.get("sona.joinParty");
+  store.set("sona.linkCode", null);
+  store.set("sona.joinParty", null);
+  if (linkCode) location.hash = `#/link/${encodeURIComponent(linkCode)}`;
+  else if (joinCode) location.hash = `#/party/${joinCode}`;
+  else route();
+}
+
 /** Déconnexion locale : le jeton est déjà invalide ou supprimé. */
 function signOutLocal(silent) {
   token = null;
@@ -568,7 +598,9 @@ function signOutLocal(silent) {
   Object.assign(state.connect, { devices: [], session: null, active: null, control: null });
   store.set("sona.control", null);
   audio.removeAttribute("src");
-  desk.publicUrl = null;
+  clearTimeout(desk.timer);
+  Object.assign(desk, { publicUrl: null, queue: null, lines: null, words: null, last: "" });
+  if (desktop) desktop.report({ track: null });
   if (!silent) toast("Déconnecté");
   landing();
 }
@@ -924,7 +956,7 @@ async function route() {
     ...(desktop ? { iphone: viewIphone } : {}),
     ...(desktop?.cd ? { cd: viewCd } : {}),
   };
-  const view = views[parts[0]] || viewHome;
+  const view = webOnly && !["link", "settings"].includes(parts[0]) ? () => viewAppOnly(parts) : views[parts[0]] || viewHome;
   const token_ = (route.seq = (route.seq || 0) + 1);
   // Thème GTA VI : la fiche d'artiste est reconnue tout de suite (son identifiant est dans l'adresse),
   // un album seulement une fois chargé (ses pages disent `gta.pending`).
@@ -1555,7 +1587,7 @@ function switchVersion(t, id) {
   if (!current || !sameTrack(current, t)) return toast("Qualité mémorisée pour ce titre");
   const at = audio.currentTime;
   const wasPlaying = !audio.paused;
-  audio.src = streamUrl(t);
+  audio.src = playUrl(t);
   audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; if (wasPlaying) audio.play().catch(() => {}); }, { once: true });
   toast("Qualité changée");
 }
@@ -2769,7 +2801,7 @@ function playList(tracks, index, name, { keepStation = false } = {}) {
   // Invité d'une écoute ensemble : un titre touché se propose à la session
   // (ou on quitte la session pour l'écouter seul).
   // Station publique : choisir un titre à soi, c'est la quitter.
-  if (station.state) stationLeave();
+  if (station.state?.track) stationLeave();
   if (partyGuest()) {
     const t = queue[index] || queue[0];
     return actionSheet(t.title, [
@@ -2832,7 +2864,7 @@ async function personalMix(seed, size = 24) {
 /** Radio (station Deezer, radio DJ, radio d'artiste…) : la file se recharge
     d'elle-même quand elle se vide. */
 async function playStation(name, loader) {
-  if (station.state) stationLeave();
+  if (station.state?.track) stationLeave();
   if (partyGuest()) return toast("Tu es dans une écoute ensemble : c'est l'hôte qui choisit la musique");
   const tracks = await loader();
   if (!tracks?.length) throw new Error("Rien à jouer pour cette radio.");
@@ -2907,6 +2939,8 @@ const exclVersion = new Map();
 const streamUrl = (t) => t.local_url || `${BASE}/stream/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}?token=${encodeURIComponent(token)}`
   + `&quality=${encodeURIComponent(state.settings?.quality || "best")}`
   + (t.exclusive && exclVersion.has(t.source_id) ? `&version=${encodeURIComponent(exclVersion.get(t.source_id))}` : "");
+/** Ce que lit <audio> pour ce titre : le son de son clip si la personne l'a choisi, sinon le morceau. (Les téléchargements, eux, gardent `streamUrl`.) */
+const playUrl = (t) => npClip.sound(t) || streamUrl(t);
 const OFFLINE_CACHE = "sona-offline-v1";
 const offline = {
   supported: "caches" in window,
@@ -2996,6 +3030,7 @@ function playAt(index, { position = 0 } = {}) {
   const t = state.queue[index];
   if (!t) { audio.pause(); return; }
   state.index = index;
+  npClip.prepare(t);
   audioRetry.count = 0;
   audioRetry.pausedAt = 0;
   Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, lyrics: null, lastLyric: -1, startedAt: new Date().toISOString() });
@@ -3006,7 +3041,7 @@ function playAt(index, { position = 0 } = {}) {
     const seek = () => { audio.currentTime = position; audio.removeEventListener("loadedmetadata", seek); };
     audio.addEventListener("loadedmetadata", seek);
   };
-  if (offlineHas(t)) {
+  if (offlineHas(t) && !npClip.sound(t)) {
     // Titre téléchargé : lu depuis le stockage de l'appareil, sans réseau. Le
     // silence tient la place le temps de le relire (quelques millisecondes).
     audio.src = SILENCE;
@@ -3017,7 +3052,7 @@ function playAt(index, { position = 0 } = {}) {
       audio.play().catch(() => {});
     });
   } else {
-    audio.src = streamUrl(t);
+    audio.src = playUrl(t);
     seekTo();
   }
   remotePlay();
@@ -3086,7 +3121,7 @@ function reloadAudio(position, play) {
   const t = state.queue[state.index];
   if (!t || !audio.src || isSilence() || audio.src.startsWith("blob:")) return false;
   audio.addEventListener("loadedmetadata", () => { if (position > 1) audio.currentTime = position; }, { once: true });
-  audio.src = streamUrl(t);
+  audio.src = playUrl(t);
   if (play) audio.play().catch(() => {});
   return true;
 }
@@ -3290,7 +3325,7 @@ function renderMini() {
   mp.innerHTML = `<div class="mp-inner" data-mp="open" style="--mp-cover:url('${esc(big(t.cover_url, 120))}')">
     <img ${art(t, 120)} alt="">
     <div class="mp-meta"><div class="t">${esc(t.title)}</div>
-      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : station.state ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
+      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : station.state?.track ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
     <button class="mp-btn" data-mp="toggle" aria-label="Lecture/Pause">${paused ? icons.play : icons.pause}</button>
     <button class="mp-btn" data-mp="next" aria-label="Suivant">${icons.next}</button>
     <div class="mp-progress"><div class="fill" id="mp-fill"></div></div></div>`;
@@ -3352,6 +3387,8 @@ const drawerMode = () => !!desktop && !isMobile();
 /** Où s'affichent paroles et file : le lecteur plein écran, sinon le tiroir. */
 const panelBox = () => (state.npOpen ? $("#np-right") : state.drawer ? $("#drawer-body") : null);
 const panelTab = () => (state.npOpen ? state.npTab : state.drawer || null);
+/** Les paroles sont à l'écran : dans leur onglet, ou par-dessus le clip (ordinateur, voir npSubs.panel). */
+const lyricsShown = () => panelTab() === "lyrics" || (state.npOpen && state.npTab === "clip" && npSubs.panel());
 
 function toggleDrawer(tab) {
   state.drawer = !tab || state.drawer === tab ? null : tab;
@@ -3402,6 +3439,9 @@ function openNowPlaying(tab, toggleIfSame) {
 
 function closeNowPlaying() {
   state.npOpen = false;
+  npCinema.off();
+  npClip.closed();
+  npSubs.sync();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
@@ -3751,7 +3791,7 @@ const livingBg = (() => {
   }
 
   const live = () => main && canvas?.isConnected && SHADERS[shown] && palette;
-  const running = () => live() && state.npOpen && !document.hidden && !reduce.matches
+  const running = () => live() && state.npOpen && !document.hidden && !reduce.matches && !npClip.coversBackground()
     && (!audio.paused || performance.now() - fadeStart < 1300 || performance.now() < kickUntil);
   function frame(now) {
     raf = 0;
@@ -3820,7 +3860,7 @@ const livingBg = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   addEventListener("resize", refresh);
   reduce.addEventListener?.("change", kick);
-  return { sync, extract, preview };
+  return { sync, extract, preview, refresh };
 })();
 
 // ── Styles immersifs : réservés à l'app Sona pour Windows ───────────────────
@@ -3852,7 +3892,8 @@ const NP_SHADERS = [
   ["none", "Aucun", "La pochette floue, sans animation."],
 ];
 const npStyle = () => {
-  if (!desktop) return "classic";
+  // Un clip prend tout l'écran : pas de disposition immersive par-dessus.
+  if (!desktop || npClip.layout()) return "classic";
   const saved = store.get("sona.npStyle");
   return NP_STYLES.some(([k]) => k === saved) ? saved : "classic";
 };
@@ -3995,26 +4036,6 @@ const npAmbient = (() => {
   return { sync: paint };
 })();
 
-/** Mode cinéma : quelques secondes sans bouger la souris et les commandes
- * s'effacent (le curseur aussi) ; le moindre mouvement les ramène. Seulement
- * dans les styles immersifs, et seulement pendant la lecture. */
-const npCinema = (() => {
-  const IDLE_MS = 4000;
-  let timer = 0;
-  const arm = () => {
-    clearTimeout(timer);
-    const np = $("#np");
-    if (!np) return;
-    np.classList.remove("np-idle");
-    if (!state.npOpen || npStyle() === "classic" || audio.paused || !npCinemaOn()) return;
-    timer = setTimeout(() => { if (state.npOpen && !audio.paused && !$(".sheet-wrap, .devices-pop")) np.classList.add("np-idle"); }, IDLE_MS);
-  };
-  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, arm, { passive: true }));
-  audio.addEventListener("play", arm);
-  audio.addEventListener("pause", arm);
-  return { sync: arm };
-})();
-
 /** Spectre du son (style « Spectrum Deck ») : des barres dessinées d'après l'analyseur audio. */
 const npSpectrum = (() => {
   const bins = new Uint8Array(256);
@@ -4069,7 +4090,9 @@ function renderNowPlaying() {
   livingBg.sync();
   npSpectrum.sync();
   npCinema.sync();
+  npSubs.sync();
   npAmbient.sync();
+  npClip.sync();
 }
 
 function renderNowPlayingView() {
@@ -4084,7 +4107,7 @@ function renderNowPlayingView() {
   np.classList.remove("mobile");
   const style = npStyle();
   for (const [key] of NP_STYLES) np.classList.toggle(`np-s-${key}`, key === style);
-  np.innerHTML = `
+  setNpHtml(np, `
     <div class="np-bg"><img ${art(t, 300)} alt=""></div>
     <canvas class="np-spectrum" aria-hidden="true"></canvas>
     ${style === "flow" ? npFlowHtml() : ""}
@@ -4092,7 +4115,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn" data-np="fullscreen" title="Plein écran (F)">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="subs" title="Paroles du clip (T)" aria-label="Paroles du clip" aria-pressed="true" hidden>${icons.captions}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4114,13 +4137,13 @@ function renderNowPlayingView() {
         </div>
       </div>
       <div class="np-right" id="np-right"></div>
-    </div>`;
+    </div>`);
   bindNowPlaying(np, t);
   bindNpVolume(np);
   slideTabs($(".np-tabs", np), $("#np-right"));
   // Lecteur plein écran fermé : sa colonne de droite n'est pas affichée, et
   // panelBox() viserait alors le tiroir (qui a son propre onglet).
-  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else renderLyrics(); }
+  if (state.npOpen) { if (state.npTab === "queue") renderQueue(); else if (state.npTab === "credits") renderCredits(); else if (state.npTab !== "clip" || npSubs.panel()) renderLyrics(); }
   renderSing();
   renderMoments();
   updateProgress();
@@ -4164,6 +4187,7 @@ function renderNowPlayingMobile(np, t) {
         <button class="tbtn ${sing.on || singOpen ? "on" : ""}" data-np="sing-panel" aria-label="Karaoké">${icons.mic}</button>
         <button class="tbtn ${otherDevices().length || cast.screen ? "on" : ""}" data-np="devices" aria-label="Appareils">${icons.devices}</button>
         <button class="tbtn ${view === "queue" ? "on" : ""}" data-np="queue" aria-label="À suivre">${icons.queue}</button>
+        <button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" aria-label="Clip" hidden>${npClip.icon()}</button>
       </div>
     </div>`;
   bindNowPlaying(np, t);
@@ -4185,6 +4209,11 @@ function bindNowPlaying(np, t) {
     if (act === "devices") { e.stopPropagation(); toggleDevices(); }
     if (act === "style") { e.stopPropagation(); npStyleSheet(); }
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
+    if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
+    if (act === "fit") { e.stopPropagation(); npClip.cycleFit(); }
+    if (act === "subs") { e.stopPropagation(); npSubs.toggle(); }
+    if (act === "pip") { e.stopPropagation(); npClip.togglePip(); }
+    if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
       state.npTab = mobile && state.npTab === act ? "art" : act;
       renderNowPlaying(); renderTopbar();
@@ -4555,7 +4584,8 @@ function applyLyrics(lyrics) {
     approximate: !!lyrics?.approximate,
   };
   state.lastLyric = -1;
-  if (panelTab() === "lyrics") renderLyrics();
+  if (lyricsShown()) renderLyrics();
+  npSubs.sync();
 }
 
 // ── Crédits et artistes en featuring ─────────────────────────────────────
@@ -4656,22 +4686,26 @@ function setLyricsOffset(t, value) {
   const v = Math.round(Math.max(-10, Math.min(10, value)) * 10) / 10;
   store.set(`sona.lyrOffset.${trackKey(t)}`, v ? String(v) : null);
 }
+const shownOffset = (t) => (npSubs.panel() ? npSubs.offset(t) : lyricsOffset(t));
 const offsetLabel = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1).replace(".", ",")} s`;
 
 function renderLyrics() {
   const box = panelBox();
-  // Seulement dans l'onglet « Paroles » : jamais par-dessus les crédits ou la file.
-  if (!box || panelTab() !== "lyrics") return;
+  // Seulement dans l'onglet « Paroles » (ou par-dessus le clip) : jamais par-dessus les crédits ou la file.
+  if (!box || !lyricsShown()) return;
   const ly = state.lyrics;
   if (!ly) { box.innerHTML = `<div class="lyrics"><p class="none">Chargement des paroles…</p></div>`; return; }
   const cur = state.queue[state.index];
   if (!ly.lines.length) {
-    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? `${icons.note} Instrumental` : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p>`}</div>`;
+    box.innerHTML = `<div class="lyrics"><p class="none">${ly.instrumental ? `${icons.note} Instrumental` : "Pas encore de paroles pour ce titre."}</p>${ly.instrumental ? "" : `<p class="lyr-later">Sona les recherche de nouveau d'elle-même, régulièrement.</p><button class="chip" data-lyr-manual>Chercher avec un autre titre…</button>`}</div>`;
+    const manual = $("[data-lyr-manual]", box);
+    if (manual) manual.onclick = () => lyricsManualSheet();
     return;
   }
-  const tools = ly.synced && cur ? `<div class="lyr-tools" title="Paroles décalées ? Avance ou retarde-les">
+  const tools = cur ? `<div class="lyr-tools">${ly.synced ? `<span class="lyr-off" title="Paroles décalées ? Avance ou retarde-les">
       <button data-lyr-off="-0.1" aria-label="Retarder les paroles">−</button>
-      <span class="lyr-val" id="lyr-val">${offsetLabel(lyricsOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></div>` : "";
+      <span class="lyr-val" id="lyr-val">${offsetLabel(shownOffset(cur))}</span><button data-lyr-off="0.1" aria-label="Avancer les paroles">+</button></span>` : ""}
+      <button data-lyr-more title="Traduction, romanisation, partage" aria-label="Affichage des paroles et partage">${icons.more}</button></div>` : "";
   // Ligne en cours remplie mot par mot (un <span> par mot) ; pause
   // instrumentale (ligne vide) : trois points qui s'allument.
   const line = (l, i) => {
@@ -4716,9 +4750,10 @@ function renderLyrics() {
     // restant appuyé.
     $$("[data-lyr-off]", box).forEach((b) => {
       const step = () => {
-        setLyricsOffset(cur, lyricsOffset(cur) + Number(b.dataset.lyrOff));
+        // Par-dessus un clip, c'est le décalage du clip (il a parfois une intro) qui bouge : le titre, lui, ne change pas.
+        if (npSubs.panel()) npSubs.shift(Number(b.dataset.lyrOff)); else setLyricsOffset(cur, lyricsOffset(cur) + Number(b.dataset.lyrOff));
         const val = $("#lyr-val", box);
-        if (val) val.textContent = offsetLabel(lyricsOffset(cur));
+        if (val) val.textContent = offsetLabel(shownOffset(cur));
         syncLyrics(true);
       };
       let timer = 0, repeat = 0;
@@ -4732,6 +4767,8 @@ function renderLyrics() {
       b.onclick = (e) => { if (e.detail === 0) step(); }; // clavier
     });
   }
+  $("[data-lyr-more]", box).onclick = () => lyricsSheet();
+  lyricsAlt.paint(box);
   state.lastLyric = -1;
   syncLyrics(true);
 }
@@ -4770,7 +4807,7 @@ function lyricsClock() {
   if (frozen || Math.abs(raw - s.est - dt * rate) > 0.4) s.est = raw;
   else s.est += dt * rate + (raw - s.est - dt * rate) * 0.25;
   const cur = state.queue[state.index];
-  s.val = s.est + LYRICS_LEAD + lyricsLatency() + (cur ? lyricsOffset(cur) : 0);
+  s.val = s.est + LYRICS_LEAD + lyricsLatency() + (cur ? lyricsOffset(cur) + npSubs.panelOffset(cur) : 0);
   return s.val;
 }
 
@@ -4841,16 +4878,34 @@ function lyricsFollow(box, index, instant) {
   if (el) lyricsScrollTo(box, lyricsScrollTarget(box, el), instant, index);
 }
 
+// Deux recherches par image (ligne active et prochaine ligne à centrer). Les paroles sont
+// remplacées d'un bloc par applyLyrics. Conserver les indices d'origine des lignes horodatées.
+const lyricTimelines = new WeakMap();
 function lyricsActiveIndex(lines, now) {
-  let active = -1;
-  for (let i = 0; i < lines.length; i++) { if (lines[i].time != null && lines[i].time <= now) active = i; else if (lines[i].time > now) break; }
-  return active;
+  let timeline = lyricTimelines.get(lines);
+  if (!timeline) {
+    timeline = [];
+    let at = -Infinity;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].time == null) continue;
+      // Comme le parcours linéaire, ne jamais franchir une ligne encore à venir.
+      at = Math.max(at, lines[i].time);
+      timeline.push({ at, i });
+    }
+    lyricTimelines.set(lines, timeline);
+  }
+  let lo = 0, hi = timeline.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (timeline[mid].at <= now) lo = mid + 1; else hi = mid;
+  }
+  return lo ? timeline[lo - 1].i : -1;
 }
 
 function lyricsFrame() {
   lyricsRaf = 0;
   const ly = state.lyrics;
-  if (panelTab() !== "lyrics" || !ly?.synced || audio.paused) return;
+  if (!lyricsShown() || !ly?.synced || audio.paused) return;
   const box = panelBox()?.querySelector("#lyr");
   if (!box) return;
   lyricsRaf = requestAnimationFrame(lyricsFrame);
@@ -4873,14 +4928,19 @@ function lyricsFrame() {
     line.timed.forEach((w, k) => {
       const s = spans[k];
       if (!s) return;
-      s.style.setProperty("--p", clamp01((now - w.start) / (w.end - w.start)).toFixed(3));
-      if (w.held) {
+      const progress = clamp01((now - w.start) / (w.end - w.start));
+      const changed = s._progress !== progress;
+      if (changed) {
+        s._progress = progress;
+        s.style.setProperty("--p", progress.toFixed(3));
+      }
+      if (w.held && changed) {
         // Les lettres s'allument l'une après l'autre sur toute la note et
         // se soulèvent à tour de rôle, comme une vague portée par la voix.
         // Un seul balayage continu sur tout le mot : la lettre j se remplit
         // pendant que le front passe.
-        const n = s.children.length, P = clamp01((now - w.start) / (w.end - w.start));
-        for (let j = 0; j < n; j++) s.children[j].style.setProperty("--p", clamp01(P * n - j).toFixed(3));
+        const n = s.children.length;
+        for (let j = 0; j < n; j++) s.children[j].style.setProperty("--p", clamp01(progress * n - j).toFixed(3));
       }
       if (reduceLyricsMotion.matches) return;
       // Un mot tenu longtemps grossit et s'illumine (--e), puis retombe en
@@ -4889,7 +4949,11 @@ function lyricsFrame() {
       const rise = clamp01((now - w.start) / Math.min(0.35, dur * 0.6));
       const fall = now > w.end ? clamp01(1 - (now - w.end) / 0.4) : 1;
       const g = rise * rise * (3 - 2 * rise) * fall;
-      s.style.setProperty("--e", (g * clamp01((dur - 0.5) / 0.6)).toFixed(3));
+      const emphasis = g * clamp01((dur - 0.5) / 0.6);
+      if (s._emphasis !== emphasis) {
+        s._emphasis = emphasis;
+        s.style.setProperty("--e", emphasis.toFixed(3));
+      }
     });
   } else if (p?.classList.contains("gap")) {
     const end = nextLyricTime(ly.lines, i) ?? line.time + 4;
@@ -4900,7 +4964,7 @@ function lyricsFrame() {
 // `smooth` : recentrage animé même quand `force` (reprise après un défilement
 // libre de l'utilisateur).
 function syncLyrics(force, smooth) {
-  if (panelTab() !== "lyrics" || !state.lyrics?.synced) return;
+  if (!lyricsShown() || !state.lyrics?.synced) return;
   if (!lyricsRaf && !audio.paused) lyricsRaf = requestAnimationFrame(lyricsFrame);
   const lines = state.lyrics.lines;
   const active = lyricsActiveIndex(lines, lyricsClock());
@@ -4911,7 +4975,8 @@ function syncLyrics(force, smooth) {
   $$("p", box).forEach((p, i) => {
     p.classList.toggle("on", i === active);
     p.classList.toggle("near", Math.abs(i - active) === 1);
-    p.dataset.d = String(Math.min(4, Math.abs(i - Math.max(active, 0))));
+    const distance = String(Math.min(4, Math.abs(i - Math.max(active, 0))));
+    if (p.dataset.d !== distance) p.dataset.d = distance;
   });
   // Pas de recentrage tant que l'utilisateur fait défiler les paroles ; et si le
   // défilement est déjà parti vers cette ligne (anticipation), on ne le relance pas.
@@ -5224,6 +5289,20 @@ function setVolume(level, { save = true } = {}) {
   }
   $$(remoteDevice() ? "#np-vol-pct, #vs-out" : "#vol-pct, #np-vol-pct, #vs-out").forEach((el) => (el.textContent = volLabel(vol.level)));
   $$("[data-vpreset]").forEach((b) => b.classList.toggle("on", Math.abs(presetLevel(b.dataset.vpreset) - vol.level) < 0.005));
+}
+
+/** Muet / son rétabli (touche M) : le volume d'avant revient, sans toucher au réglage gardé. */
+function toggleMute() {
+  if (remoteDevice()) return;
+  if (vol.level > 0) { vol.muteFrom = vol.level; setVolume(0, { save: false }); toast("Muet"); }
+  else { setVolume(vol.muteFrom || 0.75, { save: false }); toast(`Volume · ${volLabel(vol.level)}`); }
+}
+
+/** Flèches haut et bas : 5 % par appui, 10 % avec Maj. */
+function nudgeVolume(direction, wide) {
+  if (remoteDevice()) return;
+  setVolume(vol.level + direction * (wide ? 0.1 : 0.05));
+  toast(`Volume · ${volLabel(vol.level)}`);
 }
 
 const presetLevel = (id) => vol.presets.find((p) => p.id === id)?.level ?? 1;
@@ -6407,7 +6486,8 @@ async function refreshStatus() {
 
 function openSheet(html, { cls = "", onClose } = {}) {
   const wrap = document.createElement("div");
-  wrap.className = `sheet-wrap ${cls}`;
+  // Tous les menus ouverts depuis Sessions partagent le même habillage.
+  wrap.className = `sheet-wrap ${cls}${location.hash.startsWith("#/party") ? " ss" : ""}`;
   wrap.innerHTML = `<div class="sheet-backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab"><span></span></div><div class="sheet-body">${html}</div></div>`;
   document.body.append(wrap);
   requestAnimationFrame(() => wrap.classList.add("open"));
@@ -6615,6 +6695,8 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     "|",
     t.exclusive && t.versions > 1 && { icon: icons.wave, label: "Qualité", sub: exclVersionLabel(t), run: () => exclusiveQualitySheet(t) },
     t.exclusive && t.versions === 1 && t.quality && { icon: icons.wave, label: "Qualité", sub: t.quality },
+    ...(playing ? npClip.menu(t) : []),
+    ...(playing ? npSubs.menu(t) : []),
     playing && isOwner() && t.source !== "upload" && { icon: icons.flag, label: "Mauvaise version ?", sub: "Clip, live, remix… : une autre source est cherchée", run: () => reportWrongVersion(t) },
     isOwner() && { icon: icons.pulse, label: "Diagnostic de lecture", sub: "Ce que le serveur trouve pour ce titre, et pourquoi il l'écarte", run: () => diagnoseTrack(t) },
     "|",
@@ -7201,7 +7283,7 @@ const station = { state: null, gen: 0, localPause: false, timer: null, rendered:
 const PARTY_EMOJIS = ["🔥", "❤️", "😂", "🙌", "💃", "🎉"];
 const partyPilot = () => !!party.state?.is_host && (!party.state.device || party.state.device === deviceId);
 /** Vrai quand ce lecteur suit quelqu'un d'autre : station publique, invité, ou second appareil de l'hôte. */
-const partyGuest = () => !!station.state || (!!party.state && !partyPilot());
+const partyGuest = () => !!station.state?.track || (!!party.state && !partyPilot());
 /** Ce que la session me laisse faire (mêmes règles que le serveur). */
 function partyMay(right) {
   const s = party.state;
@@ -7529,7 +7611,7 @@ function partyFollow() {
 
 /** Invité : pause/lecture chez soi seulement (la session ou la station continue). */
 function partyToggleLocal() {
-  if (station.state) return stationToggle();
+  if (station.state?.track) return stationToggle();
   // Son bloqué par le navigateur (retour après rechargement) : ce toucher le lance, sans mettre en pause.
   if (!party.localPause && audio.paused && !party.state.paused) { unlockAudio(); return livePlay(); }
   party.localPause = !party.localPause;
@@ -7557,7 +7639,7 @@ async function partyPropose(t) {
 function partyIntercept(action) {
   if (!partyGuest()) return false;
   if (action === "toggle") { partyToggleLocal(); return true; }
-  if (station.state) { toast("En direct : on ne passe pas tout seul. Vote pour passer !"); return true; }
+  if (station.state?.track) { toast("En direct : on ne passe pas tout seul. Vote pour passer !"); return true; }
   if (partyMay("change_track")) { partyCommand(action === "prev" ? "previous" : action); return true; }
   toast("C'est l'hôte qui choisit la musique : propose un titre ou vote pour passer");
   return true;
@@ -7882,7 +7964,55 @@ async function viewPlaybackSettings(hub = false) {
   const rows = `${settings ? toggleRow("autoplay", "Lecture automatique", "Quand la file se termine, des titres proches continuent.", settings.autoplay) : `<p class="set-row muted">Réglages du serveur indisponibles. Réessaie dans un instant.</p>`}
     ${settings ? linkRow("data-quality", icons.wave, "Qualité audio", quality) : ""}
     ${soundAvailable ? linkRow("data-sound", icons.wave, "Son", "Égaliseur, volume égalisé, fondu entre les titres") : ""}`;
-  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}`, { hub });
+  setTimeout(bindPlayerSettings);
+  return settingsShell("playback", `<h2 class="page-title">Lecture</h2>${setGroup("", rows)}${playerSettingsHtml()}`, { hub });
+}
+
+// ── Réglages du lecteur plein écran (gardés sur cet appareil) ──────────────
+const PLAYER_KEYS = ["sona.npCinema", "sona.ambient", "sona.clipSubs", "sona.clipLyr", "sona.clipFit", "sona.clipQuality", "sona.clip", "sona.lyrAlt"];
+function playerSettingsHtml() {
+  const chip = (attr, val, label, on) => `<button class="chip${on ? " on" : ""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
+  const fit = npClip.fit(), q = npClip.quality();
+  const row = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><input type="checkbox" data-player="${key}" ${on ? "checked" : ""}><i></i></label>`;
+  return `<h3 class="set-head">Lecteur plein écran</h3><div class="set-group" id="player-settings">
+    ${row("clip", "Clip d'office", "Quand un titre a un clip, il se lance à la place de la pochette.", store.get("sona.clip") === "1")}
+    ${row("subs", "Paroles sur le clip", "Les paroles s'affichent à côté de l'image, mot à mot (une ligne en sous-titre sur téléphone). Touche T pour changer de façon.", npSubs.on())}
+    ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
+    ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
+    <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>En automatique, Sona choisit la meilleure résolution disponible, jusqu'à la 4K sur ordinateur ou 480p en économiseur de données. Le menu du clip indique la résolution reçue.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+  </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
+}
+
+function bindPlayerSettings() {
+  const root = $("#player-settings");
+  if (!root) return;
+  const page = root.parentNode;
+  const mark = () => {
+    $$("[data-player-fit]", page).forEach((b) => { const on = b.dataset.playerFit === npClip.fit(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $$("[data-player-q]", page).forEach((b) => { const on = Number(b.dataset.playerQ) === npClip.quality(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  };
+  const apply = () => { npCinema.sync(); npSubs.refresh(); npClip.sync(); if (state.npOpen) renderNowPlaying(); };
+  $$("[data-player]", root).forEach((input) => (input.onchange = () => {
+    const on = input.checked;
+    const key = input.dataset.player;
+    if (key === "clip") store.set("sona.clip", on ? "1" : null);
+    else if (key === "subs") { store.set("sona.clipSubs", null); store.set("sona.clipLyr", on ? null : "off"); }
+    else if (key === "ambient") store.set("sona.ambient", on ? null : "0");
+    else if (key === "cinema") store.set("sona.npCinema", on ? null : "0");
+    apply();
+  }));
+  page.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-player-fit]"), q = e.target.closest("[data-player-q]");
+    if (f) { store.set("sona.clipFit", f.dataset.playerFit === "auto" ? null : f.dataset.playerFit); npClip.sync(); mark(); }
+    else if (q) { npClip.setQuality(Number(q.dataset.playerQ)); mark(); }
+    else if (e.target.closest("[data-player-reset]")) {
+      PLAYER_KEYS.forEach((k) => store.set(k, null));
+      $$("[data-player]", root).forEach((i) => { const k = i.dataset.player; i.checked = k !== "clip"; });
+      toast("Lecteur réinitialisé");
+      apply(); mark();
+    }
+  });
 }
 
 /** Ajouté à Confidentialité : sosie, ce qui est public, historique de navigation. */
@@ -8031,6 +8161,8 @@ audio.addEventListener("loadedmetadata", renderMoments);
 audio.addEventListener("ended", () => {
   if (isSilence()) return;
   if (sleep.endOfTrack) { setSleep(0); toast("Bonne nuit"); return; }
+  // Fin du dernier titre d'une soirée : on reste sur le verdict, sans enchaîner.
+  if (station.state?.soiree && sameTrack(state.queue[state.index], station.state.soiree.last)) return;
   next(true);
 });
 /** Pourquoi un titre ne se lance pas : on relit la réponse du serveur (une ligne de flux) au lieu d'un message générique. */
@@ -8065,6 +8197,8 @@ audio.addEventListener("error", async () => {
     reloadAudio(at, playing);
     return;
   }
+  // Le son du clip ne vient pas : le morceau lui-même reprend, plutôt que de passer au titre suivant.
+  if (npClip.fallback()) return;
   const reason = await explainPlaybackError(audio.src);
   if (partyGuest()) return toast(`${reason} — ${station.state ? "la station" : "l'hôte"} continue`);
   // Trois titres d'affilée illisibles : le problème n'est pas le titre, on s'arrête au lieu de vider la file.
@@ -8119,7 +8253,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && e.target.matches("button:focus-visible, a:focus-visible, [role=button]:focus-visible, summary:focus-visible")) return;
   if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "Escape" && $(".sheet-wrap")) return;
-  else if (e.key === "Escape" && state.npOpen) closeNowPlaying();
+  else if (e.key === "Escape" && state.npOpen) { if (npCinema.immersive()) npCinema.toggle(false); else closeNowPlaying(); }
   else if (e.key === "ArrowRight" && (e.metaKey || e.ctrlKey)) next();
   else if (e.key === "ArrowLeft" && (e.metaKey || e.ctrlKey)) prev();
   else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 10;
@@ -8130,18 +8264,34 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "v" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpStyle();
   else if (e.key.toLowerCase() === "b" && state.npOpen && desktop && !e.ctrlKey && !e.metaKey) cycleNpShader();
   else if (e.key.toLowerCase() === "f" && state.npOpen && !e.ctrlKey && !e.metaKey) toggleNpFullscreen();
+  else if (e.key.toLowerCase() === "k" && state.npOpen && npClip.has(state.queue[state.index]) && !e.ctrlKey && !e.metaKey) npClip.toggle(isMobile());
+  else if (e.key.toLowerCase() === "z" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.cycleFit();
+  else if (e.key.toLowerCase() === "t" && state.npOpen && npSubs.layout() && npSubs.usable() && !e.ctrlKey && !e.metaKey && !e.altKey) npSubs.toggle();
+  else if (e.key.toLowerCase() === "i" && state.npOpen && npClip.layout() && !e.ctrlKey && !e.metaKey && !e.altKey) npClip.togglePip();
+  else if (e.key.toLowerCase() === "h" && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) npCinema.toggle();
+  else if (e.key.toLowerCase() === "m" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute();
+  else if (e.key.toLowerCase() === "n" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) next();
+  else if (e.key.toLowerCase() === "p" && audio.src && !e.ctrlKey && !e.metaKey && !e.altKey) prev();
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && state.npOpen && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); nudgeVolume(e.key === "ArrowUp" ? 1 : -1, e.shiftKey); }
   else if (e.key === "/") { e.preventDefault(); location.hash = "#/search"; setTimeout(() => $("#q")?.focus(), 150); }
   else if (e.key === "?") keyboardHelpSheet();
 });
 
-/** Aide « ? » : les raccourcis clavier. */
+/** Aide « ? » : les raccourcis clavier, par famille (deux colonnes quand la fenêtre est large). */
 function keyboardHelpSheet() {
   if ($(".sheet-wrap")) return;
-  const rows = [
-    ["Espace", "Lecture / pause"], ["Ctrl + → / ←", "Titre suivant / précédent"], ["→ / ←", "Avancer / reculer de 10 s"],
-    ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["V", "Changer de style immersif (app Windows)"], ["B", "Changer de fond animé (app Windows)"], ["F", "Plein écran du lecteur"], ["/", "Rechercher"], ["Échap", "Fermer le lecteur"], ["?", "Cette aide"],
+  const columns = [
+    [["Lecture", [
+      ["Espace", "Lecture / pause"], ["→ / ←", "Avancer / reculer de 10 s"], ["N / P", "Titre suivant / précédent"], ["Ctrl + → / ←", "Titre suivant / précédent"],
+      ["↑ / ↓", "Volume, lecteur ouvert (Maj : par 10)"], ["M", "Muet"],
+    ]], ["Partout", [["/", "Rechercher"], ["?", "Cette aide"]]]],
+    [["Lecteur plein écran", [
+      ["L", "Paroles"], ["C", "Crédits"], ["Q", "À suivre"], ["K", "Clip du titre (s'il en a un)"], ["Z", "Format de l'image du clip"], ["I", "Image dans l'image (clip)"], ["T", "Sous-titres sur le clip"], ["H", "Mode immersif : tout se cache"],
+      ["F", "Plein écran"], ["V", "Style immersif (app Windows)"], ["B", "Fond animé (app Windows)"], ["Échap", "Quitter l'immersion, puis fermer"],
+    ]]],
   ];
-  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</div>`);
+  const group = ([name, rows]) => `<h3 class="sc-group">${esc(name)}</h3>${rows.map(([k, d]) => `<div class="sc"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}`;
+  openSheet(`<h2 class="sheet-title">Raccourcis clavier</h2><div class="shortcuts">${columns.map((col) => `<div class="sc-col">${col.map(group).join("")}</div>`).join("")}</div>`, { cls: "sc-sheet" });
 }
 
 // ── Sona pour Windows ─────────────────────────────────────────────────────
@@ -8216,7 +8366,6 @@ function desktopSnapshot() {
       position: Math.round(n.position), volume: d.volume ?? null, shuffle: d.shuffle ?? null, repeat: d.repeat ?? null, liked: d.liked ?? null };
   });
   if (!t) return { track: null, volume: vol.level, shuffle: state.shuffle, repeat: state.repeat, devices };
-  const start = Math.max(0, state.index - 15);
   const ly = !remote && sameTrack(t, state.queue[state.index]) ? state.lyrics : null;
   return {
     track: cleanTrack(t),
@@ -8232,17 +8381,26 @@ function desktopSnapshot() {
     queueName: remote ? "" : state.station ? `${state.station.name} · radio` : state.name || "",
     // Boutons du statut Discord : « Écouter avec moi » (page J'écoute) et le titre.
     links: { listen: desk.publicUrl || null, track: trackLink(t) },
-    queue: remote ? [] : state.queue.slice(start, state.index + 40).map((q, k) => ({ i: start + k, title: q.title, artist: q.artist, cover_url: q.cover_url || null })),
+    queue: desktopQueue(remote),
     // Paroles pour la surimpression et la télécommande : mots horodatés
     // ([début, fin, texte]) et décalage réglé pour ce titre.
     lyrics: ly ? {
       synced: ly.synced, instrumental: ly.instrumental, offset: lyricsOffset(t),
-      lines: ly.lines.map((l) => ({
-        time: l.time ?? null, text: l.text || "",
-        words: l.timed?.length ? l.timed.map((w) => [Math.round(w.start * 100) / 100, Math.round(w.end * 100) / 100, w.text]) : undefined,
-      })),
+      lines: ly.lines,
     } : null,
   };
+}
+
+// La file peut être modifiée en place. Vérifier les champs envoyés avant de refaire les 55 fiches.
+function desktopQueue(remote) {
+  const start = Math.max(0, state.index - 15);
+  const end = remote ? start : Math.min(state.queue.length, state.index + 40);
+  const prev = desk.queue;
+  if (prev?.length === end - start && prev.every((p, k) => {
+    const q = state.queue[start + k];
+    return p.i === start + k && p.title === q.title && p.artist === q.artist && p.cover_url === (q.cover_url || null);
+  })) return prev;
+  return state.queue.slice(start, end).map((q, k) => ({ i: start + k, title: q.title, artist: q.artist, cover_url: q.cover_url || null }));
 }
 
 /** Envoie l'état à l'app s'il a changé (ou si la position a sauté). */
@@ -8251,12 +8409,20 @@ function desktopReport(force) {
   clearTimeout(desk.timer);
   desk.timer = setTimeout(() => {
     const snap = desktopSnapshot();
-    const { position = 0, ...rest } = snap;
-    const sig = JSON.stringify(rest);
-    const expected = desk.pos + (snap.paused ? 0 : (Date.now() - desk.at) / 1000);
+    const { position = 0, lyrics, queue, ...rest } = snap;
+    const sig = JSON.stringify([rest, lyrics?.offset, lyrics?.synced, lyrics?.instrumental]);
+    const expected = desk.pos + (!snap.track || snap.paused ? 0 : (Date.now() - desk.at) / 1000);
     updateAmbient(snap.track);
-    if (!force && sig === desk.last && Math.abs(position - expected) < 1.5) return;
-    Object.assign(desk, { last: sig, pos: position, at: Date.now() });
+    if (!force && sig === desk.last && queue === desk.queue && lyrics?.lines === desk.lines && Math.abs(position - expected) < 1.5) return;
+    // Transmettre les mots uniquement lors d'un envoi réel, et ne les convertir qu'une fois par chanson.
+    if (lyrics && desk.lines !== lyrics.lines) {
+      desk.words = lyrics.lines.map((l) => ({
+        time: l.time ?? null, text: l.text || "",
+        words: l.timed?.length ? l.timed.map((w) => [Math.round(w.start * 100) / 100, Math.round(w.end * 100) / 100, w.text]) : undefined,
+      }));
+    }
+    Object.assign(desk, { last: sig, queue, lines: lyrics?.lines, pos: position, at: Date.now() });
+    if (lyrics) lyrics.lines = desk.words; else desk.words = null;
     desktop.report(snap);
   }, force ? 0 : 60);
 }

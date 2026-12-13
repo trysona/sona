@@ -685,6 +685,8 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.page.waitForSelector('.sb-link[data-nav="cd"]');
   await t.page.evaluate(() => { location.hash = "#/cd"; });
   await t.page.waitForSelector(".hero [data-play]");
+  // Le héros d'une autre page peut encore être à l'écran : on attend que ce soit bien celui du CD (son bouton Éjecter).
+  await t.page.waitForSelector("#cd-eject");
   const cd = await text(t.page, ".content, main, body");
   ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd.slice(0, 200));
   await t.page.click("#cd-eject");

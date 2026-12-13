@@ -41,7 +41,7 @@ const SonaParty = (() => {
     $$("[data-perm]", wrap).forEach((sel) => (sel.onchange = () => apply({ permissions: { [sel.dataset.perm]: sel.value } })));
     $("[data-invite]", wrap).onclick = guard(async () => {
       const out = await call("/invite", { ttl_seconds: 3600 });
-      const url = `${location.origin}${location.pathname}?party=${encodeURIComponent(s.code)}&invite=${encodeURIComponent(out.token)}`;
+      const url = `https://trysona.fr/?party=${encodeURIComponent(s.code)}&invite=${encodeURIComponent(out.token)}`;
       $("#invite-out", wrap).innerHTML = `Lien valable jusqu'à ${new Date(out.expires_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : <b>${h(url)}</b>`;
       if (navigator.share) navigator.share({ title: "Écoute avec moi sur Sona", url }).catch(() => {});
       else navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));

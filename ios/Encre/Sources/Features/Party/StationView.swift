@@ -4,13 +4,22 @@ import SwiftUI
 struct StationsView: View {
     @ObservedObject private var station = StationManager.shared
     @State private var list: [StationSummary] = []
+    @State private var events: [Soiree] = []
 
     var body: some View {
         if let state = station.state {
-            StationRoom(state: state)
+            if let soiree = state.soiree {
+                SoireeRoom(state: state, soiree: soiree)
+            } else {
+                StationRoom(state: state)
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    ForEach(events) { event in
+                        Button { Task { await station.join(code: event.code ?? "") } } label: { SoireeCard(soiree: event) }
+                            .buttonStyle(.pressable(scale: 0.98))
+                    }
                     Text("Ouvertes à tous, en direct 24 h/24. On n'y passe pas les titres tout seul : on vote.")
                         .font(Typo.body)
                         .foregroundStyle(Tone.secondary)
@@ -40,6 +49,7 @@ struct StationsView: View {
             .task {
                 while !Task.isCancelled {
                     list = (try? await APIClient.shared.stations()) ?? list
+                    events = (try? await APIClient.shared.soirees()) ?? events
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
@@ -176,6 +186,158 @@ private struct StationRoom: View {
         .buttonStyle(.pressable(scale: 0.98))
         .disabled(state.next != nil || !state.canParticipate)
         .accessibilityAddTraits(item.voted == true ? .isSelected : [])
+    }
+}
+
+private func soireeDate(_ opens: Double) -> String {
+    Date(timeIntervalSince1970: opens).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))
+}
+
+private struct SoireeCard: View {
+    let soiree: Soiree
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Artwork(url: soiree.cover, cornerRadius: 12).frame(width: 96, height: 96)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Soirée d'écoute").font(Typo.caption).foregroundStyle(Tone.secondary)
+                Text("\(soiree.artist) · \(soiree.title)").font(Typo.headline).foregroundStyle(Tone.primary)
+                Text(subtitle).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+    }
+
+    private var subtitle: String {
+        switch soiree.state {
+        case "direct": "En ce moment"
+        case "attente": "L'album arrive…"
+        case "finie": "Terminée, voir le verdict"
+        default: soireeDate(soiree.opens)
+        }
+    }
+}
+
+/// La salle d'une soirée : compte à rebours, écoute de l'album avec notes, puis le classement.
+private struct SoireeRoom: View {
+    let state: StationState
+    let soiree: Soiree
+    @ObservedObject private var station = StationManager.shared
+    @EnvironmentObject private var player: PlayerManager
+    @State private var floating: [FloatingReaction] = []
+
+    private let emojis = ["🔥", "❤️", "😂", "🙌", "💃", "🎉"]
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    HStack {
+                        ForEach(emojis, id: \.self) { emoji in
+                            Button {
+                                floating.append(FloatingReaction(emoji: emoji, by: "Toi"))
+                                Task { await station.send("react", ["emoji": emoji]) }
+                            } label: {
+                                Text(emoji).font(.system(size: 28)).frame(maxWidth: .infinity).frame(height: 50)
+                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                            }
+                            .buttonStyle(.pressable(scale: 0.8))
+                        }
+                    }
+                    if soiree.state == "finie" { verdict }
+                    tracks
+                    if let error = station.errorMessage {
+                        Text(error).font(Typo.rowSubtitle).foregroundStyle(Tone.danger)
+                    }
+                    LiveChat(code: state.code, messages: state.messages, canWrite: state.canParticipate) { await station.send("chat", ["text": $0]) }
+                    Button("Quitter la salle", role: .destructive) { Task { await station.leave() } }
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(20)
+            }
+            ForEach(floating) { FloatingEmoji(reaction: $0) }
+        }
+        .onChange(of: station.freshReactions) { _, new in
+            floating.append(contentsOf: new.map { FloatingReaction(emoji: $0.emoji, by: $0.by) })
+            if floating.count > 20 { floating.removeFirst(floating.count - 20) }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 12) {
+            Artwork(url: state.track?.coverURL ?? soiree.cover, cornerRadius: 16).frame(width: 210, height: 210)
+            Text("\(soiree.artist) · \(soiree.title)").font(Typo.headline).foregroundStyle(Tone.primary)
+            Text("\(state.listeners) dans la salle").font(Typo.caption).foregroundStyle(Tone.secondary)
+            if let track = state.track {
+                Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary)
+                Button { player.togglePlayPause() } label: {
+                    Label(player.liveHeld ? "Revenir au direct" : "Couper chez moi", systemImage: player.liveHeld ? "play.fill" : "pause.fill")
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+            } else if soiree.state == "avant" {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(remaining(at: context.date)).font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(Tone.primary)
+                }
+                Text("Ouverture \(soireeDate(soiree.opens))").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+            } else if soiree.state == "attente" {
+                Text("L'album arrive, il démarre tout seul.").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func remaining(at date: Date) -> String {
+        let left = max(0, Int(soiree.opens - date.timeIntervalSince1970))
+        let clock = String(format: "%02d:%02d:%02d", left % 86400 / 3600, left % 3600 / 60, left % 60)
+        return left < 86400 ? clock : "\(left / 86400) j \(clock)"
+    }
+
+    private var verdict: some View {
+        let best = soiree.tracks.filter { $0.average != nil }
+            .sorted { ($0.average ?? 0, $0.count ?? 0) > ($1.average ?? 0, $1.count ?? 0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Le verdict").font(Typo.headline).foregroundStyle(Tone.primary)
+            if best.isEmpty {
+                Text("Personne n'a noté de titre.").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+            }
+            ForEach(Array(best.prefix(3).enumerated()), id: \.offset) { rank, item in
+                Text("\(rank + 1). \(item.title) · \(item.average ?? 0, specifier: "%.1f")/5").font(Typo.rowTitle).foregroundStyle(Tone.primary)
+            }
+        }
+    }
+
+    private var tracks: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(soiree.tracks.enumerated()), id: \.offset) { index, item in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("\(index + 1)").font(Typo.caption).foregroundStyle(Tone.tertiary).frame(width: 24, alignment: .trailing)
+                        Text(item.title).font(Typo.rowTitle).foregroundStyle(item.played == true ? Tone.primary : Tone.secondary).lineLimit(1)
+                        Spacer()
+                        if let average = item.average {
+                            Text("\(average, specifier: "%.1f")/5").font(Typo.caption).foregroundStyle(Tone.secondary)
+                        }
+                    }
+                    if item.played == true, state.canParticipate, let key = item.key {
+                        HStack(spacing: 14) {
+                            ForEach(1...5, id: \.self) { star in
+                                Button { Task { await station.rate(key: key, score: item.mine == star ? 0 : star) } } label: {
+                                    Image(systemName: (item.mine ?? 0) >= star ? "star.fill" : "star").font(.system(size: 22)).foregroundStyle(Tone.primary)
+                                }
+                                .accessibilityLabel("Noter \(star) sur 5")
+                            }
+                        }
+                        .padding(.leading, 32)
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(item.playing == true ? Tone.surfaceStrong : Color.clear))
+            }
+        }
     }
 }
 

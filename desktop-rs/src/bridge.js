@@ -26,6 +26,7 @@
       minimize: () => invoke("desktop_window", { action: "minimize" }),
       maximize: () => invoke("desktop_window", { action: "maximize" }),
       close: () => invoke("desktop_window", { action: "close" }),
+      invite: (text) => invoke("desktop_window", { action: "invite", text }),
     },
     settings: () => invoke("desktop_settings"),
     set: (key, value) => invoke("desktop_set", { key, value }),

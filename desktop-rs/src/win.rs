@@ -193,6 +193,88 @@ fn mic_walk(key: &windows_registry::Key, name: &str, apps: &mut Vec<String>) {
     }
 }
 
+/// Notifications de branchement. Le rappel COM se contente de lever un drapeau :
+/// le fil de surveillance regroupe les événements et vérifie ensuite les sorties actives.
+pub mod outputs {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use windows::core::{implement, Result, PCWSTR};
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::Media::Audio::{
+        EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
+        MMDeviceEnumerator, DEVICE_STATE,
+    };
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
+
+    #[implement(IMMNotificationClient)]
+    struct Listener(Arc<AtomicBool>);
+
+    impl IMMNotificationClient_Impl for Listener_Impl {
+        fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
+            self.0.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
+            self.0.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
+            self.0.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        fn OnDefaultDeviceChanged(&self, _: EDataFlow, _: ERole, _: &PCWSTR) -> Result<()> { Ok(()) }
+        fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> { Ok(()) }
+    }
+
+    struct Com;
+    impl Drop for Com {
+        fn drop(&mut self) { unsafe { CoUninitialize() } }
+    }
+
+    pub struct Watch {
+        devices: IMMDeviceEnumerator,
+        listener: IMMNotificationClient,
+        dirty: Arc<AtomicBool>,
+        _com: Com, // doit être libéré après les deux interfaces
+    }
+
+    impl Watch {
+        pub fn new() -> Result<Self> {
+            unsafe {
+                CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+                let com = Com;
+                let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+                let dirty = Arc::new(AtomicBool::new(false));
+                let listener = Listener(dirty.clone()).into();
+                devices.RegisterEndpointNotificationCallback(&listener)?;
+                Ok(Self { devices, listener, dirty, _com: com })
+            }
+        }
+
+        pub fn changed(&self) -> bool {
+            self.dirty.swap(false, Ordering::Relaxed)
+        }
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            unsafe { let _ = self.devices.UnregisterEndpointNotificationCallback(&self.listener); }
+        }
+    }
+
+    #[test]
+    fn les_notifications_audio_sont_regroupees() {
+        let dirty = Arc::new(AtomicBool::new(false));
+        let listener: IMMNotificationClient = Listener(dirty.clone()).into();
+        unsafe {
+            listener.OnDeviceAdded(windows::core::w!("test")).unwrap();
+            listener.OnDeviceRemoved(windows::core::w!("test")).unwrap();
+        }
+        assert!(dirty.swap(false, Ordering::Relaxed));
+        assert!(!dirty.load(Ordering::Relaxed));
+    }
+}
+
 /// Les sorties audio actives (identifiants Windows). Sous WebView2 la page n'en voit qu'une, anonyme :
 /// sans cette liste, un casque débranché passe inaperçu.
 pub fn audio_outputs() -> Vec<String> {

@@ -27,6 +27,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/party", post(create))
         .route("/party/active", get(active))
+        .route("/party/invites", get(invites))
+        .route("/party/{code}/invite-friend", post(invite_friend))
+        .route("/party/{code}/decline", post(decline))
         .route("/party/{code}", get(state))
         .route("/party/{code}/join", post(join))
         .route("/party/{code}/leave", post(leave))
@@ -183,6 +186,28 @@ async fn active(State(s): State<AppState>, Approved(c): Approved) -> Result<Json
     let mut visible: HashSet<i64> = social::friend_accounts(&s, c.account.as_ref(), Permission::Presence).await.into_iter().map(|a| a.user_id).collect();
     visible.insert(c.user_id);
     Ok(Json(s.parties.active(c.user_id, &visible)))
+}
+
+/// Invitations reçues : l'application les relit toutes les quelques secondes.
+async fn invites(State(s): State<AppState>, Approved(c): Approved) -> Json<Vec<Value>> {
+    Json(s.parties.invites_for(c.user_id))
+}
+
+#[derive(Deserialize)]
+struct FriendIn {
+    account_id: i64,
+}
+
+async fn invite_friend(State(s): State<AppState>, Approved(c): Approved, Path(code): Path<String>, ApiJson(b): ApiJson<FriendIn>) -> Result<Json<Value>, ApiError> {
+    let friends = social::friend_accounts(&s, c.account.as_ref(), Permission::Profile).await;
+    let Some(friend) = friends.into_iter().find(|a| a.id == b.account_id) else { return Err(ApiError::new(StatusCode::NOT_FOUND, "Cette personne n'est pas dans tes amis.")) };
+    s.parties.with(&code, |p, _| p.invite_friend(c.user_id, friend.user_id))?;
+    Ok(Json(json!({"invited": true})))
+}
+
+async fn decline(State(s): State<AppState>, Approved(c): Approved, Path(code): Path<String>) -> Result<Json<Value>, ApiError> {
+    s.parties.with(&code, |p, _| Ok(p.decline_invite(c.user_id)))?;
+    Ok(Json(json!({"declined": true})))
 }
 
 /// `float` de pydantic pour une valeur de requête, bornée.
