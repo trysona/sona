@@ -445,7 +445,7 @@ et jusqu'à 24 bits en stéréo. Les routes `clip`, `clip-audio` et `clip-mix` r
 La préparation prend quelques dizaines de secondes.
 Le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
 `mix: "pending"`, `"ready"` ou `"none"` quand le morceau ne se retrouve pas dans le clip). Les paroles se calent toutes seules sur
-l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. « Infos sur le clip » dit où en est le mélange (actif, avec la part du clip en son de Sona, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. La ligne « En ce moment » dit ce qu'on entend (Sona, ou YouTube hors du morceau). Un mélange déjà fabriqué est annoncé dès la fiche du clip : il joue dès la première seconde. Des bruitages posés sur la musique du clip n'interrompent pas le son de Sona (ils sont perdus pendant ce temps : jusqu'à 30 s d'écart sont comblés). Limites : un seul décalage par clip (un sketch
+l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant, tant que ce calage ne change pas (réglé avant que le serveur ait trouvé l'intro, il est oublié). « Infos sur le clip » dit où en est le mélange (actif, avec la part du clip en son de Sona, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. La ligne « En ce moment » dit ce qu'on entend (Sona, ou YouTube hors du morceau). Un mélange déjà fabriqué est annoncé dès la fiche du clip : il joue dès la première seconde. Des bruitages posés sur la musique du clip n'interrompent pas le son de Sona (ils sont perdus pendant ce temps : jusqu'à 30 s d'écart sont comblés). Limites : un seul décalage par clip (un sketch
 au milieu qui décale la suite n'est repris que sur le plus long passage), précision d'environ un dixième de seconde, pas d'égalisation
 du volume entre les deux sons.
 
@@ -459,7 +459,7 @@ plus de recherche pour ce titre).
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
-- `GET /tracks/{source}/{id}/clip?h=1080` renvoie le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
+- `GET /tracks/{source}/{id}/clip?h=1080` renvoie le clip retenu (cherché avec tous les artistes crédités du titre) (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
   Dès qu'un
   clip est connu, le serveur **prépare l'image et le son en tâche de fond** à la hauteur `h` (extraction `yt-dlp`, ou
   téléchargement quand le relais direct est en échec) : quand l'app demande l'image, elle est prête. La
@@ -480,7 +480,9 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
 - **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
   alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
-  lui-même, avec le même plafond de résolution qu'en direct, **jusqu'à 2160p**. Le serveur conserve chaque résolution
+  lui-même, avec le même plafond de résolution qu'en direct, **jusqu'à 2160p**. En direct comme en repli, un client YouTube
+  qui n'offre que du 360p ne suffit pas : les suivants sont essayés avant de s'en contenter. Le relais direct écarte les flux
+  découpés (HLS), qu'il ne sait pas transmettre, et le son se télécharge dans sa propre file, sans attendre l'image. Le serveur conserve chaque résolution
   séparément dans `data/clips/` (`CLIPS_CACHE_DIR`), puis la sert depuis le disque avec `Range`. Le son (quelques Mo) arrive
   en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
   pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).

@@ -476,7 +476,7 @@ def test_image_and_sound_come_from_a_single_extraction(client, monkeypatch):
 def test_clip_extraction_asks_for_image_and_sound_together(monkeypatch):
     asked = []
 
-    def extract(video_id, selector, cookies_file):
+    def extract(video_id, selector, cookies_file, height):
         asked.append(selector)
         return {
             "requested_formats": [
@@ -896,3 +896,87 @@ def test_local_mix_is_private_and_an_evicted_mix_can_be_prepared_again(client, t
     audio.unlink()
     assert "mix" not in client.get("/tracks/deezer/77/clip", headers=AUTH).json()
     assert ("deezer", "77", "best") not in clips_router._mixes
+
+
+def fake_youtube(monkeypatch, answer):
+    """Remplace yt-dlp : `answer(opts)` renvoie la fiche (ou lève), et les options de chaque essai sont gardées."""
+    tried = []
+
+    class FakeYoutubeDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download):
+            tried.append(self.opts)
+            return answer(self.opts)
+
+    monkeypatch.setattr(clips.yt_dlp, "YoutubeDL", FakeYoutubeDL)
+    return tried
+
+
+def picture(width, height):
+    return {"url": f"https://rr1.googlevideo.test/{height}", "width": width, "height": height, "vcodec": "avc1", "acodec": "none"}
+
+
+def test_direct_relay_never_picks_a_segmented_stream():
+    # Le relais transmet un fichier : la liste de segments (HLS), pourtant mieux classée par yt-dlp, restait illisible.
+    def video(format_id, protocol, tbr):
+        return {"format_id": format_id, "url": f"https://x/{format_id}", "protocol": protocol, "ext": "mp4",
+                "height": 2160, "width": 3840, "vcodec": "vp09.00.50.08", "acodec": "none", "tbr": tbr}
+
+    info = {"id": "x", "title": "x", "extractor": "t", "extractor_key": "T", "webpage_url": "https://x",
+            "formats": [{"format_id": "140", "url": "https://x/140", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2"},
+                        video("313", "https", 9000), video("625", "m3u8_native", 20000)]}
+    opts = {"quiet": True, "simulate": True, "format": clips._clip_selector(2160), "format_sort": clips._FORMAT_SORT}
+    with clips.yt_dlp.YoutubeDL(opts) as ydl:
+        got = ydl.process_ie_result(info, download=False)
+    assert [f["format_id"] for f in got["requested_formats"]] == ["313", "140"]
+
+
+def test_a_client_offering_only_360p_is_not_the_last_word(monkeypatch):
+    answers = [picture(640, 346), picture(1920, 1038)]
+    tried = fake_youtube(monkeypatch, lambda opts: {"requested_formats": [answers.pop(0)]})
+    info = clips._extract_info_sync("omv", "bv*", None, 2160)
+    assert info["requested_formats"][0]["height"] == 1038 and len(tried) == 2
+
+
+def test_a_clip_without_hd_keeps_the_best_picture_found(monkeypatch):
+    def answer(opts):
+        clients = (opts.get("extractor_args") or {}).get("youtube", {}).get("player_client")
+        if clients == ["tv"]:
+            raise RuntimeError("The page needs to be reloaded")
+        return {"requested_formats": [picture(854, 480) if clients == ["tv_downgraded"] else picture(640, 360)]}
+
+    tried = fake_youtube(monkeypatch, answer)
+    assert clips._extract_info_sync("omv", "bv*", None, 1080)["requested_formats"][0]["height"] == 480
+    assert len(tried) == len(clips._CLIP_CLIENTS)
+
+
+def test_download_looks_for_hd_on_every_client_before_settling(monkeypatch, tmp_path):
+    def answer(opts):
+        if "[height>=700]" in opts["format"]:
+            raise RuntimeError("Requested format is not available")
+        (tmp_path / "omv.q2160.mp4").write_bytes(b"image")
+
+    tried = fake_youtube(monkeypatch, answer)
+    selector = clips._video_selector(2160)
+    assert clips._download_sync("omv", selector, tmp_path, "omv.q2160", None, hd_first=True) == tmp_path / "omv.q2160.mp4"
+    assert len(tried) == len(clips._ATTEMPTS) + 1 and tried[-1]["format"] == selector
+
+
+def test_clip_of_a_track_credited_to_a_channel_is_found_by_its_guests(monkeypatch):
+    # Deezer : artiste principal « DVM » (une chaîne), Favé et La Mano 1.9 crédités à côté ; le clip est annoncé à leur nom.
+    track = TrackInfo(
+        source="deezer", source_id="1", title="No stress", artist="DVM", album=None, year=None, duration_seconds=164,
+        cover_url=None, artists=[{"name": "DVM"}, {"name": "Favé"}, {"name": "La Mano 1.9"}],
+    )
+    clip = cand("good", "Favé & La Mano 1.9 - No stress (Clip Officiel)", artist="DVM ", duration=177, video_type="MUSIC_VIDEO_TYPE_UGC")
+    monkeypatch.setattr(clips, "_search_videos_sync", lambda queries: [clip])
+    found = asyncio.run(clips.find_clip(track))
+    assert found is not None and found.video_id == "good"

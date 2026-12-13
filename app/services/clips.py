@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -282,6 +282,11 @@ async def find_clip(
     absence de clip. `notes` reçoit de quoi expliquer un None."""
     candidates: list[Candidate] = []
     queries = _queries(track)
+    # Deezer ne met qu'un artiste principal (parfois une chaîne : « DVM »), alors que le clip est au nom des invités :
+    # les résultats sont jugés avec tous les artistes crédités.
+    credited = [a["name"] for a in track.artists or [] if a.get("name")]
+    if credited:
+        track = replace(track, artist=", ".join(dict.fromkeys([track.artist, *credited])))
     failed = 0
     last_failure = ""
     for query in queries:
@@ -324,7 +329,8 @@ def _clip_selector(height: int) -> str:
     AVPlayer), puis n'importe quel MP4, puis n'importe quelle image ; la meilleure piste son en AAC (M4A, lue
     partout), sinon la meilleure disponible. En dernier recours, un MP4 avec son (itag 18) : l'image servira,
     la piste son sera absente."""
-    return f"({_video_selector(height)})+({_AUDIO_SELECTOR})/b[ext=mp4][height<={height}]"
+    # `protocol^=https` : le relais transmet un fichier ; un flux découpé (HLS) n'en est pas un, l'image ne s'affichait pas.
+    return f"(({_video_selector(height)})+({_AUDIO_SELECTOR})/b[ext=mp4][height<={height}])[protocol^=https]"
 
 
 def _video_selector(height: int) -> str:
@@ -339,11 +345,23 @@ def _video_selector(height: int) -> str:
 _AUDIO_SELECTOR = "ba[ext=m4a]/ba[acodec^=mp4a]/ba"
 
 
-def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) -> dict | None:
-    """Une extraction yt-dlp avec la même cascade de clients que la lecture
-    audio : quand l'un est cassé, un autre passe généralement."""
+# La cascade de la lecture audio, plus `tv_downgraded`, qui garde souvent le 1080p quand les autres tombent au 360p.
+_CLIP_CLIENTS = (None, ["tv_downgraded"], *live_stream._CLIENT_ATTEMPTS[1:])
+HD = 700   # en dessous (hauteur, ou équivalent 16:9 d'un clip large), on essaie le client suivant
+
+
+def _picture_size(info: dict) -> int:
+    """La taille de l'image retenue, en lignes d'une image 16:9 (un clip large est plus bas que sa vraie définition)."""
+    return max((max(f.get("height") or 0, (f.get("width") or 0) * 9 // 16)
+                for f in info.get("requested_formats") or [info] if f.get("vcodec") != "none"), default=0)
+
+
+def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None, height: int = DEFAULT_HEIGHT) -> dict | None:
+    """Une extraction yt-dlp, client après client : quand l'un est cassé, un autre passe généralement. Certains
+    n'offrent que du 360p : on ne s'en contente que si aucun ne fait mieux."""
     last_error: Exception | None = None
-    for clients in live_stream._CLIENT_ATTEMPTS:
+    best: dict | None = None
+    for clients in _CLIP_CLIENTS:
         opts: dict = {
             "quiet": True,
             "logger": ytdlp_logger,
@@ -365,10 +383,13 @@ def _extract_info_sync(video_id: str, selector: str, cookies_file: Path | None) 
             continue
         # Image + son demandés ensemble : le résultat est « fusionné » et ses adresses sont dans `requested_formats`.
         if info and (info.get("url") or info.get("requested_formats")):
-            return info
-    if last_error is not None:
+            if _picture_size(info) >= min(height, HD):
+                return info
+            if best is None or _picture_size(info) > _picture_size(best):
+                best = info
+    if best is None and last_error is not None:
         logger.info("Pas de flux pour la vidéo %s : %s", video_id, last_error)
-    return None
+    return best
 
 
 def _headers(info: dict) -> dict[str, str]:
@@ -388,7 +409,7 @@ async def resolve_clip(
     manque. Une seule extraction pour les deux (chacune lance un moteur JavaScript, et le lecteur les demande
     ensemble)."""
     async with live_stream._extract_slots:
-        info = await asyncio.to_thread(_extract_info_sync, video_id, _clip_selector(height), cookies_file)
+        info = await asyncio.to_thread(_extract_info_sync, video_id, _clip_selector(height), cookies_file, height)
     if info is None:
         return None, None
     inherited = _headers(info)
@@ -412,15 +433,18 @@ async def resolve_clip(
 # le relais direct ne marche pas, l'image et le son sont téléchargés une fois, puis servis depuis le disque.
 
 _ATTEMPTS: tuple[tuple[list[str] | None, bool], ...] = (
-    (None, False), (["tv"], False), (["web_safari", "mweb"], False), (None, True),
+    (None, False), (["tv"], False), (["tv_downgraded"], False), (["web_safari", "mweb"], False), (None, True),
 )  # (clients, sans cookies)
-# Un téléchargement à la fois : une image de clip pèse des dizaines de Mo, et chacun lance un moteur JavaScript.
+# Un téléchargement à la fois par sorte : chacun lance un moteur JavaScript. Le son (quelques Mo) a sa propre file :
+# derrière une image de centaines de Mo, le mélange du son de Sona (et le calage des paroles) attendait des minutes.
 _download_slots = asyncio.Semaphore(1)
+_audio_slots = asyncio.Semaphore(1)
 _PARTIAL_SUFFIXES = (".part", ".ytdl", ".temp")
 
 
 def file_stem(video_id: str, kind: str, height: int) -> str:
-    return f"{video_id}.a" if kind == "audio" else f"{video_id}.v{height}"
+    # `q` et non `v` : les images gardées avant la préférence HD peuvent être en 360p, elles sont retéléchargées.
+    return f"{video_id}.a" if kind == "audio" else f"{video_id}.q{height}"
 
 
 def cached_file(directory: Path, stem: str) -> Path | None:
@@ -437,16 +461,20 @@ def glob_escape(text: str) -> str:
     return "".join(f"[{c}]" if c in "*?[" else c for c in text)
 
 
-def _download_sync(video_id: str, selector: str, directory: Path, stem: str, cookies_file: Path | None) -> Path | None:
+def _download_sync(
+    video_id: str, selector: str, directory: Path, stem: str, cookies_file: Path | None, hd_first: bool = False
+) -> Path | None:
     directory.mkdir(parents=True, exist_ok=True)
     last_error: Exception | None = None
-    for clients, no_cookies in _ATTEMPTS:
+    # `hd_first` : un premier tour n'accepte que la HD ; un clip qui n'en a pas est pris tel quel au second.
+    selectors = [f"({selector})[height>={HD}]/({selector})[width>=1280]", selector] if hd_first else [selector]
+    for wanted, (clients, no_cookies) in ((s, a) for s in selectors for a in _ATTEMPTS):
         opts: dict = {
             "quiet": True,
             "logger": ytdlp_logger,
             "noprogress": True,
             "noplaylist": True,
-            "format": selector,
+            "format": wanted,
             "format_sort": _FORMAT_SORT,
             "outtmpl": str(directory / f"{stem}.%(ext)s"),
             "socket_timeout": 20,
@@ -476,8 +504,9 @@ async def download_clip_file(
 ) -> Path | None:
     """Télécharge l'image (`kind` « video », sans son) ou le son (« audio », la meilleure piste) du clip."""
     selector = _AUDIO_SELECTOR if kind == "audio" else _video_selector(height)
-    async with _download_slots:
+    async with (_audio_slots if kind == "audio" else _download_slots):
         found = cached_file(directory, file_stem(video_id, kind, height))  # un autre appel vient de le finir
         if found is not None:
             return found
-        return await asyncio.to_thread(_download_sync, video_id, selector, directory, file_stem(video_id, kind, height), cookies_file)
+        return await asyncio.to_thread(_download_sync, video_id, selector, directory, file_stem(video_id, kind, height),
+                                       cookies_file, kind == "video" and height >= 720)

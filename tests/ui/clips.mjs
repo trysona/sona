@@ -515,8 +515,10 @@ await page.waitForSelector(".sheet-wrap.open [data-clip-open]", { timeout: 3000 
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), null, { timeout: 2000 });
 await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), "-1.5"); });
+check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -3), "son de Sona : un réglage fait avant le calage ne l'annule pas");
+await page.evaluate(() => npSubs.shift(1.5));
 check(await page.evaluate(() => npSubs.offset(state.queue[state.index]) === -1.5), "son de Sona : un réglage à la main passe avant");
-await page.evaluate(() => { store.set("sona.clipLyrOffset." + trackKey(state.queue[state.index]), null); });
+check(await page.evaluate(() => npSubs.shift(0) === -3 && npSubs.offset(state.queue[state.index]) === -3), "son de Sona : « À zéro » revient au calage trouvé");
 // … il n'est pas prêt au début : le son de YouTube joue, puis on passe au mélange au même endroit
 await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); }, [10, 2].map(track));
 check(await onSound(10), "son de Sona : pas encore prêt, le son de YouTube joue");
