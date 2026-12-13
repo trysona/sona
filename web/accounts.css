@@ -144,7 +144,7 @@
 .ob-avatar { display: grid; place-items: center; margin: 6px 0 22px; }
 .ob-photo { position: relative; display: grid; place-items: center; border-radius: 50%; padding: 0; }
 .ob-photo .profile-avatar { width: 108px; height: 108px; font-size: 42px; box-shadow: none; border: 1px solid var(--hairline); }
-.ob-photo-label { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 700; background: var(--text); color: var(--bg); padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
+.ob-photo-label { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 700; background: var(--text); color: var(--canvas); padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
 .ob-check { font-size: 13px; color: var(--text-3); margin: 2px 2px 14px; min-height: 18px; }
 .ob-check.ok { color: #30d158; }
 .ob-check.bad { color: #ff6961; }
@@ -267,7 +267,7 @@
 .admin-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 14px 0 18px; padding-bottom: 2px; }
 .admin-tabs::-webkit-scrollbar { display: none; }
 .admin-tabs a { flex: none; padding: 10px 16px; min-height: 44px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600; color: var(--text-2); }
-.admin-tabs a.on { background: var(--text); color: var(--bg); }
+.admin-tabs a.on { background: var(--text); color: var(--canvas); }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
 .admin .stat-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); max-width: none; }
 .tile.stat { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 18px; background: var(--fill); }

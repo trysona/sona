@@ -28,6 +28,7 @@ function stationLeave(silent = false) {
   station.gen++;
   clearInterval(station.timer);
   station.state = null;
+  stationUi();
   audio.playbackRate = 1;
   if (playing) audio.pause();
   store.set("sona.station", null);
@@ -73,7 +74,15 @@ function stationHandle(fresh) {
 
 function stationFollow() {
   const s = station.state;
+  stationUi();
   if (s?.track) liveFollow(s, station.localPause, s.name);
+}
+
+/** En direct, seule la pause existe : la feuille de style retire le reste (`.on-station`), et le clip n'a pas d'horloge commune. */
+function stationUi() {
+  const on = !!station.state?.track;
+  document.documentElement.classList.toggle("on-station", on);
+  if (on && state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
 }
 
 function stationClock() {

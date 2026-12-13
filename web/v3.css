@@ -79,7 +79,7 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .topbar .lcd .progress .fill { background: var(--text); }
   html.desktop .topbar .tm.rem { grid-area: 1 / 6; }
   html.desktop .topbar .right-tools { grid-area: 1 / 7; margin-left: 8px; }
-  html.desktop .topbar .tbtn.big, html.desktop .topbar .tbtn.big:hover { width: 40px; height: 40px; font-size: 20px; background: var(--text); color: var(--bg); filter: none; }
+  html.desktop .topbar .tbtn.big, html.desktop .topbar .tbtn.big:hover { width: 40px; height: 40px; font-size: 20px; background: var(--text); color: var(--canvas); filter: none; }
   html.desktop .topbar .volume { width: 130px; }
   html.desktop .topbar .vol-pct { display: none; }
   html.desktop .drawer { bottom: var(--bar-h); }
@@ -191,7 +191,7 @@ html.desktop .v3-mix:nth-child(n+8) { animation-delay: 315ms; }
 /* ══ Épingles ══ */
 
 html.desktop .sb-pins .thumb.round { border-radius: 50%; }
-html.desktop .btn[data-pin][aria-pressed="true"] { background: var(--text); color: var(--bg); }
+html.desktop .btn[data-pin][aria-pressed="true"] { background: var(--text); color: var(--canvas); }
 html.desktop .hero-art.pickable { cursor: pointer; transition: filter 0.2s; }
 html.desktop .hero-art.pickable:hover { filter: brightness(0.7); }
 
@@ -214,7 +214,7 @@ html.desktop .app.has-backdrop .content { --text-2: rgb(255 255 255 / 0.78); --t
 
 html.desktop .q-switch { display: flex; gap: 4px; margin: 0 0 14px; }
 html.desktop .q-switch button { padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--text-2); background: var(--fill); transition: background 0.2s, color 0.2s; }
-html.desktop .q-switch button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+html.desktop .q-switch button[aria-selected="true"] { background: var(--text); color: var(--canvas); }
 html.desktop .queue .qd { font-variant-numeric: tabular-nums; }
 
 /* ══ Onglets : une pastille blanche qui glisse (voir slideTabs) ══ */

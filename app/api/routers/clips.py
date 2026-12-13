@@ -13,7 +13,9 @@ import hashlib
 import json
 import logging
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import asdict, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -23,9 +25,12 @@ from pydantic import BaseModel, Field
 from app.api import limits
 from app.api.auth import require_owner, require_token
 from app.api.routers import stream
+from app.api.schemas import Track
 from app.api.state import ApiDeps
 from app.db.repository import QUALITY_CHOICES
-from app.services import audio_match, clip_mix, clips, live_stream
+from app.providers.base import TrackInfo
+from app.services import audio_match, clip_mix, clips, live_stream, lookup, releases
+from app.services import stats as stats_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["clips"])
@@ -56,6 +61,10 @@ def reset() -> None:
     for task in _mix_tasks.values():
         task.cancel()
     _mix_tasks.clear()
+    for task in _hunts.values():
+        task.cancel()
+    _hunts.clear()
+    _fresh.clear()
 
 
 def _quality(q: str, deps: ApiDeps) -> str:
@@ -94,8 +103,10 @@ def _info(source: str, source_id: str, row: dict | None, quality: str = "best") 
     return info
 
 
-async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | None:
-    """La ligne du clip retenu pour ce morceau ; le cherche s'il n'y en a pas encore."""
+async def _ensure_clip(deps: ApiDeps, source: str, source_id: str, track: TrackInfo | None = None,
+                       limited: bool = True) -> dict | None:
+    """La ligne du clip retenu pour ce morceau ; le cherche s'il n'y en a pas encore. `track` : fiche déjà obtenue de la
+    source. `limited=False` : la vitrine des clips, qui a ses propres limites."""
     key = (source, source_id)
     row = await deps.repo.clip_get(source, source_id)
     if row is not None:
@@ -106,8 +117,10 @@ async def _ensure_clip(deps: ApiDeps, source: str, source_id: str) -> dict | Non
         row = await deps.repo.clip_get(source, source_id)
         if row is not None:
             return row
-        limits.check(deps, "clip-search", 60, 600)
-        track = await stream._track_for(deps, source, source_id)
+        if track is None:
+            if limited:
+                limits.check(deps, "clip-search", 60, 600)
+            track = await stream._track_for(deps, source, source_id)
         notes: list[str] = []
         try:
             found = await clips.find_clip(track, await deps.repo.clip_rejected(source, source_id), notes)
@@ -444,3 +457,167 @@ async def wrong_clip(source: str, source_id: str, deps: ApiDeps = Depends(requir
     for stale in [k for k in _streams._entries if k[:2] == (source, source_id)]:
         _streams.drop(stale)
     return _info(source, source_id, await _ensure_clip(deps, source, source_id))
+
+
+# ── Vitrine des clips : la page Clips et la section d'un album ────────────────────────────────────
+# On montre tout de suite les clips déjà connus ; les autres sont cherchés en arrière-plan, deux à la fois, et l'app
+# redemande tant que `pending` n'est pas à zéro.
+HUNTS_AT_ONCE = 2
+HUNT_MAX = 40   # recherches en attente au plus, tous comptes confondus
+FRESH_TTL = 30 * 60
+_hunts: dict[tuple[str, str], asyncio.Task] = {}
+_hunt_slots: dict[asyncio.AbstractEventLoop, asyncio.Semaphore] = {}
+_fresh: dict[int, tuple[float, list[TrackInfo]]] = {}   # nouvelles sorties de chaque personne (appels Deezer)
+
+
+async def _hunt(deps: ApiDeps, source: str, source_id: str, info: TrackInfo | None) -> None:
+    slots = _hunt_slots.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(HUNTS_AT_ONCE))
+    async with slots:
+        try:
+            await _ensure_clip(deps, source, source_id, info, limited=False)
+        except Exception as exc:  # une recherche ratée ne doit pas tourner en boucle
+            _misses[(source, source_id)] = time.monotonic() + SEARCH_RETRY
+            logger.info("Clip de %s:%s introuvable : %s", source, source_id, exc)
+
+
+def _seek(deps: ApiDeps, source: str, source_id: str, info: TrackInfo | None = None) -> bool:
+    """Lance la recherche en tâche de fond ; faux s'il n'y a rien à attendre. `info` seulement s'il vient de la source."""
+    key = (source, source_id)
+    if _misses.get(key, 0) > time.monotonic():
+        return False
+    if key not in _hunts:
+        if len(_hunts) >= HUNT_MAX:
+            return False
+        task = asyncio.create_task(_hunt(deps, source, source_id, info))
+        _hunts[key] = task
+        task.add_done_callback(lambda _t, key=key: _hunts.pop(key, None))
+    return True
+
+
+async def _gallery(deps: ApiDeps, tracks: list[TrackInfo], trusted: bool = True) -> tuple[list[dict], int]:
+    """(les titres qui ont un clip, dans l'ordre reçu et sans doublon de vidéo ; recherches encore en cours)."""
+    items, pending, seen, videos = [], 0, set(), set()
+    for info in tracks:
+        key = (info.source, info.source_id)
+        if key in seen or info.source not in clips.CATALOG_SOURCES:
+            continue
+        seen.add(key)
+        row = await deps.repo.clip_get(*key)
+        if row is not None:
+            if row["video_id"] not in videos:
+                videos.add(row["video_id"])
+                items.append({"track": Track.from_info(info).model_dump(), "video_id": row["video_id"]})
+            continue
+        pending += _seek(deps, *key, info if trusted else None)
+    return items, pending
+
+
+def _played(row: dict) -> TrackInfo:
+    """La fiche d'un titre tel que les écoutes le connaissent (assez pour chercher son clip et le jouer)."""
+    return TrackInfo(
+        source=row["source"], source_id=row["source_id"], title=row["title"], artist=row["artist"], album=row["album"],
+        year=None, duration_seconds=row["duration_seconds"], cover_url=row["cover_url"],
+        artist_source_id=row["artist_source_id"], album_source_id=row["album_source_id"],
+    )
+
+
+async def _album_tracks(deps: ApiDeps, source: str, source_id: str) -> list[TrackInfo]:
+    album = await lookup.get_album(deps, source, source_id)
+    return [
+        replace(t, cover_url=t.cover_url or album.cover_url, album=t.album or album.title,
+                album_source_id=t.album_source_id or album.source_id)
+        for t in album.tracks or []
+    ]
+
+
+async def _fresh_tracks(deps: ApiDeps) -> list[TrackInfo]:
+    """Les premiers titres des sorties récentes de tes artistes."""
+    known = _fresh.get(deps.user_id)
+    if known and known[0] > time.monotonic():
+        return known[1]
+    found: list[TrackInfo] = []
+    try:
+        for release in (await releases.recent_releases(deps, deps.user_id))[:8]:
+            found += (await _album_tracks(deps, release["source"], release["source_id"]))[:2]
+    except Exception as exc:  # Deezer indisponible : la page garde ses autres rubriques
+        logger.info("Nouvelles sorties en clip indisponibles : %s", exc)
+    _fresh[deps.user_id] = (time.monotonic() + FRESH_TTL, found)
+    return found
+
+
+@router.get("/clips/album/{source}/{source_id}")
+async def album_clips(source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> dict:
+    """Les clips des titres d'un album ou d'un single."""
+    limits.check(deps, "clip-browse", 120, 600)
+    if source not in clips.CATALOG_SOURCES:
+        return {"items": [], "pending": 0}
+    try:
+        tracks = await _album_tracks(deps, source, source_id)
+    except (lookup.UnknownSourceError, *lookup.ProviderErrors) as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    items, pending = await _gallery(deps, tracks)
+    return {"items": items, "pending": pending}
+
+
+@router.get("/clips/home")
+async def clips_home(deps: ApiDeps = Depends(require_token)) -> dict:
+    """La page Clips : tes titres, ce qui tourne sur Sona en ce moment, les nouvelles sorties de tes artistes."""
+    limits.check(deps, "clip-browse", 120, 600)
+    now = datetime.now(timezone.utc)
+    mine = [
+        asdict(p) for p in await deps.repo.plays_between(deps.user_id, stats_service.to_utc_iso(now - timedelta(days=90)), None)
+        if p.source in clips.CATALOG_SOURCES and p.source_id
+    ]
+    latest = {(p["source"], p["source_id"]): p for p in mine}
+    most = Counter((p["source"], p["source_id"]) for p in mine).most_common(24)
+    trending = await deps.repo.plays_trending(stats_service.to_utc_iso(now - timedelta(days=14)), 24)
+    sections, pending = [], 0
+    for key, title, tracks, trusted in (
+        ("trending", "En ce moment sur Sona", [_played(r) for r in trending], False),
+        ("yours", "Tes titres en clip", [_played(latest[k]) for k, _ in most], False),
+        ("new", "Nouvelles sorties", await _fresh_tracks(deps), True),
+    ):
+        items, waiting = await _gallery(deps, tracks, trusted)
+        pending += waiting
+        sections.append({"id": key, "title": title, "items": items})
+    return {"sections": sections, "pending": pending}
+
+
+@router.get("/clips/artist/{source}/{source_id}")
+async def artist_clips(source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> dict:
+    """Les clips des titres les plus écoutés d'un artiste."""
+    limits.check(deps, "clip-browse", 120, 600)
+    if source not in clips.CATALOG_SOURCES:
+        return {"items": [], "pending": 0}
+    try:
+        tracks = await lookup.get_artist_top_tracks(deps, source, source_id)
+    except (lookup.UnknownSourceError, *lookup.ProviderErrors) as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    items, pending = await _gallery(deps, tracks[:20])
+    return {"items": items, "pending": pending}
+
+
+class ClipKey(BaseModel):
+    source: str = Field(max_length=20)
+    source_id: str = Field(max_length=100)
+
+
+class WhichIn(BaseModel):
+    items: list[ClipKey] = Field(max_length=60)
+    hunt: bool = False   # chercher ceux qu'on ne connaît pas encore (suite d'une file de clips)
+
+
+@router.post("/clips/which")
+async def which_clips(payload: WhichIn, deps: ApiDeps = Depends(require_token)) -> dict:
+    """Parmi ces titres, ceux qui ont un clip (`ids` : « source:identifiant »)."""
+    limits.check(deps, "clip-which", 300, 600)
+    ids, pending = [], 0
+    for item in payload.items:
+        if item.source not in clips.CATALOG_SOURCES:
+            continue
+        if await deps.repo.clip_get(item.source, item.source_id) is not None:
+            ids.append(f"{item.source}:{item.source_id}")
+        elif payload.hunt:
+            pending += _seek(deps, item.source, item.source_id)
+    return {"ids": ids, "pending": pending}
+

@@ -640,6 +640,16 @@ class Repository:
         )
         return [(r[0], r[1]) for r in await cursor.fetchall()]
 
+    async def plays_trending(self, since: str, limit: int) -> list[dict]:
+        """Les titres du catalogue les plus écoutés depuis `since`, tous comptes confondus et sans dire par qui (page Clips)."""
+        cursor = await self._db.conn.execute(
+            "SELECT source, source_id, title, artist, album, cover_url, duration_seconds, artist_source_id, album_source_id "
+            "FROM plays WHERE source IN ('deezer', 'apple', 'spotify', 'youtube', 'soundcloud') AND source_id IS NOT NULL "
+            "AND played_at >= ? GROUP BY source, source_id ORDER BY COUNT(*) DESC, MAX(played_at) DESC LIMIT ?",
+            (since, limit),
+        )
+        return [dict(r) for r in await cursor.fetchall()]
+
     async def plays_first_by_artist(self, user_id: int) -> dict[str, str]:
         """Première écoute de chaque artiste (clé : nom en minuscules) — pour
         repérer les découvertes d'une période."""

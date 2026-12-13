@@ -123,6 +123,8 @@ class Party:
     anchor: float | None = None
     paused: bool = True
     paused_position: float = 0.0
+    # Le pilote regarde le clip du titre : les invités passent dessus.
+    clip: bool = False
     queue: list[QueueItem] = field(default_factory=list)
     reactions: list[Reaction] = field(default_factory=list)
     messages: list[Message] = field(default_factory=list)
@@ -306,7 +308,7 @@ def touch(party: Party, user_id: int) -> None:
     member.last_seen = _now()
 
 
-def set_state(party: Party, user_id: int, track: dict | None, position: float, paused: bool) -> None:
+def set_state(party: Party, user_id: int, track: dict | None, position: float, paused: bool, clip: bool = False) -> None:
     if user_id != party.host_user_id:
         raise PartyError(403, "Seul l'hôte pilote la lecture.")
     now = _now()
@@ -317,6 +319,7 @@ def set_state(party: Party, user_id: int, track: dict | None, position: float, p
             party.history.insert(0, track)
             del party.history[HISTORY_SIZE:]
     party.track = track
+    party.clip = clip
     party.paused = paused
     party.paused_position = max(0.0, position)
     party.anchor = None if paused else now - max(0.0, position)
@@ -594,6 +597,7 @@ def snapshot(party: Party, viewer_id: int) -> dict:
         ],
         "track": party.track,
         "paused": party.paused,
+        "clip": party.clip,
         "position": party.position(now),
         "server_time": now,
         "queue": [
