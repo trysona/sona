@@ -4180,7 +4180,7 @@ function renderNowPlayingView() {
     <div class="np-top">
       <button class="tbtn" data-np="close" title="Fermer (Échap)">${icons.down}</button>${grip()}
       <div class="np-tabs"><button class="${state.npTab === "lyrics" ? "on" : ""}" data-np="lyrics">Paroles</button><button class="${state.npTab === "credits" ? "on" : ""}" data-np="credits">Crédits</button><button class="${state.npTab === "queue" ? "on" : ""}" data-np="queue">À suivre</button></div>${grip()}
-      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
+      <div class="np-top-right"><button class="tbtn ${state.npTab === "clip" ? "on" : ""}" data-np="clip" title="Clip (K)" aria-label="Clip" hidden>${npClip.icon()}</button><button class="tbtn" data-np="fit" title="Format de l'image (Z)" aria-label="Format de l'image" hidden>${npClip.fitIcon()}</button><button class="tbtn" data-np="card" title="Mode carte" aria-label="Mode carte" aria-pressed="false" hidden>${npClip.cardIcon()}</button><button class="tbtn" data-np="pip" title="Image dans l'image (I)" aria-label="Image dans l'image" aria-pressed="false" hidden>${npClip.pipIcon()}</button><button class="tbtn ${npCinema.immersive() ? "on" : ""}" data-np="immersive" title="Mode immersif (H)" aria-label="Mode immersif" aria-pressed="${npCinema.immersive()}">${icons.eyeOff}</button><button class="tbtn" data-np="fullscreen" title="Plein écran (F)" aria-label="Plein écran">${icons.expand}</button><button class="tbtn" data-np="style" title="Style immersif (V)">${icons.immersive}</button><button class="tbtn" data-np="more" title="Plus d'options">${icons.more}</button><button class="tbtn" data-np="devices" title="Relais">${icons.devices}</button></div>
     </div>
     <div class="np-body">
       <div class="np-left">
@@ -4276,6 +4276,7 @@ function bindNowPlaying(np, t) {
     if (act === "fullscreen") { e.stopPropagation(); toggleNpFullscreen(); }
     if (act === "immersive") { e.stopPropagation(); npCinema.toggle(); }
     if (act === "fit") { e.stopPropagation(); npClip.cycleFit(); }
+    if (act === "card") { e.stopPropagation(); npClip.toggleCard(); }
     if (act === "pip") { e.stopPropagation(); npClip.togglePip(); }
     if (act === "clip") { e.stopPropagation(); npClip.toggle(mobile); }
     if (act === "lyrics" || act === "queue" || act === "credits") {
@@ -8045,7 +8046,7 @@ function playerSettingsHtml() {
     ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
     ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
     <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
-    <div class="set-row look-seg"><span class="set-text"><b>Fond du clip</b><small>Quand l'image ne remplit pas l'écran. Ordinateur seulement.</small></span><span class="chips">${npClip.sidesList.map(([k, label]) => chip("player-sides", k, label, npClip.sides() === k)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Mode carte</b><small>Le clip posé sur le fond animé. « Automatique » : quand l'image ne remplit pas l'écran. Ordinateur seulement.</small></span><span class="chips">${npClip.sidesList.map(([k, label]) => chip("player-sides", k, label, npClip.sides() === k)).join("")}</span></div>
     <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>En automatique, Sona choisit la meilleure résolution disponible, jusqu'au 1080p (480p en économiseur de données) ; la 4K se choisit ici. Le menu du clip indique la résolution reçue.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
   </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
 }

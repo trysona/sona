@@ -235,6 +235,32 @@ for (const [mode, label] of [["panel", "avec les paroles"], ["off", "sans les pa
   check(Math.abs(card.ratio - card.video) < 0.02 && card.screen, `carte ${label} : la forme de l'image (${card.ratio.toFixed(3)} pour ${card.video.toFixed(3)}), entière à l'écran`);
   check(card.inside && card.clear, `carte ${label} : les commandes dedans, la colonne à côté (${card.inside}, ${card.clear})`);
 }
+// le bouton « mode carte » vaut aussi pour un clip qui remplit l'écran, avec les mêmes commandes centrées
+await page.evaluate(() => { npClip.setSides("auto"); audio.currentTime = 4.5; });
+await page.setViewportSize({ width: 1280, height: 720 });
+const cardState = () => page.evaluate(() => {
+  const mid = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left + r.width / 2; };
+  const stage = document.querySelector(".np-clip"), column = document.querySelector("#np-right");
+  const free = getComputedStyle(column).visibility === "hidden" ? innerWidth : column.getBoundingClientRect().left;
+  return { card: stage.classList.contains("framed") && stage.dataset.sides === "carte",
+    pressed: document.querySelector('#np [data-np="card"]').getAttribute("aria-pressed") === "true",
+    format: getComputedStyle(document.querySelector('#np [data-np="fit"]')).display !== "none",
+    title: mid(".np-meta > div"), play: mid("#np-toggle"), area: free / 2 };
+});
+const press = async () => { await page.mouse.move(600, 300); await page.mouse.move(640, 320); await page.click('#np [data-np="card"]'); await page.waitForTimeout(1200); };
+await page.waitForTimeout(1200);
+let full = await cardState();
+check(!full.card && !full.pressed, "clip plein écran : pas de carte d'office, bouton « Mode carte » éteint");
+check(Math.abs(full.play - full.title) < 2 && Math.abs(full.play - full.area) < 16, `clip plein écran : titre et lecture centrés à côté des paroles (${Math.round(full.play)} pour ${Math.round(full.area)})`);
+await press();
+const carded = await cardState();
+check(carded.card && carded.pressed && !carded.format, "bouton « Mode carte » : le clip plein écran passe en carte");
+check(await page.evaluate(() => !npClip.coversBackground()), "carte choisie : le fond de Sona se voit et continue de vivre");
+await press();
+full = await cardState();
+check(!full.card && !full.pressed && full.format, "bouton retouché : retour au plein écran");
+await page.evaluate(() => npClip.setSides("carte"));
+await page.setViewportSize({ width: 1280, height: 562 });
 // les onglets « Crédits » et « À suivre » s'ouvrent à côté, sans quitter le clip ; « Paroles » montre et cache les paroles
 await page.evaluate(() => { audio.currentTime = 4.5; });
 // (interface cachée après quelques secondes sans mouvement : bouger la souris la ramène, comme une personne le ferait)

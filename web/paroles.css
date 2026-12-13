@@ -88,7 +88,7 @@
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p:not(.on) { color: rgba(255, 255, 255, .58); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics.plain p { color: rgba(255, 255, 255, .9); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right :is(.queue, .credits) { padding: 13vh clamp(24px, 3vw, 48px) 9vh 8px; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
-/* Les commandes (titre, barre, boutons) restent à gauche, sous l'image : elles ne passent pas sous les paroles. */
+/* Les commandes (titre, barre, boutons) se centrent dans la place à gauche de la colonne : elles ne passent pas sous les paroles. */
 .np.np-clip-on:not(.mobile) .np-body { justify-items: start; transition: padding .85s var(--clip-glide); }
-.np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-right: 0; }
-.np.np-clip-on.np-clip-lyr:not(.mobile) .np-left { width: min(100% - 4vw, calc(100vw - min(46vw, 760px) - 8vw), 760px); margin-left: 0; }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-left: 0; padding-right: min(46vw, 760px); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-left { width: min(100% - 4vw, 760px); margin-left: max(2vw, calc(50% - 380px)); }
