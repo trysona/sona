@@ -229,7 +229,7 @@ const npClip = (() => {
     if (stage) return;
     stage = document.createElement("div");
     stage.className = "np-clip";
-    stage.innerHTML = `<canvas class="np-clip-glow" width="128" height="72" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
+    stage.innerHTML = `<canvas class="np-clip-glow" width="48" height="27" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
       <div class="np-clip-scrim" aria-hidden="true"></div><div class="np-clip-note" role="status" aria-live="polite"></div>`;
     glow = stage.querySelector(".np-clip-glow");
     glowCtx = glow.getContext("2d");
@@ -249,12 +249,6 @@ const npClip = (() => {
       if (event.propertyName === "opacity") opaque = live && getComputedStyle(video).opacity === "1";
     });
     video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
-    // Image étroite qui glisse (paroles affichées ou retirées) : le halo la suit, même en pause.
-    video.addEventListener("transitionrun", (event) => {
-      if (event.propertyName !== "left") return;
-      const step = () => { if (!glowShown()) return; drawGlow(); if (video.getAnimations().length) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    });
     video.addEventListener("enterpictureinpicture", () => {
       // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
       if (state.npTab === "clip") state.npTab = "lyrics";
@@ -478,6 +472,9 @@ const npClip = (() => {
         return sum / n / 255;
       };
       const top = luma(0, 4), bottom = luma(9, 18);
+      const mean = [0, 1, 2].map((c) => { let sum = 0; for (let i = c; i < px.length; i += 4) sum += px[i]; return sum / (px.length / 4); });
+      const lift = Math.min(5, 70 / Math.max(1, luma(0, 18) * 255));
+      tint = `rgb(${mean.map((v) => Math.min(150, Math.round(v * lift))).join(",")})`;
       // Lissé : le voile ne doit pas clignoter d'une scène à l'autre.
       const ease = (cur, goal) => cur + (goal - cur) * 0.4;
       scrim.top = ease(scrim.top, Math.min(0.8, 0.28 + top * 0.6));
@@ -498,21 +495,18 @@ const npClip = (() => {
   const glowShown = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && video.readyState >= 2 && ambientOn();
   const glowWanted = () => glowShown() && !video.paused && !document.hidden;
 
-  /** Le halo : l'image étirée derrière elle-même. Devant une image étroite, il la prolonge en miroir de chaque côté,
-      à partir de la place qu'elle occupe à cet instant (il la suit donc pendant qu'elle glisse). */
+  let tint = "rgb(0,0,0)";      // la teinte moyenne de l'image, remontée : le fond n'est jamais noir, même devant un clip sombre
+
+  /** Le halo : l'image en tout petit, que le navigateur étire et floute (clips.css). Devant une image étroite, ses zones
+      plus sombres que la teinte la prennent. */
   function drawGlow() {
-    const w = glow.width, h = glow.height;
     try {
-      if (!stage.classList.contains("narrow") || !video.offsetWidth) { glowCtx.drawImage(video, 0, 0, w, h); return; }
-      const sw = stage.clientWidth, unit = w / (sw * 1.12);   // le halo déborde de 6 % de chaque côté (clips.css)
-      const x = (video.offsetLeft + sw * 0.06) * unit, iw = video.offsetWidth * unit;
-      for (let k = -Math.ceil(x / iw); k <= Math.ceil((w - x - iw) / iw); k++) {
-        glowCtx.save();
-        glowCtx.translate(x + k * iw + (k % 2 ? iw : 0), 0);
-        if (k % 2) glowCtx.scale(-1, 1);
-        glowCtx.drawImage(video, 0, 0, iw, h);
-        glowCtx.restore();
-      }
+      glowCtx.globalCompositeOperation = "source-over";
+      glowCtx.drawImage(video, 0, 0, glow.width, glow.height);
+      if (!stage.classList.contains("narrow")) return;
+      glowCtx.globalCompositeOperation = "lighten";
+      glowCtx.fillStyle = tint;
+      glowCtx.fillRect(0, 0, glow.width, glow.height);
     } catch { /* image non dessinable : on garde la précédente */ }
   }
 

@@ -44,7 +44,7 @@
 }
 .np-clip.lit[data-fit="contain"] .np-clip-glow { display: block; opacity: .85; }
 
-/* Image plus étroite que l'écran : à sa vraie largeur, au centre, bords fondus dans son reflet (le halo en miroir) ;
+/* Image plus étroite que l'écran : à sa vraie largeur, au centre, bords fondus dans un grand halo de ses couleurs ;
    avec les paroles à côté, elle glisse à gauche et son bord droit se fond plus largement sous elles. */
 @property --clip-fade-l { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
 @property --clip-fade-r { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
@@ -55,7 +55,9 @@
   transition: opacity .7s var(--ease), left .85s var(--clip-glide), width .85s var(--clip-glide), --clip-fade-l .85s var(--clip-glide), --clip-fade-r .85s var(--clip-glide);
 }
 .np.np-clip-lyr:not(.mobile) .np-clip.narrow .np-clip-video { left: 0; --clip-fade-l: 0%; --clip-fade-r: 14%; }
-.np-clip.narrow .np-clip-glow { filter: blur(30px) saturate(1.3) brightness(.8); }
+/* Le fond : des couleurs, aucune forme (très flouté, agrandi, ravivé), et un voile plus léger pour ne pas les éteindre. */
+.np-clip.lit.narrow .np-clip-glow { opacity: 1; filter: blur(80px) saturate(1.7) brightness(1.15); transform: scale(1.25); }
+.np-clip.live.narrow .np-clip-scrim { opacity: .42; }
 .np-clip.live .np-clip-scrim { opacity: 1; }
 
 /* Ce qui se passe (« Calage du clip… », « Pas de clip ») : sous la pochette, discret. */

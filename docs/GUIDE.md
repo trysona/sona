@@ -515,7 +515,7 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   plus de 25 % en largeur manquante ou 30 % en trop (clip vertical, presque carré, 4:3, ultra-large) : on la voit alors
   entière. Une image plus étroite que l'écran est au centre ; avec les paroles à côté, elle glisse à gauche et elles
   entrent par la droite (l'animation inverse quand on les retire). Les bandes ne sont pas noires : elles
-  prennent les couleurs de l'image, qui la prolonge en miroir flouté sur les côtés (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
+  prennent les couleurs de l'image, en un grand halo très flouté autour d'elle (ambiance, ci-dessous). Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
   Sur téléphone, la scène prend la forme de l'image (un clip vertical y est plus haut).
 - **Ambiance** : deux choses. Le halo flou qui remplit les bandes (image « Adapter ») suit **chaque image de la vidéo**
   (30 par seconde au plus ; une miniature de 64 × 36 est dessinée, aucun pixel n'est lu). La force du voile derrière les

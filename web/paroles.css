@@ -73,6 +73,8 @@
   background: linear-gradient(to left, rgba(0, 0, 0, .8), rgba(0, 0, 0, .55) 55%, transparent);
 }
 .np.np-clip-on.np-clip-lyr:not(.mobile)::after { opacity: 1; }
+/* Image étroite : à droite il y a surtout le halo, un voile plus clair suffit et laisse voir ses couleurs. */
+.np.np-clip-on.np-clip-lyr:not(.mobile):has(> .np-clip.narrow)::after { background: linear-gradient(to left, rgba(0, 0, 0, .5), rgba(0, 0, 0, .45) 55%, transparent); }
 /* Les lignes s'effacent doucement en haut et en bas de la colonne, au lieu d'être coupées net. */
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 68%, transparent 94%);
