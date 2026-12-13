@@ -97,6 +97,7 @@ const ClipShow = (() => {
 
   /** Le rayon de clips d'un album ou d'un artiste ; rien tant qu'il n'y en a aucun. */
   function shelfOf(url, box, title, name) {
+    if (!box) return;   // la page a déjà été quittée
     follow(url, box, (res) => {
       if (!res?.items.length) return;
       paint(box, rail(title(res.items.length), "all", res.items), { all: [res.items, name] });

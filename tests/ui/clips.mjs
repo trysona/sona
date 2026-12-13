@@ -668,6 +668,9 @@ await page.evaluate(() => partyPublish(true));
 check(published?.clip === true, "session : le pilote annonce qu'il regarde le clip");
 await page.evaluate(() => { party.state = null; store.set("sona.clip", null); });
 
+// 19. on quitte la page d'un album avant que ses clips soient demandés : sa zone n'existe plus, rien ne casse
+await page.evaluate(async () => { ClipShow.album("deezer", "9", "Parti", null); await new Promise((r) => setTimeout(r, 500)); });
+
 await browser.close();
 closeServer();
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
