@@ -74,6 +74,7 @@ const npClip = (() => {
     ["fill", "Étirer", "Déformé pour remplir l'écran"],
   ];
   const FIT_AUTO_MAX = 1.3;      // rapport maximal entre l'écran et l'image pour remplir sans trop rogner
+  const FIT_AUTO_NARROW = 1.25;  // … plus sévère quand l'image est plus étroite que l'écran : un clip presque carré se voit entier
   const ambientOn = () => store.get("sona.ambient") !== "0" && !ambientBlocked && !lowPower && !navigator.connection?.saveData && !isMobile();
   const fitSetting = () => { const f = store.get("sona.clipFit"); return FITS.some(([k]) => k === f) ? f : "auto"; };
   const pipOn = () => !!video && document.pictureInPictureElement === video;
@@ -228,7 +229,7 @@ const npClip = (() => {
     if (stage) return;
     stage = document.createElement("div");
     stage.className = "np-clip";
-    stage.innerHTML = `<canvas class="np-clip-glow" width="64" height="36" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
+    stage.innerHTML = `<canvas class="np-clip-glow" width="128" height="72" aria-hidden="true"></canvas><img class="np-clip-poster" alt=""><video class="np-clip-video" muted playsinline preload="auto" aria-hidden="true"></video>
       <div class="np-clip-scrim" aria-hidden="true"></div><div class="np-clip-note" role="status" aria-live="polite"></div>`;
     glow = stage.querySelector(".np-clip-glow");
     glowCtx = glow.getContext("2d");
@@ -248,6 +249,12 @@ const npClip = (() => {
       if (event.propertyName === "opacity") opaque = live && getComputedStyle(video).opacity === "1";
     });
     video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
+    // Image étroite qui glisse (paroles affichées ou retirées) : le halo la suit, même en pause.
+    video.addEventListener("transitionrun", (event) => {
+      if (event.propertyName !== "left") return;
+      const step = () => { if (!glowShown()) return; drawGlow(); if (video.getAnimations().length) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
     video.addEventListener("enterpictureinpicture", () => {
       // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
       if (state.npTab === "clip") state.npTab = "lyrics";
@@ -423,9 +430,14 @@ const npClip = (() => {
     if (!stage || !video) return;
     let f = fitSetting();
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
-    if (f === "auto") f = vr > 0 && cr > 0 && Math.max(vr / cr, cr / vr) > FIT_AUTO_MAX ? "contain" : "cover";
+    if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
+    // Image entière plus étroite que l'écran (presque carrée, verticale) : la vidéo prend sa vraie largeur, au centre,
+    // ou à gauche quand les paroles sont à côté (clips.css).
+    stage.classList.toggle("narrow", f === "contain" && vr > 0 && vr < cr && !isMobile());
+    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
+    startGlow();
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
   }
@@ -455,7 +467,8 @@ const npClip = (() => {
   function sample(now) {
     if (now - lastSample < AMBIENT_MS) return;
     lastSample = now;
-    if (!ambientOn() || video.readyState < 2 || video.paused || !samplerCtx) { stage.classList.remove("lit"); return; }
+    if (!ambientOn() || video.readyState < 2 || !samplerCtx) { stage.classList.remove("lit"); return; }
+    if (video.paused && stage.classList.contains("lit")) return;
     try {
       samplerCtx.drawImage(video, 0, 0, 32, 18);
       const px = samplerCtx.getImageData(0, 0, 32, 18).data;
@@ -482,24 +495,40 @@ const npClip = (() => {
     }
   }
 
-  const glowWanted = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && !video.paused
-    && video.readyState >= 2 && !document.hidden && ambientOn();
+  const glowShown = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && video.readyState >= 2 && ambientOn();
+  const glowWanted = () => glowShown() && !video.paused && !document.hidden;
 
-  /** Le halo suit chaque image de la vidéo (au plus GLOW_MS), tant qu'il se voit (image adaptée, ambiance allumée) : sinon, plus rien ne tourne. */
+  /** Le halo : l'image étirée derrière elle-même. Devant une image étroite, il la prolonge en miroir de chaque côté,
+      à partir de la place qu'elle occupe à cet instant (il la suit donc pendant qu'elle glisse). */
+  function drawGlow() {
+    const w = glow.width, h = glow.height;
+    try {
+      if (!stage.classList.contains("narrow") || !video.offsetWidth) { glowCtx.drawImage(video, 0, 0, w, h); return; }
+      const sw = stage.clientWidth, unit = w / (sw * 1.12);   // le halo déborde de 6 % de chaque côté (clips.css)
+      const x = (video.offsetLeft + sw * 0.06) * unit, iw = video.offsetWidth * unit;
+      for (let k = -Math.ceil(x / iw); k <= Math.ceil((w - x - iw) / iw); k++) {
+        glowCtx.save();
+        glowCtx.translate(x + k * iw + (k % 2 ? iw : 0), 0);
+        if (k % 2) glowCtx.scale(-1, 1);
+        glowCtx.drawImage(video, 0, 0, iw, h);
+        glowCtx.restore();
+      }
+    } catch { /* image non dessinable : on garde la précédente */ }
+  }
+
+  /** Le halo suit chaque image de la vidéo (au plus GLOW_MS) tant qu'elle joue ; en pause, il garde la dernière. */
   function startGlow() {
+    if (!glowShown()) return;
+    drawGlow();   // tout de suite : le halo apparaît déjà à la bonne couleur, même en pause
     if (glowRunning || !glowWanted()) return;
     glowRunning = true;
     let last = 0;
     const request = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame));
     const frame = (now) => {
       if (!glowWanted()) { glowRunning = false; return; }
-      if (now - last >= GLOW_MS) {
-        last = now;
-        try { glowCtx.drawImage(video, 0, 0, 64, 36); } catch { /* image non dessinable : on garde la précédente */ }
-      }
+      if (now - last >= GLOW_MS) { last = now; drawGlow(); }
       request();
     };
-    glowCtx.drawImage(video, 0, 0, 64, 36);   // première image tout de suite : le halo apparaît déjà à la bonne couleur
     request();
   }
 

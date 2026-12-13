@@ -171,6 +171,9 @@ check(low < high, `clip : les sous-titres descendent quand l'interface se cache 
 // 4 bis. Les vraies paroles pendant le clip (par défaut sur ordinateur) : la colonne de l'onglet « Paroles », mot à mot, par-dessus l'image
 await page.evaluate(() => { npSubs.setMode("panel"); audio.currentTime = 4.5; audio.play(); });
 await page.waitForSelector("#np.np-clip-lyr #np-right #lyr p", { timeout: 4000 });
+// la colonne entre et les commandes glissent : on mesure une fois l'animation finie
+const settled = () => page.waitForFunction(() => !document.querySelector("#np").getAnimations({ subtree: true }).some((a) => a.transitionProperty && a.playState === "running"), null, { timeout: 4000 });
+await settled();
 const panel = await page.evaluate(() => {
   const r = document.querySelector("#np-right").getBoundingClientRect(), left = document.querySelector(".np-left").getBoundingClientRect();
   return { display: getComputedStyle(document.querySelector("#np-right")).display, w: r.width, left: r.left, h: r.height, leftEdge: left.right, subsHidden: document.querySelector(".np-subs")?.hidden ?? true };
@@ -194,6 +197,26 @@ await page.click('#np-right #lyr p[data-l="3"]');
 check(await page.waitForFunction(() => audio.currentTime > 7.5 && audio.currentTime < 9, null, { timeout: 2000 }).then(() => true, () => false), "paroles du clip : toucher une ligne y emmène le clip");
 if (process.env.SHOT_DIR) await page.waitForTimeout(1500);   // (capture d'essai : le défilement doit être fini)
 await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/paroles-clip.png` : undefined });
+// image presque carrée (fenêtre large) : entière, à gauche à côté des paroles, au centre sans elles
+const place = async () => { await settled(); return page.evaluate(() => {
+  const v = document.querySelector(".np-clip-video").getBoundingClientRect(), col = document.querySelector("#np-right"), c = col.getBoundingClientRect();
+  return { fit: document.querySelector(".np-clip").dataset.fit, left: Math.round(v.left), center: Math.round(v.left + v.width / 2), w: Math.round(v.width), lyrics: getComputedStyle(col).visibility, colRight: Math.round(c.right) };
+}); };
+await page.setViewportSize({ width: 1280, height: 562 });
+await page.waitForFunction(() => document.querySelector(".np-clip").classList.contains("narrow"), null, { timeout: 3000 });
+let at = await place();
+check(at.fit === "contain" && at.w === 999 && at.left === 0 && at.lyrics === "visible" && at.colRight === 1280, `clip étroit avec paroles : image entière à gauche, paroles à droite (${at.fit}, ${at.left}+${at.w}, ${at.lyrics})`);
+await page.evaluate(() => npSubs.setMode("off"));
+await page.waitForFunction(() => !document.querySelector("#np").classList.contains("np-clip-lyr"), null, { timeout: 2000 });
+await page.waitForFunction(() => getComputedStyle(document.querySelector("#np-right")).visibility === "hidden", null, { timeout: 3000 });
+at = await place();
+check(Math.abs(at.center - 640) <= 1 && at.lyrics === "hidden", `clip étroit sans paroles : image au centre, colonne partie (${at.center})`);
+await page.evaluate(() => npSubs.setMode("panel"));
+await page.waitForSelector("#np.np-clip-lyr #np-right #lyr p", { timeout: 4000 });
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.waitForFunction(() => !document.querySelector(".np-clip").classList.contains("narrow"), null, { timeout: 3000 });
+await settled();
+check(await page.$eval(".np-clip-video", (v) => v.getBoundingClientRect().width === 1280), "clip large : de nouveau plein écran");
 // la feuille propose les trois façons
 await page.click('#np-right [data-lyr-more]');
 await page.waitForSelector(".sheet-wrap.open [data-lmode]", { timeout: 3000 });

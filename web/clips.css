@@ -4,6 +4,8 @@
    Tant que le clip n'est pas prêt (recherche, chargement, après sa fin), la pochette reste en place
    et se fond dans l'image quand elle arrive. */
 
+.np { --clip-glide: cubic-bezier(.32, .72, 0, 1); }   /* l'image, les commandes et les paroles glissent ensemble */
+
 .np [data-np="clip"][hidden], .np [data-np="fit"][hidden], .np [data-np="pip"][hidden] { display: none !important; }
 
 /* La scène : sans contexte d'empilement propre, pour que ses réglages (z-index 2) passent au-dessus de .np-body. */
@@ -41,6 +43,19 @@
   transition: opacity .8s var(--ease);
 }
 .np-clip.lit[data-fit="contain"] .np-clip-glow { display: block; opacity: .85; }
+
+/* Image plus étroite que l'écran : à sa vraie largeur, au centre, bords fondus dans son reflet (le halo en miroir) ;
+   avec les paroles à côté, elle glisse à gauche et son bord droit se fond plus largement sous elles. */
+@property --clip-fade-l { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
+@property --clip-fade-r { syntax: "<percentage>"; inherits: false; initial-value: 4%; }
+.np:not(.mobile) .np-clip.narrow .np-clip-video {
+  left: calc(50% - var(--clip-w) / 2); right: auto; width: var(--clip-w);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--clip-fade-l), #000 calc(100% - var(--clip-fade-r)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--clip-fade-l), #000 calc(100% - var(--clip-fade-r)), transparent);
+  transition: opacity .7s var(--ease), left .85s var(--clip-glide), width .85s var(--clip-glide), --clip-fade-l .85s var(--clip-glide), --clip-fade-r .85s var(--clip-glide);
+}
+.np.np-clip-lyr:not(.mobile) .np-clip.narrow .np-clip-video { left: 0; --clip-fade-l: 0%; --clip-fade-r: 14%; }
+.np-clip.narrow .np-clip-glow { filter: blur(30px) saturate(1.3) brightness(.8); }
 .np-clip.live .np-clip-scrim { opacity: 1; }
 
 /* Ce qui se passe (« Calage du clip… », « Pas de clip ») : sous la pochette, discret. */
@@ -58,8 +73,8 @@
 
 /* ── Ordinateur : plein écran, commandes en bas ── */
 .np.np-clip-on:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); align-content: end; align-items: end; gap: 0; padding: 0 6vw 4.5vh; }
-.np.np-clip-on:not(.mobile) .np-left { width: min(100%, 1040px); margin: 0 auto; }
-.np.np-clip-on:not(.mobile) .np-art, .np.np-clip-on:not(.mobile) .np-right { display: none; }
+.np.np-clip-on:not(.mobile) .np-left { width: min(100%, 1040px); margin: 0 0 0 max(0px, calc(50% - 520px)); transition: width .85s var(--clip-glide), margin-left .85s var(--clip-glide); }
+.np.np-clip-on:not(.mobile) .np-art { display: none; }
 /* Le volume reste sous les commandes (le karaoké, lui, n'a rien à faire devant un clip). */
 .np.np-clip-on:not(.mobile) .np-dock { display: flex; position: static; grid-area: auto; width: auto; justify-self: start; margin-top: 2px; }
 .np.np-clip-on:not(.mobile) .np-dock .np-sing { display: none; }
@@ -84,6 +99,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .np-clip-video, .np-clip-poster, .np-clip-scrim, .np-clip-note, .np-clip-glow { transition: none; }
+  .np:not(.mobile) .np-clip.narrow .np-clip-video, .np.np-clip-on:not(.mobile) .np-left, .np.np-clip-on:not(.mobile) .np-body,
+  .np.np-clip-on:not(.mobile) .np-right, .np.np-clip-on:not(.mobile)::after { transition: none; }
 }
 
 /* Double toucher sur le clip (mobile) : saut de 10 s */
