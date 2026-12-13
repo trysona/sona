@@ -559,6 +559,16 @@ check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs button")).color !== "rgb(0, 0, 0)" || getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "0"), "app Windows : texte des onglets jamais noir sur fond sombre");
 await win.click('#np [data-np="lyrics"]');
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "1"), "app Windows : la pastille revient sur l'onglet choisi");
+// Les thèmes liés au titre passent devant les couleurs de l'app Windows (desktop.css et v3.css, chargées après app.css).
+for (const [theme, canvas] of [["pnl", "#000"], ["gtavi", "#0d0220"], ["archive", "#0b0b0e"]]) {
+  check(await win.evaluate(([theme, canvas]) => {
+    const root = document.documentElement, style = getComputedStyle(root);
+    root.classList.add(theme);
+    const ok = style.getPropertyValue("--canvas").trim() === canvas && style.getPropertyValue("--bg").trim() !== "#0a0a0a";
+    root.classList.remove(theme);
+    return ok;
+  }, [theme, canvas]), `app Windows : le thème ${theme} garde ses couleurs`);
+}
 
 await browser.close();
 closeServer();
