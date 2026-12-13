@@ -458,8 +458,8 @@ const npClip = (() => {
     }
   }
 
-  // Bandes noires incrustées dans la vidéo elle-même (clip carré, vertical ou « cinéma » livré en 16:9) : la carte ne
-  // montre que la vraie image. Une bande n'est retirée que si elle est noire des deux côtés sur la réunion de toutes les
+  // Bandes noires incrustées dans la vidéo elle-même (clip carré, vertical ou « cinéma » livré en 16:9) : on ne montre que
+  // la vraie image. Une bande n'est retirée que si elle est noire des deux côtés sur la réunion de toutes les
   // images vues : une scène sombre ne fait jamais rogner davantage.
   const BARS_W = 96, BARS_H = 54, BARS_FRAMES = 12, NO_BARS = { x: 0, y: 0 };
   let barsCtx = null, barsKey = "", barsSeen = null, barsFrames = 0, crop = NO_BARS;
@@ -507,22 +507,26 @@ const npClip = (() => {
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
     if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
     // Ordinateur : « framed » quand l'image ne couvre pas la scène (en réduit, ou mise en carte) ; « narrow » quand ses
-    // bandes sont sur les côtés.
-    const reduced = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02;
+    // bandes sont sur les côtés. Une vidéo à bandes noires incrustées sur les côtés compte comme une image étroite.
+    const found = isMobile() ? NO_BARS : cropNow();
+    const pillar = found.x > 0 && (fitSetting() === "auto" || fitSetting() === "contain") && vr * (1 - 2 * found.x) < cr * 0.98;
+    const reduced = pillar || (f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02);
     const side = sidesSetting(), asCard = !isMobile() && vr > 0 && cr > 0 && (side === "carte" || (side === "auto" && reduced));
     const framed = asCard || (!isMobile() && reduced);
-    // En carte, l'image ne couvre plus l'écran, même si elle le remplissait : le fond de Sona (et le halo) doivent vivre.
-    if (asCard) f = "contain";
+    // La carte retire aussi les bandes du haut et du bas ; hors carte, seules celles des côtés (le « cinéma » reste).
+    const bars = asCard ? found : pillar ? { x: found.x, y: 0 } : NO_BARS;
+    const shown = vr * (1 - 2 * bars.x) / (1 - 2 * bars.y);
+    // En carte ou en réduit, le fond de Sona (et le halo) se voient : ils doivent vivre.
+    if (framed) f = "contain";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
     stage.classList.toggle("framed", framed);
-    stage.classList.toggle("narrow", framed && vr < cr);
+    stage.classList.toggle("narrow", framed && shown < cr);
     stage.dataset.sides = asCard ? "carte" : "image";
     paintCard($("#np"));
-    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
-    const bars = asCard ? cropNow() : NO_BARS;
+    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * shown)}px`);
     stage.classList.toggle("cropped", !!(bars.x || bars.y));
-    if (framed) frameCard(vr * (1 - 2 * bars.x) / (1 - 2 * bars.y));
+    if (framed) frameCard(shown);
     startGlow();
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
@@ -573,7 +577,7 @@ const npClip = (() => {
       stage.style.setProperty("--scrim-mid", scrim.mid.toFixed(2));
       stage.style.setProperty("--scrim-end", scrim.end.toFixed(2));
       stage.classList.add("lit");
-      if (carded()) findBars();
+      if (!isMobile()) findBars();
       startGlow();
     } catch {
       // Image « tainted » (le serveur n'envoie pas les en-têtes CORS) : on renonce à l'ambiance, le reste marche.
@@ -600,9 +604,10 @@ const npClip = (() => {
         return glowCtx.drawImage(video, vw * c.x, vh * c.y, vw * (1 - 2 * c.x), vh * (1 - 2 * c.y), 0, 0, w, h);
       }
       if (stage.classList.contains("narrow")) {
-        const band = Math.ceil(vw * 0.04);
-        glowCtx.drawImage(video, 0, 0, band, vh, 0, 0, w / 2, h);
-        glowCtx.drawImage(video, vw - band, 0, band, vh, w / 2, 0, w / 2, h);
+        // les bords de la vraie image : à l'intérieur des bandes noires quand la vidéo en a (petite marge de sécurité)
+        const band = Math.ceil(vw * 0.04), skip = stage.classList.contains("cropped") ? Math.ceil(vw * (cropNow().x + 0.012)) : 0;
+        glowCtx.drawImage(video, skip, 0, band, vh, 0, 0, w / 2, h);
+        glowCtx.drawImage(video, vw - skip - band, 0, band, vh, w / 2, 0, w / 2, h);
       } else {
         const band = Math.ceil(vh * 0.04);
         glowCtx.drawImage(video, 0, 0, vw, band, 0, 0, w, h / 2);

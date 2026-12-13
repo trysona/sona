@@ -518,8 +518,9 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
 - **Mode carte** (ordinateur) : bouton en haut à droite du lecteur, menu « ⋯ » ou Réglages › Lecture (`sona.clipSides`).
   *Automatique* (défaut) : en carte seulement quand le clip ne remplit pas l'écran (des bandes sur les côtés ou en haut et en
   bas) ; *Carte* : tous les clips ; *Sans carte* : aucun. Le bouton passe de la carte au plein écran et inversement.
-  **En carte** : les bandes noires incrustées dans la vidéo (clip carré ou « cinéma » livré en 16:9) sont retirées après
-  quelques secondes ; la carte reste sous la barre du haut. L'image entière aux coins ronds, à sa forme exacte, posée sur le fond animé de Sona qui prend en direct
+  Les bandes noires incrustées dans la vidéo sont retirées après quelques secondes : sur les côtés (clip carré ou vertical
+  livré en 16:9), le clip est alors traité comme une image étroite ; en haut et en bas, seulement sur la carte.
+  **En carte** : la carte reste sous la barre du haut ; l'image entière aux coins ronds, à sa forme exacte, posée sur le fond animé de Sona qui prend en direct
   les couleurs du clip (style « Liquide » à la place du « Maillage »). La carte et son halo battent avec les basses : le son
   est écouté sur une copie (`captureStream`), sans passer par l'égaliseur ; là où le navigateur ne sait pas la donner, le fond
   suit seulement l'image. **Commandes devant un clip** (avec ou sans carte) : le nécessaire, centré en bas (dans la carte, ou
