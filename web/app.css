@@ -2398,19 +2398,26 @@ mark { background: transparent; color: var(--accent); font-weight: inherit; bord
 @media (prefers-reduced-motion: reduce) { .np.np-s-vinyl:not(.mobile) .np-art { animation: none; } }
 
 /* ── Cinéma : pochette panoramique, titre géant en bas à gauche ────────────── */
-.np.np-s-cinema:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; position: relative; }
+/* Le corps n'est pas positionné : la pochette et ses voiles couvrent tout le lecteur, barre du haut comprise. */
+.np.np-s-cinema:not(.mobile) .np-body { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; position: static; z-index: auto; }
+/* Voiles : sur une pochette claire, les commandes blanches disparaissaient. */
+.np.np-s-cinema:not(.mobile) .np-body::after { content: ""; position: absolute; inset: 0; pointer-events: none; transition: opacity .6s var(--ease); background: linear-gradient(rgba(0,0,0,.5), transparent 20%), linear-gradient(to top, rgba(0,0,0,.6), transparent 36%); }
+.np.np-s-cinema.np-idle:not(.mobile) .np-body::after { opacity: 0; }
 .np.np-s-cinema:not(.mobile) .np-left { display: contents; }
 .np.np-s-cinema:not(.mobile) .np-art {
   position: absolute; right: 0; top: 0; width: 64%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; transform: none;
   -webkit-mask-image: linear-gradient(to left, #000 50%, transparent); mask-image: linear-gradient(to left, #000 50%, transparent);
 }
 .np.np-s-cinema.paused:not(.mobile) .np-art { transform: none; }
-.np.np-s-cinema:not(.mobile) .np-meta { position: absolute; left: 4vw; bottom: 24vh; width: 56%; z-index: 2; align-items: flex-end; }
-.np.np-s-cinema:not(.mobile) .np-meta .t { font-size: clamp(44px, 6.4vw, 124px); font-weight: 800; letter-spacing: -.045em; line-height: 1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: 0 6px 40px rgba(0,0,0,.45); }
+.np.np-s-cinema:not(.mobile) .np-meta { position: absolute; left: 4vw; bottom: 24vh; width: 56%; z-index: 2; align-items: center; justify-content: flex-start; gap: 22px; }
+/* L'ombre est posée sur le bloc : sur le titre, coupé à deux lignes, elle dessinait un rectangle. */
+.np.np-s-cinema:not(.mobile) .np-meta > div { filter: drop-shadow(0 6px 28px rgba(0,0,0,.45)); }
+.np.np-s-cinema:not(.mobile) .np-meta .t { font-size: clamp(44px, 6.4vw, 124px); font-weight: 800; letter-spacing: -.045em; line-height: 1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: none; }
 .np.np-s-cinema:not(.mobile) .np-meta .a { font-size: clamp(16px, 1.7vw, 26px); margin-top: 8px; }
 .np.np-s-cinema:not(.mobile) .np-progress { position: absolute; left: 4vw; width: 46%; bottom: 15vh; z-index: 2; }
 .np.np-s-cinema:not(.mobile) .np-transport { position: absolute; left: 4vw; bottom: 4vh; z-index: 2; justify-content: flex-start; gap: 18px; }
-.np.np-s-cinema:not(.mobile) .np-dock { position: absolute; right: 4vw; bottom: 4vh; z-index: 2; width: min(260px, 30vw); }
+.np.np-s-cinema:not(.mobile) .np-dock { position: absolute; right: 4vw; bottom: 4vh; z-index: 2; width: min(260px, 30vw); justify-content: flex-end; }
+.np.np-s-cinema:not(.mobile) .np-dock :is(.np-volume, .np-sing button) { background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .np.np-s-cinema:not(.mobile) .np-right, .np.np-s-cinema:not(.mobile) .np-tabs { display: none; }
 
 /* ── Affiche : le titre en lettres géantes derrière la pochette ────────────── */
