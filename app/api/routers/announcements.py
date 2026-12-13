@@ -17,8 +17,8 @@ router = APIRouter(prefix="/announcements", tags=["announcements"])
 
 class AnnouncementIn(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-    body: Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)] = ""
-    style: Literal["simple", "sonadump"] = "simple"
+    body: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)] = ""
+    style: Literal["simple", "sonadump", "changelog"] = "simple"
     # Page de l'app que le bouton ouvre ; jamais une adresse extérieure.
     link: Literal["", "#/stats", "#/exclusives", "#/friends", "#/library", "#/settings"] = ""
 

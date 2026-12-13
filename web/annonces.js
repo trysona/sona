@@ -1,6 +1,6 @@
 /* Annonces à l'ouverture de Sona : la plus récente, une seule fois par appareil. Le propriétaire les écrit dans
-   Administration > Annonces ; le serveur refuse tous les autres. Deux formes : une feuille, ou le grand écran
-   Sonadump (styles .sdn- dans sonadump.css). */
+   Administration > Annonces ; le serveur refuse tous les autres. Trois formes : une feuille, le changelog à rubriques
+   (styles .chg-), ou le grand écran Sonadump (styles .sdn-), tous dans sonadump.css. */
 
 "use strict";
 
@@ -30,7 +30,26 @@ const SonaNews = (() => {
     setTimeout(check, 700); // la page d'accueil d'abord
   }
 
-  const show = (news) => (news.style === "sonadump" ? dump(news) : sheet(news));
+  const show = (news) => (news.style === "sonadump" ? dump(news) : news.style === "changelog" ? changelog(news) : sheet(news));
+
+  /** Le texte d'un changelog : une ligne sans puce ouvre une rubrique, les lignes « • … » (ou « - … ») la remplissent. */
+  function sections(body) {
+    const out = [];
+    for (const line of String(body || "").split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const item = line.match(/^[•*-]\s+(.*)$/);
+      if (!item) { out.push({ title: line, items: [] }); continue; }
+      if (!out.length) out.push({ title: "", items: [] });
+      out[out.length - 1].items.push(item[1]);
+    }
+    return out;
+  }
+
+  function changelog(news) {
+    const wrap = openSheet(`<header class="chg-head"><p class="chg-kicker">Changelog</p><h2 class="sheet-title">${esc(news.title)}</h2></header>
+      <div class="chg-body">${sections(news.body).map((s, n) => `<section class="chg-sec" style="--n:${n}">${s.title ? `<h3><span aria-hidden="true">${String(n + 1).padStart(2, "0")}</span>${esc(s.title)}</h3>` : ""}<ul>${s.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></section>`).join("")}</div>
+      <div class="pill-row"><button class="btn" data-later>C'est noté</button></div>`, { cls: "news-sheet chg-sheet tall" });
+    $("[data-later]", wrap).onclick = () => wrap.close();
+  }
 
   function sheet(news) {
     const wrap = openSheet(`<h2 class="sheet-title">${esc(news.title)}</h2>${news.body ? `<p class="news-body">${esc(news.body)}</p>` : ""}
@@ -107,5 +126,5 @@ const SonaNews = (() => {
     $("[data-go]", el).focus({ preventScroll: true });
   }
 
-  return { start, check, show, fresh };
+  return { start, check, show, fresh, sections };
 })();

@@ -220,6 +220,9 @@ utilisateurs autorisés qui ont gardé leurs notifications, et Sona renvoie le
 bilan (envoyés, notifications désactivées, échecs). Quelqu'un qui a bloqué le
 bot n'interrompt pas la diffusion.
 
+**Dans l'application** (propriétaire) : Administration > **Annonces**, affichées à l'ouverture de Sona, une fois par appareil.
+Trois formes : *Simple*, *Changelog* (une ligne par rubrique, puis ses nouveautés avec « • ») et *Sonadump*.
+
 ## Réglages
 
 Dans **Paramètres**, chacun règle pour lui-même la qualité, le format, les
