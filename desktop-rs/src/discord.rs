@@ -97,21 +97,16 @@ fn activity_for(state: &Value, now: i64) -> Option<Value> {
 /// Même statut à un cheveu près : les instants bougent un peu à chaque relevé,
 /// on ne renvoie que si le titre change ou si la position saute (plus de 3 s).
 fn same(a: &Option<Value>, b: &Option<Value>) -> bool {
-    let strip = |v: &Option<Value>| {
-        v.clone().map(|mut v| {
-            let t = v.as_object_mut().and_then(|o| o.remove("timestamps"));
-            (v, t.and_then(|t| t["start"].as_i64()))
-        })
+    let (Some(a), Some(b)) = (a.as_ref().and_then(Value::as_object), b.as_ref().and_then(Value::as_object)) else {
+        return a == b;
     };
-    match (strip(a), strip(b)) {
+    if a.len() != b.len() || a.iter().any(|(key, value)| key != "timestamps" && b.get(key) != Some(value)) {
+        return false;
+    }
+    let start = |t: &Value| t["start"].as_i64();
+    match (a.get("timestamps").and_then(start), b.get("timestamps").and_then(start)) {
+        (Some(x), Some(y)) => x.abs_diff(y) < 3000,
         (None, None) => true,
-        (Some((a, ta)), Some((b, tb))) => {
-            a == b && match (ta, tb) {
-                (Some(x), Some(y)) => (x - y).abs() < 3000,
-                (None, None) => true,
-                _ => false,
-            }
-        }
         _ => false,
     }
 }
@@ -155,11 +150,11 @@ impl Discord {
             }
             paused && at.get_or_insert_with(std::time::Instant::now).elapsed() >= PAUSE_HIDE
         };
-        let activity = if hidden { None } else { activity_for(state, now_ms()) };
+        let activity = if hidden || self.wanted.borrow().client_id.is_none() { None } else { activity_for(state, now_ms()) };
         self.wanted.send_if_modified(|w| {
             let changed = !same(&w.activity, &activity);
             if changed {
-                w.activity = activity.clone();
+                w.activity = activity;
             }
             changed
         });
