@@ -515,13 +515,15 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   *Étirer*, gardé d'une fois sur l'autre (`sona.clipFit`). En *Auto*, l'image remplit l'écran sauf si sa forme s'en écarte de
   plus de 25 % en largeur manquante ou 30 % en trop (clip vertical, presque carré, 4:3, ultra-large) : on la voit alors
   entière. Un clip volontairement renversé ou tourné n'est jamais « corrigé ».
-- **Clip en réduit** (ordinateur, des bandes sur les côtés ou en haut et en bas) : deux fonds au choix, dans le menu « ⋯ »
-  (« Fond du clip ») ou Réglages › Lecture (`sona.clipSides`).
-  **Carte** (défaut) : l'image entière aux coins ronds, à sa forme exacte, posée sur le fond animé de Sona qui prend en direct
+- **Mode carte** (ordinateur) : bouton en haut à droite du lecteur, menu « ⋯ » ou Réglages › Lecture (`sona.clipSides`).
+  *Automatique* (défaut) : en carte seulement quand le clip ne remplit pas l'écran (des bandes sur les côtés ou en haut et en
+  bas) ; *Carte* : tous les clips ; *Sans carte* : aucun. Le bouton passe de la carte au plein écran et inversement.
+  **En carte** : l'image entière aux coins ronds, à sa forme exacte, posée sur le fond animé de Sona qui prend en direct
   les couleurs du clip (style « Liquide » à la place du « Maillage »). La carte et son halo battent avec les basses : le son
   est écouté sur une copie (`captureStream`), sans passer par l'égaliseur ; là où le navigateur ne sait pas la donner, le fond
-  suit seulement l'image. Les commandes, réduites au nécessaire, sont centrées dans le bas de la carte (curseur de volume au
-  survol). **Image prolongée** : l'image garde toute sa hauteur et les couleurs de ses bords continuent jusqu'à ceux de
+  suit seulement l'image. **Commandes devant un clip** (avec ou sans carte) : le nécessaire, centré en bas (dans la carte, ou
+  dans la place à gauche de la colonne) ; titre, artiste, barre, boutons, curseur de volume au survol. **Sans carte, image en
+  réduit** : l'image garde toute sa hauteur et les couleurs de ses bords continuent jusqu'à ceux de
   l'écran ; étroite, elle est au centre, ou à gauche quand la colonne est à côté.
 - **Onglets devant un clip** (ordinateur) : « Paroles », « Crédits » et « À suivre » ouvrent leur colonne à côté de l'image
   sans quitter le clip. Retoucher « Paroles » les cache ; retoucher « Crédits » ou « À suivre » revient aux paroles.

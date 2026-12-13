@@ -338,7 +338,7 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), nu
 await page.evaluate(() => { playAt(2); });
 check(await onSound(3), "retour sur le titre 3, son du clip");
 const labels = await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).map((i) => i.label));
-check(labels.join("|") === "Quitter le clip|Qualité de l'image|Fond du clip|Infos sur le clip|Choisir un autre clip (lien YouTube)|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
+check(labels.join("|") === "Quitter le clip|Qualité de l'image|Mode carte|Infos sur le clip|Choisir un autre clip (lien YouTube)|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
 // « Ce n'est pas le bon clip » : le propriétaire colle le lien de la bonne vidéo
 await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => /^Choisir un autre clip/.test(i.label)).run());
 await page.waitForSelector('.sheet-wrap.open input[name="url"]', { timeout: 3000 });
@@ -568,7 +568,10 @@ await win.waitForSelector(".search-hero", { timeout: 8000 });
 await win.evaluate((tracks) => { store.set("sona.clip", "1"); playList(tracks, 0, "Essai"); openNowPlaying("lyrics"); }, [1, 2, 3, 4, 5, 6].map(track));
 await win.waitForSelector(".np-clip.live", { timeout: 10000 });
 check(await win.$eval(".np-clip-video", (v) => { const r = v.getBoundingClientRect(); return r.width > 1000 && r.height > 600; }), "app Windows : l'image du clip remplit l'écran");
-check(await win.$eval("#np .np-dock .np-volume", (v) => { const r = v.getBoundingClientRect(); return getComputedStyle(v).display !== "none" && r.width > 150 && r.height > 20 && r.bottom <= innerHeight && r.right <= innerWidth; }), "app Windows : le volume reste accessible devant le clip");
+// devant un clip, le volume est son icône ; le curseur sort au survol, entier à l'écran
+await win.mouse.move(600, 300);
+await win.hover("#np .np-volume .vol-icon");
+check(await win.waitForFunction(() => { const s = document.querySelector("#np-vol"), r = s.getBoundingClientRect(); return getComputedStyle(s).opacity === "1" && r.width > 100 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }, null, { timeout: 3000 }).then(() => true, () => false), "app Windows : le volume reste accessible devant le clip");
 await win.$eval("#np-vol", (i) => { i.value = "0.3"; i.dispatchEvent(new Event("input", { bubbles: true })); });
 check(await win.evaluate(() => Math.abs(vol.level - 0.3) < 0.01), "app Windows : le curseur règle le volume pendant le clip");
 check(await win.$eval("#np .np-dock .np-sing", (e) => getComputedStyle(e).display === "none"), "app Windows : pas de karaoké devant un clip");

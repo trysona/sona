@@ -84,6 +84,7 @@ const npClip = (() => {
   const pipOK = () => !!document.pictureInPictureEnabled && !isIOS && !isMobile();
   const icon = () => il("M3 7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM10 9.2v5.6l4.8-2.8z");
   const fitIcon = () => il("M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M9 10h6v4H9z");
+  const cardIcon = () => il("M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 8h10v8H7z");
   const pipIcon = () => il("M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 6v10a2 2 0 0 0 2 2h6M13 14h8v6h-8z");
 
   // ── Réseau ──────────────────────────────────────────────────────────────────────────────────────
@@ -351,8 +352,10 @@ const npClip = (() => {
     });
     // Image dans l'image : les boutons n'existent que devant un clip, et seulement là où le navigateur sait le faire.
     $$('[data-np="fit"]', np).forEach((b) => { b.hidden = !on; });
+    $$('[data-np="card"]', np).forEach((b) => { b.hidden = !on || isMobile(); });
     $$('[data-np="pip"]', np).forEach((b) => { b.hidden = !on || !pipOK(); b.classList.toggle("on", pipOn()); b.setAttribute("aria-pressed", String(pipOn())); });
     np.classList.toggle("np-clip-on", !!on);
+    paintCard(np);
     npSubs.sync();   // le bouton et les sous-titres suivent le clip (il peut arriver après le rendu du lecteur)
     const e0 = entryOf(t);
     // Le clip n'est plus celui qui joue (titre sans clip, clip quitté) : l'image dans l'image n'a plus rien à montrer.
@@ -421,14 +424,23 @@ const npClip = (() => {
     video.load();
   }
 
-  // Clip montré en réduit (des bandes sur les côtés, ou en haut et en bas) : une carte posée sur le fond de Sona,
-  // ou l'image prolongée jusqu'aux bords par ses propres couleurs.
-  const SIDES = [["carte", "Carte"], ["image", "Image prolongée"]];
-  const sidesSetting = () => (store.get("sona.clipSides") === "image" ? "image" : "carte");
+  // Mode carte : le clip posé sur le fond de Sona. « Automatique » ne le fait que quand l'image ne remplit pas l'écran ;
+  // sans carte, une image en réduit est prolongée jusqu'aux bords par ses propres couleurs.
+  const SIDES = [["auto", "Automatique"], ["carte", "Carte"], ["image", "Sans carte"]];
+  const sidesSetting = () => { const v = store.get("sona.clipSides"); return v === "carte" || v === "image" ? v : "auto"; };
   function setSides(v) {
-    store.set("sona.clipSides", v === "image" ? "image" : null);
+    store.set("sona.clipSides", v === "carte" || v === "image" ? v : null);
     applyFit();
-    toast(`Clip en réduit : ${SIDES.find(([k]) => k === sidesSetting())[1]}`);
+    toast(`Clip : ${SIDES.find(([k]) => k === sidesSetting())[1]}`);
+  }
+  /** En carte à l'écran (ou demandée, tant que l'image n'est pas arrivée) ? */
+  const isCard = () => (video?.videoWidth ? carded() : sidesSetting() === "carte");
+  const toggleCard = () => setSides(isCard() ? "image" : "carte");
+  function paintCard(np) {
+    if (!np) return;
+    const on = np.classList.contains("np-clip-on") && isCard();
+    $$('[data-np="card"]', np).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    np.classList.toggle("np-card-forced", on && sidesSetting() === "carte");   // carte choisie : le format n'y change rien
   }
 
   /** La carte épouse l'image : sa taille suit la forme du clip et la place libre, avec ou sans la colonne à côté
@@ -451,13 +463,19 @@ const npClip = (() => {
     let f = fitSetting();
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
     if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
+    // Ordinateur : « framed » quand l'image ne couvre pas la scène (en réduit, ou mise en carte) ; « narrow » quand ses
+    // bandes sont sur les côtés.
+    const reduced = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02;
+    const side = sidesSetting(), asCard = !isMobile() && vr > 0 && cr > 0 && (side === "carte" || (side === "auto" && reduced));
+    const framed = asCard || (!isMobile() && reduced);
+    // En carte, l'image ne couvre plus l'écran, même si elle le remplissait : le fond de Sona (et le halo) doivent vivre.
+    if (asCard) f = "contain";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
-    // En réduit (ordinateur) : « framed » ; « narrow » quand les bandes sont sur les côtés.
-    const framed = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02 && !isMobile();
     stage.classList.toggle("framed", framed);
     stage.classList.toggle("narrow", framed && vr < cr);
-    stage.dataset.sides = sidesSetting();
+    stage.dataset.sides = asCard ? "carte" : "image";
+    paintCard($("#np"));
     if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
     if (framed) frameCard(vr);
     startGlow();
@@ -854,7 +872,7 @@ const npClip = (() => {
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
       { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: [quality() ? `${quality()}p` : "Automatique", received()].filter(Boolean).join(" · "), run: qualitySheet },
-      { icon: icons.sliders || icon(), label: "Fond du clip", sub: `${SIDES.find(([k]) => k === sidesSetting())[1]} · quand l'image ne remplit pas l'écran`, run: () => setSides(sidesSetting() === "carte" ? "image" : "carte") },
+      !isMobile() && { icon: cardIcon(), label: "Mode carte", sub: isCard() ? "Activé" : "Désactivé", run: toggleCard },
       { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.link || icon(), label: "Choisir un autre clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
@@ -863,6 +881,6 @@ const npClip = (() => {
 
   return {
     sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, card, beat,
+    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
   };
 })();
