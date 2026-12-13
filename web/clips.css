@@ -56,6 +56,8 @@
 /* La carte vit : elle respire avec les basses, et derrière elle son image très floutée fait un halo qui enfle au même
    rythme (--beat, posé par le fond animé, qui prend aussi les couleurs du clip). */
 .np:not(.mobile) .np-clip.framed[data-sides="carte"] .np-clip-video { scale: calc(1 + var(--beat, 0) * .014); }
+/* Bandes noires incrustées dans la vidéo : l'élément prend la forme de la vraie image, « cover » rogne exactement les bandes. */
+.np:not(.mobile) .np-clip.framed.cropped .np-clip-video { object-fit: cover; }
 .np:not(.mobile) .np-clip.lit.framed[data-sides="carte"] .np-clip-glow {
   inset: auto; left: var(--card-x); top: var(--card-y); width: var(--card-w); height: var(--card-h);
   opacity: calc(.5 + var(--beat, 0) * .5); filter: blur(70px) saturate(2.2) brightness(1.3); transform: scale(calc(1.07 + var(--beat, 0) * .17)); will-change: transform, opacity;
@@ -159,6 +161,19 @@
 .np.np-clip-on:not(.mobile) .np-dock .np-volume:is(:hover, :focus-within) :is(.slider, .vol-pct) { opacity: 1; pointer-events: auto; }
 /* le survol ne se perd pas entre l'icône et le curseur */
 .np.np-clip-on:not(.mobile) .np-dock .np-volume:is(:hover, :focus-within)::before { content: ""; position: absolute; left: 50%; bottom: 100%; translate: -50% 0; width: 140px; height: 34px; }
+
+/* Petite fenêtre : les commandes se resserrent pour laisser voir l'image. */
+@media (max-height: 640px) {
+  .np.np-clip-on:not(.mobile) .np-ctrl { gap: 8px 16px; }
+  .np.np-clip-on:not(.mobile) .np-meta > div { gap: 1px; }
+  .np.np-clip-on:not(.mobile) .np-meta .t { font-size: 15px; }
+  .np.np-clip-on:not(.mobile) .np-meta .a { font-size: 12px; }
+  .np.np-clip-on:not(.mobile) .np-transport { gap: 16px; }
+  .np.np-clip-on:not(.mobile) .np-transport .tbtn { width: 32px; height: 32px; font-size: 20px; }
+  .np.np-clip-on:not(.mobile) .np-transport .tbtn.big { width: 40px; height: 40px; font-size: 24px; }
+  .np.np-clip-on:not(.mobile):has(> .np-clip.framed[data-sides="carte"]) .np-body { padding-bottom: calc(var(--card-b) + 12px); }
+  .np.np-clip-on:not(.mobile).np-clip-lyr:has(> .np-clip.framed[data-sides="carte"]) .np-body { padding-bottom: calc(var(--card-side-b) + 12px); }
+}
 
 /* ── Téléphone : la vidéo à la place de la pochette ── */
 .np.mobile .np-clip { position: relative; inset: auto; grid-area: 1 / 1; align-self: center; width: 100cqw; height: min(100cqh, calc(100cqw / var(--clip-ar, 1.7778))); border-radius: 18px; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); }

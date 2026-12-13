@@ -229,10 +229,11 @@ for (const [mode, label] of [["panel", "avec les paroles"], ["off", "sans les pa
   const card = await page.evaluate(() => {
     const v = document.querySelector(".np-clip-video"), r = v.getBoundingClientRect(), c = document.querySelector("#np-toggle").getBoundingClientRect();
     const col = document.querySelector("#np-right"), s = parseFloat(getComputedStyle(v).scale) || 1;
-    return { ratio: r.width / r.height, video: v.videoWidth / v.videoHeight, inside: c.left >= r.left && c.right <= r.right && c.bottom <= r.bottom && c.top >= r.top,
+    return { below: r.top >= document.querySelector("#np .np-top").getBoundingClientRect().bottom - 1, ratio: r.width / r.height, video: v.videoWidth / v.videoHeight, inside: c.left >= r.left && c.right <= r.right && c.bottom <= r.bottom && c.top >= r.top,
       clear: getComputedStyle(col).visibility === "hidden" || r.left + r.width / s <= col.getBoundingClientRect().left + 1, screen: r.top >= 0 && r.bottom <= innerHeight + 4 };
   });
   check(Math.abs(card.ratio - card.video) < 0.02 && card.screen, `carte ${label} : la forme de l'image (${card.ratio.toFixed(3)} pour ${card.video.toFixed(3)}), entière à l'écran`);
+  check(card.below, `carte ${label} : sous la barre du haut`);
   check(card.inside && card.clear, `carte ${label} : les commandes dedans, la colonne à côté (${card.inside}, ${card.clear})`);
 }
 // le bouton « mode carte » vaut aussi pour un clip qui remplit l'écran, avec les mêmes commandes centrées
@@ -259,6 +260,17 @@ check(await page.evaluate(() => !npClip.coversBackground()), "carte choisie : le
 await press();
 full = await cardState();
 check(!full.card && !full.pressed && full.format, "bouton retouché : retour au plein écran");
+// bandes noires incrustées dans la vidéo : retirées seulement quand elles sont noires des deux côtés
+check(await page.evaluate(() => {
+  const w = 96, h = 54;
+  const found = (lit) => {
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (lit(x, y)) px.fill(200, (y * w + x) * 4, (y * w + x) * 4 + 4);
+    return npClip.bars(px, w, h);
+  };
+  const pillar = found((x) => x >= 21 && x < 75), cinema = found((x, y) => y >= 7 && y < 47), full = found(() => true), oneSide = found((x) => x >= 30);
+  return Math.abs(pillar.x - 21 / 96) < 1e-6 && !pillar.y && !cinema.x && Math.abs(cinema.y - 7 / 54) < 1e-6 && !full.x && !full.y && !oneSide.x && found(() => false) === null;
+}), "bandes noires incrustées : côtés ou haut et bas, jamais d'un seul côté ni sur une image noire");
 await page.evaluate(() => npClip.setSides("carte"));
 await page.setViewportSize({ width: 1280, height: 562 });
 // les onglets « Crédits » et « À suivre » s'ouvrent à côté, sans quitter le clip ; « Paroles » montre et cache les paroles

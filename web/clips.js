@@ -449,11 +449,54 @@ const npClip = (() => {
     const W = stage.clientWidth, H = stage.clientHeight, m = Math.round(Math.min(W, H) * 0.04);
     const column = $("#np-right")?.offsetWidth || 0;
     const np = $("#np");
+    // La barre du haut (onglets, boutons) reste au-dessus de la carte (offset* : son glissement quand elle se cache ne compte pas).
+    const bar = $("#np .np-top"), top = Math.max(m, bar ? bar.offsetTop + bar.offsetHeight + 8 : 0);
     for (const [name, free] of [["card", W], ["card-side", W - column]]) {
-      const w = Math.max(0, Math.min(free - 2 * m, (H - 2 * m) * vr)), h = w / vr;
+      const w = Math.max(0, Math.min(free - 2 * m, (H - top - m) * vr)), h = w / vr, y = top + (H - top - m - h) / 2;
       // b : ce qui reste sous la carte. Posées sur #np, les commandes (hors de la scène) les lisent aussi.
-      for (const [k, v] of Object.entries({ x: (free - w) / 2, y: (H - h) / 2, w, h, b: (H - h) / 2 })) np.style.setProperty(`--${name}-${k}`, `${Math.round(v)}px`);
+      for (const [k, v] of Object.entries({ x: (free - w) / 2, y, w, h, b: H - y - h })) np.style.setProperty(`--${name}-${k}`, `${Math.round(v)}px`);
     }
+  }
+
+  // Bandes noires incrustées dans la vidéo elle-même (clip carré, vertical ou « cinéma » livré en 16:9) : on ne montre que
+  // la vraie image. Une bande n'est retirée que si elle est noire des deux côtés sur la réunion de toutes les
+  // images vues : une scène sombre ne fait jamais rogner davantage.
+  const BARS_W = 96, BARS_H = 54, BARS_FRAMES = 12, NO_BARS = { x: 0, y: 0 };
+  let barsCtx = null, barsKey = "", barsSeen = null, barsFrames = 0, crop = NO_BARS;
+  const cropNow = () => (barsKey === engaged ? crop : NO_BARS);
+
+  /** Étendue de ce qui n'est pas noir dans une image (pixels RGBA), ou null si tout est noir. */
+  function litBox(px, w, h) {
+    let l = w, r = -1, t = h, b = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (Math.max(px[i], px[i + 1], px[i + 2]) < 24) continue;
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+    }
+    return r < 0 ? null : { l, r, t, b };
+  }
+
+  /** Part à retirer de chaque côté : à gauche et à droite (x), ou en haut et en bas (y), un seul des deux (le recadrage de
+      la vidéo n'en sait pas faire plus). Au-delà des bornes, ce n'est pas une bande mais une image très sombre. */
+  function barsOf(box, w, h) {
+    const cut = (a, b, size, max) => { const v = Math.min(a, size - 1 - b) / size; return v >= 0.03 && v <= max ? v : 0; };
+    const x = cut(box.l, box.r, w, 0.36), y = cut(box.t, box.b, h, 0.3);
+    return x >= y ? { x, y: 0 } : { x: 0, y };
+  }
+
+  function findBars() {
+    if (barsKey !== engaged) { barsKey = engaged; barsSeen = null; barsFrames = 0; crop = NO_BARS; }
+    barsCtx ||= Object.assign(document.createElement("canvas"), { width: BARS_W, height: BARS_H }).getContext("2d", { willReadFrequently: true });
+    barsCtx.drawImage(video, 0, 0, BARS_W, BARS_H);
+    const box = litBox(barsCtx.getImageData(0, 0, BARS_W, BARS_H).data, BARS_W, BARS_H);
+    if (!box) return;
+    const s = barsSeen || box;
+    barsSeen = { l: Math.min(s.l, box.l), r: Math.max(s.r, box.r), t: Math.min(s.t, box.t), b: Math.max(s.b, box.b) };
+    if (++barsFrames < BARS_FRAMES) return;
+    const next = barsOf(barsSeen, BARS_W, BARS_H);
+    if (next.x === crop.x && next.y === crop.y) return;
+    crop = next;
+    applyFit();
   }
 
   /** Format de l'image. En « auto », on remplit l'écran sauf si l'image est trop différente de lui (vertical, ultra-large, 4:3) :
@@ -464,20 +507,26 @@ const npClip = (() => {
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
     if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
     // Ordinateur : « framed » quand l'image ne couvre pas la scène (en réduit, ou mise en carte) ; « narrow » quand ses
-    // bandes sont sur les côtés.
-    const reduced = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02;
+    // bandes sont sur les côtés. Une vidéo à bandes noires incrustées sur les côtés compte comme une image étroite.
+    const found = isMobile() ? NO_BARS : cropNow();
+    const pillar = found.x > 0 && (fitSetting() === "auto" || fitSetting() === "contain") && vr * (1 - 2 * found.x) < cr * 0.98;
+    const reduced = pillar || (f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02);
     const side = sidesSetting(), asCard = !isMobile() && vr > 0 && cr > 0 && (side === "carte" || (side === "auto" && reduced));
     const framed = asCard || (!isMobile() && reduced);
-    // En carte, l'image ne couvre plus l'écran, même si elle le remplissait : le fond de Sona (et le halo) doivent vivre.
-    if (asCard) f = "contain";
+    // La carte retire aussi les bandes du haut et du bas ; hors carte, seules celles des côtés (le « cinéma » reste).
+    const bars = asCard ? found : pillar ? { x: found.x, y: 0 } : NO_BARS;
+    const shown = vr * (1 - 2 * bars.x) / (1 - 2 * bars.y);
+    // En carte ou en réduit, le fond de Sona (et le halo) se voient : ils doivent vivre.
+    if (framed) f = "contain";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
     stage.classList.toggle("framed", framed);
-    stage.classList.toggle("narrow", framed && vr < cr);
+    stage.classList.toggle("narrow", framed && shown < cr);
     stage.dataset.sides = asCard ? "carte" : "image";
     paintCard($("#np"));
-    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
-    if (framed) frameCard(vr);
+    if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * shown)}px`);
+    stage.classList.toggle("cropped", !!(bars.x || bars.y));
+    if (framed) frameCard(shown);
     startGlow();
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
@@ -528,6 +577,7 @@ const npClip = (() => {
       stage.style.setProperty("--scrim-mid", scrim.mid.toFixed(2));
       stage.style.setProperty("--scrim-end", scrim.end.toFixed(2));
       stage.classList.add("lit");
+      if (!isMobile()) findBars();
       startGlow();
     } catch {
       // Image « tainted » (le serveur n'envoie pas les en-têtes CORS) : on renonce à l'ambiance, le reste marche.
@@ -549,11 +599,15 @@ const npClip = (() => {
   function drawGlow() {
     try {
       const { videoWidth: vw, videoHeight: vh } = video, { width: w, height: h } = glow;
-      if (!stage.classList.contains("framed") || carded()) return glowCtx.drawImage(video, 0, 0, w, h);
+      if (!stage.classList.contains("framed") || carded()) {
+        const c = carded() ? cropNow() : NO_BARS;   // le halo d'une carte ne reprend pas les bandes noires
+        return glowCtx.drawImage(video, vw * c.x, vh * c.y, vw * (1 - 2 * c.x), vh * (1 - 2 * c.y), 0, 0, w, h);
+      }
       if (stage.classList.contains("narrow")) {
-        const band = Math.ceil(vw * 0.04);
-        glowCtx.drawImage(video, 0, 0, band, vh, 0, 0, w / 2, h);
-        glowCtx.drawImage(video, vw - band, 0, band, vh, w / 2, 0, w / 2, h);
+        // les bords de la vraie image : à l'intérieur des bandes noires quand la vidéo en a (petite marge de sécurité)
+        const band = Math.ceil(vw * 0.04), skip = stage.classList.contains("cropped") ? Math.ceil(vw * (cropNow().x + 0.012)) : 0;
+        glowCtx.drawImage(video, skip, 0, band, vh, 0, 0, w / 2, h);
+        glowCtx.drawImage(video, vw - skip - band, 0, band, vh, w / 2, 0, w / 2, h);
       } else {
         const band = Math.ceil(vh * 0.04);
         glowCtx.drawImage(video, 0, 0, vw, band, 0, 0, w, h / 2);
@@ -882,5 +936,6 @@ const npClip = (() => {
   return {
     sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
     has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
+    bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },
   };
 })();
