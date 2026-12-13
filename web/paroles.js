@@ -158,8 +158,15 @@ const npSubs = (() => {
   };
   const on = () => mode() !== "off";
   const offKey = (t) => `sona.clipLyrOffset.${trackKey(t)}`;
-  // Réglé à la main, ce décalage gagne ; sinon, c'est celui que le serveur a trouvé en retrouvant le morceau dans le son du clip.
-  const offset = (t) => Number(store.get(offKey(t))) || (typeof npClip !== "undefined" ? npClip.autoOffset(t) : 0);
+  // Le calage que le serveur trouve en retrouvant le morceau dans le son du clip. Réglé à la main, le décalage gagne, mais
+  // seulement sur le calage où il a été fait (« valeur|calage ») : un « ± » touché avant que le serveur ait trouvé l'intro
+  // du clip ne doit pas l'annuler à chaque écoute.
+  const autoOffset = (t) => (typeof npClip !== "undefined" ? npClip.autoOffset(t) : 0);
+  const offset = (t) => {
+    const [value, base] = String(store.get(offKey(t)) || "").split("|").map(Number);
+    const auto = autoOffset(t);
+    return value && (base || 0) === auto ? value : auto;
+  };
   const cur = () => state.queue[state.index];
   const usable = () => !!state.lyrics?.lines?.length;
   const layout = () => state.npOpen && npClip.layout();
@@ -254,11 +261,12 @@ const npSubs = (() => {
     const t = cur();
     if (!t) return 0;
     const v = delta === 0 ? 0 : Math.round(Math.max(-60, Math.min(60, offset(t) + delta)) * 10) / 10;
-    store.set(offKey(t), v ? String(v) : null);
+    const auto = autoOffset(t);
+    store.set(offKey(t), delta && v ? (auto ? `${v}|${auto}` : String(v)) : null);
     const label = $("#np-right #lyr-val");   // le réglage « ± » de la colonne des paroles sur le clip
     if (label && panel()) label.textContent = offsetText(v);
     refresh();
-    return v;
+    return delta ? v : auto;
   }
 
   let bound = false;
