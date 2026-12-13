@@ -598,7 +598,9 @@ function signOutLocal(silent) {
   Object.assign(state.connect, { devices: [], session: null, active: null, control: null });
   store.set("sona.control", null);
   audio.removeAttribute("src");
-  desk.publicUrl = null;
+  clearTimeout(desk.timer);
+  Object.assign(desk, { publicUrl: null, queue: null, lines: null, words: null, last: "" });
+  if (desktop) desktop.report({ track: null });
   if (!silent) toast("Déconnecté");
   landing();
 }
@@ -3438,6 +3440,8 @@ function openNowPlaying(tab, toggleIfSame) {
 function closeNowPlaying() {
   state.npOpen = false;
   npCinema.off();
+  npClip.closed();
+  npSubs.sync();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
@@ -3787,7 +3791,7 @@ const livingBg = (() => {
   }
 
   const live = () => main && canvas?.isConnected && SHADERS[shown] && palette;
-  const running = () => live() && state.npOpen && !document.hidden && !reduce.matches
+  const running = () => live() && state.npOpen && !document.hidden && !reduce.matches && !npClip.coversBackground()
     && (!audio.paused || performance.now() - fadeStart < 1300 || performance.now() < kickUntil);
   function frame(now) {
     raf = 0;
@@ -3856,7 +3860,7 @@ const livingBg = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   addEventListener("resize", refresh);
   reduce.addEventListener?.("change", kick);
-  return { sync, extract, preview };
+  return { sync, extract, preview, refresh };
 })();
 
 // ── Styles immersifs : réservés à l'app Sona pour Windows ───────────────────
@@ -4874,10 +4878,28 @@ function lyricsFollow(box, index, instant) {
   if (el) lyricsScrollTo(box, lyricsScrollTarget(box, el), instant, index);
 }
 
+// Deux recherches par image (ligne active et prochaine ligne à centrer). Les paroles sont
+// remplacées d'un bloc par applyLyrics. Conserver les indices d'origine des lignes horodatées.
+const lyricTimelines = new WeakMap();
 function lyricsActiveIndex(lines, now) {
-  let active = -1;
-  for (let i = 0; i < lines.length; i++) { if (lines[i].time != null && lines[i].time <= now) active = i; else if (lines[i].time > now) break; }
-  return active;
+  let timeline = lyricTimelines.get(lines);
+  if (!timeline) {
+    timeline = [];
+    let at = -Infinity;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].time == null) continue;
+      // Comme le parcours linéaire, ne jamais franchir une ligne encore à venir.
+      at = Math.max(at, lines[i].time);
+      timeline.push({ at, i });
+    }
+    lyricTimelines.set(lines, timeline);
+  }
+  let lo = 0, hi = timeline.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (timeline[mid].at <= now) lo = mid + 1; else hi = mid;
+  }
+  return lo ? timeline[lo - 1].i : -1;
 }
 
 function lyricsFrame() {
@@ -4906,14 +4928,19 @@ function lyricsFrame() {
     line.timed.forEach((w, k) => {
       const s = spans[k];
       if (!s) return;
-      s.style.setProperty("--p", clamp01((now - w.start) / (w.end - w.start)).toFixed(3));
-      if (w.held) {
+      const progress = clamp01((now - w.start) / (w.end - w.start));
+      const changed = s._progress !== progress;
+      if (changed) {
+        s._progress = progress;
+        s.style.setProperty("--p", progress.toFixed(3));
+      }
+      if (w.held && changed) {
         // Les lettres s'allument l'une après l'autre sur toute la note et
         // se soulèvent à tour de rôle, comme une vague portée par la voix.
         // Un seul balayage continu sur tout le mot : la lettre j se remplit
         // pendant que le front passe.
-        const n = s.children.length, P = clamp01((now - w.start) / (w.end - w.start));
-        for (let j = 0; j < n; j++) s.children[j].style.setProperty("--p", clamp01(P * n - j).toFixed(3));
+        const n = s.children.length;
+        for (let j = 0; j < n; j++) s.children[j].style.setProperty("--p", clamp01(progress * n - j).toFixed(3));
       }
       if (reduceLyricsMotion.matches) return;
       // Un mot tenu longtemps grossit et s'illumine (--e), puis retombe en
@@ -4922,7 +4949,11 @@ function lyricsFrame() {
       const rise = clamp01((now - w.start) / Math.min(0.35, dur * 0.6));
       const fall = now > w.end ? clamp01(1 - (now - w.end) / 0.4) : 1;
       const g = rise * rise * (3 - 2 * rise) * fall;
-      s.style.setProperty("--e", (g * clamp01((dur - 0.5) / 0.6)).toFixed(3));
+      const emphasis = g * clamp01((dur - 0.5) / 0.6);
+      if (s._emphasis !== emphasis) {
+        s._emphasis = emphasis;
+        s.style.setProperty("--e", emphasis.toFixed(3));
+      }
     });
   } else if (p?.classList.contains("gap")) {
     const end = nextLyricTime(ly.lines, i) ?? line.time + 4;
@@ -4944,7 +4975,8 @@ function syncLyrics(force, smooth) {
   $$("p", box).forEach((p, i) => {
     p.classList.toggle("on", i === active);
     p.classList.toggle("near", Math.abs(i - active) === 1);
-    p.dataset.d = String(Math.min(4, Math.abs(i - Math.max(active, 0))));
+    const distance = String(Math.min(4, Math.abs(i - Math.max(active, 0))));
+    if (p.dataset.d !== distance) p.dataset.d = distance;
   });
   // Pas de recentrage tant que l'utilisateur fait défiler les paroles ; et si le
   // défilement est déjà parti vers cette ligne (anticipation), on ne le relance pas.
@@ -7948,7 +7980,7 @@ function playerSettingsHtml() {
     ${row("ambient", "Ambiance lumineuse", "Un halo de la couleur du clip derrière l'image. Ordinateur seulement ; coupé en économie de données.", store.get("sona.ambient") !== "0")}
     ${row("cinema", "Mode cinéma", "Les commandes s'effacent après 4 s sans mouvement devant un clip ou un style immersif.", npCinemaOn())}
     <div class="set-row look-seg"><span class="set-text"><b>Format de l'image</b><small>Touche Z dans le lecteur.</small></span><span class="chips">${npClip.fits.map(([k, label]) => chip("player-fit", k, label, fit === k)).join("")}</span></div>
-    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>Automatique : la plus haute (jusqu'à la 4K sur ordinateur), 480p en économiseur de données. Au-delà de 1080p, le clip est en VP9.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
+    <div class="set-row look-seg"><span class="set-text"><b>Qualité de l'image</b><small>En automatique, Sona choisit la meilleure résolution disponible, jusqu'à la 4K sur ordinateur ou 480p en économiseur de données. Le menu du clip indique la résolution reçue.</small></span><span class="chips">${chip("player-q", "0", "Auto", !q)}${npClip.QUALITIES.map((h) => chip("player-q", h, `${h}p`, q === h)).join("")}</span></div>
   </div><button class="btn ghost" data-player-reset style="margin-top:18px">Réinitialiser le lecteur</button>`;
 }
 
@@ -8334,7 +8366,6 @@ function desktopSnapshot() {
       position: Math.round(n.position), volume: d.volume ?? null, shuffle: d.shuffle ?? null, repeat: d.repeat ?? null, liked: d.liked ?? null };
   });
   if (!t) return { track: null, volume: vol.level, shuffle: state.shuffle, repeat: state.repeat, devices };
-  const start = Math.max(0, state.index - 15);
   const ly = !remote && sameTrack(t, state.queue[state.index]) ? state.lyrics : null;
   return {
     track: cleanTrack(t),
@@ -8350,17 +8381,26 @@ function desktopSnapshot() {
     queueName: remote ? "" : state.station ? `${state.station.name} · radio` : state.name || "",
     // Boutons du statut Discord : « Écouter avec moi » (page J'écoute) et le titre.
     links: { listen: desk.publicUrl || null, track: trackLink(t) },
-    queue: remote ? [] : state.queue.slice(start, state.index + 40).map((q, k) => ({ i: start + k, title: q.title, artist: q.artist, cover_url: q.cover_url || null })),
+    queue: desktopQueue(remote),
     // Paroles pour la surimpression et la télécommande : mots horodatés
     // ([début, fin, texte]) et décalage réglé pour ce titre.
     lyrics: ly ? {
       synced: ly.synced, instrumental: ly.instrumental, offset: lyricsOffset(t),
-      lines: ly.lines.map((l) => ({
-        time: l.time ?? null, text: l.text || "",
-        words: l.timed?.length ? l.timed.map((w) => [Math.round(w.start * 100) / 100, Math.round(w.end * 100) / 100, w.text]) : undefined,
-      })),
+      lines: ly.lines,
     } : null,
   };
+}
+
+// La file peut être modifiée en place. Vérifier les champs envoyés avant de refaire les 55 fiches.
+function desktopQueue(remote) {
+  const start = Math.max(0, state.index - 15);
+  const end = remote ? start : Math.min(state.queue.length, state.index + 40);
+  const prev = desk.queue;
+  if (prev?.length === end - start && prev.every((p, k) => {
+    const q = state.queue[start + k];
+    return p.i === start + k && p.title === q.title && p.artist === q.artist && p.cover_url === (q.cover_url || null);
+  })) return prev;
+  return state.queue.slice(start, end).map((q, k) => ({ i: start + k, title: q.title, artist: q.artist, cover_url: q.cover_url || null }));
 }
 
 /** Envoie l'état à l'app s'il a changé (ou si la position a sauté). */
@@ -8369,12 +8409,20 @@ function desktopReport(force) {
   clearTimeout(desk.timer);
   desk.timer = setTimeout(() => {
     const snap = desktopSnapshot();
-    const { position = 0, ...rest } = snap;
-    const sig = JSON.stringify(rest);
-    const expected = desk.pos + (snap.paused ? 0 : (Date.now() - desk.at) / 1000);
+    const { position = 0, lyrics, queue, ...rest } = snap;
+    const sig = JSON.stringify([rest, lyrics?.offset, lyrics?.synced, lyrics?.instrumental]);
+    const expected = desk.pos + (!snap.track || snap.paused ? 0 : (Date.now() - desk.at) / 1000);
     updateAmbient(snap.track);
-    if (!force && sig === desk.last && Math.abs(position - expected) < 1.5) return;
-    Object.assign(desk, { last: sig, pos: position, at: Date.now() });
+    if (!force && sig === desk.last && queue === desk.queue && lyrics?.lines === desk.lines && Math.abs(position - expected) < 1.5) return;
+    // Transmettre les mots uniquement lors d'un envoi réel, et ne les convertir qu'une fois par chanson.
+    if (lyrics && desk.lines !== lyrics.lines) {
+      desk.words = lyrics.lines.map((l) => ({
+        time: l.time ?? null, text: l.text || "",
+        words: l.timed?.length ? l.timed.map((w) => [Math.round(w.start * 100) / 100, Math.round(w.end * 100) / 100, w.text]) : undefined,
+      }));
+    }
+    Object.assign(desk, { last: sig, queue, lines: lyrics?.lines, pos: position, at: Date.now() });
+    if (lyrics) lyrics.lines = desk.words; else desk.words = null;
     desktop.report(snap);
   }, force ? 0 : 60);
 }

@@ -266,7 +266,7 @@ def test_the_clip_is_prepared_in_the_background_when_it_is_announced(client, mon
     assert resolved == [("omv", 720)]  # et l'image n'a pas relancé d'extraction
 
 
-def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_1080p_at_most(client, monkeypatch):
+def test_refused_relay_keeps_the_requested_4k_height_including_preload(client, monkeypatch):
     import time
 
     monkeypatch.setattr(clips_router, "_prepare", REAL_PREPARE)
@@ -282,14 +282,16 @@ def test_a_clip_whose_relay_is_refused_is_downloaded_in_advance_at_1080p_at_most
         return path
 
     monkeypatch.setattr(clips, "download_clip_file", download)
-    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160})  # la 4K demandée : le repli téléchargé reste en 1080p
+    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"h": 2160})
     for _ in range(50):
         if len(downloads) == 2:
             break
         time.sleep(0.05)
-    assert downloads == [("audio", 1080), ("video", 1080)]
-    assert client.get("/stream/deezer/77/clip.mp4", headers=AUTH).status_code == 200
+    assert downloads == [("audio", 2160), ("video", 2160)]
+    assert client.get("/stream/deezer/77/clip.mp4?h=2160", headers=AUTH).status_code == 200
     assert len(downloads) == 2
+    assert client.get("/stream/deezer/77/clip.mp4?h=1440", headers=AUTH).status_code == 200
+    assert downloads[-1] == ("video", 1440)
 
 
 def test_clip_routes_need_the_token(client):
@@ -612,11 +614,21 @@ def test_download_tries_the_next_client_then_returns_the_file(monkeypatch, tmp_p
     assert clips._download_sync("autre", clips._AUDIO_SELECTOR, tmp_path, "autre.a", None) is None
 
 
-def test_heights_go_up_to_4k_in_vp9_and_fall_back_to_h264():
-    assert clips.HEIGHTS[-2:] == (1440, 2160)
-    full = clips._clip_selector(2160)
-    assert full.startswith("(bv*[vcodec^=vp09][height<=2160]/") and "avc1" in full and "height<=1080" in full and "ba[ext=m4a]" in full
-    assert "vp09" not in clips._clip_selector(1080)  # en 1080p et en dessous : H.264, lu partout
+@pytest.mark.parametrize("selector", [clips._clip_selector, clips._video_selector])
+@pytest.mark.parametrize("height, expected", [(2160, "av01"), (1440, "vp9"), (1080, "avc1"), (720, "vp09")])
+def test_video_height_takes_priority_over_codec(selector, height, expected):
+    """Laisser yt-dlp faire le vrai choix entre les pistes, sans appel à YouTube."""
+    import yt_dlp
+
+    formats = [
+        {"url": f"https://example.test/{h}.{ext}", "ext": ext, "height": h, "vcodec": codec, "acodec": "none"}
+        for h, codec, ext in [(720, "vp09", "webm"), (1080, "avc1", "mp4"), (1440, "vp9", "webm"),
+                              (1440, "av01", "mp4"), (2160, "av01", "mp4")]
+    ]
+    formats.append({"url": "https://example.test/audio.m4a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a"})
+    with yt_dlp.YoutubeDL({"format": selector(height), "format_sort": clips._FORMAT_SORT, "quiet": True}) as ydl:
+        info = ydl.process_ie_result({"id": "test", "title": "clip", "formats": formats}, download=False)
+    assert (info["height"], info["vcodec"]) == (height, expected)
 
 
 def test_a_4k_image_can_be_asked_for(client, monkeypatch):
@@ -715,17 +727,17 @@ def test_the_clip_info_says_when_the_mix_is_ready(client, monkeypatch, tmp_path)
     found_clip(monkeypatch, video_id="vid12345678")
     mixed = tmp_path / "mix.m4a"
     mixed.write_bytes(b"son")
-    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "pending"}
+    clips_router._mixes[("deezer", "9", "best")] = {"video_id": "vid12345678", "state": "pending"}
     assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["mix"] == "pending"
     assert client.get("/tracks/deezer/9/clip", headers=AUTH).json()["audio_path"].endswith("/clip-audio")
 
-    clips_router._mixes[("deezer", "9")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "runs": [[8.1, 200.0]], "path": str(mixed)}
+    clips_router._mixes[("deezer", "9", "best")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "runs": [[8.1, 200.0]], "path": str(mixed)}
     info = client.get("/tracks/deezer/9/clip", headers=AUTH).json()
     assert info["mix"] == "ready" and info["shift"] == 8.1 and info["audio_path"] == "/stream/deezer/9/clip-mix"
     assert info["mix_runs"] == [[8.1, 200.0]]
     assert client.get(f"/stream/deezer/9/clip-mix?token=test-token").content == b"son"
 
-    clips_router._mixes[("deezer", "9")] = {"video_id": "autre-clip-0", "state": "ready", "shift": 1, "path": str(mixed)}
+    clips_router._mixes[("deezer", "9", "best")] = {"video_id": "autre-clip-0", "state": "ready", "shift": 1, "path": str(mixed)}
     assert "mix" not in client.get("/tracks/deezer/9/clip", headers=AUTH).json()  # c'était le mélange d'un autre clip
 
 
@@ -734,18 +746,18 @@ def test_no_mix_no_file(client):
 
 
 def test_the_mix_is_built_once_and_remembered_on_disk(client, monkeypatch, tmp_path):
-    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path, "local_music_dir": None})()})()
     monkeypatch.setattr(clips_router, "_start_mix", REAL_START_MIX)
     audio, sidecar = clips_router._mix_paths(deps, "deezer", "5", "vid12345678")
     audio.write_bytes(b"son")
     sidecar.write_text(json.dumps({"v": clip_mix.VERSION, "shift": 7.5, "runs": [[7.5, 200]]}), encoding="utf-8")
     clips_router._start_mix(deps, "deezer", "5", "vid12345678")
-    assert clips_router._mixes[("deezer", "5")] == {"video_id": "vid12345678", "state": "ready", "shift": 7.5, "runs": [[7.5, 200]], "path": str(audio)}
+    assert clips_router._mixes[("deezer", "5", "best")] == {"video_id": "vid12345678", "state": "ready", "shift": 7.5, "runs": [[7.5, 200]], "path": str(audio)}
 
     audio2, sidecar2 = clips_router._mix_paths(deps, "deezer", "6", "vid12345678")
     sidecar2.write_text(json.dumps({"v": clip_mix.VERSION, "none": True}), encoding="utf-8")
     clips_router._start_mix(deps, "deezer", "6", "vid12345678")
-    assert clips_router._mixes[("deezer", "6")]["state"] == "none"
+    assert clips_router._mixes[("deezer", "6", "best")]["state"] == "none"
 
 
 def test_a_failed_mix_says_why_and_is_tried_again_later(monkeypatch, tmp_path):
@@ -761,11 +773,11 @@ def test_a_failed_mix_says_why_and_is_tried_again_later(monkeypatch, tmp_path):
 
     monkeypatch.setattr(audio_match, "chromaprint_available", lambda path: True)
     monkeypatch.setattr(stream, "ensure_file", refused)
-    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
-    key = ("deezer", "31")
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path, "local_music_dir": None})()})()
+    key = ("deezer", "31", "best")
 
     async def run():
-        REAL_START_MIX(deps, *key, "vid12345678")
+        REAL_START_MIX(deps, *key[:2], "vid12345678")
         await clips_router._mix_tasks[key]
 
     try:
@@ -773,11 +785,11 @@ def test_a_failed_mix_says_why_and_is_tried_again_later(monkeypatch, tmp_path):
         mix = clips_router._mixes[key]
         assert mix["state"] == "none" and "YouTube refuse" in mix["why"]
         row = {"video_id": "vid12345678", "title": "t", "channel": "c", "kind": "clip", "duration_seconds": 10}
-        assert "YouTube refuse" in clips_router._info(*key, row)["mix_why"]
+        assert "YouTube refuse" in clips_router._info(*key[:2], row)["mix_why"]
 
         # tout de suite : pas de nouvel essai ; une fois le délai passé : un nouvel essai
         async def again():
-            REAL_START_MIX(deps, *key, "vid12345678")
+            REAL_START_MIX(deps, *key[:2], "vid12345678")
             task = clips_router._mix_tasks.get(key)
             if task:
                 await task
@@ -804,14 +816,14 @@ def test_a_mix_made_by_an_older_calculation_is_made_again(monkeypatch, tmp_path)
 
     monkeypatch.setattr(audio_match, "chromaprint_available", lambda path: True)
     monkeypatch.setattr(stream, "ensure_file", refused)
-    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path, "local_music_dir": None})()})()
     audio, sidecar = clips_router._mix_paths(deps, "deezer", "41", "vid12345678")
     audio.write_bytes(b"vieux son")
     sidecar.write_text(json.dumps({"shift": 7.5, "runs": [[7.5, 90]]}), encoding="utf-8")   # sans version : fabriqué avant
 
     async def run():
         REAL_START_MIX(deps, "deezer", "41", "vid12345678")
-        await clips_router._mix_tasks[("deezer", "41")]
+        await clips_router._mix_tasks[("deezer", "41", "best")]
 
     try:
         asyncio.run(run())
@@ -829,3 +841,58 @@ def test_an_already_made_mix_is_used_from_the_first_second(client, monkeypatch, 
     monkeypatch.setattr(clips_router, "_mix_paths", lambda *args: (audio, sidecar))
     info = client.get("/tracks/deezer/52/clip", headers=AUTH).json()
     assert info["mix"] == "ready" and info["audio_path"] == "/stream/deezer/52/clip-mix"
+
+
+def test_the_mix_starts_from_the_file_the_listener_hears_in_sona_mode(monkeypatch, tmp_path):
+    """Qualité d'écoute « lossless » : le mélange part du fichier de cette qualité (ou de ta musique locale), et il est gardé à part."""
+    from fastapi import HTTPException
+
+    from app.services import audio_match
+
+    asked = []
+
+    async def own(deps, source, source_id, quality):
+        return None
+
+    async def refused(deps, source, source_id, quality, fmt):
+        asked.append((quality, fmt))
+        raise HTTPException(502, "essai")
+
+    monkeypatch.setattr(audio_match, "chromaprint_available", lambda path: True)
+    monkeypatch.setattr(stream, "local_file", own)
+    monkeypatch.setattr(stream, "ensure_file", refused)
+    deps = type("D", (), {"settings": type("S", (), {"ffmpeg_path": "ffmpeg", "clips_cache_dir": tmp_path})()})()
+
+    async def run():
+        REAL_START_MIX(deps, "deezer", "61", "vid12345678", "lossless")
+        await clips_router._mix_tasks[("deezer", "61", "lossless")]
+
+    try:
+        asyncio.run(run())
+        assert asked == [("lossless", "auto")]
+        assert clips_router._mix_paths(deps, "deezer", "61", "v", "lossless")[0] != clips_router._mix_paths(deps, "deezer", "61", "v")[0]
+        assert clips_router._quality("n'importe quoi", deps) == "best"
+    finally:
+        clips_router.reset()
+
+
+def test_local_mix_is_private_and_an_evicted_mix_can_be_prepared_again(client, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    admin = SimpleNamespace(is_admin=True, settings=SimpleNamespace(local_music_dir=tmp_path))
+    assert clips_router._quality("lossless", admin) == "local"
+    assert clips_router._quality("local", admin) == "best"
+    found_clip(monkeypatch)
+    audio = tmp_path / "mix.flac"
+    audio.write_bytes(b"FLAC")
+    key = ("deezer", "77", "local")
+    clips_router._mixes[key] = {"video_id": "omv", "state": "ready", "path": str(audio), "shift": 1}
+    for q in ("local", "lossless", "best"):
+        assert client.get(f"/stream/deezer/77/clip-mix?q={q}", headers=AUTH).status_code == 404
+    clips_router._mixes[("deezer", "77", "best")] = clips_router._mixes[key]
+    stream_url = "/stream/deezer/77/clip-mix"
+    response = client.get(stream_url, headers={**AUTH, "Range": "bytes=1-2"})
+    assert response.status_code == 206 and response.content == b"LA" and response.headers["content-type"] == "audio/flac"
+    audio.unlink()
+    assert "mix" not in client.get("/tracks/deezer/77/clip", headers=AUTH).json()
+    assert ("deezer", "77", "best") not in clips_router._mixes

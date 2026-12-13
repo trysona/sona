@@ -92,6 +92,47 @@ def test_the_mix_has_the_clip_duration_and_the_song_is_found_for_real(tmp_path):
     found = clip_mix.align(audio_match.fingerprint(FFMPEG, song), audio_match.fingerprint(FFMPEG, clip))
     assert found is not None and found.shift == pytest.approx(5.0, abs=0.4)
 
-    out = tmp_path / "mix.m4a"
+    out = tmp_path / "mix.flac"
     clip_mix.render(FFMPEG, clip, song, found, out)
     assert audio_match._audio_length(out) == pytest.approx(35.0, abs=0.5)
+
+
+@pytest.mark.skipif(not FFMPEG, reason="ffmpeg requis")
+def test_during_the_song_the_mix_is_the_sona_file_itself(tmp_path):
+    """Pas de réencodage qui abîme : dans un passage du morceau, les échantillons sont ceux du fichier de Sona."""
+    def noise(path, seed):
+        subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=r=48000:a=0.4:d=6:seed={seed}", "-ac", "2", str(path)], check=True)
+
+    def samples(path):
+        raw = subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "2", "-ar", "48000", "-"], check=True, capture_output=True).stdout
+        return np.frombuffer(raw, dtype=np.int16).astype(np.int32)
+
+    song, clip, out = tmp_path / "song.wav", tmp_path / "clip.wav", tmp_path / "mix.flac"
+    noise(song, 1)
+    noise(clip, 2)
+    clip_mix.render(FFMPEG, clip, song, clip_mix.Alignment(shift=1.0, runs=((2.0, 5.0),)), out)
+    mix, original = samples(out), samples(song)
+    second = 48000 * 2
+    inside, expected = mix[int(2.5 * second) : int(4.5 * second)], original[int(1.5 * second) : int(3.5 * second)]
+    assert np.abs(inside - expected).max() <= 2
+    assert np.abs(mix[: int(1.5 * second)] - samples(clip)[: int(1.5 * second)]).max() <= 2   # hors passage : le son du clip
+
+
+@pytest.mark.skipif(not FFMPEG, reason="ffmpeg requis")
+def test_stereo_24_bit_song_keeps_its_samples_and_rate_with_a_negative_shift(tmp_path):
+    from mutagen.flac import FLAC
+
+    song, clip, out = tmp_path / "song.flac", tmp_path / "clip.wav", tmp_path / "mix.flac"
+    rate = 44100
+    pcm = np.random.default_rng(42).integers(-2**22, 2**22, (4 * rate, 2), dtype=np.int32) << 8
+    cmd = [FFMPEG, "-v", "error", "-y"]
+    subprocess.run([*cmd, "-f", "s32le", "-ar", str(rate), "-ac", "2", "-i", "-", str(song)], input=pcm.tobytes(), check=True)
+    subprocess.run([*cmd, "-f", "lavfi", "-i", "sine=r=48000:d=3", str(clip)], check=True)
+    clip_mix.render(FFMPEG, clip, song, clip_mix.Alignment(shift=-0.5, runs=((0.0, 3.0),)), out)
+
+    info = FLAC(out).info
+    assert (info.sample_rate, info.bits_per_sample, info.channels) == (rate, 24, 2)
+    raw = subprocess.check_output([*cmd, "-i", str(out), "-f", "s32le", "-"])
+    mixed = np.frombuffer(raw, dtype=np.int32).reshape(-1, 2)
+    assert len(mixed) == 3 * rate
+    np.testing.assert_array_equal(mixed[rate // 2 : 5 * rate // 2], pcm[rate : 3 * rate])

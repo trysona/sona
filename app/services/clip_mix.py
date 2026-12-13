@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from mutagen import File as MutagenFile
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ MIN_OVERLAP_FRAMES = 64     # ~8 s en commun pour croire un décalage
 MIN_MATCH_SHARE = 0.25      # au moins ce quart du morceau doit se retrouver dans le clip
 FADE_SECONDS = 0.15
 # À changer quand le calcul des passages change : les mélanges déjà fabriqués (gardés sur le disque) sont alors refaits.
-VERSION = 2
+VERSION = 4
 MIX_TIMEOUT = 600
 
 
@@ -91,21 +92,35 @@ def _gain(runs: tuple[tuple[float, float], ...]) -> str:
     return "+".join(f"max(0,min(1,min((t-{a})/{f},({b}-t)/{f})))" for a, b in runs)
 
 
+def _output_format(track_audio: Path) -> tuple[int, str]:
+    """Garder la fréquence du morceau et ses 24 bits éventuels (format s32 pour l'encodeur FLAC)."""
+    try:
+        info = MutagenFile(track_audio).info
+        rate = getattr(info, "sample_rate", None)
+        depth = getattr(info, "bits_per_sample", None)
+    except Exception:  # format lisible par ffmpeg seul
+        rate = depth = None
+    return rate or 48000, "s32" if depth and depth > 16 else "s16"
+
+
 def render(ffmpeg_path: str, clip_audio: Path, track_audio: Path, alignment: Alignment, out: Path) -> None:
     """Écrit le son du clip dans lequel les passages du morceau sont remplacés par le fichier de Sona."""
     gain = _gain(alignment.runs)
-    if alignment.shift >= 0:
-        place = f"adelay={int(alignment.shift * 1000)}:all=1"
-    else:
-        place = f"atrim=start={-alignment.shift},asetpts=PTS-STARTPTS"
-    both = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    rate, sample_fmt = _output_format(track_audio)
+    offset = round(alignment.shift * rate)
+    place = f"adelay={offset}S:all=1" if offset >= 0 else f"atrim=start_sample={-offset}"
+    both = f"aresample={rate},aformat=sample_fmts=fltp:channel_layouts=stereo"
+    # Même origine et mêmes blocs de 5 ms : les deux gains restent complémentaires dans chaque fondu,
+    # que les décodeurs livrent des blocs de 1024 échantillons (AAC) ou de plusieurs milliers (FLAC).
+    blocks = f"asetnsamples=n={round(rate * 0.005)}:p=0,asetpts=N/SR/TB"
     graph = (
-        f"[1:a]{both},{place},volume='{gain}':eval=frame[sona];"
-        f"[0:a]{both},volume='1-({gain})':eval=frame[tube];"
+        f"[1:a]{both},{place},{blocks},volume='{gain}':eval=frame[sona];"
+        f"[0:a]{both},{blocks},volume='1-({gain})':eval=frame[tube];"
         "[tube][sona]amix=inputs=2:duration=first:normalize=0[out]"
     )
     subprocess.run(
         [ffmpeg_path, "-nostdin", "-v", "error", "-y", "-i", str(clip_audio), "-i", str(track_audio),
-         "-filter_complex", graph, "-map", "[out]", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(out)],
+         # FLAC : sans perte. Réencoder en AAC ou MP3 par-dessus des sources déjà compressées s'entendait.
+         "-filter_complex", graph, "-map", "[out]", "-c:a", "flac", "-sample_fmt", sample_fmt, str(out)],
         stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=MIX_TIMEOUT,
     )

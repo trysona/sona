@@ -21,7 +21,7 @@ const npClip = (() => {
   const MAX_RELOADS = 5;         // au-delà, on arrête (le son continue, avec un message)
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
-  // Le serveur relaie toute la vidéo. Jusqu'à 1080p, c'est du H.264 lu partout ; 1440p et 2160p sont du VP9 (WebM) :
+  // Le serveur relaie toute la vidéo. Jusqu'à 1080p, il privilégie le H.264 ; 1440p et 2160p sont en VP9 ou AV1 :
   // proposés si le navigateur le lit. « Automatique » prend le maximum (la 4K seulement sur ordinateur), 480p en économiseur de données.
   const vp9 = !!document.createElement("video").canPlayType('video/webm; codecs="vp9"');
   const QUALITIES = vp9 ? [360, 480, 720, 1080, 1440, 2160] : [360, 480, 720, 1080];
@@ -31,6 +31,7 @@ const npClip = (() => {
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
   let stage = null, video = null, poster = null, note = null;
+  let opaque = false, releaseTimer = 0;
   let key = "", live = false, lastSeek = 0, ticker = 0, bound = false, srcFor = "";
   let loadedAt = 0, lastRecover = 0, reloads = 0, frozen = { t: -1, at: 0, tries: 0 };
   // Ambiance : la lumière de l'image (voir sample).
@@ -44,12 +45,18 @@ const npClip = (() => {
 
   const trackOf = () => state.queue[state.index];
   const wanted = () => store.get("sona.clip") === "1";
-  const entryOf = (t) => (t ? entries.get(trackKey(t)) : null);
+  // Les fiches « prêt » et « en préparation » sont propres à la qualité audio demandée.
+  const entryOf = (t) => {
+    const e = t && entries.get(trackKey(t));
+    return e?.quality === listening() ? e : null;
+  };
   const available = (t) => { const e = entryOf(t); return !!(e?.info?.available && !e.failed); };
   // Pas de clip pour les fichiers de la personne (envois, exclus, CD, musique locale) : voulu.
   const catalogue = (t) => !!t && ["deezer", "apple", "spotify", "youtube", "soundcloud"].includes(t.source);
   // `h` : le serveur prépare déjà cette hauteur-là.
-  const infoPath = (t) => `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=${HEIGHT()}`;
+  /** La qualité d’écoute réglée (celle du mode Sona) : le son mélangé du clip part du même fichier. */
+  const listening = () => encodeURIComponent(state.settings?.quality || "best");
+  const infoPath = (t) => `/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=${HEIGHT()}&q=${listening()}`;
   /** Ici, ce téléphone ou cet ordinateur est bien celui qui joue (ni un autre appareil, ni une écoute en groupe). */
   const controls = () => !remoteDevice() && !partyGuest();
   /** La vue « clip » est celle qu'on affiche (le clip existe, ou on attend encore la réponse du serveur). */
@@ -78,7 +85,7 @@ const npClip = (() => {
 
   // ── Réseau ──────────────────────────────────────────────────────────────────────────────────────
   async function fetchInfo(t) {
-    const e = entries.get(trackKey(t)) || { info: null, retries: 0 };
+    const e = entryOf(t) || { info: null, quality: listening(), retries: 0 };
     entries.set(trackKey(t), e);
     if (entries.size > 300) entries.delete(entries.keys().next().value);
     if (e.loading) return;
@@ -91,7 +98,7 @@ const npClip = (() => {
       e.error = Date.now();
       e.info = e.info || { available: false, reason: "request_failed", notes: [String(err?.message || err)] };
     } finally { e.loading = false; e.at = Date.now(); }
-    if (key === trackKey(t)) settled(t);
+    if (key === trackKey(t) && e === entryOf(t)) settled(t);
   }
 
   /** Le serveur a répondu pour le titre en cours : s'il a un clip et que la personne les aime, on s'y met. */
@@ -119,7 +126,7 @@ const npClip = (() => {
     // en cours de titre ne relance pas le son (seule l'image est rechargée), le titre suivant prend la nouvelle.
     e.audioH ??= HEIGHT();
     e.soundPath = e.info.audio_path;
-    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${e.audioH}`;
+    return `${BASE}${e.info.audio_path}?token=${encodeURIComponent(token)}&h=${e.audioH}&q=${listening()}`;
   }
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
@@ -141,7 +148,7 @@ const npClip = (() => {
     e.mixTimer = setTimeout(async () => {
       e.mixTimer = 0;
       e.mixPolls = (e.mixPolls || 0) + 1;
-      if (engaged !== trackKey(t)) return;
+      if (engaged !== trackKey(t) || e !== entryOf(t)) return;
       await fetchInfo(t);
       swapSound(t);
       watchMix(t);
@@ -236,6 +243,10 @@ const npClip = (() => {
     video.disableRemotePlayback = true;
     video.disablePictureInPicture = !pipOK();
     video.addEventListener("error", onVideoError);
+    // Arrêter le shader uniquement après le fondu, quand la vidéo couvre réellement tout le fond.
+    video.addEventListener("transitionend", (event) => {
+      if (event.propertyName === "opacity") opaque = live && getComputedStyle(video).opacity === "1";
+    });
     video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
     video.addEventListener("enterpictureinpicture", () => {
       // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
@@ -250,8 +261,10 @@ const npClip = (() => {
     if (bound) return;
     bound = true;
     // `waiting` : l'audio charge, l'image attend avec lui plutôt que de prendre de l'avance.
-    for (const ev of ["play", "pause", "seeked", "ratechange", "waiting", "playing", "stalled"]) audio.addEventListener(ev, () => tick(true));
-    document.addEventListener("visibilitychange", () => { if (document.hidden && !pipOn()) pauseVideo(); else tick(true); });
+    for (const ev of ["play", "pause", "seeked", "ratechange", "waiting", "playing", "stalled"]) audio.addEventListener(ev, () => { tick(true); loop(); });
+    // Le mélange peut être devenu disponible pendant la pause, après le dernier contrôle.
+    audio.addEventListener("playing", () => { const t = trackOf(); if (t && entryOf(t)?.info?.mix === "ready") swapSound(t); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden && !pipOn()) pauseVideo(); else tick(true); loop(); });
     addEventListener("resize", () => applyFit());
     // Batterie faible (et pas branchée) : plus d'ambiance, l'image seule.
     navigator.getBattery?.().then((b) => {
@@ -278,12 +291,28 @@ const npClip = (() => {
   function unmount() {
     stage?.classList.remove("held");
     stage?.remove();
-    pauseVideo();
+    closed();
     setLive(false);
   }
 
+  function closed() {
+    if (pipOn()) return;
+    clearInterval(ticker);
+    ticker = 0;
+    pauseVideo();
+    // Laisser un retour immédiat au clip, puis libérer le décodeur et le tampon vidéo, sans toucher au son.
+    if (srcFor && !releaseTimer) releaseTimer = setTimeout(() => {
+      releaseTimer = 0;
+      if (!layout() && !pipOn()) resetVideo();
+    }, 15000);
+  }
+
   /** Image dans l'image : la scène reste là où elle est (la déplacer fermerait la fenêtre flottante), mais invisible. */
-  function hold() { stage.classList.add("held"); }
+  function hold() { stage.classList.add("held"); livingBg.refresh(); }
+
+  function coversBackground() {
+    return opaque && live && stage.dataset.fit !== "contain" && !stage.classList.contains("held") && !isMobile();
+  }
 
   /** La scène à ne pas retirer de la page quand le lecteur se redessine (voir setNpHtml). */
   const kept = (np) => (pipOn() && stage?.parentNode === np ? stage : null);
@@ -291,6 +320,7 @@ const npClip = (() => {
   function setLive(on) {
     if (on === live) return;
     live = on;
+    if (!on && opaque) { opaque = false; if (state.npOpen) livingBg.refresh(); }
     $("#np")?.classList.toggle("np-clip-live", on);
     stage?.classList.toggle("live", on);
   }
@@ -332,23 +362,29 @@ const npClip = (() => {
     stage.classList.toggle("has-note", !!note.textContent);
     attach(t, e);
     tick(true);
+    loop();
   }
 
   // ── Vidéo ───────────────────────────────────────────────────────────────────────────────────────
-  const videoUrl = (e) => `${BASE}${e.info.video_path}?token=${encodeURIComponent(token)}&h=${HEIGHT()}`;
+  const videoUrl = (e, height) => `${BASE}${e.info.video_path}?token=${encodeURIComponent(token)}&h=${height}`;
 
   /** Branche la vidéo sur le clip du titre (une seule fois par clip : un nouveau rendu ne la recharge pas). */
   function attach(t, e) {
     if (!e?.info?.available || e.failed || e.videoFailed || engaged !== trackKey(t)) { resetVideo(); return; }
-    const want = `${trackKey(t)}|${e.info.video_id}|${HEIGHT()}`;
+    if (!layout() && !pipOn()) return;
+    clearTimeout(releaseTimer);
+    releaseTimer = 0;
+    const height = e.compat && HEIGHT() > 1080 ? 1080 : HEIGHT();
+    const want = `${trackKey(t)}|${e.info.video_id}|${height}`;
     if (srcFor === want) return;
     srcFor = want;
     setLive(false);
     loadedAt = performance.now();
     reloads = 0;
     frozen = { t: -1, at: loadedAt, tries: 0 };
-    video.src = videoUrl(e);
+    video.src = videoUrl(e, height);
     video.load();
+    loop();
   }
 
   /** Redemande l'image au serveur (la position se recale ensuite sur le son, dans tick). Après trop d'essais, le son continue seul. */
@@ -369,9 +405,13 @@ const npClip = (() => {
   }
 
   function resetVideo() {
+    clearTimeout(releaseTimer);
+    releaseTimer = 0;
+    clearInterval(ticker);
+    ticker = 0;
     srcFor = "";
     setLive(false);
-    if (!video) return;
+    if (!video?.hasAttribute("src")) return;
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -384,6 +424,7 @@ const npClip = (() => {
     let f = fitSetting();
     const vr = video.videoWidth / video.videoHeight, cr = stage.clientWidth / stage.clientHeight;
     if (f === "auto") f = vr > 0 && cr > 0 && Math.max(vr / cr, cr / vr) > FIT_AUTO_MAX ? "contain" : "cover";
+    if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
@@ -467,6 +508,12 @@ const npClip = (() => {
   function onVideoError() {
     const t = trackOf(), e = entryOf(t);
     if (!e || !srcFor) return;
+    // Certains appareils lisent le VP9 mais pas l'AV1. Réessayer en H.264 si le décodeur refuse cette piste.
+    if (HEIGHT() > 1080 && !e.compat && (video.error?.code === 3 || (video.error?.code === 4 && !video.crossOrigin))) {
+      e.compat = true;
+      attach(t, e);
+      return;
+    }
     // Le serveur n'a pas répondu en CORS (proxy, ancienne version) : l'image se lit sans, l'ambiance de couleurs s'éteint.
     if (video.crossOrigin) {
       video.removeAttribute("crossorigin");
@@ -505,7 +552,9 @@ const npClip = (() => {
     const now = performance.now();
     const sounding = !audio.paused && audio.readyState >= 3 && !isSilence();
     // L'image n'arrive pas alors que le son joue : on la redemande plutôt que de laisser la personne passer au titre suivant et revenir.
-    if (waiting && sounding && !pipOn() && now - loadedAt > LOAD_TIMEOUT_MS) return reloadVideo(e, "chargement trop long");
+    // Un premier téléchargement 4K peut prendre plus de 40 s. Espacer les essais après la première relance.
+    const timeout = HEIGHT() > 1080 && reloads ? 30000 : LOAD_TIMEOUT_MS;
+    if (waiting && sounding && !pipOn() && now - loadedAt > timeout) return reloadVideo(e, "chargement trop long");
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
     const want = audio.currentTime;
     // L'image s'arrête avant le son : la pochette reprend la place, sans image figée.
@@ -539,7 +588,9 @@ const npClip = (() => {
   }
 
   function loop() {
-    if (!ticker) ticker = setInterval(() => tick(false), TICK_MS);
+    const active = srcFor && !audio.paused && (pipOn() || (!document.hidden && layout()));
+    if (active && !ticker) ticker = setInterval(() => tick(false), TICK_MS);
+    else if (!active && ticker) { clearInterval(ticker); ticker = 0; }
   }
 
   // ── Interface publique ──────────────────────────────────────────────────────────────────────────
@@ -548,6 +599,7 @@ const npClip = (() => {
     const t = trackOf();
     const np = $("#np");
     if (!np) return;
+    if (!stage && !state.npOpen && !wanted()) return;
     build();
     bind();
     const k = t ? trackKey(t) : "";
@@ -578,7 +630,6 @@ const npClip = (() => {
       if (state.npTab !== "clip") { state.npTab = "clip"; return renderNowPlaying(); }
     }
     paint();
-    loop();
   }
 
   /** Lance le clip du titre en cours (image et son) et ouvre sa vue. */
@@ -612,7 +663,7 @@ const npClip = (() => {
     try {
       const info = await api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip/wrong`, { method: "POST" });
       const was = engaged === trackKey(t);
-      entries.set(trackKey(t), { info, retries: 0, at: Date.now() });
+      entries.set(trackKey(t), { info, quality: listening(), retries: 0, at: Date.now() });
       srcFor = "";
       engaged = "";
       toast(info.available ? "Clip écarté : un autre est proposé" : "Clip écarté : pas d'autre clip pour ce titre");
@@ -649,7 +700,7 @@ const npClip = (() => {
   /** Le serveur a retenu un nouveau clip pour ce titre (choisi à la main) : il remplace l'ancien, et se lance s'il était regardé. */
   function applyChosen(t, info) {
     const was = engaged === trackKey(t);
-    entries.set(trackKey(t), { info, retries: 0, at: Date.now() });
+    entries.set(trackKey(t), { info, quality: listening(), retries: 0, at: Date.now() });
     srcFor = "";
     engaged = "";
     toast("Clip remplacé");
@@ -679,13 +730,20 @@ const npClip = (() => {
       <p class="muted">${esc(reasons[info.reason] || "Le serveur n'a pas trouvé de clip.")}</p>${notes ? `<ul class="muted">${notes}</ul>` : ""}`);
   }
 
-  /** Lignes du menu d'un titre (⋯), pour le titre en cours seulement. */
+  function setQuality(q) {
+    store.set("sona.clipQuality", q ? String(q) : null);
+    const t = trackOf(), e = entryOf(t);
+    if (e) { e.compat = false; e.videoFailed = false; e.retries = 0; attach(t, e); }
+  }
+
+  const received = () => video?.videoHeight && srcFor ? `${video.videoWidth} × ${video.videoHeight} reçus` : "";
+
   function qualitySheet() {
-    const real = video?.videoHeight ? `${video.videoHeight}p reçus` : "";
     actionSheet("Qualité de l'image", [0, ...QUALITIES.slice().reverse()].map((q) => ({
-      icon: icon(), label: q ? `${q}p` : "Automatique", sub: q ? (q > 1080 ? "VP9 : plus lourd à lire" : "") : `${navigator.connection?.saveData ? "480p (économiseur de données)" : `la plus haute (jusqu'à ${autoHeight()}p)`}${real ? ` · ${real}` : ""}`,
+      icon: icon(), label: q ? `${q}p` : "Automatique",
+      sub: q === quality() && received() ? received() : q ? (q > 1080 ? "VP9 ou AV1" : "") : `Jusqu'à ${autoHeight()}p`,
       checked: quality() === q,
-      run: () => { q ? store.set("sona.clipQuality", String(q)) : store.set("sona.clipQuality", null); toast(`Image : ${q ? `${q}p` : "automatique"}`); const t = trackOf(); if (t) attach(t, entryOf(t)); },
+      run: () => { setQuality(q); toast(q ? `Image demandée en ${q}p` : "Qualité automatique"); },
     })));
   }
 
@@ -735,7 +793,7 @@ const npClip = (() => {
     if (!controls()) return [];
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
-      { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: quality() ? `${quality()}p` : "Automatique", run: () => qualitySheet() },
+      { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: [quality() ? `${quality()}p` : "Automatique", received()].filter(Boolean).join(" · "), run: qualitySheet },
       { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.link || icon(), label: "Choisir un autre clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
@@ -743,7 +801,7 @@ const npClip = (() => {
   }
 
   return {
-    sync, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality: (q) => { store.set("sona.clipQuality", q ? String(q) : null); const t = trackOf(); if (t) attach(t, entryOf(t)); }, pip: pipOn, fits: FITS, fit: fitSetting,
+    sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
+    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting,
   };
 })();

@@ -411,10 +411,9 @@ Détails, sécurité de la télécommande et développement :
 
 Le lecteur web (navigateur, appli installée, app Windows) lit le **clip officiel** du titre en cours : bouton
 « Clip » en haut à droite (sur téléphone, dans la barre du bas), touche `K`, ou « Voir le clip » dans le menu ⋯ du
-titre. **Choisir le clip, c'est lire le clip** : son image (jusqu'à la 4K) et **son propre son** (la meilleure piste
-disponible) prennent la place du fichier du morceau. Il n'y a rien à caler. En contrepartie, ce qui tient au fichier du
-morceau (FLAC, paroles synchronisées, karaoké) ne s'applique pas pendant le clip ; « Quitter le clip » (`K` à nouveau)
-reprend le morceau depuis son début.
+titre. L'image peut aller jusqu'à la 4K. Le lecteur garde le son du clip pour les dialogues et les introductions,
+puis utilise le morceau de Sona sur les passages reconnus. « Quitter le clip » (`K` à nouveau) reprend le morceau
+à la position correspondante.
 
 Le choix est gardé : les titres suivants démarrent directement sur leur clip quand ils en ont un (le titre d'après est
 cherché à l'avance), et se lisent normalement sinon. Rien n'est cherché ni chargé tant qu'on n'a pas choisi le clip, ni
@@ -439,8 +438,12 @@ réglable devant le clip (ordinateur : sous les commandes ; téléphone : sa ran
 parlée, sketch, fin) et celui de Sona là où c'est le morceau. Quand tu regardes un clip, le serveur télécharge le son du clip et le
 morceau, les compare par empreinte (chromaprint, comme pour vérifier les sources), retrouve où le morceau commence dans le clip et
 fabrique **un seul fichier son de la durée du clip**, qui passe de l'un à l'autre en fondu de 0,15 s
-(`GET /stream/{source}/{id}/clip-mix`, gardé dans `clips_cache_dir`, une fois par clip). Ça prend quelques dizaines de secondes :
-le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
+(`GET /stream/{source}/{id}/clip-mix`, gardé dans `clips_cache_dir`, une fois par clip et par qualité d'écoute).
+Le mélange en **FLAC** évite une nouvelle compression avec perte. Il conserve la fréquence du morceau quand elle est connue
+et jusqu'à 24 bits en stéréo. Les routes `clip`, `clip-audio` et `clip-mix` reçoivent la qualité audio dans `q`
+(`best` par défaut, `standard` ou `lossless`). Les mélanges issus de la bibliothèque locale restent réservés aux administrateurs.
+La préparation prend quelques dizaines de secondes.
+Le clip démarre tout de suite avec le son de YouTube, puis l'appli passe au son mélangé au même endroit (la fiche du clip dit
 `mix: "pending"`, `"ready"` ou `"none"` quand le morceau ne se retrouve pas dans le clip). Les paroles se calent toutes seules sur
 l'arrivée du morceau (`shift` de la fiche) ; un réglage ± fait à la main passe avant. « Infos sur le clip » dit où en est le mélange (actif, avec la part du clip en son de Sona, en préparation, ou pourquoi il n'a pas eu lieu : morceau introuvable, son du clip non téléchargé, autre version…) ; une panne passagère est retentée au bout de 10 minutes. La ligne « En ce moment » dit ce qu'on entend (Sona, ou YouTube hors du morceau). Un mélange déjà fabriqué est annoncé dès la fiche du clip : il joue dès la première seconde. Des bruitages posés sur la musique du clip n'interrompent pas le son de Sona (ils sont perdus pendant ce temps : jusqu'à 30 s d'écart sont comblés). Limites : un seul décalage par clip (un sketch
 au milieu qui décale la suite n'est repris que sur le plus long passage), précision d'environ un dixième de seconde, pas d'égalisation
@@ -456,7 +459,7 @@ plus de recherche pour ce titre).
 
 Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
 
-- `GET /tracks/{source}/{id}/clip?h=1080` : le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
+- `GET /tracks/{source}/{id}/clip?h=1080` renvoie le clip retenu (`available`, `video_id`, `kind`, `video_path`, `audio_path`…).
   Dès qu'un
   clip est connu, le serveur **prépare l'image et le son en tâche de fond** à la hauteur `h` (extraction `yt-dlp`, ou
   téléchargement quand le relais direct est en échec) : quand l'app demande l'image, elle est prête. La
@@ -466,18 +469,19 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   bout de 6 h) ; une recherche qui échoue (réseau, YouTube) ne l'est pas : retentée au bout d'une minute. Dans les deux
   cas la réponse porte `reason` et `notes`, que le propriétaire lit dans « Pas de clip : pourquoi ? » (menu ⋯). Si un clip est trouvé mais que son son ne vient pas, le menu devient « Clip illisible : pourquoi ? » et donne le code HTTP et le message du serveur.
   Résultat gardé dans `clip_sources`. 60 recherches par 10 minutes et par compte (hors administrateurs).
-- `GET /stream/{source}/{id}/clip.mp4?h=1080` : le relais de l'image (MP4 H.264 sans piste son, `Range` compris, jeton
-  dans l'adresse comme pour l'audio). `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut sans `h`). Jusqu'à 1080p : MP4 H.264,
-  lisible partout. **1440p et 2160p : VP9 en WebM** (YouTube ne sert rien d'autre au-delà), avec repli sur le meilleur H.264
-  si ce clip n'existe pas à cette hauteur. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
+- `GET /stream/{source}/{id}/clip.mp4?h=1080` relaie l'image avec prise en charge de `Range` et du jeton dans l'adresse.
+  `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut). Jusqu'à 1080p, Sona privilégie le H.264 en MP4.
+  À 1440p et 2160p, Sona choisit la plus haute résolution disponible sous le plafond demandé, avec une préférence pour le VP9
+  à résolution égale. Si le navigateur refuse de décoder la piste, il réessaie en 1080p. Le menu « Qualité de l'image »
+  affiche aussi les dimensions reçues. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
   lit le VP9, 1080p sur téléphone) et 480 si la personne a activé l'économiseur de données du navigateur.
 - `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
   `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
 - **Repli : le clip téléchargé.** YouTube refuse souvent le relais direct d'une adresse depuis un serveur (la route répond
   alors 502 « Le flux du clip est interrompu »). Dans ce cas, et pour 30 minutes, le clip est téléchargé par `yt-dlp`
-  lui-même (même cascade de clients et mêmes cookies que l'audio des titres), **en 1080p au plus** (au-delà, des
-  centaines de Mo ; le relais direct, lui, va jusqu'à la 4K), une fois pour toutes (un téléchargement à la fois), dans `data/clips/` (`CLIPS_CACHE_DIR`), puis servi depuis le disque avec `Range`. Le son (quelques Mo) arrive
+  lui-même, avec le même plafond de résolution qu'en direct, **jusqu'à 2160p**. Le serveur conserve chaque résolution
+  séparément dans `data/clips/` (`CLIPS_CACHE_DIR`), puis la sert depuis le disque avec `Range`. Le son (quelques Mo) arrive
   en quelques secondes, l'image (des dizaines de Mo) un peu plus tard : l'app affiche « Chargement du clip… » sur la
   pochette. Les clips les moins récemment regardés sont supprimés au-delà de `CLIPS_CACHE_MAX_MB` (3072 par défaut).
 - Les adresses de YouTube sont liées à l'IP du serveur, d'où le relais : **la vidéo et le son passent par le serveur**
