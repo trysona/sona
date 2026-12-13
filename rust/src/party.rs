@@ -141,6 +141,8 @@ pub struct Party {
     seq: i64,
     /// Appareil de l'hôte qui pilote (deux appareils ouverts ne se contredisent pas).
     device: Option<String>,
+    #[serde(default)]
+    clip: bool,
 }
 
 impl Party {
@@ -203,6 +205,7 @@ impl Party {
             upcoming: vec![],
             seq: 0,
             device: None,
+            clip: false,
         }
     }
 
@@ -358,6 +361,9 @@ pub struct Publisher {
     pub take: bool,
     /// Heure du serveur (estimée par l'appareil) à laquelle la position a été lue : le trajet ne retarde pas les autres.
     pub at: Option<f64>,
+    /// Le pilote regarde le clip du titre : la position est celle du clip, les invités passent dessus.
+    #[serde(default)]
+    pub clip: bool,
 }
 
 #[derive(Default)]
@@ -617,6 +623,7 @@ pub fn snapshot(p: &Party, viewer: i64, t: f64) -> Value {
         "history": p.history,
         "version": p.version,
         "seq": p.seq,
+        "clip": p.clip,
         "device": if viewer == p.host_user_id { p.device.clone() } else { None },
         "host_away": p.host_away(t),
     })
@@ -669,6 +676,7 @@ impl Party {
             }
         }
         self.track = track;
+        self.clip = from.clip;
         self.paused = paused;
         self.paused_position = position.max(0.0);
         let read_at = from.at.filter(|at| (-1.0..=5.0).contains(&(t - at))).unwrap_or(t);
@@ -1074,6 +1082,18 @@ mod tests {
         // Une heure fantaisiste est ignorée.
         p.set_state(1, Some(track), 10.0, false, t, sent(t - 600.0)).unwrap();
         assert!((p.position(t) - 10.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn les_invites_savent_quand_le_pilote_regarde_le_clip() {
+        let t = now();
+        let mut p = party(1, vec![member(1, t), member(2, t)]);
+        let track = json!({"source": "deezer", "source_id": "1"});
+        p.set_state(1, Some(track.clone()), 0.0, false, t, Publisher { clip: true, ..Default::default() }).unwrap();
+        assert_eq!(p.view(2, t)["clip"], true);
+        // Une ancienne appli ne dit rien : pas de clip.
+        p.set_state(1, Some(track), 0.0, false, t, Publisher::default()).unwrap();
+        assert_eq!(p.view(2, t)["clip"], false);
     }
 
     #[test]

@@ -20,6 +20,7 @@ class PartyStateIn(BaseModel):
     track: Track | None = None
     position: float = Field(0, ge=0)
     paused: bool = False
+    clip: bool = False
 
 
 class ProposeIn(BaseModel):
@@ -179,7 +180,7 @@ async def leave_party(code: str, deps: ApiDeps = Depends(require_token)) -> dict
 async def set_party_state(code: str, payload: PartyStateIn, deps: ApiDeps = Depends(require_token)) -> dict:
     party = _party(code)
     track = payload.track.model_dump() if payload.track else None
-    _guard(lambda: party_service.set_state(party, deps.user_id, track, payload.position, payload.paused))
+    _guard(lambda: party_service.set_state(party, deps.user_id, track, payload.position, payload.paused, payload.clip))
     return party_service.snapshot(party, deps.user_id)
 
 

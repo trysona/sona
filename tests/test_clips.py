@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -980,3 +982,77 @@ def test_clip_of_a_track_credited_to_a_channel_is_found_by_its_guests(monkeypatc
     monkeypatch.setattr(clips, "_search_videos_sync", lambda queries: [clip])
     found = asyncio.run(clips.find_clip(track))
     assert found is not None and found.video_id == "good"
+
+
+def _wait(client, url):
+    """Redemande comme l'app, tant que des recherches sont en cours."""
+    for _ in range(100):
+        body = client.get(url, headers=AUTH).json()
+        if not body["pending"]:
+            return body
+        time.sleep(0.05)
+    raise AssertionError("les recherches de clips ne finissent pas")
+
+
+def test_album_and_home_list_only_the_tracks_with_a_clip(client, monkeypatch):
+    from app.services import lookup
+
+    def track(source_id, title):
+        return TrackInfo("deezer", source_id, title, "PLK", None, None, 160, None)
+
+    class Album:
+        title, source_id, cover_url = "Chambre 140", "9", "c.jpg"
+        tracks = [track("1", "Avec clip"), track("2", "Sans clip")]
+
+    async def get_album(deps, source, source_id):
+        return Album()
+
+    async def find(info, rejected, notes):
+        return None if info.title == "Sans clip" else clips.ClipRef(
+            video_id="vid", title=info.title, channel="PLK", duration_seconds=160, kind=clips.KIND_CLIP)
+
+    monkeypatch.setattr(lookup, "get_album", get_album)
+    monkeypatch.setattr(clips, "find_clip", find)
+    play = {"title": "Avec clip", "artist": "PLK", "source": "deezer", "source_id": "1", "duration_seconds": 160,
+            "listened_seconds": 100, "played_at": datetime.now(timezone.utc).isoformat()}
+    assert client.post("/plays", headers=AUTH, json={"plays": [play]}).status_code < 300
+    body = _wait(client, "/clips/album/deezer/9")
+    assert [(i["track"]["title"], i["video_id"], i["track"]["cover_url"]) for i in body["items"]] == [("Avec clip", "vid", "c.jpg")]
+    home = _wait(client, "/clips/home")
+    assert [s["id"] for s in home["sections"]] == ["trending", "yours", "new"]
+    assert [[i["video_id"] for i in s["items"]] for s in home["sections"][:2]] == [["vid"], ["vid"]]
+    assert client.get("/clips/album/exclusive/1", headers=AUTH).json() == {"items": [], "pending": 0}
+
+
+def test_artist_and_which_never_trust_the_app_for_the_title(client, monkeypatch):
+    seen = []
+
+    async def find(track, rejected, notes):
+        seen.append(track.title)
+        return clips.ClipRef(video_id=f"v{track.source_id}", title=track.title, channel="PLK", kind="clip", duration_seconds=160)
+
+    async def get_track(deps, source, source_id):
+        return TrackInfo(source=source, source_id=source_id, title="Titre de la source", artist="PLK", album=None, year=None,
+                         duration_seconds=160, cover_url=None)
+
+    async def top(deps, source, source_id):
+        return [await get_track(deps, source, "7")]
+
+    monkeypatch.setattr(clips_router.clips, "find_clip", find)
+    monkeypatch.setattr(clips_router.lookup, "get_track", get_track)
+    monkeypatch.setattr(clips_router.lookup, "get_artist_top_tracks", top)
+
+    assert [i["video_id"] for i in _wait(client, "/clips/artist/deezer/10")["items"]] == ["v7"]
+    body = {"items": [{"source": "deezer", "source_id": "7", "title": "Faux titre"}, {"source": "deezer", "source_id": "8", "title": "Faux titre"},
+                      {"source": "upload", "source_id": "1"}]}
+    assert client.post("/clips/which", headers=AUTH, json=body).json() == {"ids": ["deezer:7"], "pending": 0}
+    assert client.post("/clips/which", headers=AUTH, json={**body, "hunt": True}).json() == {"ids": ["deezer:7"], "pending": 1}
+    for _ in range(50):
+        found = client.post("/clips/which", headers=AUTH, json=body).json()["ids"]
+        if len(found) == 2:
+            break
+        time.sleep(0.05)
+    assert found == ["deezer:7", "deezer:8"]
+    assert len(seen) == 2 and "Faux titre" not in seen   # la fiche vient du serveur (lookup ou stream._track_for)
+    assert client.post("/clips/which", headers=AUTH, json={"items": body["items"] * 30}).status_code == 422
+
