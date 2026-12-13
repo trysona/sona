@@ -140,7 +140,7 @@ await page.waitForSelector(".np-clip.live", { timeout: 10000 });
 const subs = () => page.evaluate(() => { const s = document.querySelector(".np-subs"); return s && !s.hidden ? s.textContent : null; });
 await page.evaluate(() => { audio.currentTime = 4.5; audio.play(); });
 check(await page.waitForFunction(() => document.querySelector(".np-subs b")?.textContent === "안녕하세요", null, { timeout: 3000 }).then(() => true, () => false), "clip : la ligne en cours s'affiche en sous-titre");
-check(await page.$eval('[data-np="subs"]', (b) => !b.hidden && b.getAttribute("aria-pressed") === "true"), "clip : bouton « Paroles du clip » présent et enfoncé");
+check(await page.evaluate(() => !document.querySelector('[data-np="subs"]')), "clip : plus de bouton « Paroles du clip », les onglets le remplacent");
 check(await page.evaluate(() => !document.querySelector("#np").classList.contains("np-clip-lyr")), "clip : en mode « une ligne », la colonne des paroles n'est pas affichée");
 await page.evaluate(() => { audio.currentTime = 7.5; });
 check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden, null, { timeout: 3000 }).then(() => true, () => false), "clip : une pause instrumentale n'affiche rien");
@@ -159,7 +159,7 @@ await page.evaluate(() => lyricsAlt.set(""));
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("t");
 check(await page.waitForFunction(() => document.querySelector(".np-subs")?.hidden && store.get("sona.clipLyr") === "off", null, { timeout: 2000 }).then(() => true, () => false), "clip : T masque les paroles");
-check(await page.$eval('[data-np="subs"]', (b) => b.getAttribute("aria-pressed") === "false"), "clip : le bouton n'est plus enfoncé");
+check(await page.$eval('.np-tabs [data-np="lyrics"]', (b) => !b.classList.contains("on")), "clip : paroles masquées, l'onglet « Paroles » est éteint");
 await page.keyboard.press("t");   // masquées → les vraies paroles à côté du clip
 check(await page.waitForFunction(() => document.querySelector("#np").classList.contains("np-clip-lyr") && store.get("sona.clipLyr") === null, null, { timeout: 2000 }).then(() => true, () => false), "clip : T affiche les paroles à côté de l'image");
 await page.keyboard.press("t");   // … puis la ligne de sous-titre
@@ -202,6 +202,7 @@ const place = async () => { await settled(); return page.evaluate(() => {
   const v = document.querySelector(".np-clip-video").getBoundingClientRect(), col = document.querySelector("#np-right"), c = col.getBoundingClientRect();
   return { fit: document.querySelector(".np-clip").dataset.fit, left: Math.round(v.left), center: Math.round(v.left + v.width / 2), w: Math.round(v.width), lyrics: getComputedStyle(col).visibility, colRight: Math.round(c.right) };
 }); };
+await page.evaluate(() => npClip.setSides("image"));
 await page.setViewportSize({ width: 1280, height: 562 });
 await page.waitForFunction(() => document.querySelector(".np-clip").classList.contains("narrow"), null, { timeout: 3000 });
 let at = await place();
@@ -217,6 +218,42 @@ await page.setViewportSize({ width: 1280, height: 800 });
 await page.waitForFunction(() => !document.querySelector(".np-clip").classList.contains("narrow"), null, { timeout: 3000 });
 await settled();
 check(await page.$eval(".np-clip-video", (v) => v.getBoundingClientRect().width === 1280), "clip large : de nouveau plein écran");
+// fond « carte » (par défaut) : la carte a la forme exacte de l'image, les commandes tiennent dedans, la colonne à côté
+await page.evaluate(() => { npClip.setSides("carte"); audio.currentTime = 4.5; });   // le titre d'essai dure 30 s
+await page.setViewportSize({ width: 1280, height: 562 });
+await page.waitForFunction(() => document.querySelector(".np-clip").classList.contains("framed"), null, { timeout: 3000 });
+for (const [mode, label] of [["panel", "avec les paroles"], ["off", "sans les paroles"]]) {
+  await page.evaluate((mode) => npSubs.setMode(mode), mode);
+  await page.waitForFunction((open) => document.querySelector("#np").classList.contains("np-clip-lyr") === open, mode === "panel", { timeout: 3000 });
+  await page.waitForTimeout(1200);
+  const card = await page.evaluate(() => {
+    const v = document.querySelector(".np-clip-video"), r = v.getBoundingClientRect(), c = document.querySelector("#np-toggle").getBoundingClientRect();
+    const col = document.querySelector("#np-right"), s = parseFloat(getComputedStyle(v).scale) || 1;
+    return { ratio: r.width / r.height, video: v.videoWidth / v.videoHeight, inside: c.left >= r.left && c.right <= r.right && c.bottom <= r.bottom && c.top >= r.top,
+      clear: getComputedStyle(col).visibility === "hidden" || r.left + r.width / s <= col.getBoundingClientRect().left + 1, screen: r.top >= 0 && r.bottom <= innerHeight + 4 };
+  });
+  check(Math.abs(card.ratio - card.video) < 0.02 && card.screen, `carte ${label} : la forme de l'image (${card.ratio.toFixed(3)} pour ${card.video.toFixed(3)}), entière à l'écran`);
+  check(card.inside && card.clear, `carte ${label} : les commandes dedans, la colonne à côté (${card.inside}, ${card.clear})`);
+}
+// les onglets « Crédits » et « À suivre » s'ouvrent à côté, sans quitter le clip ; « Paroles » montre et cache les paroles
+await page.evaluate(() => { audio.currentTime = 4.5; });
+// (interface cachée après quelques secondes sans mouvement : bouger la souris la ramène, comme une personne le ferait)
+const wake = async () => { await page.mouse.move(600, 300); await page.mouse.move(640, 320); await page.waitForFunction(() => !document.querySelector("#np").classList.contains("np-idle"), null, { timeout: 3000 }); };
+for (const [tab, content] of [["credits", ".credits"], ["queue", ".queue"], ["lyrics", "#lyr"]]) {
+  await wake();
+  await page.click(`#np .np-tabs [data-np="${tab}"]`);
+  await page.waitForSelector(`#np.np-clip-lyr #np-right ${content}`, { timeout: 4000 });
+  // (la couleur du texte fond d'une teinte à l'autre : on l'attend)
+  check(await page.waitForFunction((tab) => { const b = document.querySelector(`.np-tabs [data-np="${tab}"]`); return state.npTab === "clip" && b.classList.contains("on") && getComputedStyle(b).color === "rgb(0, 0, 0)"; }, tab, { timeout: 3000 }).then(() => true, () => false), `onglet « ${tab} » : ouvert à côté du clip, lisible`);
+}
+await wake();
+await page.click('#np .np-tabs [data-np="lyrics"]');
+check(await page.waitForFunction(() => !document.querySelector("#np").classList.contains("np-clip-lyr") && state.npTab === "clip", null, { timeout: 3000 }).then(() => true, () => false), "onglet « Paroles » retouché : paroles cachées, toujours sur le clip");
+await page.evaluate(() => npSubs.setMode("panel"));
+await page.waitForSelector("#np.np-clip-lyr #np-right #lyr p", { timeout: 4000 });
+check(await page.$eval("#np-right #lyr p.on", (p) => getComputedStyle(p).textShadow === "none"), "paroles du clip : pas d'ombre de texte sur la ligne chantée (elle la noircirait)");
+await page.setViewportSize({ width: 1280, height: 800 });
+await settled();
 // la feuille propose les trois façons
 await page.click('#np-right [data-lyr-more]');
 await page.waitForSelector(".sheet-wrap.open [data-lmode]", { timeout: 3000 });
@@ -228,7 +265,7 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap"), null, {
 // sans clip (retour au morceau) : plus de paroles du clip ni de bouton
 await page.evaluate(() => npClip.toggle(false));
 await page.waitForFunction(() => state.npTab !== "clip", null, { timeout: 3000 });
-check(await page.evaluate(() => (document.querySelector(".np-subs")?.hidden ?? true) && document.querySelector('[data-np="subs"]').hidden), "morceau : ni sous-titres ni bouton");
+check(await page.evaluate(() => document.querySelector(".np-subs")?.hidden ?? true), "morceau : pas de sous-titres");
 check(await page.evaluate(() => !document.querySelector("#np").classList.contains("np-clip-lyr")), "morceau : la colonne des paroles reprend sa place habituelle");
 
 // 5. Recherche manuelle

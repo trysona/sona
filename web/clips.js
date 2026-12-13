@@ -421,6 +421,29 @@ const npClip = (() => {
     video.load();
   }
 
+  // Clip montré en réduit (des bandes sur les côtés, ou en haut et en bas) : une carte posée sur le fond de Sona,
+  // ou l'image prolongée jusqu'aux bords par ses propres couleurs.
+  const SIDES = [["carte", "Carte"], ["image", "Image prolongée"]];
+  const sidesSetting = () => (store.get("sona.clipSides") === "image" ? "image" : "carte");
+  function setSides(v) {
+    store.set("sona.clipSides", v === "image" ? "image" : null);
+    applyFit();
+    toast(`Clip en réduit : ${SIDES.find(([k]) => k === sidesSetting())[1]}`);
+  }
+
+  /** La carte épouse l'image : sa taille suit la forme du clip et la place libre, avec ou sans la colonne à côté
+      (clips.css choisit laquelle des deux). */
+  function frameCard(vr) {
+    const W = stage.clientWidth, H = stage.clientHeight, m = Math.round(Math.min(W, H) * 0.04);
+    const column = $("#np-right")?.offsetWidth || 0;
+    const np = $("#np");
+    for (const [name, free] of [["card", W], ["card-side", W - column]]) {
+      const w = Math.max(0, Math.min(free - 2 * m, (H - 2 * m) * vr)), h = w / vr;
+      // b : ce qui reste sous la carte. Posées sur #np, les commandes (hors de la scène) les lisent aussi.
+      for (const [k, v] of Object.entries({ x: (free - w) / 2, y: (H - h) / 2, w, h, b: (H - h) / 2 })) np.style.setProperty(`--${name}-${k}`, `${Math.round(v)}px`);
+    }
+  }
+
   /** Format de l'image. En « auto », on remplit l'écran sauf si l'image est trop différente de lui (vertical, ultra-large, 4:3) :
       on la montre alors entière. Un clip dont l'image est volontairement renversée ou tournée reste tel que le clip l'a voulu. */
   function applyFit() {
@@ -430,10 +453,13 @@ const npClip = (() => {
     if (f === "auto") f = vr > 0 && cr > 0 && (cr / vr > FIT_AUTO_NARROW || vr / cr > FIT_AUTO_MAX) ? "contain" : "cover";
     if (stage.dataset.fit !== f && f === "contain") livingBg.refresh();
     stage.dataset.fit = f;
-    // Image entière plus étroite que l'écran (presque carrée, verticale) : la vidéo prend sa vraie largeur, au centre,
-    // ou à gauche quand les paroles sont à côté (clips.css).
-    stage.classList.toggle("narrow", f === "contain" && vr > 0 && vr < cr && !isMobile());
+    // En réduit (ordinateur) : « framed » ; « narrow » quand les bandes sont sur les côtés.
+    const framed = f === "contain" && vr > 0 && cr > 0 && Math.abs(vr / cr - 1) > 0.02 && !isMobile();
+    stage.classList.toggle("framed", framed);
+    stage.classList.toggle("narrow", framed && vr < cr);
+    stage.dataset.sides = sidesSetting();
     if (vr > 0) stage.style.setProperty("--clip-w", `${Math.round(stage.clientHeight * vr)}px`);
+    if (framed) frameCard(vr);
     startGlow();
     // Téléphone : la scène prend la forme de l'image (un clip vertical est plus haut), entre 9:16 et 21:9.
     if (vr > 0) stage.style.setProperty("--clip-ar", Math.min(2.4, Math.max(0.5625, vr)).toFixed(4));
@@ -475,9 +501,6 @@ const npClip = (() => {
         return sum / n / 255;
       };
       const top = luma(0, 4), bottom = luma(9, 18);
-      const mean = [0, 1, 2].map((c) => { let sum = 0; for (let i = c; i < px.length; i += 4) sum += px[i]; return sum / (px.length / 4); });
-      const lift = Math.min(5, 68 / Math.max(1, luma(0, 18) * 255));
-      tint = mean.map((v) => Math.min(150, Math.round(v * lift))).join(",");
       // Lissé : le voile ne doit pas clignoter d'une scène à l'autre.
       const ease = (cur, goal) => cur + (goal - cur) * 0.4;
       scrim.top = ease(scrim.top, Math.min(0.8, 0.28 + top * 0.6));
@@ -495,26 +518,29 @@ const npClip = (() => {
     }
   }
 
+  const carded = () => stage.classList.contains("framed") && stage.dataset.sides === "carte";
+  /** La vidéo montrée en carte, quand l'ambiance est permise : le fond de Sona en prend les couleurs. */
+  const card = () => (live && stage && carded() && ambientOn() ? video : null);
+  /** L'énergie des basses (0 à 1), pour la carte et son halo (clips.css). */
+  const beat = (energy) => stage?.style.setProperty("--beat", energy.toFixed(3));
   const glowShown = () => !!stage && stage.classList.contains("lit") && stage.dataset.fit === "contain" && video.readyState >= 2 && ambientOn();
   const glowWanted = () => glowShown() && !video.paused && !document.hidden;
 
-  let tint = "0,0,0";           // la teinte moyenne de l'image, remontée : le fond n'est jamais noir, même devant un clip sombre
-
-  /** Le halo : l'image en tout petit, que le navigateur étire et floute (clips.css). Devant une image étroite, ses zones
-      plus sombres que la teinte la prennent. */
+  /** Le halo : l'image en tout petit, que le navigateur étire et floute (clips.css). En « image prolongée », chaque
+      côté reprend le bord de l'image qu'il touche. */
   function drawGlow() {
     try {
-      glowCtx.globalCompositeOperation = "source-over";
-      glowCtx.drawImage(video, 0, 0, glow.width, glow.height);
-      if (!stage.classList.contains("narrow")) return;
-      glowCtx.globalCompositeOperation = "lighten";
-      // Une lumière qui part de l'image et s'éteint vers les bords de l'écran : de la profondeur, pas deux aplats.
-      const { width: w, height: h } = glow;
-      const light = glowCtx.createRadialGradient(w / 2, h * 0.38, h * 0.25, w / 2, h * 0.38, w * 0.56);
-      light.addColorStop(0, `rgb(${tint})`);
-      light.addColorStop(1, `rgba(${tint},.2)`);
-      glowCtx.fillStyle = light;
-      glowCtx.fillRect(0, 0, glow.width, glow.height);
+      const { videoWidth: vw, videoHeight: vh } = video, { width: w, height: h } = glow;
+      if (!stage.classList.contains("framed") || carded()) return glowCtx.drawImage(video, 0, 0, w, h);
+      if (stage.classList.contains("narrow")) {
+        const band = Math.ceil(vw * 0.04);
+        glowCtx.drawImage(video, 0, 0, band, vh, 0, 0, w / 2, h);
+        glowCtx.drawImage(video, vw - band, 0, band, vh, w / 2, 0, w / 2, h);
+      } else {
+        const band = Math.ceil(vh * 0.04);
+        glowCtx.drawImage(video, 0, 0, vw, band, 0, 0, w, h / 2);
+        glowCtx.drawImage(video, 0, vh - band, vw, band, 0, h / 2, w, h / 2);
+      }
     } catch { /* image non dessinable : on garde la précédente */ }
   }
 
@@ -828,6 +854,7 @@ const npClip = (() => {
     return [
       { icon: icon(), label: engaged === trackKey(t) && state.npTab === "clip" ? "Quitter le clip" : "Voir le clip", run: () => toggle(isMobile()) },
       { icon: icons.sliders || icon(), label: "Qualité de l'image", sub: [quality() ? `${quality()}p` : "Automatique", received()].filter(Boolean).join(" · "), run: qualitySheet },
+      { icon: icons.sliders || icon(), label: "Fond du clip", sub: `${SIDES.find(([k]) => k === sidesSetting())[1]} · quand l'image ne remplit pas l'écran`, run: () => setSides(sidesSetting() === "carte" ? "image" : "carte") },
       { icon: icons.sparkles, label: "Infos sur le clip", run: () => infoSheet(t) },
       isOwner() && { icon: icons.link || icon(), label: "Choisir un autre clip (lien YouTube)", sub: "Coller l'adresse de la bonne vidéo", run: () => urlSheet(t) },
       isOwner() && { icon: icons.flag, label: "Mauvais clip ?", sub: "Ce clip n'est plus jamais proposé pour ce titre", run: () => reportWrong(t) },
@@ -836,6 +863,6 @@ const npClip = (() => {
 
   return {
     sync, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting,
+    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, card, beat,
   };
 })();

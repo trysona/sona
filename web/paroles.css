@@ -82,8 +82,12 @@
 }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics { padding-right: clamp(24px, 4vw, 64px); padding-top: 30vh; padding-bottom: 38vh; }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p { text-shadow: 0 2px 18px rgba(0, 0, 0, .7), 0 0 3px rgba(0, 0, 0, .5); }
+/* La ligne chantée est remplie mot à mot par un dégradé découpé dans le texte : une ombre de texte se peindrait
+   par-dessus et la noircirait. Son ombre suit la forme des lettres à la place. */
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p.on { text-shadow: none; filter: drop-shadow(0 2px 14px rgba(0, 0, 0, .65)); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics p:not(.on) { color: rgba(255, 255, 255, .58); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-right .lyrics.plain p { color: rgba(255, 255, 255, .9); }
+.np.np-clip-on.np-clip-lyr:not(.mobile) .np-right :is(.queue, .credits) { padding: 13vh clamp(24px, 3vw, 48px) 9vh 8px; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
 /* Les commandes (titre, barre, boutons) restent à gauche, sous l'image : elles ne passent pas sous les paroles. */
 .np.np-clip-on:not(.mobile) .np-body { justify-items: start; transition: padding .85s var(--clip-glide); }
 .np.np-clip-on.np-clip-lyr:not(.mobile) .np-body { padding-right: 0; }

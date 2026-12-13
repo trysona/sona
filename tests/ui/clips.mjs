@@ -186,8 +186,17 @@ await page.evaluate(() => { document.querySelector(".np-clip video").currentTime
 check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !v.seeking && Math.abs(v.currentTime - audio.currentTime) < 0.5 && !!document.querySelector(".np-clip.live"); }, null, { timeout: 4000 }).then(() => true, () => false), "saut en pause : la nouvelle image s'affiche");
 await page.evaluate(() => audio.play());
 
-// 4. aller voir les paroles ne coupe pas le clip ; revenir au clip reprend l'image
-await page.click('#np [data-np="lyrics"]');
+// 4. les onglets s'ouvrent à côté du clip sans le quitter
+for (const [tab, content] of [["credits", ".credits"], ["queue", ".queue"]]) {
+  await page.click(`#np .np-tabs [data-np="${tab}"]`);
+  await page.waitForSelector(`#np.np-clip-lyr #np-right ${content}`, { timeout: 3000 });
+  check(await page.evaluate((tab) => state.npTab === "clip" && !!document.querySelector(".np-clip.live") && document.querySelector(`.np-tabs [data-np="${tab}"]`).classList.contains("on") && getComputedStyle(document.querySelector("#np-right")).visibility === "visible", tab), `onglet « ${tab} » : ouvert à côté du clip, qui continue`);
+}
+await page.click('#np .np-tabs [data-np="queue"]');
+check(await page.waitForFunction(() => !document.querySelector('.np-tabs [data-np="queue"]').classList.contains("on") && state.npTab === "clip", null, { timeout: 3000 }).then(() => true, () => false), "onglet « queue » retouché : refermé, toujours sur le clip");
+
+// quitter la vue du clip pour les paroles seules (depuis la barre de lecture) ne coupe pas le son ; y revenir reprend l'image
+await page.evaluate(() => openNowPlaying("lyrics"));
 await page.waitForFunction(() => state.npTab === "lyrics", null, { timeout: 3000 });
 check(await onSound(1) && await page.evaluate(() => !audio.paused), "les paroles : le son du clip continue");
 check(await page.$eval("#np .np-tabs", (t) => !t.hasAttribute("data-none") && !!t.querySelector(".on")), "paroles : un onglet choisi, la pastille est là");
@@ -329,7 +338,7 @@ await page.waitForFunction(() => !document.querySelector(".sheet-wrap.open"), nu
 await page.evaluate(() => { playAt(2); });
 check(await onSound(3), "retour sur le titre 3, son du clip");
 const labels = await page.evaluate(() => npClip.menu(state.queue[state.index]).filter(Boolean).map((i) => i.label));
-check(labels.join("|") === "Quitter le clip|Qualité de l'image|Infos sur le clip|Choisir un autre clip (lien YouTube)|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
+check(labels.join("|") === "Quitter le clip|Qualité de l'image|Fond du clip|Infos sur le clip|Choisir un autre clip (lien YouTube)|Mauvais clip ?", `menu : ${labels.join(" | ")}`);
 // « Ce n'est pas le bon clip » : le propriétaire colle le lien de la bonne vidéo
 await page.evaluate(() => npClip.menu(state.queue[state.index]).find((i) => /^Choisir un autre clip/.test(i.label)).run());
 await page.waitForSelector('.sheet-wrap.open input[name="url"]', { timeout: 3000 });
@@ -565,8 +574,8 @@ check(await win.evaluate(() => Math.abs(vol.level - 0.3) < 0.01), "app Windows :
 check(await win.$eval("#np .np-dock .np-sing", (e) => getComputedStyle(e).display === "none"), "app Windows : pas de karaoké devant un clip");
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "0"), "app Windows : plus de pastille blanche vide sous « Paroles »");
 check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs button")).color !== "rgb(0, 0, 0)" || getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "0"), "app Windows : texte des onglets jamais noir sur fond sombre");
-await win.click('#np [data-np="lyrics"]');
-check(await win.evaluate(() => getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "1"), "app Windows : la pastille revient sur l'onglet choisi");
+await win.click('#np [data-np="credits"]');
+check(await win.waitForFunction(() => getComputedStyle(document.querySelector("#np .np-tabs"), "::before").opacity === "1", null, { timeout: 3000 }).then(() => true, () => false), "app Windows : la pastille revient sur l'onglet choisi");
 // Les thèmes liés au titre passent devant les couleurs de l'app Windows (desktop.css et v3.css, chargées après app.css).
 for (const [theme, canvas] of [["pnl", "#000"], ["gtavi", "#0d0220"], ["archive", "#0b0b0e"]]) {
   check(await win.evaluate(([theme, canvas]) => {
