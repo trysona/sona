@@ -473,8 +473,9 @@ Côté serveur (`app/services/clips.py`, `app/api/routers/clips.py`) :
   `h` vaut 360, 480, 720, 1080, 1440 ou 2160 (1080 par défaut). Jusqu'à 1080p, Sona privilégie le H.264 en MP4.
   À 1440p et 2160p, Sona choisit la plus haute résolution disponible sous le plafond demandé, avec une préférence pour le VP9
   à résolution égale. Si le navigateur refuse de décoder la piste, il réessaie en 1080p. Le menu « Qualité de l'image »
-  affiche aussi les dimensions reçues. L'app demande le maximum en « Automatique » (la 4K sur ordinateur dont le navigateur
-  lit le VP9, 1080p sur téléphone) et 480 si la personne a activé l'économiseur de données du navigateur.
+  affiche aussi les dimensions reçues. L'app demande le 1080p en « Automatique » (et 480 si la personne a activé l'économiseur
+  de données du navigateur) : 1440p et la 4K se choisissent dans le menu, le temps de chargement est bien plus long quand
+  le serveur doit télécharger le fichier.
 - `GET /stream/{source}/{id}/clip-audio?h=1080` : le relais du son (M4A/AAC, sinon la meilleure piste disponible,
   `Range` compris, même jeton). `h` est la même hauteur que celle de l'image : l'image et le son sortent d'**une seule
   extraction** `yt-dlp` (format `(image)+(son)`), partagée entre les deux routes.
@@ -533,7 +534,7 @@ Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`,
   / à droite saute de −10 s / +10 s avec une pastille « ±10 s ». Le balayage horizontal sur l'image change toujours de titre et
   le balayage vers le bas ferme le lecteur : on n'y a pas ajouté de saut ni de volume au glissement, qui se marcheraient dessus
   (et iOS ne laisse pas la page régler le volume).
-- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (le maximum : jusqu'à la 4K sur ordinateur, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
+- **Qualité de l'image** (menu « ⋯ » du lecteur ou Réglages › Lecture) : Auto (1080p, 480p en économiseur de données), 360p, 480p, 720p, 1080p, et 1440p / 2160p si le navigateur lit le VP9.
   Seule l'image se recharge, à la même position ; le son du clip, lui, ne change pas en cours de titre (le titre suivant prend le nouveau choix).
 - **Infos sur le clip** (menu « ⋯ ») : titre de la vidéo, chaîne, type (clip, live, visualizer…), durée, taille de l'image reçue, lien « Voir sur YouTube ».
 - **Réglages › Lecture › Lecteur plein écran** : clip d'office, paroles sur le clip, ambiance, mode cinéma, format et qualité de l'image, et « Réinitialiser le lecteur »

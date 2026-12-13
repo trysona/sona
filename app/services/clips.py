@@ -435,9 +435,10 @@ async def resolve_clip(
 _ATTEMPTS: tuple[tuple[list[str] | None, bool], ...] = (
     (None, False), (["tv"], False), (["tv_downgraded"], False), (["web_safari", "mweb"], False), (None, True),
 )  # (clients, sans cookies)
-# Un téléchargement à la fois par sorte : chacun lance un moteur JavaScript. Le son (quelques Mo) a sa propre file :
+# Peu de téléchargements à la fois : chacun lance un moteur JavaScript. Deux images, pour que celle d'un titre qu'on
+# vient de passer ne bloque pas celle qu'on regarde. Le son (quelques Mo) a sa propre file :
 # derrière une image de centaines de Mo, le mélange du son de Sona (et le calage des paroles) attendait des minutes.
-_download_slots = asyncio.Semaphore(1)
+_download_slots = asyncio.Semaphore(2)
 _audio_slots = asyncio.Semaphore(1)
 _PARTIAL_SUFFIXES = (".part", ".ytdl", ".temp")
 

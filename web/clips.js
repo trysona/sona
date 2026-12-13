@@ -18,15 +18,17 @@ const npClip = (() => {
   // ou s'arrête (connexion coupée en cours de route) → on la redemande, à l'endroit où en est le son.
   const LOAD_TIMEOUT_MS = 7000;  // l'image n'a rien affiché au bout de ce temps : nouvelle requête
   const FREEZE_MS = 2500;        // l'image n'avance plus alors que le son joue
+  const STARVED_MS = 15000;      // plus aucune donnée reçue depuis ce temps, image arrêtée : la connexion est perdue
   const MAX_RELOADS = 5;         // au-delà, on arrête (le son continue, avec un message)
   const TICK_MS = 120;
   const LATE_START_S = 12;       // un clip qui arrive plus tard que ça dans le titre ne le remplace plus d'office
   // Le serveur relaie toute la vidéo. Jusqu'à 1080p, il privilégie le H.264 ; 1440p et 2160p sont en VP9 ou AV1 :
-  // proposés si le navigateur le lit. « Automatique » prend le maximum (la 4K seulement sur ordinateur), 480p en économiseur de données.
+  // proposés si le navigateur le lit. « Automatique » s'arrête au 1080p, 480p en économiseur de données : quand YouTube refuse
+  // le relais, le serveur télécharge tout le fichier avant d'en envoyer le début, et en 4K c'est des centaines de Mo.
   const vp9 = !!document.createElement("video").canPlayType('video/webm; codecs="vp9"');
   const QUALITIES = vp9 ? [360, 480, 720, 1080, 1440, 2160] : [360, 480, 720, 1080];
   const quality = () => { const q = Number(store.get("sona.clipQuality")); return QUALITIES.includes(q) ? q : 0; };   // 0 : automatique
-  const autoHeight = () => (navigator.connection?.saveData ? 480 : vp9 && !isMobile() ? 2160 : 1080);
+  const autoHeight = () => (navigator.connection?.saveData ? 480 : 1080);
   const HEIGHT = () => quality() || autoHeight();
 
   const entries = new Map();     // clé du titre → { info, loading, error, at, failed, retries, videoFailed }
@@ -38,7 +40,7 @@ const npClip = (() => {
   const AMBIENT_MS = 250;        // la clarté de la scène (voile des textes) : 4 mesures par seconde suffisent, elles lisent des pixels
   const GLOW_MS = 33;            // le halo flou, lui, suit l'image (30 par seconde au plus) : il se dessine sans rien lire
   let glow = null, glowCtx = null, sampler = null, samplerCtx = null, glowRunning = false;
-  let lastSample = 0, ambientBlocked = false, lowPower = false;
+  let lastSample = 0, ambientBlocked = false, lowPower = false, dataAt = 0;
   const scrim = { top: 0.6, mid: 0.33, end: 0.9 };
   let engaged = "";              // clé du titre dont le clip joue (image ET son)
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
@@ -249,6 +251,7 @@ const npClip = (() => {
       if (event.propertyName === "opacity") opaque = live && getComputedStyle(video).opacity === "1";
     });
     video.addEventListener("loadedmetadata", () => { applyFit(); tick(true); });
+    video.addEventListener("progress", () => { dataAt = performance.now(); });
     video.addEventListener("enterpictureinpicture", () => {
       // L'image est partie dans la fenêtre flottante : la vue du lecteur n'a plus de clip à montrer.
       if (state.npTab === "clip") state.npTab = "lyrics";
@@ -580,8 +583,8 @@ const npClip = (() => {
     const now = performance.now();
     const sounding = !audio.paused && audio.readyState >= 3 && !isSilence();
     // L'image n'arrive pas alors que le son joue : on la redemande plutôt que de laisser la personne passer au titre suivant et revenir.
-    // Un premier téléchargement 4K peut prendre plus de 40 s. Espacer les essais après la première relance.
-    const timeout = HEIGHT() > 1080 && reloads ? 30000 : LOAD_TIMEOUT_MS;
+    // Un premier téléchargement peut prendre plus de 40 s. Espacer les essais après la première relance.
+    const timeout = reloads ? 30000 : LOAD_TIMEOUT_MS;
     if (waiting && sounding && !pipOn() && now - loadedAt > timeout) return reloadVideo(e, "chargement trop long");
     if (video.readyState < 1 || !isFinite(video.duration)) { setLive(false); return; }
     const want = audio.currentTime;
@@ -593,10 +596,12 @@ const npClip = (() => {
     }
     const rate = audio.playbackRate || 1;
     const drift = video.currentTime - want;
-    // Image figée : le son avance, l'image non. D'abord un saut à la bonne position, puis une nouvelle requête.
+    // Image figée : le son avance, l'image non. D'abord un saut à la bonne position, puis une nouvelle requête. Une image qui
+    // attend ses données (connexion lente) n'est pas figée : recharger jetterait tout ce qui est déjà arrivé.
+    const starved = video.readyState < 3;
     if (sounding && !video.paused && !video.seeking) {
       if (video.currentTime !== frozen.t) frozen = { t: video.currentTime, at: now, tries: now - lastRecover > 20000 ? 0 : frozen.tries };
-      else if (now - frozen.at > FREEZE_MS) {
+      else if (starved ? now - frozen.at > STARVED_MS && now - dataAt > STARVED_MS : now - frozen.at > FREEZE_MS) {
         frozen.at = lastRecover = now;
         frozen.tries++;
         if (frozen.tries === 1) { video.currentTime = want; }
@@ -604,7 +609,8 @@ const npClip = (() => {
       }
     } else frozen = { t: -1, at: now, tries: frozen.tries };
     if (Math.abs(drift) >= SEEK_DRIFT || (force && Math.abs(drift) > 0.12 && audio.paused)) {
-      if (force || now - lastSeek > SEEK_EVERY_MS) { lastSeek = now; video.currentTime = want; }
+      // Pendant un chargement, chaque saut repart de zéro : on les espace.
+      if (force || (!video.seeking && now - lastSeek > (starved ? 8000 : SEEK_EVERY_MS))) { lastSeek = now; video.currentTime = want; }
     } else if (!audio.paused && Math.abs(drift) > NUDGE_DRIFT) {
       video.playbackRate = Math.min(1.12, Math.max(0.88, rate * (1 - drift * 0.7)));
     } else if (video.playbackRate !== rate) video.playbackRate = rate;
