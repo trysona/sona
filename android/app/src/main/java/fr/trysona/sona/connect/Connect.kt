@@ -194,7 +194,7 @@ object ConnectManager {
             sync()  // position à jour avant l'envoi
             command(device.id, "transfer") {
                 scope.launch {
-                    delay(8000); sync()
+                    delay(20000); sync()
                     if (session.value?.deviceId != device.id) message.value = "${device.name} ne répond pas"
                 }
             }
