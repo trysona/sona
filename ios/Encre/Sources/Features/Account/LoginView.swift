@@ -20,24 +20,31 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            LivingBackground(colors: [
-                Color(hex: 0x3A0D14), Color(hex: 0x14090C), Color(hex: 0x0B0B10), Color(hex: 0x24090F),
-            ])
+            // Fond v3 : le noir de Sona, avec à peine de lumière en haut (comme l'écran de connexion de Windows).
+            Tone.background.ignoresSafeArea()
+            RadialGradient(colors: [Color.white.opacity(0.07), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
             // Tout ne tient pas sur un petit iPhone : l'écran défile, et reste calé en bas sur les grands.
             GeometryReader { screen in
             ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Spacer()
-                SonaLogo(size: 72)
+                SonaLogo(size: 52, live: false)
+                    .padding(.top, 24)
                     .reveal(0)
-                Text(auth.hasLegacyAccount ? "Sona fait peau neuve" : "Sona")
-                    .font(.system(size: auth.hasLegacyAccount ? 36 : 64, weight: .bold))
-                    .foregroundStyle(Tone.primary)
+                Spacer()
+                Text(auth.hasLegacyAccount ? "Bon retour" : "Bienvenue")
+                    .font(Typo.rowSubtitle)
+                    .foregroundStyle(Tone.secondary)
+                    .reveal(1)
+                Text(auth.hasLegacyAccount ? "Peau neuve." : "Sona.")
+                    .v3Title(auth.hasLegacyAccount ? 64 : 88)
+                    .padding(.top, -6)
                     .reveal(1)
                 Text(auth.hasLegacyAccount
                     ? "Crée ton compte Sona ou connecte-toi : tes playlists, ton historique et Last.fm te suivent."
-                    : "Ta musique, tes stats.")
-                    .font(.system(size: 20, weight: .medium))
+                    : "Ta musique, tes amis, tes stats.")
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Tone.secondary)
                     .reveal(2)
 
@@ -66,7 +73,7 @@ struct LoginView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: 0xD51007)))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: 0xD51007)))
                 }
                 .buttonStyle(.pressable)
                 .disabled(auth.isWorking || config.baseURL == nil)
@@ -177,7 +184,9 @@ struct LoginView: View {
         .textInputAutocapitalization(.never)
         .padding(.horizontal, 16)
         .frame(height: 50)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+        .font(Typo.body)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
     }
 }
 

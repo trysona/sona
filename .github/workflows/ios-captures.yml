@@ -1,0 +1,99 @@
+name: iOS captures
+
+# Des vraies captures de l'app dans le simulateur (intro, connexion…), pour voir une refonte sans Mac.
+# Ne tourne que sur demande : ajouter l'étiquette « captures » à une proposition de fusion qui touche `ios/**`.
+# Un job macOS coûte 10 minutes de quota par minute : à garder pour quand il y a quelque chose à regarder.
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: ios-captures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  captures:
+    if: github.event.label.name == 'captures'
+    name: captures (simulateur)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios/Encre
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Injecter la config serveur
+        # Comme dans ios.yml : seule l'adresse du serveur, pour que l'écran de connexion soit celui de l'app distribuée.
+        env:
+          IOS_API_BASE_URL: ${{ secrets.IOS_API_BASE_URL }}
+        run: |
+          cat > Sources/Networking/BuildSecrets.swift <<EOF2
+          import Foundation
+
+          enum BuildSecrets {
+              static let apiBaseURL = "${IOS_API_BASE_URL}"
+              static let apiToken = ""
+          }
+          EOF2
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Choisir un iPhone du simulateur
+        run: |
+          xcrun simctl list devices available | grep -i "iPhone" | head -20
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          best = None
+          for runtime, devices in data.items():
+              if 'iOS' not in runtime:
+                  continue
+              version = [int(x) for x in runtime.split('iOS-')[-1].split('-')]
+              for d in devices:
+                  if d['name'].startswith('iPhone') and 'Pro' in d['name'] and 'Max' not in d['name'] and d['isAvailable']:
+                      if best is None or version > best[0]:
+                          best = (version, d['udid'], d['name'])
+          print(best[1])
+          ")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Compiler pour le simulateur
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Encre.xcodeproj \
+            -scheme Encre \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Installer, lancer, capturer
+        run: |
+          set -x
+          mkdir -p "$GITHUB_WORKSPACE/captures"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          APP=$(find build/Build/Products -name "Encre.app" -maxdepth 3 | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          # L'intro dure environ 1,2 s : une série de captures rapprochées, puis l'écran de connexion.
+          for i in 1 2 3 4 5 6; do
+            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/intro-$i.png" || true
+          done
+          sleep 6
+          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/connexion.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-ios
+          path: captures
+          retention-days: 7
