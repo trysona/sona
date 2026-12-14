@@ -39,9 +39,11 @@ struct ClipInfo: Decodable {
     var durationSeconds: Int?
     var videoPath: String?
     var audioPath: String?
+    /// « pending » : le son de Sona est en préparation (`audioPath` deviendra le son mélangé) ; « ready » : il est prêt.
+    var mix: String?
 
     enum CodingKeys: String, CodingKey {
-        case available, title, channel
+        case available, title, channel, mix
         case durationSeconds = "duration_seconds"
         case videoPath = "video_path"
         case audioPath = "audio_path"
