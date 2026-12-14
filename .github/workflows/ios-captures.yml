@@ -17,6 +17,8 @@ jobs:
     name: captures (simulateur)
     runs-on: macos-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: ios/Encre
@@ -86,12 +88,19 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
           xcrun simctl launch "$UDID" "$BUNDLE"
-          # L'intro dure environ 1,2 s : une série de captures rapprochées, puis l'écran de connexion.
+          # L'intro dure environ 1,8 s : une série de captures rapprochées, puis l'écran de connexion.
           for i in 1 2 3 4 5 6; do
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/intro-$i.png" || true
           done
-          sleep 6
+          sleep 8
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/connexion.png"
+          # Les onglets, sans compte (aperçu Debug : `-sonaTab`) : polices, titres et mise en page.
+          for tab in home library friends stats search; do
+            xcrun simctl terminate "$UDID" "$BUNDLE" || true
+            xcrun simctl launch "$UDID" "$BUNDLE" -sonaTab "$tab"
+            sleep 9
+            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/onglet-$tab.png" || true
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -99,3 +108,28 @@ jobs:
           name: captures-ios
           path: captures
           retention-days: 7
+
+      - name: Publier les captures sur la branche « ios-captures »
+        # Les artefacts ne sortent pas de GitHub sans passer par un autre domaine : les captures sont aussi posées
+        # dans un dossier par exécution d'une branche à part (jamais fusionnée), lisible avec git.
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -e
+          URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          if git ls-remote --exit-code --heads "$URL" ios-captures >/dev/null 2>&1; then
+            git clone --depth 1 --branch ios-captures "$URL" pub
+          else
+            mkdir pub && cd pub && git init -q -b ios-captures && git remote add origin "$URL" && cd ..
+          fi
+          mkdir -p "pub/run-$RUN"
+          cp captures/*.png "pub/run-$RUN/"
+          cd pub
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -q -m "Captures de l'exécution $RUN (${SHA:0:7})"
+          git push origin ios-captures

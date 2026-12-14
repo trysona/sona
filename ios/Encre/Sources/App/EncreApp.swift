@@ -73,8 +73,31 @@ struct AppGate: View {
     @StateObject private var auth = AuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    /// `-sonaTab home|library|friends|stats|search` au lancement : montre l'app sans compte. Absent des compilations
+    /// de distribution.
+    private static var previewTab: AppTab? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard let at = args.firstIndex(of: "-sonaTab"), args.indices.contains(at + 1) else { return nil }
+        switch args[at + 1] {
+        case "home": return .home
+        case "library": return .library
+        case "friends": return .friends
+        case "stats": return .stats
+        case "search": return .search
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
+            if Self.previewTab != nil {
+                // Aperçu pour les captures de la CI (compilation Debug seulement) : l'app sans compte, onglet au choix.
+                RootTabView(startTab: Self.previewTab ?? .home)
+            } else {
             switch auth.state {
             case .checking:
                 Tone.background.ignoresSafeArea()
@@ -96,6 +119,7 @@ struct AppGate: View {
                 AccessPendingView(account: account, rejected: true).transition(.opacity)
             case .approved:
                 RootTabView().transition(.opacity)
+            }
             }
         }
         .animation(Motion.smooth, value: auth.state)
