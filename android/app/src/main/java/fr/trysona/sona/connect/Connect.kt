@@ -2,9 +2,11 @@ package fr.trysona.sona.connect
 
 import android.content.Context
 import android.media.AudioManager
+import androidx.media3.common.Player
 import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.party.PartyManager
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +83,10 @@ object ConnectManager {
     @Volatile var foreground = false
     private var loop: Job? = null
     private val answered = mutableSetOf<String>()
-    private var claimPending = true
+    /** Lecture lancée sur ce téléphone, pas encore signalée : les autres appareils se mettront en pause. */
+    private var claimPending = false
+    /** Invité d'une écoute ensemble : suivre n'est pas « lancer la lecture ici ». */
+    private val guest get() = PartyManager.state.value?.isHost == false
 
     val deviceId: String
         get() = Prefs.getString("connectDeviceId").ifEmpty { UUID.randomUUID().toString().also { Prefs.putString("connectDeviceId", it) } }
@@ -90,6 +95,13 @@ object ConnectManager {
     fun start(ctx: Context) {
         context = ctx.applicationContext
         if (loop?.isActive == true) return
+        PlayerManager.player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+                claimPending = playWhenReady && !guest
+                scope.launch { delay(150); sync() }  // les autres le savent tout de suite
+            }
+        })
         loop = scope.launch {
             while (true) {
                 if (!Prefs.hasCredentials) { delay(5000); continue }
@@ -115,7 +127,8 @@ object ConnectManager {
             val st = playback()
             put("state", if (st == null) JsonNull else Api.json.encodeToJsonElement(ConnectPlayback.serializer(), st))
         })
-        val response = try { Api.json.decodeFromString<ConnectSyncResponse>(Api.send("/connect/sync", "POST", body = body)) } catch (e: Exception) { null } ?: return false
+        val response = try { Api.json.decodeFromString<ConnectSyncResponse>(Api.send("/connect/sync", "POST", body = body)) } catch (e: Exception) { null }
+        if (response == null) { if (claim) claimPending = true; return false }  // la demande repartira
         devices.value = response.devices; session.value = response.session; activeDeviceId.value = response.activeDeviceId
         if (loginRequest.value == null) loginRequest.value = response.loginRequests?.firstOrNull { it.userCode !in answered }
         response.commands.forEach(::run)
@@ -126,9 +139,10 @@ object ConnectManager {
     private fun run(c: ConnectCommand) {
         val p = PlayerManager
         when (c.action) {
-            "play" -> p.player.play()
-            "pause" -> p.player.pause()
-            "toggle" -> p.togglePlayPause()
+            // Écoute ensemble : sans `held`, le direct relançait la lecture deux secondes après.
+            "play" -> { PartyManager.held = false; p.player.play() }
+            "pause" -> { PartyManager.held = true; p.player.pause() }
+            "toggle" -> { PartyManager.held = p.player.isPlaying; p.togglePlayPause() }
             "next" -> p.next()
             "previous" -> p.previous()
             "seek" -> c.position?.let { p.seekTo((it * 1000).toLong()) }
@@ -136,6 +150,7 @@ object ConnectManager {
             "shuffle" -> p.toggleShuffle()
             "repeat" -> p.cycleRepeat()
             "play_tracks", "transfer" -> c.queue?.takeIf { it.isNotEmpty() }?.let { q ->
+                if (guest) PartyManager.leave()  // sinon la session reprenait la main
                 p.play(q, (c.index ?: 0).coerceIn(0, q.size - 1), c.name)
                 if (c.action == "transfer") (c.position ?: 0.0).takeIf { it > 0 }?.let { pos -> p.player.seekTo(p.player.currentMediaItemIndex, (pos * 1000).toLong()) }
                 c.from?.let { message.value = (if (c.action == "transfer") "Musique reprise depuis " else "Lancé depuis ") + it }
@@ -153,7 +168,9 @@ object ConnectManager {
                     queue?.let { put("queue", Api.json.encodeToJsonElement(ListSerializer(Track.serializer()), it)) }
                 }))
                 // Position et volume choisis restent à l'écran : le curseur ne revient pas en arrière.
-                devices.value = devices.value.map { if (it.id == target) it.copy(position = position ?: it.position, volume = volume ?: it.volume) else it }
+                devices.value = devices.value.map {
+                    if (it.id == target) it.copy(position = position ?: it.position, volume = volume ?: it.volume, playing = when (action) { "play" -> true; "pause" -> false; else -> it.playing }) else it
+                }
                 done()
             } catch (e: Exception) {
                 message.value = if (action == "transfer") e.message else "${devices.value.firstOrNull { it.id == target }?.name ?: "L'appareil"} ne répond pas"
@@ -166,14 +183,29 @@ object ConnectManager {
     fun takeOver(s: ConnectSession) {
         PlayerManager.play(s.queue, s.index.coerceIn(0, (s.queue.size - 1).coerceAtLeast(0)), s.name)
         if (s.position > 0) PlayerManager.player.seekTo(PlayerManager.player.currentMediaItemIndex, (s.position * 1000).toLong())
-        command(s.deviceId, "pause")
+        claimPending = true  // l'autre appareil s'arrête quand la musique joue ici, pas avant
     }
 
-    /** « Envoyer vers » : la file en cours part sur l'appareil choisi, ce téléphone se met en pause. */
+    /** « Envoyer vers » : la file en cours part sur l'appareil choisi ; ce téléphone s'arrête quand l'autre joue. */
     fun sendTo(device: ConnectDevice) {
         val s = PlayerManager.state.value
         if (s.queue.isEmpty()) return
-        command(device.id, "transfer", position = PlayerManager.positionMs() / 1000.0, index = s.index, queue = s.queue, name = s.contextName) { PlayerManager.player.pause() }
+        scope.launch {
+            sync()  // position à jour avant l'envoi
+            command(device.id, "transfer") {
+                scope.launch {
+                    delay(8000); sync()
+                    if (session.value?.deviceId != device.id) message.value = "${device.name} ne répond pas"
+                }
+            }
+        }
+    }
+
+    /** Déconnexion : rien du compte précédent ne reste à l'écran. */
+    fun reset() {
+        setRemote(null)
+        devices.value = emptyList(); session.value = null; activeDeviceId.value = null; loginRequest.value = null; message.value = null
+        claimPending = false
     }
 
     fun answerLogin(request: DeviceLoginRequest, approve: Boolean) {

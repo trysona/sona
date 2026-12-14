@@ -60,7 +60,7 @@ fun DevicesScreen(nav: Nav) {
                 d.track?.let { Text("${it.title} — ${it.artist}", style = Typo.rowSubtitle, color = Tone.secondary) }
                 Row {
                     TextButton({ ConnectManager.setRemote(d.id) }) { Text("Piloter") }
-                    TextButton({ ConnectManager.command(d.id, "toggle") }) { Text(if (d.playing) "Pause" else "Lecture") }
+                    TextButton({ ConnectManager.command(d.id, if (d.playing) "pause" else "play") }) { Text(if (d.playing) "Pause" else "Lecture") }
                     TextButton({ ConnectManager.command(d.id, "previous") }) { Text("⏮") }
                     TextButton({ ConnectManager.command(d.id, "next") }) { Text("⏭") }
                     if (player.current != null) TextButton({ ConnectManager.sendTo(d) }) { Text("Envoyer ici") }
@@ -115,7 +115,7 @@ fun RemoteMiniPlayer() {
             Text(device.track?.title ?: "Rien en lecture", style = Typo.rowTitle, color = Color.White, maxLines = 1)
             Text("Sur ${device.name}", style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1)
         }
-        TextButton({ ConnectManager.command(device.id, "toggle") }) { Text(if (device.playing) "⏸" else "▶", color = Color.White) }
+        TextButton({ ConnectManager.command(device.id, if (device.playing) "pause" else "play") }) { Text(if (device.playing) "⏸" else "▶", color = Color.White) }
         TextButton({ ConnectManager.command(device.id, "next") }) { Text("⏭", color = Color.White) }
         TextButton({ ConnectManager.setRemote(null) }) { Text("✕", color = Tone.tertiary) }
     }

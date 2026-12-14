@@ -153,7 +153,7 @@ object AuthManager {
     suspend fun signOut() {
         // La musique s'arrête et la file n'est pas reproposée au compte suivant.
         fr.trysona.sona.player.PlayerManager.forgetAccount()
-        fr.trysona.sona.connect.ConnectManager.setRemote(null)
+        fr.trysona.sona.connect.ConnectManager.reset()
         SupabaseAuth.signOut()
         Prefs.sessionToken = ""; Prefs.token = ""; cached = null
         _state.value = AuthState.SignedOut
