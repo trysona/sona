@@ -43,7 +43,7 @@ def test_remote_commands_and_transfer(client):
     assert client.post("/connect/command", headers=me, json={
         "device_id": "web-abcdef", "target": "iphone-123", "action": "pause"}).status_code == 204
     got = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [TRACK], "position": 13, "paused": False})
-    assert [c["action"] for c in got["commands"]] == ["pause"] and got["commands"][0]["from"] == "Chrome"
+    assert got["commands"] == [{"action": "pause"}]  # simple pause : pas de « Lecture passée sur… »
     # « Écouter ici » sur le PC : le PC reçoit la file et la position ; l'iPhone continue tant que le PC ne joue pas.
     assert client.post("/connect/command", headers=me, json={
         "device_id": "web-abcdef", "target": "web-abcdef", "action": "transfer"}).status_code == 204
@@ -310,3 +310,23 @@ def test_a_cd_is_driven_remotely_but_never_becomes_the_session(client):
     seen = sync(client, me, "web-abcdef", "Chrome", state={"queue": [NEXT | {"source": "cd"}], "paused": False}, claim=True)
     assert seen["session"]["track"]["title"] == TRACK["title"] and seen["session"]["paused"]
     assert seen["devices"][0]["track"]["source"] == "cd"
+
+
+def test_loading_closing_and_remote_pause(monkeypatch):
+    """Un titre qui charge n'avance pas, une page fermée disparaît tout de suite, une simple pause ne dit pas d'où."""
+    now = [1000.0]
+    monkeypatch.setattr(connect, "_now", lambda: now[0])
+    playing = {"queue": [TRACK], "paused": False, "position": 0}
+    connect.sync(1, "web-abcdef", "Chrome", "web", playing | {"buffering": True})
+    now[0] += 10
+    seen = connect.sync(1, "iphone-123", "iPhone", "iphone", None)
+    assert seen["session"]["position"] == 0 and seen["session"]["buffering"]
+    connect.command(1, "iphone-123", "web-abcdef", "pause")
+    (order,) = connect.sync(1, "web-abcdef", "Chrome", "web", playing)["commands"]
+    assert order == {"action": "pause"}
+    now[0] += 5
+    connect.bye(1, "web-abcdef")
+    now[0] += 5
+    seen = connect.sync(1, "iphone-123", "iPhone", "iphone", None)
+    assert [d["id"] for d in seen["devices"]] == ["iphone-123"]
+    assert seen["session"]["paused"] and seen["session"]["position"] == 5

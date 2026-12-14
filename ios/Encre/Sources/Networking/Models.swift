@@ -1676,9 +1676,10 @@ struct ConnectDevice: Codable, Hashable, Identifiable {
     var shuffle: Bool?
     var repeatMode: String?
     var liked: Bool?
+    var buffering: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, playing, track, volume, position, shuffle, liked
+        case id, name, kind, playing, track, volume, position, shuffle, liked, buffering
         case isMe = "is_me"
         case repeatMode = "repeat"
     }
@@ -1722,9 +1723,10 @@ struct ConnectSession: Codable, Hashable {
     var position: Double
     var paused: Bool
     var ageSeconds: Double
+    var buffering: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case queue, index, name, track, position, paused
+        case queue, index, name, track, position, paused, buffering
         case deviceId = "device_id"
         case deviceName = "device_name"
         case ageSeconds = "age_seconds"
@@ -1789,9 +1791,10 @@ struct ConnectPlayback: Codable {
     var name: String?
     var shuffle: Bool?
     var repeatMode: String?
+    var buffering: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case queue, index, position, paused, volume, name, shuffle
+        case queue, index, position, paused, volume, name, shuffle, buffering
         case repeatMode = "repeat"
     }
 }

@@ -398,6 +398,7 @@ object Hub {
         val q = queue.value
         if (q.isEmpty()) return null
         return PlaybackState(
+            buffering = p.playbackState == Player.STATE_BUFFERING,
             queue = q,
             index = index.value.coerceIn(0, q.lastIndex),
             position = p.currentPosition / 1000.0,

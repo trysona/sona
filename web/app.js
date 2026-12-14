@@ -5875,7 +5875,7 @@ function remoteDevice() {
 function remotePosition() {
   const session = state.connect.session;
   if (!session) return 0;
-  const drift = session.paused ? 0 : (Date.now() - state.connect.receivedAt) / 1000;
+  const drift = session.paused || session.buffering ? 0 : (Date.now() - state.connect.receivedAt) / 1000;
   return session.position + drift;
 }
 
@@ -5884,7 +5884,7 @@ function deviceNow(d) {
   if (!d) return { track: null, paused: true, position: 0 };
   const session = state.connect.session;
   if (session && session.device_id === d.id) return { track: session.track, paused: !!session.paused, position: remotePosition() };
-  const drift = d.playing ? (Date.now() - state.connect.receivedAt) / 1000 : 0;
+  const drift = d.playing && !d.buffering ? (Date.now() - state.connect.receivedAt) / 1000 : 0;
   const dur = d.track?.duration_seconds || 0;
   const position = (d.position || 0) + drift;
   return { track: d.track || null, paused: !d.playing, position: dur ? Math.min(position, dur) : position };
@@ -5912,7 +5912,8 @@ function localState() {
   }));
   const t = state.queue[state.index];
   return {
-    queue, index: state.index - start, position: audio.currentTime || 0, paused: audio.paused, volume: vol.level, name: state.name || null,
+    queue, index: state.index - start, position: audio.currentTime || 0, paused: audio.paused,
+    buffering: !audio.paused && audio.readyState < 3, volume: vol.level, name: state.name || null,
     shuffle: state.shuffle, repeat: state.repeat ? "one" : "off", liked: t ? state.liked.has(trackKey(t)) : null,
   };
 }
@@ -6008,6 +6009,18 @@ function startConnect() {
   audio.addEventListener("play", () => { if (state.connect.control) setControl(null); });
   audio.addEventListener("pause", report);
   audio.addEventListener("seeked", report);
+  // Le son s'arrête pour charger, puis repart : sinon les autres faisaient défiler le temps dans le vide.
+  audio.addEventListener("waiting", report);
+  audio.addEventListener("playing", report);
+  // Page fermée en pleine lecture : le serveur la retire tout de suite (`keepalive` : la requête part quand même).
+  window.addEventListener("pagehide", () => {
+    if (!account || audio.paused) return;
+    fetch(BASE + "/connect/sync", {
+      method: "POST", keepalive: true,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: deviceId, name: deviceName(), bye: true }),
+    }).catch(() => {});
+  });
   startConnect.now = report;
   setInterval(() => remoteDevice() && updateProgress(), 500);
 }
@@ -6150,10 +6163,15 @@ async function sendHere(device) {
 /** L'autre appareil confirme en jouant ; sans réponse, la musique reste ici et on le dit. */
 function expectHandoff(device, done) {
   toast(`Envoi sur ${device.name}…`);
-  setTimeout(async () => {
+  // Un titre peut mettre plus de dix secondes à démarrer : on regarde toutes les 2 s, 20 s au plus.
+  let tries = 10;
+  const check = async () => {
     await connectSync();
-    toast(state.connect.session?.device_id === device.id ? done : `${device.name} ne répond pas`);
-  }, 8000);
+    if (state.connect.session?.device_id === device.id) toast(done);
+    else if (--tries) setTimeout(check, 2000);
+    else toast(`${device.name} ne répond pas`);
+  };
+  setTimeout(check, 2000);
 }
 
 function resumeCard() {

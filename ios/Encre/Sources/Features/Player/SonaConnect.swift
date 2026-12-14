@@ -133,7 +133,7 @@ final class ConnectManager: ObservableObject {
         if let session, session.deviceId == device.id {
             return RemoteNow(track: session.track, paused: session.paused, position: remotePosition)
         }
-        var position = (device.position ?? 0) + (device.playing ? Date().timeIntervalSince(receivedAt) : 0)
+        var position = (device.position ?? 0) + (device.playing && device.buffering != true ? Date().timeIntervalSince(receivedAt) : 0)
         if let duration = device.track?.durationSeconds, duration > 0 { position = min(position, Double(duration)) }
         return RemoteNow(track: device.track, paused: !device.playing, position: position)
     }
@@ -141,7 +141,7 @@ final class ConnectManager: ObservableObject {
     /// Position de la lecture distante (elle avance entre deux relevés).
     var remotePosition: Double {
         guard let session else { return 0 }
-        return session.position + (session.paused ? 0 : Date().timeIntervalSince(receivedAt))
+        return session.position + (session.paused || session.buffering == true ? 0 : Date().timeIntervalSince(receivedAt))
     }
 
     func start() {
@@ -168,6 +168,12 @@ final class ConnectManager: ObservableObject {
             .store(in: &cancellables)
         PlayerManager.shared.$current
             .map { $0?.id }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.syncSoon() }
+            .store(in: &cancellables)
+        // Chargement fini (ou commencé) : la position des autres repart (ou s'arrête).
+        PlayerManager.shared.$isLoading
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] _ in self?.syncSoon() }
@@ -377,7 +383,7 @@ final class ConnectManager: ObservableObject {
     /// L'autre appareil confirme en jouant ; sans réponse, la musique reste ici et on le dit.
     private func confirmHandoff(to device: ConnectDevice) {
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
+            try? await Task.sleep(for: .seconds(20))
             await self?.sync()
             if let self, self.session?.deviceId != device.id { self.show("\(device.name) ne répond pas") }
         }

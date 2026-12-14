@@ -48,6 +48,8 @@ struct PlaybackIn {
     shuffle: Option<bool>,
     repeat: Option<String>,
     liked: Option<bool>,
+    #[serde(default)]
+    buffering: bool,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +63,8 @@ struct SyncIn {
     claim: bool,
     #[serde(default = "zero")]
     wait: Number,
+    #[serde(default)]
+    bye: bool,
 }
 
 fn zero() -> Number {
@@ -182,12 +186,17 @@ async fn sync(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
             index: st.index,
             position: st.position.as_f64().unwrap_or(0.0),
             paused: st.paused,
+            buffering: st.buffering,
             volume: st.volume.as_ref().map(|n| json!(n)),
             name: st.name.clone(),
             shuffle: st.shuffle.map(Value::Bool),
             repeat: st.repeat.clone().map(Value::String),
             liked: st.liked.map(Value::Bool),
         });
+    }
+    if p.bye {
+        s.connect.bye(c.user_id, &p.device_id);
+        return Ok(Json(json!({})));
     }
     // Sona pour Windows et le casque Quest s'inscrivent tout seuls dans « Appareils » (sauf s'ils y ont été oubliés), une écriture chacun.
     let autosave = (c.user_id, p.device_id.clone(), p.name.clone());

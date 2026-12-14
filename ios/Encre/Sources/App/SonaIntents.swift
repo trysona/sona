@@ -132,7 +132,7 @@ struct SendToPCIntent: AppIntent {
             ?? connect.devices.first { !$0.isMe && $0.kind == "web" }
         guard let pc, !pc.isMe else { return .result(dialog: "Aucun PC allumé : ouvre Sona pour Windows.") }
         guard await connect.listen(on: pc) else { return .result(dialog: "\(pc.name) ne répond pas.") }
-        for _ in 0..<6 {
+        for _ in 0..<15 {
             try? await Task.sleep(for: .seconds(1))
             await connect.sync()
             if connect.session?.deviceId == pc.id { return .result(dialog: "La musique continue sur \(pc.name).") }
