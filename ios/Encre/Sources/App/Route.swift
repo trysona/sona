@@ -23,4 +23,8 @@ enum Route: Hashable {
     case exclusives
     /// Sortie (album, EP, single) d'un artiste à identités.
     case release(source: String, id: String, persona: String, album: String)
+    /// Une rubrique de la bibliothèque (playlists, artistes, albums, morceaux).
+    case libraryList(kind: String)
+    /// La page Clips.
+    case clips
 }

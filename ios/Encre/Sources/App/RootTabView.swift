@@ -303,6 +303,10 @@ struct RootTabView: View {
                             ExclusivesView(path: path)
                         case .release(let source, let id, let persona, let album):
                             ExclusiveReleaseView(source: source, id: id, persona: persona, album: album, path: path)
+                        case .clips:
+                            ClipsView()
+                        case .libraryList(let kind):
+                            LibraryListView(kind: LibraryKind(rawValue: kind) ?? .playlists, path: path)
                         }
                     }
                     .zoomDestination(route)

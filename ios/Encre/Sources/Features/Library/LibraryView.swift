@@ -1,273 +1,200 @@
 import SwiftUI
 
+/// La bibliothèque, à la manière d'Apple Music : tes épinglés en haut, les rubriques en liste, puis les ajouts
+/// récents. Chaque rubrique s'ouvre dans sa propre page (`LibraryListView`).
 struct LibraryView: View {
-    @StateObject private var viewModel = LibraryViewModel()
-    @EnvironmentObject private var player: PlayerManager
+    @StateObject private var model = LibraryHomeModel()
+    @ObservedObject private var pins = PinStore.shared
     @Binding var path: NavigationPath
-    @State private var openingId: String?
     @State private var showingNewPlaylist = false
     @State private var showingImport = false
 
+    private let sections: [(title: String, icon: String, route: Route)] = [
+        ("Playlists", "music.note.list", .libraryList(kind: LibraryKind.playlists.rawValue)),
+        ("Artistes", "music.mic", .libraryList(kind: LibraryKind.artists.rawValue)),
+        ("Albums", "square.stack", .libraryList(kind: LibraryKind.albums.rawValue)),
+        ("Morceaux", "music.note", .libraryList(kind: LibraryKind.tracks.rawValue)),
+        ("Clips", "play.rectangle", .clips),
+        ("Téléchargements", "arrow.down.circle", .downloads),
+    ]
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Picker("Type", selection: $viewModel.kind) {
-                    ForEach(LibraryKind.allCases) { kind in
-                        Text(kind.label).tag(kind)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 20)
-                .sensoryFeedback(.selection, trigger: viewModel.kind)
-
-                Group {
-                    if viewModel.kind == .playlists {
-                        playlistSection
-                    } else if viewModel.isLoading && viewModel.items.isEmpty {
-                        ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.top, 60)
-                    } else if viewModel.items.isEmpty {
-                        EmptyState(
-                            systemImage: emptyIcon,
-                            title: "Rien ici pour l'instant",
-                            message: "Ajoute un titre depuis le lecteur (cœur), un album ou un artiste depuis sa fiche."
-                        )
-                    } else {
-                        switch viewModel.kind {
-                        case .tracks: trackList
-                        case .albums: albumGrid
-                        case .artists: artistList
-                        case .playlists: EmptyView()
-                        }
-                    }
-                }
-                .id(viewModel.kind)
-                .transition(.opacity.combined(with: .offset(y: 12)))
-
-                if let message = viewModel.errorMessage {
+            VStack(alignment: .leading, spacing: 26) {
+                if !pins.pins.isEmpty { pinnedGrid }
+                sectionList
+                if !model.recent.isEmpty { recentGrid }
+                if let message = model.errorMessage {
                     Text(message).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, 20)
                 }
             }
             .padding(.top, 8)
             .padding(.bottom, 24)
-            .animation(Motion.smooth, value: viewModel.kind)
-            .animation(Motion.smooth, value: viewModel.items)
+            .animation(Motion.smooth, value: pins.pins)
+            .animation(Motion.smooth, value: model.recent.count)
         }
         .scrollIndicators(.hidden)
         .pageBackground()
         .navigationTitle("Bibliothèque")
         .navigationBarTitleDisplayMode(.large)
-        .task { await viewModel.load() }
-        .refreshable { await viewModel.load() }
-        .task(id: viewModel.hasImportInProgress) {
-            // Avancement des imports affiché en direct dans la grille.
-            while viewModel.hasImportInProgress {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { return }
-                await viewModel.refreshPlaylists()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { showingNewPlaylist = true } label: { Label("Nouvelle playlist", systemImage: "plus") }
+                    Button { showingImport = true } label: { Label("Importer une playlist", systemImage: "square.and.arrow.down") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Plus")
             }
         }
-        .onAppear {
-            // Retour d'une fiche playlist (renommée, vidée, supprimée...).
-            if viewModel.kind == .playlists { Task { await viewModel.refreshPlaylists() } }
-        }
+        .task { await model.load() }
+        .refreshable { await model.load() }
         .sheet(isPresented: $showingNewPlaylist) {
             NewPlaylistSheet { playlist in
-                viewModel.insert(playlist)
+                model.insert(playlist)
                 path.append(Route.userPlaylist(id: playlist.id))
             }
         }
         .sheet(isPresented: $showingImport) {
             ImportPlaylistSheet { playlist in
-                viewModel.insert(playlist)
+                model.insert(playlist)
                 path.append(Route.userPlaylist(id: playlist.id))
             }
         }
     }
 
-    // MARK: - Playlists
+    // MARK: - Épinglés
 
-    private var playlistSection: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 12) {
-                PillButton(title: "Nouvelle", systemImage: "plus") { showingNewPlaylist = true }
-                PillButton(title: "Importer", systemImage: "square.and.arrow.down", kind: .secondary) {
-                    showingImport = true
+    private var pinnedGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 18) {
+            ForEach(pins.pins) { pin in
+                Button { path.append(pin.route) } label: {
+                    VStack(spacing: 8) {
+                        pinCover(pin)
+                            .aspectRatio(1, contentMode: .fit)
+                        Text(pin.title)
+                            .font(Bricolage.font(14, .semibold))
+                            .foregroundStyle(Tone.primary)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.pressable)
+                .contextMenu { PinButton(pin: pin) }
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    @ViewBuilder
+    private func pinCover(_ pin: Pin) -> some View {
+        if pin.kind == "playlist", let playlist = model.playlists.first(where: { String($0.id) == pin.itemId }) {
+            PlaylistCover(playlist: playlist)
+        } else if pin.kind == "artist" {
+            Artwork(url: pin.cover, cornerRadius: 200, symbol: "person.fill")
+        } else {
+            Artwork(url: pin.cover, cornerRadius: 10, symbol: pin.kind == "playlist" ? "music.note.list" : "square.stack")
+        }
+    }
+
+    // MARK: - Rubriques
+
+    private var sectionList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                Button { path.append(section.route) } label: {
+                    HStack(spacing: 16) {
+                        Image(systemName: section.icon)
+                            .font(.system(size: 22, weight: .regular))
+                            .foregroundStyle(Tone.primary)
+                            .frame(width: 30)
+                        Text(section.title).font(Bricolage.font(20, .semibold)).foregroundStyle(Tone.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Tone.tertiary)
+                    }
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable(scale: 0.98))
+                if index < sections.count - 1 {
+                    Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 46)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    // MARK: - Ajouts récents
+
+    private var recentGrid: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Ajouts récents").font(Bricolage.font(24, .bold)).foregroundStyle(Tone.primary)
+                .padding(.horizontal, 20)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 22) {
+                ForEach(model.recent) { tile in
+                    Button { path.append(tile.pin.route) } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Group {
+                                if let playlist = tile.playlist {
+                                    PlaylistCover(playlist: playlist)
+                                } else {
+                                    Artwork(url: tile.pin.cover, cornerRadius: 10, symbol: "square.stack")
+                                }
+                            }
+                            .aspectRatio(1, contentMode: .fit)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tile.pin.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                                if let subtitle = tile.pin.subtitle {
+                                    Text(subtitle).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                    .contextMenu { PinButton(pin: tile.pin) }
                 }
             }
             .padding(.horizontal, 20)
-
-            DownloadsRow { path.append(Route.downloads) }
-                .padding(.horizontal, 20)
-
-            SmartPlaylistsRow(path: $path)
-
-            if viewModel.isLoading && viewModel.playlists.isEmpty {
-                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.top, 40)
-            } else if viewModel.playlists.isEmpty {
-                EmptyState(
-                    systemImage: "music.note.list",
-                    title: "Aucune playlist",
-                    message: "Crée ta première playlist, ou importe-en une depuis Spotify, Apple Music ou Deezer."
-                )
-            } else {
-                playlistGrid
-            }
         }
     }
+}
 
-    private var playlistGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 22) {
-            ForEach(viewModel.playlists) { playlist in
-                let route = Route.userPlaylist(id: playlist.id)
-                Button { path.append(route) } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PlaylistCover(playlist: playlist)
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay {
-                                if playlist.isImporting {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.black.opacity(0.45))
-                                    ProgressView().tint(.white)
-                                }
-                            }
-                            .zoomSource(route)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(playlist.name).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                            Text(playlist.trackCountLabel)
-                                .font(Typo.rowSubtitle)
-                                .foregroundStyle(playlist.importFailed ? Tone.danger : Tone.secondary)
-                                .lineLimit(1)
-                                .contentTransition(.numericText())
-                        }
-                    }
-                }
-                .buttonStyle(.pressable)
-                .contextMenu {
-                    if playlist.mine {
-                        Button(role: .destructive) {
-                            Task { await viewModel.deletePlaylist(playlist) }
-                        } label: {
-                            Label("Supprimer la playlist", systemImage: "trash")
-                        }
-                    } else if let owner = playlist.ownerName {
-                        Text("Playlist à plusieurs de \(owner)")
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .animation(Motion.smooth, value: viewModel.playlists)
+/// Ce que montre la page d'accueil de la bibliothèque : playlists et albums, du plus récent au plus ancien.
+@MainActor
+final class LibraryHomeModel: ObservableObject {
+    struct Tile: Identifiable {
+        let pin: Pin
+        let playlist: UserPlaylist?
+        let date: String
+        var id: String { pin.id }
     }
 
-    private var emptyIcon: String {
-        switch viewModel.kind {
-        case .tracks: "music.note"
-        case .albums: "square.stack"
-        case .artists: "person.2"
-        case .playlists: "music.note.list"
-        }
+    @Published private(set) var playlists: [UserPlaylist] = []
+    @Published private(set) var albums: [LibraryItem] = []
+    @Published var errorMessage: String?
+
+    /// Dates ISO du serveur : l'ordre alphabétique est l'ordre chronologique.
+    var recent: [Tile] {
+        let fromPlaylists = playlists.map { Tile(pin: Pin(playlist: $0), playlist: $0, date: $0.updatedAt) }
+        let fromAlbums = albums.filter { $0.kind == "album" }.map { Tile(pin: Pin(item: $0), playlist: nil, date: $0.addedAt) }
+        return Array((fromPlaylists + fromAlbums).sorted { $0.date > $1.date }.prefix(12))
     }
 
-    private var trackList: some View {
-        LazyVStack(spacing: 2) {
-            ForEach(viewModel.items) { item in
-                if let track = viewModel.tracks["\(item.source):\(item.sourceId)"] {
-                    TrackRow(
-                        track: track,
-                        isCurrent: player.current?.id == track.id,
-                        isPlaying: player.isPlaying,
-                        onOpenArtist: track.artistSourceId.map { id in { path.append(Route.artist(source: track.artistRouteSource, id: id)) } },
-                        onOpenAlbum: track.albumSourceId.map { id in { path.append(Route.album(source: track.source, id: id)) } },
-                        onRemove: { Task { await viewModel.remove(item) } }
-                    ) {
-                        player.play(track, context: viewModel.playableTracks, name: "Bibliothèque")
-                    }
-                } else {
-                    placeholderRow(item)
-                }
-            }
-        }
-        .padding(.horizontal, 20)
+    func load() async {
+        async let fetchedPlaylists = try? await APIClient.shared.playlists()
+        async let fetchedAlbums = try? await APIClient.shared.library(kind: LibraryKind.albums.rawValue, limit: 30)
+        let loadedPlaylists = await fetchedPlaylists
+        let loadedAlbums = await fetchedAlbums
+        if let loadedPlaylists { playlists = loadedPlaylists }
+        if let loadedAlbums { albums = loadedAlbums.items }
+        errorMessage = loadedPlaylists == nil && loadedAlbums == nil && playlists.isEmpty && albums.isEmpty
+            ? "Impossible de charger la bibliothèque." : nil
     }
 
-    /// Titre dont la fiche complète n'est pas encore arrivée : jouable quand
-    /// même (fiche demandée au tap).
-    private func placeholderRow(_ item: LibraryItem) -> some View {
-        Button {
-            openingId = item.id
-            Task {
-                if let track = try? await APIClient.shared.track(source: item.source, id: item.sourceId) {
-                    player.play(track, context: viewModel.playableTracks.contains(track) ? viewModel.playableTracks : [])
-                }
-                openingId = nil
-            }
-        } label: {
-            HStack(spacing: 14) {
-                Artwork(url: item.coverURL, cornerRadius: 6).frame(width: 50, height: 50)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(item.subtitle ?? " ").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                }
-                Spacer()
-                if openingId == item.id { ProgressView().tint(.white) }
-            }
-            .padding(.vertical, 6)
-        }
-        .buttonStyle(.pressable(scale: 0.98))
-        .contextMenu { removeButton(item) }
-    }
-
-    private var albumGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 22) {
-            ForEach(viewModel.items) { item in
-                let route = Route.album(source: item.source, id: item.sourceId)
-                Button { path.append(route) } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Artwork(url: item.coverURL, cornerRadius: 10, symbol: "square.stack")
-                            .aspectRatio(1, contentMode: .fit)
-                            .zoomSource(route)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                            if let subtitle = item.subtitle {
-                                Text(subtitle).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.pressable)
-                .contextMenu { removeButton(item) }
-            }
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var artistList: some View {
-        LazyVStack(spacing: 4) {
-            ForEach(viewModel.items) { item in
-                let route = Route.artist(source: item.source, id: item.sourceId)
-                Button { path.append(route) } label: {
-                    HStack(spacing: 14) {
-                        Artwork(url: item.coverURL, cornerRadius: 30, symbol: "person.fill")
-                            .frame(width: 60, height: 60)
-                            .zoomSource(route)
-                        Text(item.title).font(Typo.headline).foregroundStyle(Tone.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.tertiary)
-                    }
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.pressable(scale: 0.98))
-                .contextMenu { removeButton(item) }
-            }
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private func removeButton(_ item: LibraryItem) -> some View {
-        Button(role: .destructive) {
-            Task { await viewModel.remove(item) }
-        } label: {
-            Label("Retirer de la bibliothèque", systemImage: "trash")
-        }
+    func insert(_ playlist: UserPlaylist) {
+        playlists.removeAll { $0.id == playlist.id }
+        playlists.insert(playlist, at: 0)
     }
 }
