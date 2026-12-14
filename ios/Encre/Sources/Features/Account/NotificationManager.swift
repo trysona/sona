@@ -57,6 +57,10 @@ final class NotificationManager: NSObject, ObservableObject {
     /// Une fois connecté : autorisation (demandée une seule fois), rappels
     /// prévus, et surveillance des amis.
     func start() async {
+        #if DEBUG
+        // Aperçu pour les captures de la CI (`-sonaTab`) : pas d'alerte système par-dessus l'écran.
+        if ProcessInfo.processInfo.arguments.contains("-sonaTab") { return }
+        #endif
         let settings = await center.notificationSettings()
         if settings.authorizationStatus == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])

@@ -194,18 +194,15 @@ struct HomeView: View {
                 .foregroundStyle(Tone.secondary)
             Text(title).v3Title(72)
                 .padding(.bottom, 10)
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    if let mix = viewModel.mixes.first, let first = mix.tracks.first {
-                        V3Button(title: "Lecture", systemImage: "play.fill", solid: true) {
-                            player.play(first, context: mix.tracks, name: mix.title)
-                        }
+            FlowLayout(spacing: 10) {
+                if let mix = viewModel.mixes.first, let first = mix.tracks.first {
+                    V3Button(title: "Lecture", systemImage: "play.fill", solid: true) {
+                        player.play(first, context: mix.tracks, name: mix.title)
                     }
-                    V3Button(title: "Écoute ensemble", systemImage: "headphones") { open("encre://party") }
-                    V3Button(title: "Reconnaître un titre", systemImage: "shazam.logo.fill") { open("encre://shazam") }
                 }
+                V3Button(title: "Écoute ensemble", systemImage: "headphones") { open("encre://party") }
+                V3Button(title: "Reconnaître un titre", systemImage: "shazam.logo.fill") { open("encre://shazam") }
             }
-            .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 20)
     }

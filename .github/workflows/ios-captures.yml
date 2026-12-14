@@ -87,12 +87,14 @@ jobs:
           rm -rf "$APP/PlugIns"
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          # L'intro dure environ 1,8 s : trop vite pour des captures une à une, on la filme (les images sont tirées de la vidéo).
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$GITHUB_WORKSPACE/captures/intro.mp4" &
+          REC=$!
+          sleep 2
           xcrun simctl launch "$UDID" "$BUNDLE"
-          # L'intro dure environ 1,8 s : une série de captures rapprochées, puis l'écran de connexion.
-          for i in 1 2 3 4 5 6; do
-            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/intro-$i.png" || true
-          done
-          sleep 8
+          sleep 7
+          kill -INT $REC || true
+          wait $REC || true
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/connexion.png"
           # Les onglets, sans compte (aperçu Debug : `-sonaTab`) : polices, titres et mise en page.
           for tab in home library friends stats search; do
@@ -128,7 +130,7 @@ jobs:
             mkdir pub && cd pub && git init -q -b ios-captures && git remote add origin "$URL" && cd ..
           fi
           mkdir -p "pub/run-$RUN"
-          cp captures/*.png "pub/run-$RUN/"
+          cp captures/* "pub/run-$RUN/"
           cd pub
           git add -A
           git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -q -m "Captures de l'exécution $RUN (${SHA:0:7})"
