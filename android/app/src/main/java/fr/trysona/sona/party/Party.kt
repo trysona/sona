@@ -59,6 +59,8 @@ object PartyManager {
     val error = MutableStateFlow<String?>(null)
     private var job: Job? = null
     private var lastSent: Triple<String?, Boolean, Long>? = null
+    /** Pause demandée par Sona Connect : chez soi seulement, la session continue. */
+    @Volatile var held = false
     private val seenReactions = mutableSetOf<Int>()
 
     suspend fun active(): List<PartySummary> = Api.get("/party/active")
@@ -76,7 +78,7 @@ object PartyManager {
     }
 
     private fun start(initial: PartyState) {
-        _state.value = initial; lastSent = null
+        _state.value = initial; lastSent = null; held = false
         job?.cancel()
         job = scope.launch {
             while (true) {
@@ -119,9 +121,9 @@ object PartyManager {
     private fun guestTick(s: PartyState) {
         val track = s.track ?: return
         val p = PlayerManager.state.value
-        if (p.current?.id != track.id) { PlayerManager.play(listOf(track), 0, "Écoute ensemble · ${s.hostName ?: ""}"); return }
+        if (p.current?.id != track.id) { PlayerManager.play(listOf(track), 0, "Écoute ensemble · ${s.hostName ?: ""}"); if (held) PlayerManager.player.pause(); return }
         if (s.paused && p.playing) PlayerManager.player.pause()
-        if (!s.paused && !p.playing) PlayerManager.player.play()
+        if (!s.paused && !p.playing && !held) PlayerManager.player.play()
         val drift = PlayerManager.positionMs() / 1000.0 - s.position
         if (!s.paused && abs(drift) > 2.5) PlayerManager.seekTo((s.position * 1000).toLong())
     }
