@@ -58,6 +58,12 @@ final class PlayerManager: ObservableObject {
     @Published var followsParty = false
     /// Quand on suit : pause chez soi seulement (la session ou la station continue).
     @Published var liveHeld = false
+    /// Station publique en direct (et non une session entre potes ni une radio d'artiste : `isStation`) : il ne
+    /// reste que la pause. Précédent, suivant, position, aléatoire, répéter et file sont refusés ; seuls les
+    /// recalages du serveur (`seek(toSeconds:live:)`) déplacent encore la lecture. Voir `web/station.js` (`stationUi`).
+    @Published var onStation = false {
+        didSet { if onStation != oldValue { updateRemoteCommandsAvailability() } }
+    }
 
     /// Hôte d'une session : le serveur a changé de titre (vote, commande, absence). La file est gardée.
     func followServer(_ track: Track, at position: Double) {
@@ -654,7 +660,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func toggleShuffle() {
-        guard let index = currentIndex else { return }
+        guard !onStation, let index = currentIndex else { return }
         let end = autoplayStart ?? context.count
         if shuffleEnabled {
             if let original = unshuffledContext {
@@ -675,6 +681,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func cycleRepeat() {
+        if onStation { return }
         switch repeatMode {
         case .off: repeatMode = .all
         case .all: repeatMode = .one
@@ -912,11 +919,13 @@ final class PlayerManager: ObservableObject {
         }
         commands.nextTrackCommand.addTarget { [weak self] _ in
             if connect.handlesRemoteCommands { connect.remote("next"); return .success }
+            if self?.onStation == true { return .commandFailed }
             self?.next()
             return .success
         }
         commands.previousTrackCommand.addTarget { [weak self] _ in
             if connect.handlesRemoteCommands { connect.remote("previous"); return .success }
+            if self?.onStation == true { return .commandFailed }
             self?.previous()
             return .success
         }
@@ -928,9 +937,21 @@ final class PlayerManager: ObservableObject {
             guard let self, let event = event as? MPChangePlaybackPositionCommandEvent,
                   let duration = self.referenceDuration()
             else { return .commandFailed }
+            if self.onStation { return .commandFailed }
             self.seek(toFraction: event.positionTime / duration)
             return .success
         }
+        updateRemoteCommandsAvailability()
+    }
+
+    /// En station, l'écran verrouillé et les écouteurs ne proposent plus que la pause : sans ça, les boutons
+    /// suivant / précédent et la barre de position y restent affichés pour rien.
+    private func updateRemoteCommandsAvailability() {
+        let commands = MPRemoteCommandCenter.shared()
+        let free = !onStation
+        commands.nextTrackCommand.isEnabled = free
+        commands.previousTrackCommand.isEnabled = free
+        commands.changePlaybackPositionCommand.isEnabled = free
     }
 
     // MARK: - Lecture
@@ -1247,7 +1268,7 @@ final class PlayerManager: ObservableObject {
                     self.loadTimeoutTask?.cancel()
                     if let seconds = self.pendingSeekSeconds {
                         self.pendingSeekSeconds = nil
-                        self.seek(toSeconds: seconds)
+                        self.seek(toSeconds: seconds, live: true)
                     }
                 default:
                     break
@@ -1407,7 +1428,7 @@ final class PlayerManager: ObservableObject {
             try? AVAudioSession.sharedInstance().setActive(true)
             // Morceau terminé sans suivant : relancer depuis le début plutôt
             // que de rester bloqué sur la dernière image.
-            if progress >= 0.995 {
+            if progress >= 0.995 && !onStation {
                 // Réécoute depuis le début : une nouvelle écoute à compter.
                 seek(toFraction: 0)
                 listenStartedAt = Date()
@@ -1454,6 +1475,7 @@ final class PlayerManager: ObservableObject {
     /// Saute directement à un morceau de "À suivre" : ne change pas le
     /// contexte, juste la position de lecture dedans.
     func playFromUpNext(_ track: Track) {
+        if onStation { return }
         start(track, context: context)
     }
 
@@ -2062,8 +2084,10 @@ final class PlayerManager: ObservableObject {
     }
 
     /// Saut à une position absolue — une ligne de paroles synchronisées
-    /// tapée, par exemple.
-    func seek(toSeconds seconds: Double) {
+    /// tapée, par exemple. En station, seul le serveur déplace la lecture :
+    /// `live` (recalage sur son horloge, reprise à l'arrivée) passe, le reste est ignoré.
+    func seek(toSeconds seconds: Double, live: Bool = false) {
+        if onStation && !live { return }
         if let remoteSeek {
             remoteSeek(max(0, seconds))
             positionSeconds = max(0, seconds)
@@ -2087,6 +2111,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func seek(toFraction fraction: Double) {
+        if onStation { return }
         if remoteSeek != nil {
             let duration = durationSeconds > 0 ? durationSeconds : (referenceDuration() ?? 0)
             if duration > 0 { seek(toSeconds: min(1, max(0, fraction)) * duration) }

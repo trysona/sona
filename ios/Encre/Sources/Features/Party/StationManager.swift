@@ -48,6 +48,7 @@ final class StationManager: ObservableObject {
         loop = nil
         state = nil
         player.followsParty = false
+        player.onStation = false
         player.liveHeld = false
         if stop && playing { player.pause() }
         UserDefaults.standard.removeObject(forKey: "sona.station")
@@ -71,6 +72,7 @@ final class StationManager: ObservableObject {
         state = fresh
         // Sans titre en direct, le lecteur reste libre.
         player.followsParty = fresh.track != nil
+        player.onStation = fresh.track != nil
         let new = fresh.reactions.filter { $0.id > lastReactionId }
         if !new.isEmpty {
             lastReactionId = new.map(\.id).max() ?? lastReactionId
@@ -85,7 +87,7 @@ final class StationManager: ObservableObject {
             if player.isPlaying { player.pause() }
         } else if !player.isLoading {
             if !player.isPlaying { player.resume() }
-            if abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target) }
+            if abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target, live: true) }
         }
     }
 

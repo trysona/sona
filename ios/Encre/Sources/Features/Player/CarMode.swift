@@ -100,12 +100,12 @@ struct CarModeView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 14) {
-                    bigButton("backward.fill", size: big) { player.previous() }
+                    if !player.onStation { bigButton("backward.fill", size: big) { player.previous() } }
                     bigButton(player.isPlaying ? "pause.fill" : "play.fill", size: big * 1.15, filled: true) {
                         if player.current == nil { CarMode.shared.enter(play: true) }
                         else if player.isPlaying { player.pause() } else { player.resume() }
                     }
-                    bigButton("forward.fill", size: big) { player.next() }
+                    if !player.onStation { bigButton("forward.fill", size: big) { player.next() } }
                 }
                 HStack(spacing: 14) {
                     wideButton(liked ? "heart.fill" : "heart", liked ? "Aimé" : "J'aime") { Task { await toggleLike() } }
