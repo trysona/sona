@@ -44,6 +44,7 @@ struct MiniPlayerView: View {
                 ))
                 // Un tour de plus avant de changer de titre : le texte sortant connaît alors le sens.
                 .modifier(TrackSwipe(
+                    enabled: !player.onStation,
                     canNext: !ended,
                     next: {
                         backwards = false
@@ -76,7 +77,8 @@ struct MiniPlayerView: View {
                 .buttonStyle(.pressable(scale: 0.85))
                 .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
 
-                if !isInline {
+                // En station, il ne reste que la pause.
+                if !isInline && !player.onStation {
                 Button {
                     player.next()
                 } label: {
@@ -93,6 +95,7 @@ struct MiniPlayerView: View {
             .padding(.trailing, 8)
             .frame(maxHeight: .infinity)
             .overlay(alignment: .bottom) {
+                if !player.onStation {
                 GeometryReader { proxy in
                     Capsule()
                         .fill(Color.white.opacity(0.85))
@@ -102,6 +105,7 @@ struct MiniPlayerView: View {
                 .frame(height: 2)
                 .padding(.horizontal, 22)
                 .padding(.bottom, 3)
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onExpand)
@@ -113,6 +117,8 @@ struct MiniPlayerView: View {
 /// Comme dans Musique : le titre du mini-lecteur suit le doigt ; glissé à gauche, il passe au suivant, à droite,
 /// il revient au précédent. Prend toute la place libre, pour que le geste soit facile.
 struct TrackSwipe: ViewModifier {
+    /// Faux en station : le glissé ne change rien (le titre ne bouge pas sous le doigt).
+    var enabled = true
     var canNext = true
     var next: () -> Void
     var previous: () -> Void
@@ -126,26 +132,28 @@ struct TrackSwipe: ViewModifier {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .clipped()
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        // Plus de suivant : le titre résiste.
-                        let x = value.translation.width
-                        drag = x < 0 && !canNext ? x / 4 : x
-                    }
-                    .onEnded { value in
-                        // Un geste long, ou court mais vif.
-                        let x = value.predictedEndTranslation.width
-                        if x < -90 && canNext {
-                            swipes += 1
-                            next()
-                        } else if x > 90 {
-                            swipes += 1
-                            previous()
-                        }
-                        withAnimation(Motion.snappy) { drag = 0 }
-                    }
-            )
+            .gesture(swipe, including: enabled ? .all : .subviews)
             .sensoryFeedback(.impact(weight: .light), trigger: swipes)
+    }
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                // Plus de suivant : le titre résiste.
+                let x = value.translation.width
+                drag = x < 0 && !canNext ? x / 4 : x
+            }
+            .onEnded { value in
+                // Un geste long, ou court mais vif.
+                let x = value.predictedEndTranslation.width
+                if x < -90 && canNext {
+                    swipes += 1
+                    next()
+                } else if x > 90 {
+                    swipes += 1
+                    previous()
+                }
+                withAnimation(Motion.snappy) { drag = 0 }
+            }
     }
 }

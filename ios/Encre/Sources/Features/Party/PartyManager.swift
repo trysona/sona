@@ -146,7 +146,7 @@ final class PartyManager: ObservableObject {
         if player.current?.id != track.id {
             player.followServer(track, at: target)
         } else if abs(player.exactPositionSeconds - target) > 1.5 {
-            player.seek(toSeconds: target)
+            player.seek(toSeconds: target, live: true)
         }
         if fresh.paused { player.pause() } else if player.current?.id == track.id && !player.isPlaying { player.resume() }
         sent = (track.id, fresh.paused, target, Date(), "")
@@ -209,7 +209,7 @@ final class PartyManager: ObservableObject {
         }
         if fresh.paused || player.liveHeld {
             if player.isPlaying { player.pause() }
-            if fresh.paused && abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target) }
+            if fresh.paused && abs(player.exactPositionSeconds - target) > 1.5 { player.seek(toSeconds: target, live: true) }
             driftSeconds = 0
             return
         }
@@ -217,7 +217,7 @@ final class PartyManager: ObservableObject {
         guard !player.isLoading else { return }
         let drift = player.exactPositionSeconds - target
         driftSeconds = drift
-        if abs(drift) > 1.5 { player.seek(toSeconds: target) }
+        if abs(drift) > 1.5 { player.seek(toSeconds: target, live: true) }
     }
 
     private func collectReactions(_ fresh: PartyState) {

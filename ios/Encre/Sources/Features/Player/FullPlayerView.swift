@@ -131,6 +131,10 @@ struct FullPlayerView: View {
         }
         .task(id: player.current?.id) { await refreshLikeState() }
         .task(id: player.current?.id) { await loadMoments() }
+        // On entre en station avec la file ouverte : elle n'existe plus, retour à la pochette.
+        .onChange(of: player.onStation) { _, live in
+            if live && panel == .queue { withAnimation(Motion.smooth) { panel = .artwork } }
+        }
         // Pochette animée Apple Music de l'album (si elle existe).
         .task(id: player.current?.albumSourceId) {
             motionURL = nil
@@ -535,14 +539,19 @@ struct FullPlayerView: View {
 
     private func controls(_ track: Track) -> some View {
         VStack(spacing: 0) {
-            PlayerScrubber(
-                progress: player.progress,
-                duration: player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0)
-            ) { fraction in
-                player.seek(toFraction: fraction)
-            } onScrub: { active in
-                scrubbing = active
-                if !active { activity += 1 }
+            if player.onStation {
+                // En direct, pas de position à choisir ni de temps restant : l'horloge est celle du serveur.
+                LiveBadge().frame(height: 42)
+            } else {
+                PlayerScrubber(
+                    progress: player.progress,
+                    duration: player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0)
+                ) { fraction in
+                    player.seek(toFraction: fraction)
+                } onScrub: { active in
+                    scrubbing = active
+                    if !active { activity += 1 }
+                }
             }
 
             if let message = player.errorMessage {
@@ -576,7 +585,12 @@ struct FullPlayerView: View {
                 Spacer()
                 OutputButton()
                 Spacer()
-                panelButton(.queue, icon: "list.bullet")
+                if player.onStation {
+                    // La file n'a pas de sens en direct : on garde la place pour que le reste ne bouge pas.
+                    Color.clear.frame(width: 44, height: 36)
+                } else {
+                    panelButton(.queue, icon: "list.bullet")
+                }
             }
             .padding(.horizontal, 30)
             .padding(.top, 16)
@@ -665,17 +679,19 @@ private struct TransportRow: View {
     var body: some View {
         HStack {
             Spacer()
-            Button {
-                backTaps += 1
-                player.previous()
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 30))
-                    .symbolEffect(.bounce.byLayer, value: backTaps)
-                    .frame(width: 70, height: 70)
+            if !player.onStation {
+                Button {
+                    backTaps += 1
+                    player.previous()
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 30))
+                        .symbolEffect(.bounce.byLayer, value: backTaps)
+                        .frame(width: 70, height: 70)
+                }
+                .buttonStyle(.pressable(scale: 0.8))
+                Spacer()
             }
-            .buttonStyle(.pressable(scale: 0.8))
-            Spacer()
             Button {
                 player.togglePlayPause()
             } label: {
@@ -693,20 +709,37 @@ private struct TransportRow: View {
             .buttonStyle(.pressable(scale: 0.82))
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
-            Button {
-                forwardTaps += 1
-                player.next()
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 30))
-                    .symbolEffect(.bounce.byLayer, value: forwardTaps)
-                    .frame(width: 70, height: 70)
+            if !player.onStation {
+                Button {
+                    forwardTaps += 1
+                    player.next()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 30))
+                        .symbolEffect(.bounce.byLayer, value: forwardTaps)
+                        .frame(width: 70, height: 70)
+                }
+                .buttonStyle(.pressable(scale: 0.8))
+                .sensoryFeedback(.impact(weight: .light), trigger: forwardTaps)
+                Spacer()
             }
-            .buttonStyle(.pressable(scale: 0.8))
-            .sensoryFeedback(.impact(weight: .light), trigger: forwardTaps)
-            Spacer()
         }
         .foregroundStyle(Tone.primary)
+    }
+}
+
+/// Remplace la barre de progression en station : « En direct » (même mot que le web).
+private struct LiveBadge: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().frame(width: 7, height: 7)
+            Text("En direct").tracking(0.6).textCase(.uppercase)
+        }
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(Tone.secondary)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("En direct")
     }
 }
 
