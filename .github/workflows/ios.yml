@@ -76,7 +76,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -e
-          BASE=$(tr -d '[:space:]' < ios/VERSION)
+          BASE=$(tr -d "[:space:]" < "$GITHUB_WORKSPACE/ios/VERSION")
           VERSION="$BASE"
           if [ "$GITHUB_REF" = "refs/heads/master" ]; then
             cat > "$RUNNER_TEMP/next_version.py" <<'PY'
