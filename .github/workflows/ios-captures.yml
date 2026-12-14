@@ -103,6 +103,9 @@ jobs:
             xcrun simctl launch "$UDID" "$BUNDLE" -sonaTab "$tab"
             sleep 9
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/onglet-$tab.png" || true
+            # Une seconde prise, plus tard : si l'intro est encore là, on voit si l'app avance ou si elle est figée.
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/onglet-$tab-b.png" || true
           done
 
       - uses: actions/upload-artifact@v4
