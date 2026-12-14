@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var player: PlayerManager
+    @EnvironmentObject private var auth: AuthManager
     @Binding var path: NavigationPath
     @State private var startingRadioId: String?
     @State private var radioError: String?
@@ -13,6 +14,8 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 34) {
+                header.reveal(0)
+
                 ConnectResumeBanner()
 
                 if let hero = viewModel.heroTrack {
@@ -65,12 +68,6 @@ struct HomeView: View {
                         }
                     }
                 }
-
-                HStack(spacing: 12) {
-                    quickButton("Reconnaître un titre", "shazam.logo.fill", "encre://shazam")
-                    quickButton("Mode voiture", "car.fill", "encre://car")
-                }
-                .padding(.horizontal, 20).reveal(1)
 
                 if !viewModel.playlists.isEmpty {
                     section("Tes playlists", index: 1) {
@@ -159,7 +156,7 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .pageBackground()
         .navigationTitle("Écouter")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if viewModel.isLoading && viewModel.recentTracks.isEmpty && viewModel.libraryTracks.isEmpty {
                 ProgressView().tint(.white)
@@ -182,21 +179,37 @@ struct HomeView: View {
         exclusives = await special ?? exclusives
     }
 
-    /// Petit raccourci de l'accueil (reconnaître un titre, mode voiture).
-    private func quickButton(_ title: String, _ icon: String, _ link: String) -> some View {
-        Button {
-            if let url = URL(string: link) { UIApplication.shared.open(url) }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 18, weight: .bold))
-                Text(title).font(Typo.rowTitle).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
+    /// L'en-tête v3 de l'accueil (comme `accueilV3` sur Windows) : salut, grand titre selon l'heure, et les trois actions.
+    private var header: some View {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let title = hour >= 5 && hour < 12 ? "Ce matin." : hour >= 12 && hour < 18 ? "Cet après-midi." : "Ce soir."
+        let name = auth.account.map { $0.displayName ?? $0.username }
+        let hello = hour >= 5 && hour < 18 ? "Bonjour" : "Bonsoir"
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(name.map { "\(hello), \($0)" } ?? hello)
+                .font(Typo.rowSubtitle)
+                .foregroundStyle(Tone.secondary)
+            Text(title).v3Title(72)
+                .padding(.bottom, 10)
+            VStack(spacing: 10) {
+                if let mix = viewModel.mixes.first, let first = mix.tracks.first {
+                    V3Button(title: "Lecture", systemImage: "play.fill", solid: true) {
+                        player.play(first, context: mix.tracks, name: mix.title)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: 10) {
+                    V3Button(title: "Sessions", systemImage: "headphones", fills: true) { open("encre://party") }
+                    V3Button(title: "Reconnaître", systemImage: "shazam.logo.fill", fills: true) { open("encre://shazam") }
+                }
+                V3Button(title: "Mode voiture", systemImage: "car.fill", fills: true) { open("encre://car") }
             }
-            .foregroundStyle(Tone.primary)
-            .padding(.horizontal, 14).frame(height: 54)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Tone.surfaceStrong))
         }
-        .buttonStyle(.pressable(scale: 0.97))
+        .padding(.horizontal, 20)
+    }
+
+    private func open(_ link: String) {
+        if let url = URL(string: link) { UIApplication.shared.open(url) }
     }
 
     private func section<Content: View>(_ title: String, index: Int, @ViewBuilder content: () -> Content) -> some View {
@@ -214,10 +227,10 @@ struct HomeView: View {
             player.play(track, context: viewModel.recentTracks, name: "Écoutés récemment")
         } label: {
             ZStack(alignment: .bottomLeading) {
-                Artwork(url: track.coverURL, cornerRadius: 20)
+                Artwork(url: track.coverURL, cornerRadius: 10)
                     .frame(height: 300)
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("REPRENDRE")

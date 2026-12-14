@@ -146,7 +146,7 @@ struct NewPlaylistSheet: View {
                     .submitLabel(.done)
                     .onSubmit { Task { await create() } }
                     .padding(16)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
                 if let errorMessage {
                     Text(errorMessage).font(Typo.rowSubtitle).foregroundStyle(Tone.danger)
                 }
@@ -222,7 +222,7 @@ struct ImportPlaylistSheet: View {
                     .tint(.white)
                 }
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
 
                 if let errorMessage {
                     Text(errorMessage).font(Typo.rowSubtitle).foregroundStyle(Tone.danger)
@@ -266,7 +266,7 @@ struct ImportPlaylistSheet: View {
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.tertiary)
                     }
                     .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
                 }
                 Spacer()
             }

@@ -81,7 +81,7 @@ private struct PartyLobby: View {
                             .foregroundStyle(Tone.primary)
                             .padding(.horizontal, 16)
                             .frame(height: 54)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
                             .onChange(of: code) { _, value in code = String(value.uppercased().prefix(5)) }
                         Button {
                             Task { await party.join(code: code) }
@@ -90,7 +90,7 @@ private struct PartyLobby: View {
                                 .font(.system(size: 20, weight: .bold))
                                 .foregroundStyle(.black)
                                 .frame(width: 54, height: 54)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white))
                         }
                         .buttonStyle(.pressable(scale: 0.9))
                         .disabled(code.count != 5)
@@ -154,7 +154,7 @@ struct PartySummaryRow: View {
                     .background(Capsule().fill(.white))
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
         }
         .buttonStyle(.pressable(scale: 0.98))
     }
@@ -188,7 +188,7 @@ private struct PartyRoom: View {
                                 .foregroundStyle(Tone.primary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 50)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(skip.voted ? Tone.surfaceStrong : Tone.surface))
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(skip.voted ? Tone.surfaceStrong : Tone.surface))
                         }
                         .buttonStyle(.pressable)
                     }
@@ -204,7 +204,7 @@ private struct PartyRoom: View {
                             .foregroundStyle(Tone.danger)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                     }
                     .buttonStyle(.pressable)
                 }
@@ -256,7 +256,7 @@ private struct PartyRoom: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Tone.surface)
         )
     }
@@ -269,7 +269,7 @@ private struct PartyRoom: View {
                     ForEach(state.members, id: \.self) { member in
                         VStack(spacing: 6) {
                             ZStack(alignment: .bottomTrailing) {
-                                Artwork(url: member.avatarURL, cornerRadius: 26, symbol: "person.fill")
+                                Artwork(url: member.avatarURL, cornerRadius: 10, symbol: "person.fill")
                                     .frame(width: 52, height: 52)
                                 if member.isHost == true {
                                     Image(systemName: "crown.fill")
@@ -322,7 +322,7 @@ private struct PartyRoom: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Tone.surface))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
     }
 
     private var reactionBar: some View {
@@ -335,7 +335,7 @@ private struct PartyRoom: View {
                     Text(emoji).font(.system(size: 30))
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                 }
                 .buttonStyle(.pressable(scale: 0.8))
                 .sensoryFeedback(.impact(weight: .light), trigger: floating.count)

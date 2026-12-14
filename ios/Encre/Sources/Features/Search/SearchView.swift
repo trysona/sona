@@ -337,7 +337,7 @@ struct SearchView: View {
                         .font(.system(size: 18, weight: .semibold)).foregroundStyle(Tone.primary)
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
             }
             .buttonStyle(.pressable(scale: 0.98))
         }
@@ -360,7 +360,7 @@ struct SearchView: View {
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Tone.tertiary)
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
             }
             .buttonStyle(.pressable(scale: 0.98))
         }
@@ -505,7 +505,7 @@ struct SearchView: View {
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Tone.tertiary)
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
         }
         .buttonStyle(.pressable(scale: 0.98))
     }

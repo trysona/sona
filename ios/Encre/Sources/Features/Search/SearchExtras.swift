@@ -71,7 +71,7 @@ struct SearchSkeleton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Tone.surface)
                 .frame(height: 120)
             VStack(alignment: .leading, spacing: 16) {

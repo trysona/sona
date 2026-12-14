@@ -9,11 +9,16 @@ effet visible. Icône (`AppIcon.png`) : le pack de logos « Fin » ; le « S » 
 
 ## Direction artistique
 
-Sobre et sombre, dans l'esprit de Musique : noir profond, blanc, gris par
-transparence, police système (SF Pro). Aucune couleur d'interface — la
-couleur vient des pochettes (fond vivant du lecteur, halo des fiches
-album). Les jetons sont dans `DesignSystem/Theme.swift` (`Tone`, `Typo`,
-`Motion`), les composants dans `DesignSystem/Components.swift`.
+Le style « v3 » de Sona sur Windows : noir `#0A0A0A`, blanc, gris par
+transparence, police **Bricolage Grotesque** (titres de page très gras en
+dégradé blanc, `v3Title`), angles à peine arrondis (10 pt, boutons `V3Button`
+et `PillButton`). La barre d'onglets, le mini-lecteur et les menus restent le
+Liquid Glass natif d'iOS 26. Aucune couleur d'interface — la couleur vient des
+pochettes (fond vivant du lecteur, halo des fiches album) ; le lecteur et les
+pages artistes immersifs ne changent pas. Les jetons sont dans
+`DesignSystem/Theme.swift` (`Tone`, `Typo`, `Bricolage`, `Motion`), les
+composants dans `DesignSystem/Components.swift`. L'intro est le « S » seul
+(`LaunchSplashView`).
 
 **Thème GTA VI** (Réglages › Apparence › Thème GTA VI, activé par défaut) : sur la
 fiche de Grand Theft Auto VI (artiste Deezer `237278551` ou YouTube Music

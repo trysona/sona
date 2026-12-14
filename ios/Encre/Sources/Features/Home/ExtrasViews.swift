@@ -77,7 +77,7 @@ struct ListeningMapView: View {
                         }
                     }
                     .padding(18)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.ultraThinMaterial))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
                     .padding(16)
                 }
             }
@@ -120,6 +120,6 @@ struct ListeningMapView: View {
             }
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.ultraThinMaterial))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
     }
 }

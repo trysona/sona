@@ -7,6 +7,7 @@ struct ArtistDetailView: View {
 
     @State private var artist: Artist?
     @State private var topTracks: [Track] = []
+    @State private var clipItems: [ClipItem] = []
     @State private var exclusives: [Track] = []
     @State private var bio: ArtistBio?
     @State private var bioExpanded = false
@@ -61,6 +62,7 @@ struct ArtistDetailView: View {
                             if let latest = latestRelease { latestCard(latest).reveal(1) }
                             if !exclusives.isEmpty { exclusivesSection.reveal(1) }
                             if !topTracks.isEmpty { popular.reveal(1) }
+                            if !clipItems.isEmpty { ClipShelf(items: clipItems).reveal(1) }
                             if !albums.isEmpty {
                                 carousel("Albums", albums).reveal(2)
                             }
@@ -126,6 +128,7 @@ struct ArtistDetailView: View {
             }
         }
         .task { await load() }
+        .loadClips(artist: true, source: source, id: id, into: $clipItems)
     }
 
     // MARK: - En-tête

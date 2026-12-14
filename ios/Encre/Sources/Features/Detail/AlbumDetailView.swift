@@ -7,6 +7,7 @@ struct AlbumDetailView: View {
     @Binding var path: NavigationPath
 
     @State private var album: Album?
+    @State private var clipItems: [ClipItem] = []
     @State private var errorMessage: String?
     @State private var palette: [Color] = ArtworkPalette.fallback
     @AppStorage(Look.tintKey) private var tintOn = true
@@ -39,6 +40,7 @@ struct AlbumDetailView: View {
                     header(album)
                     tracks(album).reveal(2)
                     footer(album).reveal(3)
+                    if !clipItems.isEmpty { ClipShelf(items: clipItems).padding(.top, 30).reveal(3) }
                     if !versions.isEmpty { versionsSection.reveal(4) }
                 }
                 .padding(.bottom, 24)
@@ -50,6 +52,7 @@ struct AlbumDetailView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .loadClips(artist: false, source: source, id: id, into: $clipItems)
         // Pas de flou iOS 26 en haut : il masquait le haut de la pochette.
         .scrollEdgeEffectHidden(true, for: .top)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in

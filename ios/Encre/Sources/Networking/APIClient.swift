@@ -1029,6 +1029,42 @@ final class APIClient {
         guard let url = components?.url else { throw APIError.invalidResponse }
         return (url, ["Authorization": "Bearer \(APIConfig.shared.bearer)"])
     }
+
+    // MARK: - Clips
+
+    /// Hauteur d'image demandée pour les clips : assez nette sur un iPhone, sans peser sur le réseau mobile.
+    static let clipHeight = 720
+
+    /// La page Clips : tes titres, ce qui tourne sur Sona, les nouvelles sorties.
+    func clipsHome() async throws -> ClipsHome { try await send(try request("/clips/home")) }
+
+    func albumClips(source: String, id: String) async throws -> ClipGallery {
+        try await send(try request("/clips/album/\(source)/\(id)"))
+    }
+
+    func artistClips(source: String, id: String) async throws -> ClipGallery {
+        try await send(try request("/clips/artist/\(source)/\(id)"))
+    }
+
+    /// Le clip d'un titre (le serveur le cherche au premier appel) : adresses de l'image et du son.
+    func clipInfo(source: String, id: String) async throws -> ClipInfo {
+        try await send(try request("/tracks/\(source)/\(id)/clip", query: [
+            URLQueryItem(name: "h", value: "\(Self.clipHeight)"),
+            URLQueryItem(name: "q", value: PlaybackQuality.current),
+        ]))
+    }
+
+    /// URL + en-têtes à passer à `AVURLAsset` pour lire l'image ou le son d'un clip (`path` vient de `ClipInfo`).
+    func clipAsset(path: String) throws -> (url: URL, headers: [String: String]) {
+        guard let base = APIConfig.shared.baseURL, APIConfig.shared.isConfigured else { throw APIError.notConfigured }
+        var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "h", value: "\(Self.clipHeight)"),
+            URLQueryItem(name: "q", value: PlaybackQuality.current),
+        ]
+        guard let url = components?.url else { throw APIError.invalidResponse }
+        return (url, ["Authorization": "Bearer \(APIConfig.shared.bearer)"])
+    }
 }
 
 // MARK: - Exclus et qualité audio

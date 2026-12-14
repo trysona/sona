@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Direction artistique : noir profond, blanc, et des gris obtenus par
+/// Direction artistique « v3 », celle de Sona sur Windows : noir (#0A0A0A), blanc, et des gris obtenus par
 /// transparence du blanc — rien d'autre. La seule couleur de l'app vient des
 /// pochettes elles-mêmes (fond du lecteur, halo des fiches album), comme
 /// dans Musique.
 enum Tone {
-    static let background = Color.black
+    /// Le noir de Sona (`--canvas` du site) : un cheveu au-dessus du noir pur.
+    static let background = Color(hex: 0x0A0A0A)
     /// Cartes, champs, boutons secondaires : à peine détachés du fond.
     static let surface = Color.white.opacity(0.07)
     static let surfaceStrong = Color.white.opacity(0.12)
@@ -19,18 +20,28 @@ enum Tone {
     static let danger = Color(red: 1, green: 0.42, blue: 0.42)
 }
 
-/// Police système (SF Pro), graisses franches et interlettrage resserré
-/// sur les grands titres — la typographie de Musique/Podcasts.
+/// Bricolage Grotesque, la police de Sona sur Windows et le site (licence OFL, à côté des fichiers). Déclarée dans
+/// `UIAppFonts` (project.yml) ; seuls les chiffres des durées restent en police système, à chasse fixe.
+enum Bricolage {
+    enum Weight: String { case medium = "Medium", semibold = "SemiBold", bold = "Bold", extrabold = "ExtraBold" }
+
+    static func font(_ size: CGFloat, _ weight: Weight) -> Font {
+        .custom("BricolageGrotesque-\(weight.rawValue)", fixedSize: size)
+    }
+}
+
 enum Typo {
-    static let hero = Font.system(size: 40, weight: .bold)
-    static let largeTitle = Font.system(size: 32, weight: .bold)
-    static let title = Font.system(size: 22, weight: .bold)
-    static let headline = Font.system(size: 17, weight: .semibold)
-    static let body = Font.system(size: 16, weight: .regular)
-    static let rowTitle = Font.system(size: 16, weight: .medium)
-    static let rowSubtitle = Font.system(size: 14, weight: .regular)
-    static let caption = Font.system(size: 12, weight: .semibold)
+    static let hero = Bricolage.font(40, .extrabold)
+    static let largeTitle = Bricolage.font(32, .extrabold)
+    static let title = Bricolage.font(22, .bold)
+    static let headline = Bricolage.font(17, .semibold)
+    static let body = Bricolage.font(16, .medium)
+    static let rowTitle = Bricolage.font(16, .medium)
+    static let rowSubtitle = Bricolage.font(14, .medium)
+    static let caption = Bricolage.font(12, .semibold)
     static let mono = Font.system(size: 12, weight: .medium).monospacedDigit()
+    /// Les grands titres de page (« Ce soir. », « Clips. ») : très gras, interlettrage serré (voir `v3Title`).
+    static func display(_ size: CGFloat) -> Font { Bricolage.font(size, .extrabold) }
 }
 
 enum Motion {
@@ -70,8 +81,8 @@ extension ButtonStyle where Self == PressableStyle {
     static func pressable(scale: CGFloat) -> PressableStyle { PressableStyle(scale: scale) }
 }
 
-/// Bouton plein (blanc sur noir) ou discret (verre fumé), pleine largeur —
-/// les « Lecture » / « Aléatoire » des fiches.
+/// Bouton plein (blanc sur noir) ou contour, pleine largeur, angles à peine arrondis comme `.v3-solid` / `.v3-outline`
+/// sur Windows — les « Lecture » / « Aléatoire » des fiches.
 struct PillButton: View {
     enum Kind { case primary, secondary }
 
@@ -92,16 +103,48 @@ struct PillButton: View {
                 Text(title)
             }
             .font(Typo.headline)
-            .foregroundStyle(kind == .primary ? Color.black : Tone.primary)
+            .foregroundStyle(kind == .primary ? Tone.background : Tone.primary)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(kind == .primary ? Color.white : Tone.surfaceStrong)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(kind == .primary ? Color.white : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: kind == .primary ? 0 : 1)
             )
         }
         .buttonStyle(.pressable)
         .disabled(isLoading)
+    }
+}
+
+/// Les boutons d'action d'une page v3 (`.v3-solid` / `.v3-outline`) : 40 pt de haut, angles à peine arrondis.
+/// Plein pour l'action principale (Lecture), contour pour le reste.
+struct V3Button: View {
+    let title: String
+    var systemImage: String?
+    var solid = false
+    /// Prend toute la largeur offerte (deux boutons côte à côte).
+    var fills = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let systemImage { Image(systemName: systemImage).font(.system(size: 14, weight: .bold)) }
+                Text(title).lineLimit(1)
+            }
+            .font(Bricolage.font(14, solid ? .bold : .semibold))
+            .foregroundStyle(solid ? Tone.background : Tone.primary)
+            .padding(.horizontal, solid ? 22 : 18)
+            .frame(maxWidth: fills ? .infinity : nil)
+            .frame(height: 40)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(solid ? Color.white : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(solid ? 0 : 0.22), lineWidth: 1))
+        }
+        .buttonStyle(.pressable(scale: 0.95))
     }
 }
 
@@ -129,6 +172,28 @@ extension View {
     func reveal(_ index: Int = 0) -> some View {
         modifier(RevealModifier(index: index))
     }
+
+}
+
+extension Text {
+    /// Titre de page v3 : Bricolage ExtraBold, interlettrage serré, texte en dégradé blanc (comme `.v3-title`).
+    func v3Title(_ size: CGFloat = 64) -> some View {
+        font(Typo.display(size))
+            .tracking(-size * 0.05)
+            .foregroundStyle(LinearGradient(
+                stops: [
+                    .init(color: Color.white, location: 0),
+                    .init(color: Color.white.opacity(0.68), location: 0.52),
+                    .init(color: Color.white, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            ))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+}
+
+extension View {
 
     /// Les vignettes d'une rangée horizontale rétrécissent et s'estompent en
     /// sortant de l'écran : la rangée respire au défilement.

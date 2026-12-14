@@ -41,7 +41,7 @@ struct MixTile: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Text(mix.subtitle)
                     .font(Typo.rowSubtitle)

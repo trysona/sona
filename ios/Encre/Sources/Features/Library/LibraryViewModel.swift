@@ -19,7 +19,9 @@ enum LibraryKind: String, CaseIterable, Identifiable {
 
 @MainActor
 final class LibraryViewModel: ObservableObject {
-    @Published var kind: LibraryKind = .playlists {
+    init(kind: LibraryKind = .playlists) { self.kind = kind }
+
+    @Published var kind: LibraryKind {
         didSet {
             guard kind != oldValue else { return }
             items = []  // sinon les titres s'affichaient un instant en grille d'albums

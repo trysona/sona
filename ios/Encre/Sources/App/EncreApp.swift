@@ -6,12 +6,14 @@ struct EncreApp: App {
     @ObservedObject private var launchAuth = AuthManager.shared
     @State private var showsSplash = true
     @State private var splashLeaving = false
+    @State private var introDone = false
 
     init() {
         // Pochettes et photos d'artistes rechargées sans cesse en défilant :
         // un cache HTTP généreux (mémoire + disque) rend les listes fluides
         // et les allers-retours instantanés.
         URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
+        Self.styleNavigationBars()
         // Téléchargements intelligents de la nuit : à déclarer avant la fin
         // du lancement, sinon iOS refuse la tâche.
         SmartDownloads.registerBackgroundTask()
@@ -25,6 +27,17 @@ struct EncreApp: App {
         }
     }
 
+    /// Les titres des barres de navigation (« Bibliothèque », « Stats »…) prennent la police de Sona : Bricolage
+    /// ExtraBold et interlettrage serré pour les grands titres, comme `.v3-title` sur Windows. Sans la police
+    /// (non trouvée), le système garde la sienne.
+    private static func styleNavigationBars() {
+        guard let large = UIFont(name: "BricolageGrotesque-ExtraBold", size: 38),
+              let small = UIFont(name: "BricolageGrotesque-Bold", size: 17) else { return }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: large, .kern: -1.6]
+        bar.titleTextAttributes = [.font: small]
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -32,7 +45,7 @@ struct EncreApp: App {
                 // faisaient « zoomer » ses écrans) ; l'écran de démarrage s'ouvre par-dessus.
                 AppGate()
                 if showsSplash {
-                    LaunchSplashView(leaving: splashLeaving)
+                    LaunchSplashView(leaving: splashLeaving, onIntroDone: { introDone = true })
                         .zIndex(1)
                         .allowsHitTesting(!splashLeaving)
                 }
@@ -40,9 +53,12 @@ struct EncreApp: App {
             .preferredColorScheme(.dark)
             .tint(LookAccent(rawValue: accent)?.color)
             .task {
-                // Au moins le temps de l'animation, puis dès que le compte est vérifié (6 s au plus).
+                // Au moins le temps de l'animation (c'est elle qui prévient, sans sauter d'images), puis dès que le
+                // compte est vérifié (6 s au plus).
                 let started = Date()
-                try? await Task.sleep(for: .seconds(LaunchSplashView.introSeconds))
+                while !introDone, Date().timeIntervalSince(started) < 6 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
                 while launchAuth.state == .checking, Date().timeIntervalSince(started) < 6 {
                     try? await Task.sleep(for: .milliseconds(150))
                 }
@@ -61,8 +77,31 @@ struct AppGate: View {
     @StateObject private var auth = AuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    /// `-sonaTab home|library|friends|stats|search` au lancement : montre l'app sans compte. Absent des compilations
+    /// de distribution.
+    private static var previewTab: AppTab? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard let at = args.firstIndex(of: "-sonaTab"), args.indices.contains(at + 1) else { return nil }
+        switch args[at + 1] {
+        case "home": return .home
+        case "library": return .library
+        case "friends": return .friends
+        case "stats": return .stats
+        case "search": return .search
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
+            if Self.previewTab != nil {
+                // Aperçu pour les captures de la CI (compilation Debug seulement) : l'app sans compte, onglet au choix.
+                RootTabView(startTab: Self.previewTab ?? .home)
+            } else {
             switch auth.state {
             case .checking:
                 Tone.background.ignoresSafeArea()
@@ -84,6 +123,7 @@ struct AppGate: View {
                 AccessPendingView(account: account, rejected: true).transition(.opacity)
             case .approved:
                 RootTabView().transition(.opacity)
+            }
             }
         }
         .animation(Motion.smooth, value: auth.state)

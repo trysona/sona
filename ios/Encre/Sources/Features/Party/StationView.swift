@@ -36,7 +36,7 @@ struct StationsView: View {
                                 Spacer()
                             }
                             .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                         }
                         .buttonStyle(.pressable(scale: 0.98))
                     }
@@ -88,7 +88,7 @@ private struct StationRoom: View {
                             .foregroundStyle(Tone.danger)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                     }
                     .buttonStyle(.pressable)
                 }
@@ -129,7 +129,7 @@ private struct StationRoom: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Tone.surface))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
     }
 
     private var reactions: some View {
@@ -142,7 +142,7 @@ private struct StationRoom: View {
                     Text(emoji).font(.system(size: 28))
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                 }
                 .buttonStyle(.pressable(scale: 0.8))
             }
@@ -180,8 +180,8 @@ private struct StationRoom: View {
                 Text("\(item.votes ?? 0)").font(Typo.headline).monospacedDigit().foregroundStyle(Tone.primary)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(item.voted == true ? Tone.surfaceStrong : Tone.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(item.voted == true ? 0.8 : 0), lineWidth: 2))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(item.voted == true ? Tone.surfaceStrong : Tone.surface))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(item.voted == true ? 0.8 : 0), lineWidth: 2))
         }
         .buttonStyle(.pressable(scale: 0.98))
         .disabled(state.next != nil || !state.canParticipate)
@@ -207,7 +207,7 @@ private struct SoireeCard: View {
             Spacer()
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
     }
 
     private var subtitle: String {
@@ -242,7 +242,7 @@ private struct SoireeRoom: View {
                                 Task { await station.send("react", ["emoji": emoji]) }
                             } label: {
                                 Text(emoji).font(.system(size: 28)).frame(maxWidth: .infinity).frame(height: 50)
-                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surface))
+                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
                             }
                             .buttonStyle(.pressable(scale: 0.8))
                         }
@@ -268,7 +268,7 @@ private struct SoireeRoom: View {
 
     private var header: some View {
         VStack(spacing: 12) {
-            Artwork(url: state.track?.coverURL ?? soiree.cover, cornerRadius: 16).frame(width: 210, height: 210)
+            Artwork(url: state.track?.coverURL ?? soiree.cover, cornerRadius: 10).frame(width: 210, height: 210)
             Text("\(soiree.artist) · \(soiree.title)").font(Typo.headline).foregroundStyle(Tone.primary)
             Text("\(state.listeners) dans la salle").font(Typo.caption).foregroundStyle(Tone.secondary)
             if let track = state.track {

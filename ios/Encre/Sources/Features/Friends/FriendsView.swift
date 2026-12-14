@@ -75,7 +75,7 @@ struct FriendsView: View {
                     Image(systemName: "chevron.right").foregroundStyle(.black)
                 }
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white))
             }
             .buttonStyle(.pressable(scale: 0.98))
         }
@@ -109,7 +109,7 @@ struct FriendsView: View {
             .frame(maxWidth: .infinity, minHeight: 130, alignment: .leading)
             .padding(16)
             .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Tone.surface)
             )
         }
@@ -189,7 +189,7 @@ struct FriendCard: View {
             }
             .padding(12)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(friend.nowPlaying != nil ? Tone.surfaceStrong : Tone.surface)
             )
         }

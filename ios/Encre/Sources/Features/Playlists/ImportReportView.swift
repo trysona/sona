@@ -23,7 +23,7 @@ struct ImportSummaryCard: View {
                     .foregroundStyle(Tone.tertiary)
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
         }
         .buttonStyle(.pressable(scale: 0.98))
         .accessibilityHint("Ouvre le rapport d'import")
@@ -164,7 +164,7 @@ struct ImportReportView: View {
             .foregroundStyle(selected ? Color.black : Tone.primary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Color.white : Tone.surfaceStrong))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Color.white : Tone.surfaceStrong))
         }
         .buttonStyle(.pressable(scale: 0.95))
         .accessibilityLabel("\(label) : \(count)")
