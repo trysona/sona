@@ -126,6 +126,8 @@ struct V3Button: View {
     let title: String
     var systemImage: String?
     var solid = false
+    /// Prend toute la largeur offerte (deux boutons côte à côte).
+    var fills = false
     var action: () -> Void
 
     var body: some View {
@@ -137,6 +139,7 @@ struct V3Button: View {
             .font(Bricolage.font(14, solid ? .bold : .semibold))
             .foregroundStyle(solid ? Tone.background : Tone.primary)
             .padding(.horizontal, solid ? 22 : 18)
+            .frame(maxWidth: fills ? .infinity : nil)
             .frame(height: 40)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(solid ? Color.white : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(solid ? 0 : 0.22), lineWidth: 1))

@@ -7,7 +7,7 @@ import SwiftUI
 /// « Réduire les animations » : le « S » entier, fixe, puis un fondu.
 struct LaunchSplashView: View {
     private static let delay = 0.1
-    private static let duration = 1.0
+    private static let duration = 1.8
     /// Durée de l'intro avant que la sortie puisse commencer.
     static let introSeconds = delay + duration
     /// Durée de la plongée dans le logo.
@@ -67,8 +67,8 @@ struct LaunchSplashView: View {
 
     /// Lueur du logo : un éclat juste après le tracé, qui retombe.
     private func glow(_ p: Double) -> Double {
-        let pulse = segment(p, 0.5, 0.6) * (1 - segment(p, 0.6, 0.85))
-        return min(1, pulse * 1.6 + 0.25 * segment(p, 0.5, 0.6) * (1 - segment(p, 0.85, 1)))
+        let pulse = segment(p, 0.68, 0.78) * (1 - segment(p, 0.78, 0.92))
+        return min(1, pulse * 1.6 + 0.25 * segment(p, 0.68, 0.78) * (1 - segment(p, 0.92, 1)))
     }
 
     private func halo(_ p: Double, diameter: CGFloat) -> some View {
@@ -116,10 +116,10 @@ struct LaunchSplashView: View {
         return ZStack {
             SonaMark()
                 .fill(SonaMark.color)
-                .opacity(segment(p, 0.45, 0.6))
+                .opacity(segment(p, 0.62, 0.78))
             SonaMark()
-                .trim(from: 0, to: eased(segment(p, 0, 0.55)))
-                .stroke(SonaMark.color, style: StrokeStyle(lineWidth: side * 3 / 163, lineJoin: .round))
+                .trim(from: 0, to: segment(p, 0, 0.66))
+                .stroke(SonaMark.color, style: StrokeStyle(lineWidth: side * 4 / 163, lineJoin: .round))
         }
         .frame(width: side, height: side)
         .compositingGroup()
