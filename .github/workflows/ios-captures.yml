@@ -87,18 +87,8 @@ jobs:
           rm -rf "$APP/PlugIns"
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
-          # L'intro dure environ 1,8 s : trop vite pour des captures une à une, on la filme (les images sont tirées de la vidéo).
-          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$GITHUB_WORKSPACE/captures/intro.mp4" &
-          REC=$!
-          # L'enregistrement met quelques secondes à démarrer : lancer l'app trop tôt fait rater l'intro.
-          sleep 8
-          xcrun simctl launch "$UDID" "$BUNDLE"
-          sleep 7
-          kill -INT $REC || true
-          wait $REC || true
-          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/connexion.png"
           # Les onglets, sans compte (aperçu Debug : `-sonaTab`) : polices, titres et mise en page.
-          for tab in home library friends stats search; do
+          for tab in library home; do
             xcrun simctl terminate "$UDID" "$BUNDLE" || true
             xcrun simctl launch "$UDID" "$BUNDLE" -sonaTab "$tab"
             sleep 9
