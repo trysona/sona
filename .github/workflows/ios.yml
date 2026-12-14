@@ -79,16 +79,18 @@ jobs:
           BASE=$(tr -d '[:space:]' < ios/VERSION)
           VERSION="$BASE"
           if [ "$GITHUB_REF" = "refs/heads/master" ]; then
-            VERSION=$(gh release list --repo "$REPO" --limit 100 --json name --jq '.[].name' | BASE="$BASE" python3 -c "
+            cat > "$RUNNER_TEMP/next_version.py" <<'PY'
           import os, re, sys
-          base = os.environ['BASE']
+          base = os.environ["BASE"]
           found = []
           for line in sys.stdin:
-              m = re.fullmatch(r'Sona v?' + re.escape(base) + r'(?:\.(\d+))?', line.strip())
+              m = re.fullmatch(r"Sona v?" + re.escape(base) + r"(?:\.(\d+))?", line.strip())
               if m:
                   found.append(int(m.group(1) or 0))
-          print(base if not found else f'{base}.{max(found) + 1}')
-          ")
+          print(base if not found else f"{base}.{max(found) + 1}")
+          PY
+            gh release list --repo "$REPO" --limit 100 --json name --jq '.[].name' > "$RUNNER_TEMP/releases.txt"
+            VERSION=$(BASE="$BASE" python3 "$RUNNER_TEMP/next_version.py" < "$RUNNER_TEMP/releases.txt")
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Version : $VERSION"
