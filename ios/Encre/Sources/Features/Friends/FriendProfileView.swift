@@ -72,7 +72,7 @@ struct FriendProfileView: View {
                 Image(systemName: "play.circle.fill").font(.system(size: 32)).foregroundStyle(Tone.primary)
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surfaceStrong))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surfaceStrong))
         }
         .buttonStyle(.pressable(scale: 0.98))
         .padding(.horizontal, 20)
@@ -106,7 +106,7 @@ struct FriendProfileView: View {
                     .font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 46, height: 46)
                     .background(Circle().fill(Color.white.opacity(0.25)))
-                Artwork(url: blend.friendAvatarURL, cornerRadius: 23, symbol: "person.fill")
+                Artwork(url: blend.friendAvatarURL, cornerRadius: 10, symbol: "person.fill")
                     .frame(width: 46, height: 46)
                     .overlay(Circle().stroke(Color.black.opacity(0.2), lineWidth: 2))
                 Spacer()
@@ -151,7 +151,7 @@ struct FriendProfileView: View {
         }
         .padding(18)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Tone.surface)
         )
         .padding(.horizontal, 20)

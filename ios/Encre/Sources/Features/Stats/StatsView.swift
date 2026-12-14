@@ -147,8 +147,8 @@ struct StatsView: View {
             .padding(18)
             .background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 18).fill(SonadumpTheme.silver).offset(x: 4, y: 4)
-                    RoundedRectangle(cornerRadius: 18).fill(Color.black)
+                    RoundedRectangle(cornerRadius: 10).fill(SonadumpTheme.silver).offset(x: 4, y: 4)
+                    RoundedRectangle(cornerRadius: 10).fill(Color.black)
                 }
             }
         }
@@ -170,7 +170,7 @@ struct StatsView: View {
             .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .padding(14)
             .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Tone.surface)
             )
         }
@@ -262,13 +262,13 @@ struct StatsView: View {
         .padding(22)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Tone.surface)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface)
                 // Halo discret qui grandit avec le temps d'écoute de la période.
                 RadialGradient(
                     colors: [Color(red: 0.45, green: 0.35, blue: 1).opacity(0.45), .clear],
                     center: .topTrailing, startRadius: 10, endRadius: chartsVisible ? 260 : 60
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .animation(.easeOut(duration: 1.2), value: chartsVisible)
             }
         )
@@ -297,7 +297,7 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.surface))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
     }
 
     /// Courbe de la période : les barres poussent depuis zéro à chaque
@@ -364,7 +364,7 @@ struct StatsView: View {
                 ArtistPicture(source: artist.source, id: artist.sourceId, fallback: artist.coverURL, picture: artist.pictureURL)
                     .frame(height: 220)
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("N°1").font(Typo.caption).tracking(1.5).foregroundStyle(Tone.secondary)
                     Text(artist.name).font(Typo.largeTitle).foregroundStyle(Tone.primary).themeTitle(size: 32).lineLimit(2)
@@ -513,7 +513,7 @@ struct StatsView: View {
                 }
             }
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Tone.surface))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
             .padding(.horizontal, 20)
             .animation(Motion.smooth, value: status)
         }
@@ -571,7 +571,7 @@ struct ArtistPicture: View {
     @MainActor private static var cache: [String: String] = [:]
 
     var body: some View {
-        Artwork(url: picture ?? url ?? fallback, cornerRadius: 20, symbol: "person.fill")
+        Artwork(url: picture ?? url ?? fallback, cornerRadius: 10, symbol: "person.fill")
             .task(id: id) { await load() }
     }
 

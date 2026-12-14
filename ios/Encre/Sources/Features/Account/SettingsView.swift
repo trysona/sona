@@ -9,7 +9,7 @@ struct SettingsView: View {
             if let account = auth.account {
                 Section {
                     HStack(spacing: 14) {
-                        Artwork(url: account.avatarURL, cornerRadius: 28, symbol: "person.fill")
+                        Artwork(url: account.avatarURL, cornerRadius: 10, symbol: "person.fill")
                             .frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(account.name).font(Typo.headline)

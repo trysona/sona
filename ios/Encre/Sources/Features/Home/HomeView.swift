@@ -244,10 +244,10 @@ struct HomeView: View {
             player.play(track, context: viewModel.recentTracks, name: "Écoutés récemment")
         } label: {
             ZStack(alignment: .bottomLeading) {
-                Artwork(url: track.coverURL, cornerRadius: 20)
+                Artwork(url: track.coverURL, cornerRadius: 10)
                     .frame(height: 300)
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("REPRENDRE")
