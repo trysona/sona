@@ -81,6 +81,8 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           APP=$(find build/Build/Products -name "Encre.app" -maxdepth 3 | head -1)
+          # Les widgets (extensions) ne servent pas aux captures, et le simulateur refuse leur installation non signée.
+          rm -rf "$APP/PlugIns"
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
           xcrun simctl launch "$UDID" "$BUNDLE"
