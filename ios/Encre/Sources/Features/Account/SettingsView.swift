@@ -340,6 +340,14 @@ private struct AboutSettingsView: View {
     /// Commit déployé sur le serveur : pour vérifier qu'une mise à jour est passée.
     @State private var serverVersion: String?
 
+    /// « v3.1 (279) » : le numéro de version, puis celui de la compilation.
+    private static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = "v" + (info?["CFBundleShortVersionString"] as? String ?? "?")
+        let build = info?["CFBundleVersion"] as? String
+        return build.map { "\(version) (\($0))" } ?? version
+    }
+
     var body: some View {
         Form {
             if auth.account?.managesPlayback == true {
@@ -350,6 +358,18 @@ private struct AboutSettingsView: View {
                 } header: {
                     Text("Administration")
                 }
+            }
+
+            Section {
+                HStack {
+                    Text("Version de l'app")
+                    Spacer()
+                    Text(Self.appVersion)
+                        .font(Typo.mono)
+                        .foregroundStyle(Tone.secondary)
+                }
+            } header: {
+                Text("Sona")
             }
 
             Section {
