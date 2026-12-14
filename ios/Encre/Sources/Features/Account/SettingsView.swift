@@ -340,10 +340,10 @@ private struct AboutSettingsView: View {
     /// Commit déployé sur le serveur : pour vérifier qu'une mise à jour est passée.
     @State private var serverVersion: String?
 
-    /// « 3.1 (279) » : le numéro de version, puis celui de la compilation.
+    /// « v3.1 (279) » : le numéro de version, puis celui de la compilation.
     private static var appVersion: String {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = "v" + (info?["CFBundleShortVersionString"] as? String ?? "?")
         let build = info?["CFBundleVersion"] as? String
         return build.map { "\(version) (\($0))" } ?? version
     }

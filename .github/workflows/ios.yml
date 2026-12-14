@@ -68,7 +68,7 @@ jobs:
         run: xcodegen generate
 
       - name: Numéroter la version
-        # Le numéro est celui du fichier ios/VERSION (« 3.1 », « 3.2 »… : tu le changes à la main pour une nouvelle
+        # Le numéro est celui du fichier ios/VERSION (« 3.1 », « 3.2 »… ; affiché « v3.1 » : tu le changes à la main pour une nouvelle
         # version). S'il y a déjà une sortie à ce numéro, la suivante devient « 3.1.1 », « 3.1.2 »… Le numéro de
         # build (CURRENT_PROJECT_VERSION) reste celui de la CI : il ne s'affiche pas, mais décide des mises à jour.
         env:
@@ -84,7 +84,7 @@ jobs:
           base = os.environ['BASE']
           found = []
           for line in sys.stdin:
-              m = re.fullmatch(r'Sona ' + re.escape(base) + r'(?:\.(\d+))?', line.strip())
+              m = re.fullmatch(r'Sona v?' + re.escape(base) + r'(?:\.(\d+))?', line.strip())
               if m:
                   found.append(int(m.group(1) or 0))
           print(base if not found else f'{base}.{max(found) + 1}')
@@ -184,7 +184,7 @@ jobs:
           }
           json.dump(source, open("source.json", "w"), ensure_ascii=False, indent=2)
           PY
-          gh release create "$TAG" Sona.ipa source.json --repo "$REPO" --title "Sona $VERSION" --notes "$(printf '%s' "$MESSAGE" | head -n 1)" --latest
+          gh release create "$TAG" Sona.ipa source.json --repo "$REPO" --title "Sona v$VERSION" --notes "$(printf '%s' "$MESSAGE" | head -n 1)" --latest
           # Garde les 5 dernières versions.
           gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' | grep '^build-' | sort -t- -k2 -n -r | tail -n +6 | while read -r old; do
             gh release delete "$old" --repo "$REPO" --yes --cleanup-tag || true
