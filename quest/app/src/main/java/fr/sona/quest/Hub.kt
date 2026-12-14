@@ -83,9 +83,6 @@ object Hub {
     /** « Je viens de lancer la lecture ici » : les autres appareils se mettent en pause. */
     private var claimNext = false
 
-    /** Type d'appareil annoncé à Sona Connect (« quest », ou « desktop » face à un vieux serveur). */
-    private var deviceKind = "quest"
-
     /** Réveille la boucle Sona Connect pour qu'elle publie tout de suite l'état. */
     private val kick = Channel<Unit>(Channel.CONFLATED)
 
@@ -401,10 +398,13 @@ object Hub {
         val q = queue.value
         if (q.isEmpty()) return null
         return PlaybackState(
+            buffering = p.playbackState == Player.STATE_BUFFERING,
             queue = q,
             index = index.value.coerceIn(0, q.lastIndex),
             position = p.currentPosition / 1000.0,
-            paused = !p.playWhenReady,
+            // Fin de file, lecture coupée par un jeu : ce casque ne « joue » plus, il ne doit pas garder la main.
+            paused = !p.playWhenReady || p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE ||
+                p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             volume = p.volume.toDouble(),
             name = queueName.value,
             shuffle = p.shuffleModeEnabled,
@@ -423,13 +423,13 @@ object Hub {
                 delay(1_500)
                 continue
             }
+            val claim = claimNext
+            claimNext = false
             try {
-                val claim = claimNext
-                claimNext = false
                 val input = SyncIn(
                     deviceId = settings.deviceId,
                     name = settings.deviceName,
-                    kind = deviceKind,
+                    kind = "quest",
                     state = buildState(),
                     claim = claim,
                     // Long polling : la réponse arrive dès qu'une commande attend.
@@ -451,23 +451,23 @@ object Hub {
                     session.value = out.session
                     out.commands.forEach(::handle)
                     backoff = 2_000L
+                } else if (claim) {
+                    claimNext = true // requête interrompue avant de partir : la demande repart
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
+                if (claim) claimNext = true
                 if (e.code == 401) {
                     message.value = "Session expirée : reconnecte-toi."
                     logout()
-                } else if (e.code == 422 && deviceKind == "quest") {
-                    // Serveur pas encore à jour (il ne connaît pas le type « quest ») : on
-                    // se signale comme un ordinateur, au lieu de rester déconnecté de Sona Connect.
-                    deviceKind = "desktop"
                 } else {
                     message.value = e.message
                     delay(backoff)
                     backoff = (backoff * 2).coerceAtMost(15_000L)
                 }
             } catch (e: Exception) {
+                if (claim) claimNext = true
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(15_000L)
             }
@@ -477,9 +477,9 @@ object Hub {
     private fun handle(c: RemoteCommand) {
         val p = player()
         when (c.action) {
-            "play" -> p.play()
-            "pause" -> p.pause()
-            "toggle" -> if (p.playWhenReady) p.pause() else p.play()
+            "play" -> { p.play(); claimNext = true }
+            "pause" -> { p.pause(); claimNext = false }
+            "toggle" -> toggle()
             "next" -> next()
             "previous" -> previous()
             "seek" -> c.position?.let { seekTo(it) }
@@ -490,6 +490,7 @@ object Hub {
                 if (i in 0 until p.mediaItemCount) {
                     p.seekTo(i, 0)
                     p.play()
+                    claimNext = true
                 }
             }
             "transfer", "play_tracks" -> c.queue?.let {

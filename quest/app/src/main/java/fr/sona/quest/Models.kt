@@ -123,6 +123,8 @@ data class PlaybackState(
     val name: String? = null,
     val shuffle: Boolean? = null,
     val repeat: String? = null,
+    /** Titre en chargement : la position n'avance pas encore. */
+    val buffering: Boolean = false,
 )
 
 @Serializable

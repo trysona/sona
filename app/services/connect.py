@@ -19,7 +19,8 @@ import asyncio
 import time
 from dataclasses import dataclass, field
 
-ONLINE_SECONDS = 15        # appareil considéré connecté
+ONLINE_SECONDS = 30        # appareil considéré connecté (l'iPhone au repos se signale toutes les 20 s)
+PENDING_SECONDS = 30       # commande ou envoi non relevé : abandonné ensuite
 FORGET_SECONDS = 24 * 3600  # appareil oublié
 MAX_QUEUE = 150
 MAX_COMMANDS = 20
@@ -51,6 +52,10 @@ class Device:
     queue: list[dict] = field(default_factory=list)
     index: int = 0
     queue_name: str = ""
+    # Titre en chargement : la position n'avance pas encore.
+    buffering: bool = False
+    # Page fermée pendant la lecture : hors ligne tout de suite, jusqu'au prochain signal.
+    gone: bool = False
     # Requêtes d'attente ouvertes : tant qu'il y en a, l'appareil écoute, même sans nouvelle depuis 25 s.
     waiting: int = 0
 
@@ -61,6 +66,9 @@ class Account:
     commands: dict[str, list[dict]] = field(default_factory=dict)
     # Dernière lecture du compte, sur n'importe quel appareil.
     session: dict | None = None
+    # « Écouter sur… » en attente : (cible, titre, heure). La lecture ne change
+    # d'appareil qu'une fois la cible en train de jouer.
+    handoff: tuple[str, str | None, float] | None = None
     # Réveil des appareils qui attendent (voir `sync_wait`).
     event: asyncio.Event | None = None
 
@@ -77,7 +85,7 @@ class Account:
 
 _accounts: dict[int, Account] = {}
 # PC déjà inscrits dans « Appareils » par ce processus (voir routers/connect.py).
-autosaved: set[tuple[int, str]] = set()
+autosaved: set[tuple[int, str, str]] = set()
 
 
 def _now() -> float:
@@ -107,16 +115,35 @@ def _account(user_id: int) -> Account:
 
 
 def _online(device: Device, now: float) -> bool:
-    return device.waiting > 0 or now - device.last_seen <= ONLINE_SECONDS
+    return not device.gone and (device.waiting > 0 or now - device.last_seen <= ONLINE_SECONDS)
 
 
-def _position(session: dict, now: float) -> float:
-    """Position actuelle de la lecture (elle avance toute seule si elle joue)."""
+def _position(account: Account, session: dict, now: float) -> float:
+    """Position actuelle : elle avance toute seule tant que l'appareil qui
+    joue donne des nouvelles, puis se fige."""
     position = session["position"]
-    if not session["paused"]:
-        position += now - session["at"]
+    if not session["paused"] and not session.get("buffering"):
+        owner = account.devices.get(session["device_id"])
+        until = session["at"] if owner is None else now if _online(owner, now) else owner.last_seen
+        position += max(0.0, until - session["at"])
     duration = (session.get("track") or {}).get("duration_seconds")
     return max(0.0, min(position, float(duration)) if duration else position)
+
+
+def bye(user_id: int, device_id: str) -> None:
+    """La page qui jouait se ferme : sa lecture se fige ici, sans attendre qu'elle soit portée disparue."""
+    now = _now()
+    account = _account(user_id)
+    device = account.devices.get(device_id)
+    if device is None:
+        return
+    current = account.session
+    if current is not None and current["device_id"] == device_id and not current["paused"]:
+        account.session = current | {"position": _position(account, current, now), "paused": True, "at": now}
+    device.position, device.at = _device_position(device, now), now
+    device.playing, device.buffering, device.gone, device.last_seen = False, False, True, now
+    account.commands.pop(device_id, None)
+    account.notify()
 
 
 def sync(user_id: int, device_id: str, name: str, kind: str, state: dict | None, claim: bool = False) -> dict:
@@ -127,44 +154,55 @@ def sync(user_id: int, device_id: str, name: str, kind: str, state: dict | None,
     account = _account(user_id)
     before = _signature(account, now)
     device = account.devices.get(device_id) or Device(id=device_id, name=name, kind=kind)
-    device.name, device.kind, device.last_seen = name, kind, now
+    device.name, device.kind, device.last_seen, device.gone = name, kind, now, False
     account.devices[device_id] = device
 
     if state and state.get("queue"):
         queue = state["queue"][:MAX_QUEUE]
         index = max(0, min(int(state.get("index") or 0), len(queue) - 1))
         paused = bool(state.get("paused"))
-        device.playing = not paused
+        buffering = not paused and bool(state.get("buffering"))
+        device.playing, device.buffering = not paused, buffering
         device.track = queue[index]
         device.volume = state.get("volume")
         device.position, device.at = float(state.get("position") or 0), now
         device.shuffle, device.repeat, device.liked = state.get("shuffle"), state.get("repeat"), state.get("liked")
         device.queue, device.index, device.queue_name = queue, index, state.get("name") or ""
+        title = queue[index].get("source_id")
+        # Un envoi n'est confirmé que quand le son sort : la source ne se tait pas pendant le chargement.
+        confirmed = not paused and not buffering and account.handoff is not None and account.handoff[:2] == (device_id, title) \
+            and now - account.handoff[2] <= PENDING_SECONDS
+        claim = not paused and (claim or confirmed)
+        if claim:
+            account.handoff = None
+        # Un CD n'existe que sur cet appareil : il se pilote à distance, mais ne se reprend pas ailleurs.
+        cd = queue[index].get("source") == "cd"
         current = account.session
-        # La session suit l'appareil qui joue. Un appareil en pause ne la
-        # prend jamais à un autre — même en pause lui aussi : sinon, mettre
-        # le PC en pause depuis l'iPhone rendait la main à l'iPhone.
+        mine = current is None or current["device_id"] == device_id
         moved = current is not None and current["device_id"] == device_id and abs(
-            _position(current, now) - float(state.get("position") or 0)) > 3
-        if not paused or current is None or current["device_id"] == device_id:
+            _position(account, current, now) - float(state.get("position") or 0)) > 1.5
+        # La session suit l'appareil qui joue. Elle ne passe d'un appareil à
+        # l'autre que sur une lecture réclamée, ou si le précédent ne joue
+        # plus : sinon deux appareils qui jouent se la reprennent sans fin.
+        if cd:
+            if current is not None and mine and not current["paused"]:
+                account.session = current | {"position": _position(account, current, now), "paused": True, "at": now}
+        elif mine or (not paused and (claim or not _session_playing(account, now))):
             account.session = {
                 "device_id": device_id, "device_name": name, "queue": queue, "index": index,
                 "position": float(state.get("position") or 0), "paused": paused, "at": now,
-                "name": state.get("name") or "", "track": queue[index],
+                "name": state.get("name") or "", "track": queue[index], "buffering": buffering,
             }
-        if claim and not paused:
-            for other in account.devices.values():
-                if other.id != device_id and other.playing and _online(other, now):
-                    _push(account, other.id, {"action": "pause", "from": name})
-                    other.playing = False
+        if claim:
+            _pause_others(account, now, device_id, name)
     else:
-        device.playing = False
+        device.playing = device.buffering = False
         device.track = None
         device.queue, device.index = [], 0
 
     if _signature(account, now) != before or (state and state.get("queue") and moved):
         account.notify()
-    commands = account.commands.pop(device_id, [])
+    commands = _take(account, device_id, now)
     return snapshot(user_id, device_id) | {"commands": commands}
 
 
@@ -173,7 +211,7 @@ def _signature(account: Account, now: float) -> tuple:
     session = account.session
     # Options (aléatoire, répéter, j'aime) comprises : la télécommande d'un
     # autre appareil les voit changer tout de suite.
-    online = tuple(sorted((d.id, d.playing, d.shuffle, d.repeat, d.liked)
+    online = tuple(sorted((d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.volume)
                           for d in account.devices.values() if _online(d, now)))
     if session is None:
         return (None, online)
@@ -199,11 +237,12 @@ async def sync_wait(user_id: int, device_id: str, name: str, kind: str, state: d
         device.waiting -= 1
         device.last_seen = _now()
     account = _account(user_id)
-    return snapshot(user_id, device_id) | {"commands": account.commands.pop(device_id, [])}
+    return snapshot(user_id, device_id) | {"commands": _take(account, device_id, _now())}
 
 
 def _device_position(device: Device, now: float) -> float:
-    position = device.position + (now - device.at if device.playing else 0)
+    until = now if _online(device, now) else device.last_seen
+    position = device.position + (max(0.0, until - device.at) if device.playing and not device.buffering else 0)
     duration = (device.track or {}).get("duration_seconds")
     return max(0.0, min(position, float(duration)) if duration else position)
 
@@ -215,7 +254,7 @@ def _device_dict(device: Device, now: float, me: str | None = None) -> dict:
         "playing": device.playing and online, "track": device.track, "volume": device.volume,
         "position": round(_device_position(device, now), 2), "online": online,
         "seen_seconds": round(now - device.last_seen, 1),
-        "shuffle": device.shuffle, "repeat": device.repeat, "liked": device.liked,
+        "shuffle": device.shuffle, "repeat": device.repeat, "liked": device.liked, "buffering": device.buffering,
     }
 
 
@@ -256,16 +295,30 @@ def snapshot(user_id: int, device_id: str | None = None) -> dict:
         "session": None if session is None else {
             "device_id": session["device_id"], "device_name": session["device_name"],
             "queue": session["queue"], "index": session["index"], "name": session["name"],
-            "track": session["track"], "position": round(_position(session, now), 2),
+            "track": session["track"], "position": round(_position(account, session, now), 2),
             "paused": not active, "age_seconds": round(now - session["at"], 1),
+            "buffering": bool(active and session.get("buffering")),
         },
     }
 
 
-def _push(account: Account, device_id: str, command: dict) -> None:
+def _push(account: Account, device_id: str, command: dict, now: float) -> None:
     queue = account.commands.setdefault(device_id, [])
-    queue.append(command)
+    queue.append((now, command))
     del queue[:-MAX_COMMANDS]
+
+
+def _take(account: Account, device_id: str, now: float) -> list[dict]:
+    """Commandes à remettre à cet appareil, sans celles qui ont trop attendu."""
+    return [c for at, c in account.commands.pop(device_id, []) if now - at <= PENDING_SECONDS]
+
+
+def _pause_others(account: Account, now: float, keep: str, sender: str) -> None:
+    """Les autres appareils qui jouent se mettent en pause : un seul lecteur."""
+    for other in account.devices.values():
+        if other.id != keep and other.playing and _online(other, now):
+            _push(account, other.id, {"action": "pause", "from": sender}, now)
+            other.playing = False
 
 
 class NothingToPlay(Exception):
@@ -274,8 +327,9 @@ class NothingToPlay(Exception):
 
 def command(user_id: int, from_device: str, target: str, action: str, payload: dict | None = None) -> bool:
     """Commande envoyée à un autre appareil ; relevée à son prochain `sync`.
-    `transfer` : « écoute sur cet appareil » — la cible reprend la session
-    (file, titre, position) et l'appareil qui jouait se met en pause."""
+    `transfer` : « écoute sur cet appareil » — la cible reçoit la session
+    (file, titre, position) ; les autres ne se mettent en pause que
+    lorsqu'elle joue (voir `sync`)."""
     if action not in ACTIONS:
         raise ValueError(action)
     now = _now()
@@ -285,26 +339,20 @@ def command(user_id: int, from_device: str, target: str, action: str, payload: d
         return False
     sender = account.devices.get(from_device)
     body = {"action": action, "from": sender.name if sender else "", **(payload or {})}
+    if action == "pause":
+        del body["from"]  # simple pause à distance : « Lecture passée sur… » n'est que pour une reprise
     if action == "transfer":
         session = account.session
         if not session:
             raise NothingToPlay
         body.update({
             "queue": session["queue"], "index": session["index"], "name": session["name"],
-            "position": round(_position(session, now), 2),
+            "position": round(_position(account, session, now), 2),
         })
-        for other in account.devices.values():
-            if other.id != target and other.playing and _online(other, now):
-                _push(account, other.id, {"action": "pause", "from": device.name})
-                other.playing = False
-        # La lecture passe tout de suite sur la cible (chaque appareil
-        # l'affiche sans attendre) ; la cible confirme en jouant.
-        account.session = session | {
-            "device_id": target, "device_name": device.name, "position": body["position"], "paused": False, "at": now,
-        }
-        device.playing = True
-        device.track = session["track"]
-        device.position, device.at = body["position"], now
-    _push(account, target, body)
+        account.handoff = (target, (session["track"] or {}).get("source_id"), now)
+    # Une liste lancée à distance se confirme pareil : les autres s'arrêtent quand la cible joue.
+    if action == "play_tracks" and body.get("queue"):
+        account.handoff = (target, body["queue"][body.get("index") or 0].get("source_id"), now)
+    _push(account, target, body, now)
     account.notify()
     return True

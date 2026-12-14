@@ -159,7 +159,8 @@ pub fn system_event(app: &AppHandle, event: win::Event) {
         }
         win::Event::Back | win::Event::Resumed => {
             // La musique ne repart que si c'est nous qui l'avions coupée.
-            if state.paused_by_lock.swap(false, Ordering::SeqCst) && state.settings.bool("resumeOnUnlock") {
+            // … et seulement si rien n'a joué ailleurs entre-temps (téléphone, casque).
+            if state.paused_by_lock.swap(false, Ordering::SeqCst) && state.settings.bool("resumeOnUnlock") && shell::playback(app)["remoteDevice"].is_null() {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(800)).await;

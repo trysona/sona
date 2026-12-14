@@ -242,12 +242,18 @@ const state = {
   // Radio en cours (station Deezer, radio DJ…) : la file se remplit toute seule.
   station: null,
   // `control` : l'appareil choisi dans « Appareils » pour le piloter.
-  connect: { devices: [], session: null, active: null, receivedAt: 0, claim: false, open: false, control: store.get("sona.control") || null },
+  connect: { devices: [], session: null, active: null, receivedAt: 0, claim: false, open: false, control: savedControl() },
 };
+
+/** L'appareil piloté est oublié après 6 h sans commande : le lendemain, le bouton lecture doit jouer ici. */
+function savedControl() {
+  try { const c = JSON.parse(store.get("sona.control")); return Date.now() - c.at < 6 * 3600e3 ? c.id : null; } catch { return null; }
+}
+const rememberControl = (id) => store.set("sona.control", id ? JSON.stringify({ id, at: Date.now() }) : null);
 
 async function api(path, options = {}) {
   // Un CD n'existe que sur ce PC : le serveur ne le connaît pas (écoutes, bibliothèque…).
-  if (/"source":"cd"/.test(options.body || "")) throw new Error("Ce titre est sur ton CD, pas sur Sona.");
+  if (path !== "/connect/sync" && /"source":"cd"/.test(options.body || "")) throw new Error("Ce titre est sur ton CD, pas sur Sona.");
   // Jeton renouvelé automatiquement par supabase-js : toujours valable ici.
   token = (await Sona.auth.accessToken()) || token;
   const res = await fetch(BASE + path, {
@@ -3106,10 +3112,10 @@ function reportNowPlaying(t, position = 0) {
 }
 
 /** `auto` : fin naturelle (`true`, « répéter » s'applique) ou titre illisible (`"error"`, on passe vraiment). */
-async function next(auto = false) {
+async function next(auto = false, here = false) {
   // Invité d'une écoute ensemble : c'est l'hôte qui enchaîne.
   if (partyGuest()) return auto ? undefined : partyIntercept("next");
-  if (!auto && remoteDevice()) return sendCommand(remoteDevice().id, "next");
+  if (!auto && here !== true && remoteDevice()) return sendCommand(remoteDevice().id, "next");
   if (state.repeat && auto === true) {
     // Chaque nouvelle écoute en boucle compte (statistiques, Last.fm).
     Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, startedAt: new Date().toISOString() });
@@ -3120,9 +3126,9 @@ async function next(auto = false) {
   else if (auto) { audio.pause(); renderTopbar(); }
 }
 
-function prev() {
+function prev(here = false) {
   if (partyIntercept("prev")) return;
-  if (remoteDevice()) return sendCommand(remoteDevice().id, "previous");
+  if (here !== true && remoteDevice()) return sendCommand(remoteDevice().id, "previous");
   if (audio.currentTime > 3 || state.index <= 0) audio.currentTime = 0;
   else playAt(state.index - 1);
 }
@@ -3145,6 +3151,7 @@ function reloadAudio(position, play) {
 /** Lecture après une pause : si elle a duré, on repart d'une connexion neuve
     plutôt que d'attendre l'erreur « titre introuvable » d'un flux périmé. */
 function resumePlayback() {
+  state.connect.claim = !partyGuest();
   const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
   if (stale && reloadAudio(audio.currentTime, true)) return;
   audio.play().catch(() => {});
@@ -3159,7 +3166,7 @@ function toggle() {
   // rapprochés ne s'annulent pas.
   if (remote) return sendCommand(remote.id, deviceNow(remote).paused ? "play" : "pause");
   if (!audio.src) return state.connect.session ? resumeHere() : null;
-  if (audio.paused) { state.connect.claim = true; resumePlayback(); } else audio.pause();
+  if (audio.paused) resumePlayback(); else audio.pause();
 }
 
 async function toggleLike(t, button) {
@@ -3194,11 +3201,24 @@ function refreshCurrentMarks() {
   });
 }
 
+/** Aléatoire : la suite de la file est mélangée, puis remise dans l'ordre si on le coupe. */
+function setShuffle(on) {
+  state.shuffle = on;
+  if (party.state || station.state) return; // la file vient de la session
+  const rest = state.queue.slice(state.index + 1);
+  if (on) state.unshuffled = [...state.queue];
+  const before = state.unshuffled || [];
+  const ordered = on ? shuffled(rest) : [...before.filter((t) => rest.includes(t)), ...rest.filter((t) => !before.includes(t))];
+  state.queue = [...state.queue.slice(0, state.index + 1), ...ordered];
+  if (state.drawer) renderDrawer();
+}
+
 /** Aléatoire / répéter : sur l'appareil piloté quand le lecteur sert de télécommande. */
 function toggleOption(option) {
   const remote = remoteDevice();
   if (remote) return sendCommand(remote.id, option);
-  state[option] = !state[option];
+  if (option === "shuffle") setShuffle(!state.shuffle);
+  else state[option] = !state[option];
   renderTopbar();
   startConnect.now?.();
 }
@@ -4299,7 +4319,7 @@ function bindNowPlaying(np, t) {
     if (act === "toggle") { haptic(); toggle(); }
     if (act === "prev") prev();
     if (act === "next") next();
-    if (act === "shuffle") { state.shuffle = !state.shuffle; renderNowPlaying(); renderTopbar(); }
+    if (act === "shuffle") { setShuffle(!state.shuffle); renderNowPlaying(); renderTopbar(); }
     if (act === "repeat") { state.repeat = !state.repeat; renderNowPlaying(); renderTopbar(); }
     if (act === "like") { haptic(); toggleLike(t); }
     if (act === "reviews") { e.stopPropagation(); SonaVis.open(t); }
@@ -5365,6 +5385,7 @@ function setVolume(level, { save = true } = {}) {
   }
   $$(remoteDevice() ? "#np-vol-pct, #vs-out" : "#vol-pct, #np-vol-pct, #vs-out").forEach((el) => (el.textContent = volLabel(vol.level)));
   $$("[data-vpreset]").forEach((b) => b.classList.toggle("on", Math.abs(presetLevel(b.dataset.vpreset) - vol.level) < 0.005));
+  startConnect.now?.();
 }
 
 /** Muet / son rétabli (touche M) : le volume d'avant revient, sans toucher au réglage gardé. */
@@ -5854,7 +5875,7 @@ function remoteDevice() {
 function remotePosition() {
   const session = state.connect.session;
   if (!session) return 0;
-  const drift = session.paused ? 0 : (Date.now() - state.connect.receivedAt) / 1000;
+  const drift = session.paused || session.buffering ? 0 : (Date.now() - state.connect.receivedAt) / 1000;
   return session.position + drift;
 }
 
@@ -5863,7 +5884,7 @@ function deviceNow(d) {
   if (!d) return { track: null, paused: true, position: 0 };
   const session = state.connect.session;
   if (session && session.device_id === d.id) return { track: session.track, paused: !!session.paused, position: remotePosition() };
-  const drift = d.playing ? (Date.now() - state.connect.receivedAt) / 1000 : 0;
+  const drift = d.playing && !d.buffering ? (Date.now() - state.connect.receivedAt) / 1000 : 0;
   const dur = d.track?.duration_seconds || 0;
   const position = (d.position || 0) + drift;
   return { track: d.track || null, paused: !d.playing, position: dur ? Math.min(position, dur) : position };
@@ -5872,7 +5893,7 @@ function deviceNow(d) {
 /** Choisit l'appareil à piloter (null : plus aucun). Gardé d'une visite à l'autre. */
 function setControl(id) {
   state.connect.control = id || null;
-  store.set("sona.control", id || null);
+  rememberControl(id);
   renderTopbar();
 }
 
@@ -5886,12 +5907,13 @@ function localState() {
   state.connect.windowStart = start;
   const queue = state.queue.slice(start, start + 150).map((t) => ({
     source: t.source, source_id: t.source_id, title: t.title, artist: t.artist, album: t.album || null,
-    duration_seconds: t.duration_seconds || null, cover_url: t.cover_url || null,
+    duration_seconds: t.duration_seconds ? Math.round(t.duration_seconds) : null, cover_url: t.source === "cd" ? null : t.cover_url || null,
     artist_source_id: t.artist_source_id || null, album_source_id: t.album_source_id || null,
   }));
   const t = state.queue[state.index];
   return {
-    queue, index: state.index - start, position: audio.currentTime || 0, paused: audio.paused, volume: vol.level, name: state.name || null,
+    queue, index: state.index - start, position: audio.currentTime || 0, paused: audio.paused,
+    buffering: !audio.paused && audio.readyState < 3, volume: vol.level, name: state.name || null,
     shuffle: state.shuffle, repeat: state.repeat ? "one" : "off", liked: t ? state.liked.has(trackKey(t)) : null,
   };
 }
@@ -5904,8 +5926,11 @@ async function connectSync(wait = 0) {
     data = await api("/connect/sync", {
       method: "POST",
       body: JSON.stringify({ device_id: deviceId, name: deviceName(), kind: desktop ? "desktop" : "web", state: localState(), claim, wait }),
+      // Une requête figée (réseau qui change, veille) bloquerait l'écoute des commandes.
+      signal: AbortSignal.timeout((wait + 15) * 1000),
     });
   } catch (e) {
+    if (claim) state.connect.claim = true; // la demande n'est pas partie : elle repartira
     // Pour la page « État ».
     Object.assign(state.connect, { lastError: e.message || "Serveur injoignable", lastErrorAt: Date.now() });
     return false;
@@ -5984,6 +6009,18 @@ function startConnect() {
   audio.addEventListener("play", () => { if (state.connect.control) setControl(null); });
   audio.addEventListener("pause", report);
   audio.addEventListener("seeked", report);
+  // Le son s'arrête pour charger, puis repart : sinon les autres faisaient défiler le temps dans le vide.
+  audio.addEventListener("waiting", report);
+  audio.addEventListener("playing", report);
+  // Page fermée en pleine lecture : le serveur la retire tout de suite (`keepalive` : la requête part quand même).
+  window.addEventListener("pagehide", () => {
+    if (!account || audio.paused) return;
+    fetch(BASE + "/connect/sync", {
+      method: "POST", keepalive: true,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: deviceId, name: deviceName(), bye: true }),
+    }).catch(() => {});
+  });
   startConnect.now = report;
   setInterval(() => remoteDevice() && updateProgress(), 500);
 }
@@ -6004,27 +6041,42 @@ function remotePlay() {
 
 /** Commande « lecture » d'un autre appareil : même reprise rafraîchie qu'un clic ici. */
 function remotePlayResume() {
+  state.connect.claim = !partyGuest();
   const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
   if (stale && reloadAudio(audio.currentTime, false)) return remotePlay();
   remotePlay();
 }
 
+/** Station ou session suivie : la pause (ou la reprise) demandée à distance doit tenir, sinon le direct relance aussitôt. */
+function holdLive(held) {
+  if (!partyGuest()) return;
+  if (station.state?.track) { station.localPause = held; renderStation(); }
+  else { party.localPause = held; renderParty(); }
+}
+
+/** Un autre appareil envoie sa musique ici : on quitte d'abord le direct suivi, qui reprendrait la main. */
+function leaveLive() {
+  if (station.state?.track) stationLeave();
+  else if (partyGuest()) partyLeave(!!party.state.is_host); // second appareil de l'hôte : la session reste ouverte
+}
+
 function runCommand(c) {
   switch (c.action) {
-    case "play": if (audio.src) remotePlayResume(); break;
-    case "pause": if (!audio.paused) { audio.pause(); if (c.from) toast(`Lecture passée sur ${c.from}`); } break;
-    case "toggle": if (audio.src) (audio.paused ? remotePlayResume() : audio.pause()); break;
-    case "next": next(); break;
-    case "previous": prev(); break;
+    case "play": holdLive(false); if (audio.src) remotePlayResume(); break;
+    case "pause": state.connect.claim = false; holdLive(true); if (!audio.paused) { audio.pause(); if (c.from) toast(`Lecture passée sur ${c.from}`); } break;
+    case "toggle": if (audio.src) { holdLive(!audio.paused); audio.paused ? remotePlayResume() : audio.pause(); } break;
+    // Toujours ici : un PC en pause qui en pilote un autre ne fait pas suivre la commande.
+    case "next": next(false, true); break;
+    case "previous": prev(true); break;
     case "seek": if (c.position != null) audio.currentTime = c.position; break;
     case "volume": if (c.volume != null) setVolume(c.volume); break;
-    case "transfer": playFrom(c.queue, c.index, c.position, c.name); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
+    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
     // Télécommande complète (« Appareils » sur le téléphone).
-    case "shuffle": state.shuffle = !state.shuffle; renderTopbar(); startConnect.now?.(); break;
+    case "shuffle": setShuffle(!state.shuffle); renderTopbar(); startConnect.now?.(); break;
     case "repeat": state.repeat = !state.repeat; renderTopbar(); startConnect.now?.(); break;
     case "like": if (state.queue[state.index]) toggleLike(state.queue[state.index]).then(() => startConnect.now?.()); break;
     case "play_tracks":
-      if (c.queue?.length) { playList(c.queue, c.index || 0, c.name || ""); if (c.from) toast(`Lancé depuis ${c.from}`); }
+      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); if (c.from) toast(`Lancé depuis ${c.from}`); }
       break;
     case "play_index": {
       const i = (state.connect.windowStart || 0) + (c.index ?? -1);
@@ -6056,6 +6108,7 @@ async function sendCommand(target, action, extra = {}) {
   // Réponse immédiate à l'écran, confirmée par le serveur juste après.
   const session = state.connect.session;
   const dev = state.connect.devices.find((d) => d.id === target);
+  if (target === state.connect.control) rememberControl(target);
   if (action === "seek" && session?.device_id === target) {
     session.position = extra.position;
     state.connect.receivedAt = Date.now();
@@ -6095,12 +6148,30 @@ async function listenOn(device) {
     closeDevices();
     return;
   }
+  if (await sendHere(device)) closeDevices();
+}
+
+async function sendHere(device) {
+  if (!audio.paused && state.queue[state.index]?.source === "cd") { toast("Un CD ne se lit que sur ce PC"); return false; }
   await connectSync(); // position à jour avant l'envoi
-  // Refusé (appareil parti, rien à envoyer) : la musique continue ici, le message d'erreur est déjà affiché.
-  if (!(await sendCommand(device.id, "transfer"))) return;
-  audio.pause();
-  toast(`Musique envoyée sur ${device.name}`);
-  closeDevices();
+  // Refusé (appareil parti, rien à envoyer) : le message d'erreur est déjà affiché.
+  if (!(await sendCommand(device.id, "transfer"))) return false;
+  expectHandoff(device, `Musique envoyée sur ${device.name}`);
+  return true;
+}
+
+/** L'autre appareil confirme en jouant ; sans réponse, la musique reste ici et on le dit. */
+function expectHandoff(device, done) {
+  toast(`Envoi sur ${device.name}…`);
+  // Un titre peut mettre plus de dix secondes à démarrer : on regarde toutes les 2 s, 20 s au plus.
+  let tries = 10;
+  const check = async () => {
+    await connectSync();
+    if (state.connect.session?.device_id === device.id) toast(done);
+    else if (--tries) setTimeout(check, 2000);
+    else toast(`${device.name} ne répond pas`);
+  };
+  setTimeout(check, 2000);
 }
 
 function resumeCard() {
@@ -6446,15 +6517,15 @@ function bindDevicesPage() {
       const now = deviceNow(target);
       setControl(null);
       if (state.connect.session?.device_id === target.id) resumeHere();
-      else if (now.track) { playFrom([now.track], 0, now.position, ""); sendCommand(target.id, "pause"); }
+      else if (now.track) {
+        // Sa file entière, pas seulement le titre en cours. La pause lui arrive quand la musique joue ici.
+        const q = await api(`/connect/devices/${encodeURIComponent(target.id)}/queue`).catch(() => null);
+        if (q?.queue?.length) playFrom(q.queue, q.index, now.position, q.name);
+        else playFrom([now.track], 0, now.position, "");
+      }
       return toast(`Musique reprise ici depuis ${target.name}`);
     }
-    if (el("[data-dev-send]") && target) {
-      await connectSync();
-      if (!(await sendCommand(target.id, "transfer"))) return;
-      audio.pause();
-      return toast(`Musique envoyée sur ${target.name}`);
-    }
+    if (el("[data-dev-send]") && target) return sendHere(target);
     const row = el("[data-dev-pick]");
     if (row) pickDevice(row.dataset.devPick);
   };
@@ -6795,9 +6866,8 @@ async function playOnDevice(d, tracks, index = 0, name = "") {
     await api("/connect/command", { method: "POST", body: JSON.stringify({
       device_id: deviceId, target: d.id, action: "play_tracks", queue, index: Math.min(index - first, queue.length - 1), name: name || null,
     }) });
-    if (audio.src && !audio.paused) audio.pause();
     setControl(d.id);
-    toast(`Lecture sur ${d.name}`);
+    expectHandoff(d, `Lecture sur ${d.name}`);
     setTimeout(() => startConnect.now?.(), 700);
   } catch (e) { toast(e.message); }
 }

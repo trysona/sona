@@ -96,7 +96,8 @@ final class PlayerManager: ObservableObject {
             queue: window, index: context.isEmpty ? 0 : index - start,
             position: positionSeconds, paused: !isPlaying, volume: SystemVolume.current, name: contextName,
             shuffle: shuffleEnabled,
-            repeatMode: repeatMode == .one ? "one" : repeatMode == .all ? "all" : "off"
+            repeatMode: repeatMode == .one ? "one" : repeatMode == .all ? "all" : "off",
+            buffering: isLoading
         )
     }
 

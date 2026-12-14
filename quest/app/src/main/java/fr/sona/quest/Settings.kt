@@ -27,7 +27,7 @@ class Settings(context: Context) {
         }
 
     var deviceName: String
-        get() = prefs.getString("device_name", null) ?: defaultName()
+        get() = (prefs.getString("device_name", null) ?: defaultName()).take(60)
         set(value) = prefs.edit().putString("device_name", value.trim().ifEmpty { defaultName() }).apply()
 
     /** Thème de Sona : « sona » (noir), « archive » ou « gta ». */

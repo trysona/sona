@@ -15,7 +15,10 @@ use tokio::sync::watch;
 use crate::device_login::now;
 
 /// Appareil considéré connecté.
-const ONLINE_SECONDS: f64 = 15.0;
+/// L'iPhone au repos ne se signale que toutes les 20 s.
+const ONLINE_SECONDS: f64 = 30.0;
+/// Au-delà, une commande ou un envoi non relevé est abandonné : un appareil qui se réveille ne doit pas se mettre à jouer.
+const PENDING_SECONDS: f64 = 30.0;
 /// Appareil oublié.
 const FORGET_SECONDS: f64 = 24.0 * 3600.0;
 const MAX_QUEUE: usize = 150;
@@ -39,6 +42,10 @@ struct Device {
     queue: Vec<Value>,
     index: usize,
     queue_name: String,
+    /// Titre en chargement : la position n'avance pas encore.
+    buffering: bool,
+    /// Page fermée pendant la lecture : hors ligne tout de suite, jusqu'au prochain signal.
+    gone: bool,
     /// Requêtes d'attente ouvertes : tant qu'il y en a, l'appareil écoute, même sans nouvelle récente.
     waiting: u32,
 }
@@ -54,19 +61,28 @@ struct Session {
     at: f64,
     name: String,
     track: Value,
+    buffering: bool,
+}
+
+/// « Écouter sur… » en attente : la lecture ne change d'appareil qu'une fois la cible en train de jouer ce titre.
+struct Handoff {
+    target: String,
+    track: Value,
+    at: f64,
 }
 
 struct Account {
     devices: HashMap<String, Device>,
-    commands: HashMap<String, Vec<Value>>,
+    commands: HashMap<String, Vec<(f64, Value)>>,
     session: Option<Session>,
+    handoff: Option<Handoff>,
     /// Réveille les appareils qui attendent (voir `sync_wait`).
     wake: watch::Sender<u64>,
 }
 
 impl Default for Account {
     fn default() -> Self {
-        Account { devices: HashMap::new(), commands: HashMap::new(), session: None, wake: watch::channel(0).0 }
+        Account { devices: HashMap::new(), commands: HashMap::new(), session: None, handoff: None, wake: watch::channel(0).0 }
     }
 }
 
@@ -87,6 +103,7 @@ pub struct PlaybackState {
     pub shuffle: Option<Value>,
     pub repeat: Option<Value>,
     pub liked: Option<Value>,
+    pub buffering: bool,
 }
 
 /// « Écouter sur… » alors que rien n'a encore été lancé sur le compte.
@@ -117,8 +134,8 @@ impl Drop for Waiting<'_> {
 #[derive(Default)]
 pub struct Connect {
     accounts: Mutex<HashMap<i64, Account>>,
-    /// PC déjà inscrits dans « Appareils » par ce processus.
-    pub autosaved: Mutex<HashSet<(i64, String)>>,
+    /// PC déjà inscrits dans « Appareils » par ce processus (compte, appareil, nom : un PC renommé est réécrit).
+    pub autosaved: Mutex<HashSet<(i64, String, String)>>,
 }
 
 /// `round(x, n)` de Python : arrondi exact de la valeur binaire.
@@ -127,18 +144,19 @@ fn round_to(x: f64, n: usize) -> f64 {
 }
 
 fn online(d: &Device, t: f64) -> bool {
-    d.waiting > 0 || t - d.last_seen <= ONLINE_SECONDS
+    !d.gone && (d.waiting > 0 || t - d.last_seen <= ONLINE_SECONDS)
 }
 
 fn duration_of(track: Option<&Value>) -> Option<f64> {
     track.and_then(|t| t.get("duration_seconds")).and_then(Value::as_f64).filter(|d| *d != 0.0)
 }
 
-/// Position actuelle de la lecture (elle avance toute seule si elle joue).
-fn session_position(s: &Session, t: f64) -> f64 {
+/// Position actuelle de la lecture : elle avance toute seule tant que l'appareil qui joue donne des nouvelles, puis se fige.
+fn session_position(a: &Account, s: &Session, t: f64) -> f64 {
     let mut position = s.position;
-    if !s.paused {
-        position += t - s.at;
+    if !s.paused && !s.buffering {
+        let until = a.devices.get(&s.device_id).map_or(s.at, |d| if online(d, t) { t } else { d.last_seen });
+        position += (until - s.at).max(0.0);
     }
     match duration_of(Some(&s.track)) {
         Some(d) => position.min(d).max(0.0),
@@ -147,7 +165,8 @@ fn session_position(s: &Session, t: f64) -> f64 {
 }
 
 fn device_position(d: &Device, t: f64) -> f64 {
-    let position = d.position + if d.playing { t - d.at } else { 0.0 };
+    let until = if online(d, t) { t } else { d.last_seen };
+    let position = d.position + if d.playing && !d.buffering { (until - d.at).max(0.0) } else { 0.0 };
     match duration_of(d.track.as_ref()) {
         Some(dur) => position.min(dur).max(0.0),
         None => position.max(0.0),
@@ -161,13 +180,13 @@ fn device_value(d: &Device, t: f64, me: Option<&str>) -> Value {
         "playing": d.playing && on, "track": d.track, "volume": d.volume,
         "position": round_to(device_position(d, t), 2), "online": on,
         "seen_seconds": round_to(t - d.last_seen, 1),
-        "shuffle": d.shuffle, "repeat": d.repeat, "liked": d.liked,
+        "shuffle": d.shuffle, "repeat": d.repeat, "liked": d.liked, "buffering": d.buffering,
     })
 }
 
 /// Ce qui, en changeant, doit réveiller les appareils qui attendent.
 fn signature(a: &Account, t: f64) -> Value {
-    let mut on: Vec<Value> = a.devices.values().filter(|d| online(d, t)).map(|d| json!([d.id, d.playing, d.shuffle, d.repeat, d.liked])).collect();
+    let mut on: Vec<Value> = a.devices.values().filter(|d| online(d, t)).map(|d| json!([d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.volume])).collect();
     on.sort_by_key(Value::to_string);
     match &a.session {
         None => json!([null, on]),
@@ -175,11 +194,27 @@ fn signature(a: &Account, t: f64) -> Value {
     }
 }
 
-fn push(a: &mut Account, device_id: &str, command: Value) {
+fn push(a: &mut Account, device_id: &str, command: Value, t: f64) {
     let queue = a.commands.entry(device_id.to_owned()).or_default();
-    queue.push(command);
+    queue.push((t, command));
     if queue.len() > MAX_COMMANDS {
         queue.drain(..queue.len() - MAX_COMMANDS);
+    }
+}
+
+/// Commandes à remettre à cet appareil, sans celles qui ont trop attendu.
+fn take_commands(a: &mut Account, device_id: &str, t: f64) -> Value {
+    Value::Array(a.commands.remove(device_id).unwrap_or_default().into_iter().filter(|(at, _)| t - at <= PENDING_SECONDS).map(|(_, c)| c).collect())
+}
+
+/// Les autres appareils qui jouent se mettent en pause : un seul lecteur à la fois.
+fn pause_others(a: &mut Account, t: f64, keep: &str, from: &str) {
+    let others: Vec<String> = a.devices.values().filter(|o| o.id != keep && o.playing && online(o, t)).map(|o| o.id.clone()).collect();
+    for id in others {
+        push(a, &id, json!({"action": "pause", "from": from}), t);
+        if let Some(o) = a.devices.get_mut(&id) {
+            o.playing = false;
+        }
     }
 }
 
@@ -194,8 +229,8 @@ fn snapshot_of(a: &Account, device_id: Option<&str>, t: f64) -> Map<String, Valu
     let session = a.session.as_ref().map(|s| {
         json!({
             "device_id": s.device_id, "device_name": s.device_name, "queue": s.queue, "index": s.index, "name": s.name,
-            "track": s.track, "position": round_to(session_position(s, t), 2), "paused": active.is_none(),
-            "age_seconds": round_to(t - s.at, 1),
+            "track": s.track, "position": round_to(session_position(a, s, t), 2), "paused": active.is_none(),
+            "age_seconds": round_to(t - s.at, 1), "buffering": active.is_some() && s.buffering,
         })
     });
     let mut out = Map::new();
@@ -248,9 +283,26 @@ impl Connect {
         }
         self.with_account(user_id, |a, t| {
             let mut out = snapshot_of(a, Some(device_id), t);
-            out.insert("commands".into(), Value::Array(a.commands.remove(device_id).unwrap_or_default()));
+            out.insert("commands".into(), take_commands(a, device_id, t));
             Value::Object(out)
         })
+    }
+
+    /// La page qui jouait se ferme : sa lecture se fige ici, sans attendre qu'elle soit portée disparue.
+    pub fn bye(&self, user_id: i64, device_id: &str) {
+        self.with_account(user_id, |a, t| {
+            let Some(position) = a.devices.get(device_id).map(|d| device_position(d, t)) else { return };
+            let frozen = a.session.as_ref().filter(|s| s.device_id == device_id && !s.paused).map(|s| session_position(a, s, t));
+            if let (Some(p), Some(s)) = (frozen, a.session.as_mut()) {
+                (s.position, s.paused, s.at) = (p, true, t);
+            }
+            if let Some(d) = a.devices.get_mut(device_id) {
+                (d.position, d.at, d.last_seen) = (position, t, t);
+                (d.playing, d.buffering, d.gone) = (false, false, true);
+            }
+            a.commands.remove(device_id);
+            a.notify();
+        });
     }
 
     /// Réveille les appareils du compte qui attendent des nouvelles.
@@ -271,41 +323,39 @@ impl Connect {
     }
 
     /// Commande envoyée à un autre appareil ; relevée à son prochain `sync`. `transfer` : « écoute sur cet
-    /// appareil » — la cible reprend la session et l'appareil qui jouait se met en pause.
+    /// appareil » — la cible reçoit la file ; les autres ne se mettent en pause que lorsqu'elle joue (`sync_in`).
     pub fn command(&self, user_id: i64, from_device: &str, target: &str, action: &str, payload: Map<String, Value>) -> Result<bool, CommandError> {
         if !ACTIONS.contains(&action) {
             return Err(CommandError::Unknown);
         }
         self.with_account(user_id, |a, t| {
-            let Some(device) = a.devices.get(target).filter(|d| online(d, t)).cloned() else { return Ok(false) };
+            if !a.devices.get(target).is_some_and(|d| online(d, t)) {
+                return Ok(false);
+            }
             let sender = a.devices.get(from_device).map(|d| d.name.clone()).unwrap_or_default();
             let mut body = Map::new();
             body.insert("action".into(), json!(action));
             body.insert("from".into(), json!(sender));
             body.extend(payload);
+            if action == "pause" {
+                body.remove("from"); // simple pause à distance : « Lecture passée sur… » n'est que pour une reprise
+            }
             if action == "transfer" {
                 let Some(session) = a.session.clone() else { return Err(CommandError::NothingToPlay) };
-                let position = round_to(session_position(&session, t), 2);
+                let position = round_to(session_position(a, &session, t), 2);
                 for (k, v) in [("queue", json!(session.queue)), ("index", json!(session.index)), ("name", json!(session.name)), ("position", json!(position))] {
                     body.insert(k.into(), v);
                 }
-                let others: Vec<String> = a.devices.values().filter(|o| o.id != target && o.playing && online(o, t)).map(|o| o.id.clone()).collect();
-                for id in others {
-                    push(a, &id, json!({"action": "pause", "from": device.name}));
-                    if let Some(o) = a.devices.get_mut(&id) {
-                        o.playing = false;
-                    }
-                }
-                // La lecture passe tout de suite sur la cible ; elle confirme en jouant.
-                a.session = Some(Session { device_id: target.to_owned(), device_name: device.name.clone(), position, paused: false, at: t, ..session.clone() });
-                if let Some(d) = a.devices.get_mut(target) {
-                    d.playing = true;
-                    d.track = Some(session.track);
-                    d.position = position;
-                    d.at = t;
+                a.handoff = Some(Handoff { target: target.to_owned(), track: session.track["source_id"].clone(), at: t });
+            }
+            // Une liste lancée à distance se confirme pareil : les autres s'arrêtent quand la cible joue.
+            if action == "play_tracks" {
+                let index = body.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                if let Some(track) = body.get("queue").and_then(|q| q.get(index)).map(|t| t["source_id"].clone()) {
+                    a.handoff = Some(Handoff { target: target.to_owned(), track, at: t });
                 }
             }
-            push(a, target, Value::Object(body));
+            push(a, target, Value::Object(body), t);
             a.notify();
             Ok(true)
         })
@@ -315,13 +365,14 @@ impl Connect {
 fn sync_in(a: &mut Account, t: f64, device_id: &str, name: &str, kind: &str, state: Option<PlaybackState>, claim: bool) -> Value {
     let before = signature(a, t);
     let mut device = a.devices.get(device_id).cloned().unwrap_or_else(|| Device { id: device_id.to_owned(), name: name.to_owned(), kind: kind.to_owned(), ..Default::default() });
-    (device.name, device.kind, device.last_seen) = (name.to_owned(), kind.to_owned(), t);
+    (device.name, device.kind, device.last_seen, device.gone) = (name.to_owned(), kind.to_owned(), t, false);
     let mut moved = false;
     match state.filter(|s| !s.queue.is_empty()) {
         Some(s) => {
             let queue: Vec<Value> = s.queue.into_iter().take(MAX_QUEUE).collect();
             let index = s.index.max(0).min(queue.len() as i64 - 1) as usize;
-            device.playing = !s.paused;
+            let buffering = !s.paused && s.buffering;
+            (device.playing, device.buffering) = (!s.paused, buffering);
             device.track = Some(queue[index].clone());
             device.volume = s.volume;
             (device.position, device.at) = (s.position, t);
@@ -329,24 +380,33 @@ fn sync_in(a: &mut Account, t: f64, device_id: &str, name: &str, kind: &str, sta
             device.queue = queue.clone();
             device.index = index;
             device.queue_name = s.name.clone().unwrap_or_default();
-            // La session suit l'appareil qui joue. Un appareil en pause ne la prend jamais à un autre.
-            moved = a.session.as_ref().is_some_and(|c| c.device_id == device_id && (session_position(c, t) - s.position).abs() > 3.0);
-            if !s.paused || a.session.as_ref().is_none_or(|c| c.device_id == device_id) {
-                a.session = Some(Session { device_id: device_id.to_owned(), device_name: name.to_owned(), queue: queue.clone(), index, position: s.position, paused: s.paused, at: t, name: s.name.unwrap_or_default(), track: queue[index].clone() });
+            // Un envoi n'est confirmé que quand le son sort : la source ne se tait pas pendant le chargement.
+            let confirmed = !s.paused && !buffering && a.handoff.as_ref().is_some_and(|h| h.target == device_id && t - h.at <= PENDING_SECONDS && h.track == queue[index]["source_id"]);
+            let claim = !s.paused && (claim || confirmed);
+            if claim {
+                a.handoff = None;
+            }
+            // Un CD n'existe que sur cet appareil : il se pilote à distance, mais ne se reprend pas ailleurs.
+            let cd = queue[index]["source"] == "cd";
+            moved = a.session.as_ref().is_some_and(|c| c.device_id == device_id && (session_position(a, c, t) - s.position).abs() > 1.5);
+            // La session suit l'appareil qui joue. Elle ne passe d'un appareil à l'autre que sur une lecture réclamée, ou si
+            // le précédent ne joue plus : sinon deux appareils qui jouent se la reprennent sans fin.
+            let mine = a.session.as_ref().is_none_or(|c| c.device_id == device_id);
+            if cd {
+                let frozen = a.session.as_ref().filter(|c| c.device_id == device_id && !c.paused).map(|c| session_position(a, c, t));
+                if let (Some(position), Some(c)) = (frozen, a.session.as_mut()) {
+                    (c.position, c.paused, c.at) = (position, true, t);
+                }
+            } else if mine || (!s.paused && (claim || !session_playing(a, t))) {
+                a.session = Some(Session { device_id: device_id.to_owned(), device_name: name.to_owned(), queue: queue.clone(), index, position: s.position, paused: s.paused, at: t, name: s.name.unwrap_or_default(), track: queue[index].clone(), buffering });
             }
             a.devices.insert(device_id.to_owned(), device);
-            if claim && !s.paused {
-                let others: Vec<String> = a.devices.values().filter(|o| o.id != device_id && o.playing && online(o, t)).map(|o| o.id.clone()).collect();
-                for id in others {
-                    push(a, &id, json!({"action": "pause", "from": name}));
-                    if let Some(o) = a.devices.get_mut(&id) {
-                        o.playing = false;
-                    }
-                }
+            if claim {
+                pause_others(a, t, device_id, name);
             }
         }
         None => {
-            device.playing = false;
+            (device.playing, device.buffering) = (false, false);
             device.track = None;
             device.queue = Vec::new();
             device.index = 0;
@@ -356,9 +416,9 @@ fn sync_in(a: &mut Account, t: f64, device_id: &str, name: &str, kind: &str, sta
     if signature(a, t) != before || moved {
         a.notify();
     }
-    let commands = a.commands.remove(device_id).unwrap_or_default();
+    let commands = take_commands(a, device_id, t);
     let mut out = snapshot_of(a, Some(device_id), t);
-    out.insert("commands".into(), Value::Array(commands));
+    out.insert("commands".into(), commands);
     Value::Object(out)
 }
 
@@ -371,7 +431,24 @@ mod tests {
     }
 
     fn state(ids: &[&str], paused: bool) -> PlaybackState {
-        PlaybackState { queue: ids.iter().map(|i| track(i)).collect(), index: 0, position: 10.0, paused, volume: None, name: None, shuffle: None, repeat: None, liked: None }
+        PlaybackState { queue: ids.iter().map(|i| track(i)).collect(), index: 0, position: 10.0, paused, volume: None, name: None, shuffle: None, repeat: None, liked: None, buffering: false }
+    }
+
+    #[test]
+    fn chargement_fermeture_et_pause_a_distance() {
+        let c = Connect::default();
+        let loading = PlaybackState { buffering: true, ..state(&["a"], false) };
+        let r = c.sync(1, "web-001", "Web", "web", Some(loading), false);
+        assert_eq!(r["session"]["buffering"], true);
+        c.sync(1, "phone-1", "iPhone", "iphone", None, false);
+        assert_eq!(c.command(1, "phone-1", "web-001", "pause", Map::new()), Ok(true));
+        let web = c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), false);
+        assert!(web["commands"][0].get("from").is_none());
+        c.bye(1, "web-001");
+        let phone = c.sync(1, "phone-1", "iPhone", "iphone", None, false);
+        assert!(phone["devices"].as_array().unwrap().iter().all(|d| d["id"] != "web-001"));
+        assert_eq!(phone["session"]["paused"], true);
+        assert_eq!(phone["active_device_id"], Value::Null);
     }
 
     #[test]
@@ -380,13 +457,61 @@ mod tests {
         c.sync(1, "phone-1", "iPhone", "iphone", Some(state(&["a", "b"], false)), false);
         let r = c.sync(1, "web-001", "Web", "web", None, false);
         assert_eq!(r["active_device_id"], "phone-1");
-        // « Écoute ici » sur le web : le téléphone reçoit une pause, la session passe au web.
+        // « Écoute ici » sur le web : rien ne change tant que le web ne joue pas.
         assert_eq!(c.command(1, "web-001", "web-001", "transfer", Map::new()), Ok(true));
-        let phone = c.sync(1, "phone-1", "iPhone", "iphone", None, false);
-        assert_eq!(phone["commands"][0]["action"], "pause");
+        let phone = c.sync(1, "phone-1", "iPhone", "iphone", Some(state(&["a", "b"], false)), false);
+        assert!(phone["commands"].as_array().unwrap().is_empty());
         assert_eq!(c.sync(1, "web-001", "Web", "web", None, false)["commands"][0]["action"], "transfer");
+        // Il joue : la session passe à lui et le téléphone reçoit une pause.
+        assert_eq!(c.sync(1, "web-001", "Web", "web", Some(state(&["a", "b"], false)), false)["session"]["device_id"], "web-001");
+        assert_eq!(c.sync(1, "phone-1", "iPhone", "iphone", None, false)["commands"][0]["action"], "pause");
         assert_eq!(c.command(1, "x", "inconnu", "play", Map::new()), Ok(false));
         assert_eq!(c.command(1, "x", "web-001", "danse", Map::new()), Err(CommandError::Unknown));
+    }
+
+    #[test]
+    fn deux_appareils_qui_jouent_ne_se_disputent_pas_la_session() {
+        let c = Connect::default();
+        c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), true);
+        for _ in 0..3 {
+            let r = c.sync(1, "quest-1", "Quest", "quest", Some(state(&["b"], false)), false);
+            assert_eq!(r["session"]["device_id"], "web-001");
+            assert_eq!(c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), false)["session"]["device_id"], "web-001");
+        }
+        // Une lecture réclamée prend la main.
+        assert_eq!(c.sync(1, "quest-1", "Quest", "quest", Some(state(&["b"], false)), true)["session"]["device_id"], "quest-1");
+    }
+
+    #[test]
+    fn position_figee_quand_l_appareil_disparait() {
+        let c = Connect::default();
+        c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), false);
+        c.with_account(1, |a, t| {
+            let s = a.session.clone().unwrap();
+            assert!((session_position(a, &s, t + 20.0) - 30.0).abs() < 1.0);
+            assert!((session_position(a, &s, t + 3600.0) - 10.0).abs() < 1.0);
+        });
+    }
+
+    #[test]
+    fn un_cd_ne_devient_pas_la_session() {
+        let c = Connect::default();
+        c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), false);
+        let mut cd = state(&["x"], false);
+        cd.queue[0]["source"] = json!("cd");
+        let r = c.sync(1, "web-001", "Web", "web", Some(cd), true);
+        assert_eq!((r["session"]["track"]["source_id"].clone(), r["session"]["paused"].clone()), (json!("a"), json!(true)));
+        assert_eq!(r["devices"][0]["track"]["source"], "cd");
+    }
+
+    #[test]
+    fn une_commande_trop_ancienne_est_abandonnee() {
+        let c = Connect::default();
+        c.sync(1, "web-001", "Web", "web", None, false);
+        c.with_account(1, |a, t| {
+            push(a, "web-001", json!({"action": "play"}), t - PENDING_SECONDS - 1.0);
+            assert_eq!(take_commands(a, "web-001", t), json!([]));
+        });
     }
 
     #[test]
