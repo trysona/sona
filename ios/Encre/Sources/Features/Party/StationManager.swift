@@ -47,7 +47,8 @@ final class StationManager: ObservableObject {
         loop?.cancel()
         loop = nil
         state = nil
-        player.followsParty = false
+        // Passage station → session de groupe : la session a déjà pris `followsParty`, on ne le lui retire pas.
+        if !PartyManager.shared.isInParty { player.followsParty = false }
         player.onStation = false
         player.liveHeld = false
         if stop && playing { player.pause() }

@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var releases: [Release] = []
     @State private var soon: [Album] = []
     @State private var exclusives: [Track] = []
+    @State private var clips: [ClipItem] = []
+    @State private var clipLaunch: ClipLaunch?
 
     var body: some View {
         ScrollView {
@@ -43,6 +45,19 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 TrackTile(track: track) { player.play(track, context: exclusives, name: "Exclus") }
                                 ExclusiveTag(track: track).padding(.leading, 1)
+                            }
+                        }
+                    }
+                    .reveal(1)
+                }
+
+                if !clips.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeader(title: "Clips", actionLabel: "Tout voir") { path.append(Route.clips) }
+                            .padding(.horizontal, 20)
+                        Carousel(items: clips) { item in
+                            ClipTile(item: item) {
+                                clipLaunch = ClipLaunch(tracks: clips.map(\.track), index: clips.firstIndex(of: item) ?? 0)
                             }
                         }
                     }
@@ -164,6 +179,9 @@ struct HomeView: View {
         }
         .task { await viewModel.load() }
         .task { await loadExtras() }
+        .fullScreenCover(item: $clipLaunch) { launch in
+            ClipPlayerView(tracks: launch.tracks, index: launch.index)
+        }
         .refreshable {
             await viewModel.load()
             await loadExtras()
@@ -174,9 +192,19 @@ struct HomeView: View {
         async let fresh = try? APIClient.shared.releases()
         async let ahead = try? APIClient.shared.upcomingReleases()
         async let special = try? APIClient.shared.exclusives()
+        async let clipsHome = try? APIClient.shared.clipsHome()
         releases = await fresh ?? releases
         soon = await ahead ?? soon
         exclusives = await special ?? exclusives
+        // Tes titres en clip d'abord, puis les nouvelles sorties, puis ce qui tourne sur Sona.
+        if let home = await clipsHome {
+            for id in ["yours", "new", "trending"] {
+                if let section = home.sections.first(where: { $0.id == id }), !section.items.isEmpty {
+                    clips = Array(section.items.prefix(12))
+                    break
+                }
+            }
+        }
     }
 
     /// L'en-tête v3 de l'accueil (comme `accueilV3` sur Windows) : salut, grand titre selon l'heure, et les trois actions.
