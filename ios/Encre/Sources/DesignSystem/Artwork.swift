@@ -1,5 +1,6 @@
 import CoreImage
 import SwiftUI
+import ImageIO
 import UIKit
 
 /// Pochette (morceau, album, artiste, radio) : l'image distante en fondu
@@ -18,12 +19,9 @@ struct Artwork: View {
         GeometryReader { proxy in
             ZStack {
                 placeholder(size: proxy.size)
-                if let url, let imageURL = URL(string: url) {
-                    AsyncImage(url: imageURL, transaction: Transaction(animation: .easeOut(duration: 0.35))) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable().scaledToFill().grayscale(archive.on ? 1 : 0).transition(.opacity)
-                        }
-                    }
+                if let url {
+                    CachedImage(url: url, side: max(proxy.size.width, proxy.size.height))
+                        .grayscale(archive.on ? 1 : 0)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -340,5 +338,84 @@ struct LivingImage: ViewModifier {
 extension View {
     func livingImage(running: Bool = true, energy: ((Double) -> Double)? = nil) -> some View {
         modifier(LivingImage(running: running, energy: energy))
+    }
+}
+
+
+/// Une image distante gardée en mémoire une fois décodée : revenir sur un écran, ou défiler dans une liste,
+/// n'attend plus le réseau ni le décodage. Les téléchargements identiques sont partagés, l'image est réduite
+/// à la taille affichée (hors du fil principal) et le cache disque du système sert d'abord.
+private struct CachedImage: View {
+    let url: String
+    let side: CGFloat
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: image != nil)
+        .task(id: url) {
+            let pixels = ImageStore.bucket(side)
+            if let known = ImageStore.cached(url, pixels) { image = known; return }
+            image = nil
+            image = await ImageStore.load(url, pixels)
+        }
+    }
+}
+
+@MainActor
+private enum ImageStore {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 600
+        cache.totalCostLimit = 120 * 1024 * 1024
+        return cache
+    }()
+    private static var inflight: [String: Task<UIImage?, Never>] = [:]
+
+    /// Tailles regroupées : une même pochette affichée à 64 puis à 90 pt n'est décodée qu'une fois.
+    static func bucket(_ side: CGFloat) -> Int {
+        let wanted = max(1, side) * 3
+        return [160, 320, 640, 1024, 1600].first { Double($0) >= wanted } ?? 1600
+    }
+
+    private static func key(_ url: String, _ pixels: Int) -> NSString { "\(pixels)|\(url)" as NSString }
+
+    static func cached(_ url: String, _ pixels: Int) -> UIImage? { cache.object(forKey: key(url, pixels)) }
+
+    static func load(_ url: String, _ pixels: Int) async -> UIImage? {
+        let id = key(url, pixels) as String
+        if let known = cache.object(forKey: id as NSString) { return known }
+        if let running = inflight[id] { return await running.value }
+        let task = Task<UIImage?, Never> {
+            guard let link = URL(string: url) else { return nil }
+            var request = URLRequest(url: link, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+            request.setValue("image/*", forHTTPHeaderField: "Accept")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
+            return await Task.detached(priority: .userInitiated) { downsample(data, pixels) }.value
+        }
+        inflight[id] = task
+        let result = await task.value
+        inflight[id] = nil
+        if let result {
+            cache.setObject(result, forKey: id as NSString, cost: Int(result.size.width * result.size.height * 4 * result.scale * result.scale))
+        }
+        return result
+    }
+
+    private nonisolated static func downsample(_ data: Data, _ pixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 }
