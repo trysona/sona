@@ -67,6 +67,32 @@ jobs:
       - name: Générer le projet Xcode
         run: xcodegen generate
 
+      - name: Numéroter la version
+        # Le numéro est celui du fichier ios/VERSION (« 3.1 », « 3.2 »… : tu le changes à la main pour une nouvelle
+        # version). S'il y a déjà une sortie à ce numéro, la suivante devient « 3.1.1 », « 3.1.2 »… Le numéro de
+        # build (CURRENT_PROJECT_VERSION) reste celui de la CI : il ne s'affiche pas, mais décide des mises à jour.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          BASE=$(tr -d '[:space:]' < ios/VERSION)
+          VERSION="$BASE"
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
+            VERSION=$(gh release list --repo "$REPO" --limit 100 --json name --jq '.[].name' | BASE="$BASE" python3 -c "
+          import os, re, sys
+          base = os.environ['BASE']
+          found = []
+          for line in sys.stdin:
+              m = re.fullmatch(r'Sona ' + re.escape(base) + r'(?:\.(\d+))?', line.strip())
+              if m:
+                  found.append(int(m.group(1) or 0))
+          print(base if not found else f'{base}.{max(found) + 1}')
+          ")
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Version : $VERSION"
+
       - name: Compiler pour appareil, sans signature
         # Pas de compte développeur Apple ici : on désactive entièrement la
         # signature (`CODE_SIGNING_ALLOWED=NO`, `CODE_SIGN_IDENTITY=""`) et on
@@ -88,7 +114,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
-            MARKETING_VERSION="3.0.${{ github.run_number }}" \
+            MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
 
       - name: Empaqueter en .ipa
@@ -144,7 +170,7 @@ jobs:
                   "iconURL": f"https://raw.githubusercontent.com/{repo}/master/ios/Encre/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
                   "tintColor": "8B5CF6",
                   "versions": [{
-                      "version": f"3.0.{run}",
+                      "version": os.environ["VERSION"],
                       "buildVersion": run,
                       "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                       "localizedDescription": notes,
@@ -158,7 +184,7 @@ jobs:
           }
           json.dump(source, open("source.json", "w"), ensure_ascii=False, indent=2)
           PY
-          gh release create "$TAG" Sona.ipa source.json --repo "$REPO" --title "Sona 3.0.$RUN" --notes "$(printf '%s' "$MESSAGE" | head -n 1)" --latest
+          gh release create "$TAG" Sona.ipa source.json --repo "$REPO" --title "Sona $VERSION" --notes "$(printf '%s' "$MESSAGE" | head -n 1)" --latest
           # Garde les 5 dernières versions.
           gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' | grep '^build-' | sort -t- -k2 -n -r | tail -n +6 | while read -r old; do
             gh release delete "$old" --repo "$REPO" --yes --cleanup-tag || true
