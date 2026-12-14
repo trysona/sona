@@ -44,12 +44,16 @@ def test_remote_commands_and_transfer(client):
         "device_id": "web-abcdef", "target": "iphone-123", "action": "pause"}).status_code == 204
     got = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [TRACK], "position": 13, "paused": False})
     assert [c["action"] for c in got["commands"]] == ["pause"] and got["commands"][0]["from"] == "Chrome"
-    # « Écouter ici » sur le PC : le PC reçoit la file et la position, l'iPhone une pause.
+    # « Écouter ici » sur le PC : le PC reçoit la file et la position ; l'iPhone continue tant que le PC ne joue pas.
     assert client.post("/connect/command", headers=me, json={
         "device_id": "web-abcdef", "target": "web-abcdef", "action": "transfer"}).status_code == 204
     web = sync(client, me, "web-abcdef", "Chrome")
     transfer = web["commands"][0]
     assert transfer["action"] == "transfer" and transfer["queue"][0]["title"] == "Titre" and transfer["position"] >= 13
+    iphone = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [TRACK], "position": 13, "paused": False})
+    assert iphone["commands"] == [] and iphone["session"]["device_id"] == "iphone-123"
+    played = sync(client, me, "web-abcdef", "Chrome", state={"queue": transfer["queue"], "position": 13, "paused": False})
+    assert played["session"]["device_id"] == "web-abcdef"
     iphone = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [TRACK], "position": 14, "paused": True})
     assert [c["action"] for c in iphone["commands"]] == ["pause"]
     assert client.post("/connect/command", headers=me, json={
@@ -132,7 +136,7 @@ def test_waiting_device_is_woken_by_a_command():
 
 
 def test_waiting_device_stays_reachable_for_the_whole_wait(monkeypatch):
-    """Les apps attendent 25 s, plus que les 15 s de « connecté » : l'appareil ne doit pas disparaître entre-temps."""
+    """Les apps attendent 25 s, presque le délai de « connecté » : l'appareil ne doit pas disparaître entre-temps."""
     import asyncio
 
     now = [1000.0]
@@ -145,7 +149,7 @@ def test_waiting_device_stays_reachable_for_the_whole_wait(monkeypatch):
         now[0] += 20
         assert connect.command(1, "iphone-123", "web-abcdef", "pause")
         await waiting
-        now[0] += 20  # plus aucune nouvelle : cette fois il est bien parti
+        now[0] += 40  # plus aucune nouvelle : cette fois il est bien parti
         assert not connect.command(1, "iphone-123", "web-abcdef", "pause")
 
     asyncio.run(scenario())
@@ -278,3 +282,31 @@ def test_play_tracks_on_another_device(client):
     assert [t["title"] for t in got["queue"]] == ["Titre", "Suivant"]
     empty = {"device_id": "iphone-123", "target": "desktop-pc1234", "action": "play_tracks"}
     assert client.post("/connect/command", headers=me, json=empty).status_code == 422
+
+
+def test_two_players_do_not_steal_the_session_from_each_other(client):
+    me = login(client, "alice")
+    sync(client, me, "web-abcdef", "Chrome", state={"queue": [TRACK], "paused": False}, claim=True)
+    for _ in range(3):
+        seen = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [NEXT], "paused": False})
+        assert seen["session"]["device_id"] == "web-abcdef"
+    taken = sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [NEXT], "paused": False}, claim=True)
+    assert taken["session"]["device_id"] == "iphone-123"
+
+
+def test_position_freezes_when_the_player_vanishes(client, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(connect, "_now", lambda: clock[0])
+    me = login(client, "alice")
+    sync(client, me, "web-abcdef", "Chrome", state={"queue": [TRACK], "position": 30, "paused": False})
+    clock[0] += 3600
+    seen = sync(client, me, "iphone-123", "iPhone", "iphone")
+    assert seen["session"]["position"] == 30 and seen["session"]["paused"]
+
+
+def test_a_cd_is_driven_remotely_but_never_becomes_the_session(client):
+    me = login(client, "alice")
+    sync(client, me, "web-abcdef", "Chrome", state={"queue": [TRACK], "paused": False})
+    seen = sync(client, me, "web-abcdef", "Chrome", state={"queue": [NEXT | {"source": "cd"}], "paused": False}, claim=True)
+    assert seen["session"]["track"]["title"] == TRACK["title"] and seen["session"]["paused"]
+    assert seen["devices"][0]["track"]["source"] == "cd"

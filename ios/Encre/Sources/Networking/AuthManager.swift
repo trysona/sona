@@ -211,6 +211,7 @@ final class AuthManager: ObservableObject {
     }
 
     func signOut() async {
+        ConnectManager.shared.reset()
         PlayerManager.shared.forgetAccount()
         HomeViewModel.forget()
         LibraryMatches.forget()

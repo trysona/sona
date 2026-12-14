@@ -35,7 +35,10 @@ pub async fn connect_save(db: &SqlitePool, user_id: i64, device_id: &str, name: 
 /// Enregistre un appareil s'il ne l'est pas déjà — jamais un appareil oublié.
 pub async fn connect_autosave(db: &SqlitePool, user_id: i64, device_id: &str, name: &str, kind: &str) -> Result<()> {
     sqlx::query(
-        "INSERT INTO connect_saved (user_id, device_id, name, kind, saved_at) VALUES (?, ?, ?, ?, ?)
+        // 20 au plus, comme à la main : les réinstallations n'empilent pas les appareils sans fin.
+        "INSERT INTO connect_saved (user_id, device_id, name, kind, saved_at) SELECT ?1, ?2, ?3, ?4, ?5
+         WHERE (SELECT COUNT(*) FROM connect_saved WHERE user_id=?1 AND hidden=0) < 20
+            OR EXISTS (SELECT 1 FROM connect_saved WHERE user_id=?1 AND device_id=?2)
          ON CONFLICT (user_id, device_id) DO UPDATE SET name=excluded.name",
     )
     .bind(user_id)

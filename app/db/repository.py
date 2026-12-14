@@ -1183,7 +1183,9 @@ class Repository:
     async def connect_autosave(self, user_id: int, device_id: str, name: str, kind: str) -> None:
         """Enregistre un appareil s'il ne l'est pas déjà — jamais un appareil oublié."""
         await self._db.conn.execute(
-            """INSERT INTO connect_saved (user_id, device_id, name, kind, saved_at) VALUES (?, ?, ?, ?, ?)
+            """INSERT INTO connect_saved (user_id, device_id, name, kind, saved_at) SELECT ?1, ?2, ?3, ?4, ?5
+               WHERE (SELECT COUNT(*) FROM connect_saved WHERE user_id=?1 AND hidden=0) < 20
+                  OR EXISTS (SELECT 1 FROM connect_saved WHERE user_id=?1 AND device_id=?2)
                ON CONFLICT (user_id, device_id) DO UPDATE SET name=excluded.name""",
             (user_id, device_id, name, kind, _now()),
         )

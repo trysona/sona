@@ -70,9 +70,10 @@ async def sync(payload: SyncIn, request: Request, deps: ApiDeps = Depends(requir
     # Sona pour Windows et le casque Quest s'inscrivent tout seuls dans « Appareils »
     # (sauf s'ils y ont été oubliés) : rien à ajouter à la main pour les piloter du
     # téléphone. Une seule écriture en base par appareil, pas une à chaque relevé.
-    if payload.kind in ("desktop", "quest") and (deps.user_id, payload.device_id) not in connect.autosaved:
+    autosave = (deps.user_id, payload.device_id, payload.name)
+    if payload.kind in ("desktop", "quest") and autosave not in connect.autosaved:
         await deps.repo.connect_autosave(deps.user_id, payload.device_id, payload.name, payload.kind)
-        connect.autosaved.add((deps.user_id, payload.device_id))
+        connect.autosaved.add(autosave)
     state = None
     if payload.state is not None:
         state = payload.state.model_dump()

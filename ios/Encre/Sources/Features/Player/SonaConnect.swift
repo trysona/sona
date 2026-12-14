@@ -104,10 +104,9 @@ final class ConnectManager: ObservableObject {
     /// l'iPhone — celui choisi dans « Appareils », ou celui qui joue ailleurs.
     func intentTarget() async -> ConnectDevice? {
         guard !PlayerManager.shared.isPlaying else { return nil }
-        if devices.isEmpty { await sync() }
-        if let chosen = chosenDevice { return chosen }
-        guard let target = remoteTarget, target.playing else { return nil }
-        return target
+        await sync()  // au réveil de l'app, ce qu'on sait peut dater
+        // Même en pause : sinon « reprendre » ne relançait jamais le PC (et l'iPhone se mettait à jouer).
+        return remoteTarget
     }
 
     /// Envoie une commande de Siri / Raccourcis à `intentTarget()`. Vrai si
@@ -151,6 +150,8 @@ final class ConnectManager: ObservableObject {
         PlayerManager.shared.$isPlaying
             .removeDuplicates()
             .dropFirst()
+            // `@Published` prévient avant d'écrire : on attend la nouvelle valeur.
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] playing in
                 guard let self else { return }
                 // Lecture lancée ici à la main : on ne pilote plus un autre appareil.
@@ -215,7 +216,10 @@ final class ConnectManager: ObservableObject {
         if claim { claimPending = false }
         guard let response = try? await APIClient.shared.connectSync(
             deviceId: deviceId, name: UIDevice.current.name, state: player.connectPlayback, claim: claim, wait: wait
-        ) else { return false }
+        ) else {
+            if claim { claimPending = true }  // la demande n'est pas partie : elle repartira
+            return false
+        }
         receivedAt = Date()
         var freshDevices = response.devices
         var fresh = response.session
@@ -250,14 +254,20 @@ final class ConnectManager: ObservableObject {
         switch command.action {
         case "play":
             remoteStartUntil = Date().addingTimeInterval(3)
+            claimPending = !player.followsParty
+            player.liveHeld = false
             player.resume()
         case "pause":
+            claimPending = false
+            // Station ou session suivie : sans ça, le direct relançait la lecture aussitôt.
+            if player.followsParty { player.liveHeld = true }
             if player.isPlaying {
                 player.pause()
                 if let from = command.from { show("Lecture passée sur \(from)") }
             }
         case "toggle":
             remoteStartUntil = Date().addingTimeInterval(3)
+            claimPending = !player.isPlaying && !player.followsParty
             player.togglePlayPause()
         case "next":
             player.next()
@@ -274,6 +284,7 @@ final class ConnectManager: ObservableObject {
         case "play_tracks":
             if let queue = command.queue, !queue.isEmpty {
                 remoteStartUntil = Date().addingTimeInterval(3)
+                leaveLive()
                 player.playTransferred(queue: queue, index: min(command.index ?? 0, queue.count - 1), position: 0, name: command.name)
                 if let from = command.from { show("Lancé depuis \(from)") }
             }
@@ -285,6 +296,7 @@ final class ConnectManager: ObservableObject {
         case "transfer":
             guard let queue = command.queue, !queue.isEmpty else { return }
             remoteStartUntil = Date().addingTimeInterval(3)
+            leaveLive()
             player.playTransferred(
                 queue: queue, index: min(command.index ?? 0, queue.count - 1),
                 position: command.position ?? 0, name: command.name
@@ -293,6 +305,20 @@ final class ConnectManager: ObservableObject {
         default:
             break
         }
+    }
+
+    /// Un autre appareil envoie sa musique ici : on quitte d'abord le direct suivi, qui reprendrait la main.
+    private func leaveLive() {
+        let player = PlayerManager.shared
+        guard player.followsParty else { return }
+        if StationManager.shared.state?.track != nil {
+            Task { await StationManager.shared.leave(stop: false) }
+        } else {
+            Task { await PartyManager.shared.leave() }  // jamais l'hôte : lui ne « suit » personne
+        }
+        player.followsParty = false
+        player.onStation = false
+        player.liveHeld = false
     }
 
     private func show(_ message: String) {
@@ -327,25 +353,34 @@ final class ConnectManager: ObservableObject {
 
     /// Lance des titres sur un autre appareil (recherche, album…) et le pilote.
     func play(_ tracks: [Track], index: Int = 0, name: String? = nil, on device: ConnectDevice) async {
-        let queue = Array(tracks.prefix(150))
+        // 150 titres au plus, autour du titre choisi (au-delà du 150e, un autre se lançait).
+        let first = max(0, min(index - 20, tracks.count - 150))
+        let queue = Array(tracks.dropFirst(first).prefix(150))
         guard !queue.isEmpty else { return }
         do {
             try await APIClient.shared.connectCommand(
-                from: deviceId, to: device.id, action: "play_tracks", index: min(index, queue.count - 1),
+                from: deviceId, to: device.id, action: "play_tracks", index: min(max(0, index - first), queue.count - 1),
                 queue: queue, name: name
             )
         } catch {
             show("\(device.name) ne répond pas")
             return
         }
-        if PlayerManager.shared.isPlaying {
-            remoteStartUntil = Date().addingTimeInterval(1)
-            PlayerManager.shared.pause()
-        }
+        // Ce qui joue ici s'arrête quand l'autre joue vraiment (le serveur envoie alors la pause).
         setControl(device.id)
         engaged = true
         show("Lecture sur \(device.name)")
         syncSoon()
+        confirmHandoff(to: device)
+    }
+
+    /// L'autre appareil confirme en jouant ; sans réponse, la musique reste ici et on le dit.
+    private func confirmHandoff(to device: ConnectDevice) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            await self?.sync()
+            if let self, self.session?.deviceId != device.id { self.show("\(device.name) ne répond pas") }
+        }
     }
 
     /// « Écouter sur cet iPhone » depuis la télécommande d'un appareil.
@@ -357,8 +392,14 @@ final class ConnectManager: ObservableObject {
         }
         let playing = self.now(on: device)
         guard let track = playing.track else { return }
-        PlayerManager.shared.playTransferred(queue: [track], index: 0, position: playing.position, name: nil)
-        Task { try? await APIClient.shared.connectCommand(from: deviceId, to: device.id, action: "pause") }
+        // Sa file entière, pas seulement le titre en cours. La pause lui arrive quand la musique joue ici.
+        Task {
+            if let queue = try? await APIClient.shared.connectQueue(deviceId: device.id), !queue.queue.isEmpty {
+                PlayerManager.shared.playTransferred(queue: queue.queue, index: queue.index, position: playing.position, name: queue.name)
+            } else {
+                PlayerManager.shared.playTransferred(queue: [track], index: 0, position: playing.position, name: nil)
+            }
+        }
     }
 
     // MARK: Appareils enregistrés
@@ -392,36 +433,39 @@ final class ConnectManager: ObservableObject {
     }
 
     /// « Écouter sur… » : la musique continue sur cet appareil, à la même seconde.
-    func listen(on device: ConnectDevice) async {
+    /// Faux si la demande n'est pas partie.
+    @discardableResult
+    func listen(on device: ConnectDevice) async -> Bool {
         if device.isMe {
             setControl(nil)
             resumeHere()
-            return
+            return true
         }
         await sync()  // position à jour avant l'envoi
-        // La télécommande s'affiche tout de suite, sans attendre que l'autre
-        // appareil ait repris : le serveur confirme juste après.
-        if let playback = PlayerManager.shared.connectPlayback, playback.queue.indices.contains(playback.index) {
-            session = ConnectSession(
-                deviceId: device.id, deviceName: device.name, queue: playback.queue, index: playback.index,
-                name: playback.name, track: playback.queue[playback.index], position: playback.position,
-                paused: false, ageSeconds: 0
-            )
-            receivedAt = Date()
-        }
         do {
             try await APIClient.shared.connectCommand(from: deviceId, to: device.id, action: "transfer")
         } catch {
             // Refusé : la musique continue ici, et on le dit.
-            session = nil
             show(error.localizedDescription)
-            syncSoon()
-            return
+            return false
         }
-        remoteStartUntil = Date().addingTimeInterval(3)
-        PlayerManager.shared.pause()
-        RemoteFlag.shared.update(remoteTarget != nil)
-        show("Musique envoyée sur \(device.name)")
+        // La musique d'ici ne s'arrête que lorsque l'autre joue (le serveur envoie alors la pause).
+        show("Envoi sur \(device.name)…")
+        syncSoon()
+        confirmHandoff(to: device)
+        return true
+    }
+
+    /// Déconnexion : rien du compte précédent ne reste à l'écran.
+    func reset() {
+        setControl(nil)
+        devices = []
+        session = nil
+        activeDeviceId = nil
+        saved = []
+        loginRequest = nil
+        expectedPaused = nil
+        claimPending = false
     }
 
     /// Télécommande de l'appareil qui joue ailleurs.

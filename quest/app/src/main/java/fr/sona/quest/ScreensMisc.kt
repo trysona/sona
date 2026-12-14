@@ -207,7 +207,7 @@ fun DevicesScreen() {
                     )
                 }
                 if (!d.isMe && d.track != null) {
-                    IconButton(onClick = { Hub.remote(d.id, "toggle") }) {
+                    IconButton(onClick = { Hub.remote(d.id, if (d.playing) "pause" else "play") }) {
                         Icon(if (d.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture / pause", tint = look.primary)
                     }
                     IconButton(onClick = { Hub.remote(d.id, "next") }) { Icon(Icons.Filled.SkipNext, "Suivant", tint = look.primary) }

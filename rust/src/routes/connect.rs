@@ -190,9 +190,10 @@ async fn sync(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
         });
     }
     // Sona pour Windows et le casque Quest s'inscrivent tout seuls dans « Appareils » (sauf s'ils y ont été oubliés), une écriture chacun.
-    if matches!(p.kind.as_str(), "desktop" | "quest") && !s.connect.autosaved.lock().unwrap().contains(&(c.user_id, p.device_id.clone())) {
+    let autosave = (c.user_id, p.device_id.clone(), p.name.clone());
+    if matches!(p.kind.as_str(), "desktop" | "quest") && !s.connect.autosaved.lock().unwrap().contains(&autosave) {
         repo::connect_autosave(&s.db, c.user_id, &p.device_id, &p.name, &p.kind).await.map_err(ApiError::internal)?;
-        s.connect.autosaved.lock().unwrap().insert((c.user_id, p.device_id.clone()));
+        s.connect.autosaved.lock().unwrap().insert(autosave);
     }
     // Un appareil du compte est sur ce réseau : une demande de connexion venue de là lui sera proposée.
     if c.account.is_some() {

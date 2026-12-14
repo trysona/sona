@@ -19,7 +19,12 @@ final class RemoteNowPlaying {
 
     private var silence: AVAudioPlayer?
     private var volumeWatch: NSKeyValueObservation?
-    private var volumeBeforeRemote: Double?
+    /// Volume de l'iPhone avant la télécommande : aussi écrit sur le disque, pour le rendre même si l'app a été tuée.
+    private var volumeBeforeRemote: Double? {
+        didSet { UserDefaults.standard.set(volumeBeforeRemote, forKey: Self.volumeKey) }
+    }
+    private static let volumeKey = "encre.volumeBeforeRemote"
+    private var buttonsUsedAt = Date.distantPast
     /// Volume posé par l'app elle-même (pas par les boutons) : à ne pas renvoyer.
     private var ignoreVolumeUntil = Date.distantPast
     private var volumeTask: Task<Void, Never>?
@@ -32,6 +37,10 @@ final class RemoteNowPlaying {
 
     func start() {
         guard cancellables.isEmpty else { return }
+        if let left = UserDefaults.standard.object(forKey: Self.volumeKey) as? Double {
+            SystemVolume.set(left)
+            UserDefaults.standard.removeObject(forKey: Self.volumeKey)
+        }
         ConnectManager.shared.objectWillChange
             .merge(with: PlayerManager.shared.objectWillChange)
             .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
@@ -52,7 +61,16 @@ final class RemoteNowPlaying {
             return
         }
         activate(volume: device.volume)
+        follow(volume: device.volume)
         publish(device)
+    }
+
+    /// Volume changé sur l'autre appareil : les boutons repartent de là (pas pendant qu'on s'en sert).
+    private func follow(volume: Double?) {
+        guard isActive, let volume, Date().timeIntervalSince(buttonsUsedAt) > 3,
+              abs(volume - SystemVolume.current) > 0.02 else { return }
+        ignoreVolumeUntil = Date().addingTimeInterval(0.6)
+        SystemVolume.set(volume)
     }
 
     // MARK: Silence et session audio
@@ -104,6 +122,7 @@ final class RemoteNowPlaying {
     /// rafale d'appuis).
     private func volumeChanged(_ value: Double) {
         guard isActive, Date() > ignoreVolumeUntil else { return }
+        buttonsUsedAt = Date()
         volumeTask?.cancel()
         volumeTask = Task {
             try? await Task.sleep(for: .milliseconds(150))

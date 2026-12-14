@@ -127,10 +127,17 @@ struct SendToPCIntent: AppIntent {
         let connect = ConnectManager.shared
         guard PlayerManager.shared.current != nil else { return .result(dialog: "Rien ne joue sur l'iPhone.") }
         await connect.sync()
-        let pc = connect.chosenDevice ?? connect.devices.first { !$0.isMe && $0.kind != "iphone" }
+        // L'appli Windows d'abord, puis un navigateur : jamais le casque par surprise.
+        let pc = connect.chosenDevice ?? connect.devices.first { !$0.isMe && $0.kind == "desktop" }
+            ?? connect.devices.first { !$0.isMe && $0.kind == "web" }
         guard let pc, !pc.isMe else { return .result(dialog: "Aucun PC allumé : ouvre Sona pour Windows.") }
-        await connect.listen(on: pc)
-        return .result(dialog: "La musique continue sur \(pc.name).")
+        guard await connect.listen(on: pc) else { return .result(dialog: "\(pc.name) ne répond pas.") }
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .seconds(1))
+            await connect.sync()
+            if connect.session?.deviceId == pc.id { return .result(dialog: "La musique continue sur \(pc.name).") }
+        }
+        return .result(dialog: "\(pc.name) ne répond pas : la musique reste sur l'iPhone.")
     }
 }
 
