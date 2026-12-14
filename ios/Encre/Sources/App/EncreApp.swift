@@ -6,6 +6,7 @@ struct EncreApp: App {
     @ObservedObject private var launchAuth = AuthManager.shared
     @State private var showsSplash = true
     @State private var splashLeaving = false
+    @State private var introDone = false
 
     init() {
         // Pochettes et photos d'artistes rechargées sans cesse en défilant :
@@ -44,7 +45,7 @@ struct EncreApp: App {
                 // faisaient « zoomer » ses écrans) ; l'écran de démarrage s'ouvre par-dessus.
                 AppGate()
                 if showsSplash {
-                    LaunchSplashView(leaving: splashLeaving)
+                    LaunchSplashView(leaving: splashLeaving, onIntroDone: { introDone = true })
                         .zIndex(1)
                         .allowsHitTesting(!splashLeaving)
                 }
@@ -52,9 +53,12 @@ struct EncreApp: App {
             .preferredColorScheme(.dark)
             .tint(LookAccent(rawValue: accent)?.color)
             .task {
-                // Au moins le temps de l'animation, puis dès que le compte est vérifié (6 s au plus).
+                // Au moins le temps de l'animation (c'est elle qui prévient, sans sauter d'images), puis dès que le
+                // compte est vérifié (6 s au plus).
                 let started = Date()
-                try? await Task.sleep(for: .seconds(LaunchSplashView.introSeconds))
+                while !introDone, Date().timeIntervalSince(started) < 6 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
                 while launchAuth.state == .checking, Date().timeIntervalSince(started) < 6 {
                     try? await Task.sleep(for: .milliseconds(150))
                 }

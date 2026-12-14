@@ -17,8 +17,10 @@ struct LaunchSplashView: View {
     private static let background = Color(hex: 0x0A0A0B)
 
     var leaving = false
+    /// Appelé une fois, quand le tracé et l'éclat sont terminés.
+    var onIntroDone: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date()
+    @State private var clock = IntroClock()
     /// Place du « S » à l'écran, et début de la plongée.
     @State private var logoFrame = CGRect.zero
     @State private var leftAt: Date?
@@ -27,8 +29,9 @@ struct LaunchSplashView: View {
         GeometryReader { screen in
             let vmin = min(screen.size.width, screen.size.height)
             TimelineView(.animation(paused: reduceMotion)) { timeline in
-                let t = timeline.date.timeIntervalSince(start)
+                let t = clock.advance(to: timeline.date)
                 let p = reduceMotion ? 1 : clamp((t - Self.delay) / Self.duration)
+                let _ = signalEnd(t)
                 let q = leftAt.map { clamp(timeline.date.timeIntervalSince($0) / Self.exitSeconds) } ?? 0
                 ZStack {
                     if q > 0 {
@@ -51,11 +54,17 @@ struct LaunchSplashView: View {
         .ignoresSafeArea()
         .opacity(reduceMotion && leaving ? 0 : 1)
         .animation(.easeInOut(duration: 0.45), value: leaving)
-        .onAppear { start = Date() }
         .onChange(of: leaving) { _, gone in
             if gone && !reduceMotion { leftAt = Date() }
         }
         .accessibilityHidden(true)
+    }
+
+    /// Prévient une seule fois que l'intro est finie (hors du calcul de la vue).
+    private func signalEnd(_ t: Double) {
+        guard !clock.signaled, reduceMotion || t >= Self.introSeconds else { return }
+        clock.signaled = true
+        DispatchQueue.main.async { onIntroDone() }
     }
 
     private func clamp(_ value: Double) -> Double { min(1, max(0, value)) }
@@ -127,5 +136,20 @@ struct LaunchSplashView: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("splash")) } action: { logoFrame = $0 }
         // Pendant la plongée, c'est `portal` qui dessine le « S ».
         .opacity(q > 0 ? 0 : 1)
+    }
+}
+
+/// L'horloge de l'intro. Elle n'avance que de 1/30 s au plus par image : si l'app est occupée au lancement
+/// (compte, réseau, première mise en page) et saute des images, le tracé du « S » se dessine quand même au lieu
+/// d'être avalé.
+private final class IntroClock {
+    private(set) var elapsed = 0.0
+    private var last: Date?
+    var signaled = false
+
+    func advance(to now: Date) -> Double {
+        if let last, now > last { elapsed += min(now.timeIntervalSince(last), 1.0 / 30) }
+        if last == nil || now > last! { last = now }
+        return elapsed
     }
 }
