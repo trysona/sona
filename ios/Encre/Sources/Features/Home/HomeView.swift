@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var player: PlayerManager
+    @EnvironmentObject private var auth: AuthManager
     @Binding var path: NavigationPath
     @State private var startingRadioId: String?
     @State private var radioError: String?
@@ -13,6 +14,8 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 34) {
+                header.reveal(0)
+
                 ConnectResumeBanner()
 
                 if let hero = viewModel.heroTrack {
@@ -66,11 +69,8 @@ struct HomeView: View {
                     }
                 }
 
-                HStack(spacing: 12) {
-                    quickButton("Reconnaître un titre", "shazam.logo.fill", "encre://shazam")
-                    quickButton("Mode voiture", "car.fill", "encre://car")
-                }
-                .padding(.horizontal, 20).reveal(1)
+                quickButton("Mode voiture", "car.fill", "encre://car")
+                    .padding(.horizontal, 20).reveal(1)
 
                 if !viewModel.playlists.isEmpty {
                     section("Tes playlists", index: 1) {
@@ -159,7 +159,7 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .pageBackground()
         .navigationTitle("Écouter")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if viewModel.isLoading && viewModel.recentTracks.isEmpty && viewModel.libraryTracks.isEmpty {
                 ProgressView().tint(.white)
@@ -182,6 +182,38 @@ struct HomeView: View {
         exclusives = await special ?? exclusives
     }
 
+    /// L'en-tête v3 de l'accueil (comme `accueilV3` sur Windows) : salut, grand titre selon l'heure, et les trois actions.
+    private var header: some View {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let title = hour >= 5 && hour < 12 ? "Ce matin." : hour >= 12 && hour < 18 ? "Cet après-midi." : "Ce soir."
+        let name = auth.account.map { $0.displayName ?? $0.username }
+        let hello = hour >= 5 && hour < 18 ? "Bonjour" : "Bonsoir"
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(name.map { "\(hello), \($0)" } ?? hello)
+                .font(Typo.rowSubtitle)
+                .foregroundStyle(Tone.secondary)
+            Text(title).v3Title(72)
+                .padding(.bottom, 10)
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    if let mix = viewModel.mixes.first, let first = mix.tracks.first {
+                        V3Button(title: "Lecture", systemImage: "play.fill", solid: true) {
+                            player.play(first, context: mix.tracks, name: mix.title)
+                        }
+                    }
+                    V3Button(title: "Écoute ensemble", systemImage: "headphones") { open("encre://party") }
+                    V3Button(title: "Reconnaître un titre", systemImage: "shazam.logo.fill") { open("encre://shazam") }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private func open(_ link: String) {
+        if let url = URL(string: link) { UIApplication.shared.open(url) }
+    }
+
     /// Petit raccourci de l'accueil (reconnaître un titre, mode voiture).
     private func quickButton(_ title: String, _ icon: String, _ link: String) -> some View {
         Button {
@@ -194,7 +226,8 @@ struct HomeView: View {
             }
             .foregroundStyle(Tone.primary)
             .padding(.horizontal, 14).frame(height: 54)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Tone.surfaceStrong))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(.pressable(scale: 0.97))
     }

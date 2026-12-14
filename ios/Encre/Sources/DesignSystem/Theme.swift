@@ -120,6 +120,31 @@ struct PillButton: View {
     }
 }
 
+/// Les boutons d'action d'une page v3 (`.v3-solid` / `.v3-outline`) : 40 pt de haut, angles à peine arrondis.
+/// Plein pour l'action principale (Lecture), contour pour le reste.
+struct V3Button: View {
+    let title: String
+    var systemImage: String?
+    var solid = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let systemImage { Image(systemName: systemImage).font(.system(size: 14, weight: .bold)) }
+                Text(title).lineLimit(1)
+            }
+            .font(Bricolage.font(14, solid ? .bold : .semibold))
+            .foregroundStyle(solid ? Tone.background : Tone.primary)
+            .padding(.horizontal, solid ? 22 : 18)
+            .frame(height: 40)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(solid ? Color.white : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(solid ? 0 : 0.22), lineWidth: 1))
+        }
+        .buttonStyle(.pressable(scale: 0.95))
+    }
+}
+
 // MARK: - Apparition en cascade
 
 /// Fondu + léger glissement vers le haut à la première apparition, décalé
