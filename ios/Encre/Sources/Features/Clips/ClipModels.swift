@@ -41,9 +41,14 @@ struct ClipInfo: Decodable {
     var audioPath: String?
     /// « pending » : le son de Sona est en préparation (`audioPath` deviendra le son mélangé) ; « ready » : il est prêt.
     var mix: String?
+    /// Où le morceau commence dans le clip (secondes), quand le son de Sona y est calé.
+    var shift: Double?
+    /// Le clip est monté autrement que le morceau : ses paroles sont celles de sa version (durée du clip).
+    var ownVersion: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case available, title, channel, mix
+        case available, title, channel, mix, shift
+        case ownVersion = "own_version"
         case durationSeconds = "duration_seconds"
         case videoPath = "video_path"
         case audioPath = "audio_path"

@@ -297,14 +297,14 @@ final class APIClient {
     /// `nil` quand le serveur ne connaît pas de paroles pour ce morceau
     /// (404) : un cas normal, pas une erreur à afficher comme telle.
     /// `refresh` : ignorer le cache du serveur (« Chercher d'autres paroles »).
-    func lyrics(for track: Track, refresh: Bool = false) async throws -> Lyrics? {
+    func lyrics(for track: Track, refresh: Bool = false, duration override: Int? = nil) async throws -> Lyrics? {
         var items = [
             URLQueryItem(name: "title", value: track.title),
             URLQueryItem(name: "artist", value: track.artist),
         ]
         if refresh { items.append(URLQueryItem(name: "refresh", value: "true")) }
         if let album = track.album { items.append(URLQueryItem(name: "album", value: album)) }
-        if let duration = track.durationSeconds, duration > 0 {
+        if let duration = override ?? track.durationSeconds, duration > 0 {
             items.append(URLQueryItem(name: "duration", value: "\(duration)"))
         }
         do {
@@ -1047,19 +1047,19 @@ final class APIClient {
     }
 
     /// Le clip d'un titre (le serveur le cherche au premier appel) : adresses de l'image et du son.
-    func clipInfo(source: String, id: String) async throws -> ClipInfo {
+    func clipInfo(source: String, id: String, height: Int = APIClient.clipHeight) async throws -> ClipInfo {
         try await send(try request("/tracks/\(source)/\(id)/clip", query: [
-            URLQueryItem(name: "h", value: "\(Self.clipHeight)"),
+            URLQueryItem(name: "h", value: "\(height)"),
             URLQueryItem(name: "q", value: PlaybackQuality.current),
         ]))
     }
 
     /// URL + en-têtes à passer à `AVURLAsset` pour lire l'image ou le son d'un clip (`path` vient de `ClipInfo`).
-    func clipAsset(path: String) throws -> (url: URL, headers: [String: String]) {
+    func clipAsset(path: String, height: Int = APIClient.clipHeight) throws -> (url: URL, headers: [String: String]) {
         guard let base = APIConfig.shared.baseURL, APIConfig.shared.isConfigured else { throw APIError.notConfigured }
         var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         components?.queryItems = [
-            URLQueryItem(name: "h", value: "\(Self.clipHeight)"),
+            URLQueryItem(name: "h", value: "\(height)"),
             URLQueryItem(name: "q", value: PlaybackQuality.current),
         ]
         guard let url = components?.url else { throw APIError.invalidResponse }

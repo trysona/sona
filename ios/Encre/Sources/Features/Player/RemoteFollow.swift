@@ -1,174 +1,233 @@
 import AVFoundation
 import SwiftUI
 
-/// Paroles ou clip du titre qui joue sur un autre appareil, calés sur sa position :
-/// la télécommande les montre comme si la musique jouait ici.
-struct RemoteFollowSheet: View {
-    let device: ConnectDevice
-    @ObservedObject private var connect = ConnectManager.shared
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("encre.remoteFollowClip") private var showsClip = false
-    @State private var lyrics: Lyrics?
-    @State private var lyricsFailed = false
-    @StateObject private var clip = RemoteClipFollower()
+/// Ce que la télécommande montre en plus de la pochette, calé sur l'appareil piloté : le clip (quand il
+/// joue sur lui) et les paroles. Une seule boucle, tant que l'écran de la télécommande est ouvert.
+///
+/// Quand le clip joue sur l'appareil, sa position est celle du clip (pas celle du morceau) : l'image la
+/// suit telle quelle, les paroles retirent le décalage du morceau dans le clip.
+@MainActor
+final class RemoteFollower: ObservableObject {
+    enum LyricsState: Equatable { case loading, ready, none }
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Affichage", selection: $showsClip) {
-                    Text("Paroles").tag(false)
-                    Text("Clip").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 20).padding(.bottom, 10)
+    @Published private(set) var lyrics: Lyrics?
+    @Published private(set) var lyricsState: LyricsState = .loading
+    @Published private(set) var active = -1
+    @Published private(set) var clipPlayer: AVPlayer?
+    @Published private(set) var clipNote = "Recherche du clip…"
+    /// Durée du clip (la barre de progression s'y rapporte tant qu'il joue sur l'appareil).
+    @Published private(set) var clipDuration: Double?
 
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                    let now = connect.now(on: device)
-                    if now.track == nil {
-                        message("Rien en lecture sur \(device.name).")
-                    } else if showsClip {
-                        clipView(position: now.position, paused: now.paused)
-                    } else {
-                        lyricsView(position: now.position)
-                    }
+    private var clipKey: String?
+    private var lyricsKey: String?
+    private var info: ClipInfo?
+    private var infoTask: Task<Void, Never>?
+    private var polls = 0
+    private var seeking = false
+    private var infoFailed = false
+
+    func run() async {
+        while !Task.isCancelled {
+            tick()
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        stopClip()
+    }
+
+    /// Décalage du morceau dans le clip, quand le son de Sona y est calé (sinon 0 : le son du clip suffit).
+    private var shift: Double { info?.mix == "ready" ? (info?.shift ?? 0) : 0 }
+
+    private func tick() {
+        let connect = ConnectManager.shared
+        guard let device = connect.remoteTarget else { stopClip(); return }
+        let now = connect.now(on: device)
+        guard let track = now.track else { stopClip(); resetLyrics(); return }
+        if let height = device.clip {
+            followClip(track: track, height: height, now: now)
+        } else {
+            stopClip()
+        }
+        loadLyrics(for: track, waitingForClip: device.clip != nil && info == nil && !infoFailed)
+        updateActive(track: track, position: now.position, clipOn: device.clip != nil)
+    }
+
+    // MARK: Clip
+
+    private func followClip(track: Track, height: Int, now: ConnectManager.RemoteNow) {
+        let key = "\(track.id)|\(height)"
+        if clipKey != key {
+            stopClip()
+            clipKey = key
+            fetchInfo(track: track, height: height, key: key)
+        }
+        guard let player = clipPlayer else { return }
+        let want = max(0, now.position)
+        let current = player.currentTime().seconds
+        let drift = current.isFinite ? abs(current - want) : .infinity
+        if !seeking, drift > (now.paused ? 0.2 : 0.7) {
+            seeking = true
+            let tolerance = CMTime(seconds: 0.2, preferredTimescale: 600)
+            player.seek(to: CMTime(seconds: want, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+                Task { @MainActor in self?.seeking = false }
+            }
+        }
+        if now.paused { player.pause() } else if player.timeControlStatus == .paused { player.play() }
+    }
+
+    /// Même hauteur d'image que sur l'appareil : le fichier est déjà prêt sur le serveur, rien à attendre.
+    private func fetchInfo(track: Track, height: Int, key: String) {
+        infoTask?.cancel()
+        infoTask = Task { [weak self] in
+            do {
+                let found = try await APIClient.shared.clipInfo(source: track.source, id: track.sourceId, height: height)
+                guard let self, self.clipKey == key, !Task.isCancelled else { return }
+                self.info = found
+                self.clipDuration = found.durationSeconds.map(Double.init)
+                if self.clipPlayer == nil {
+                    guard found.available, let path = found.videoPath else { self.clipNote = "Pas de clip pour ce titre"; self.infoFailed = true; return }
+                    let video = try APIClient.shared.clipAsset(path: path, height: height)
+                    let asset = AVURLAsset(url: video.url, options: ["AVURLAssetHTTPHeaderFieldsKey": video.headers])
+                    let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                    player.isMuted = true
+                    player.automaticallyWaitsToMinimizeStalling = false
+                    self.clipPlayer = player
+                    self.clipNote = ""
                 }
+                // Le son de Sona se prépare pendant que le clip joue : on redemande jusqu'à ce qu'il soit prêt (le décalage des paroles en dépend).
+                if found.mix == "pending", self.polls < 8 {
+                    self.polls += 1
+                    try? await Task.sleep(for: .seconds(5))
+                    if !Task.isCancelled, self.clipKey == key { self.fetchInfo(track: track, height: height, key: key) }
+                }
+            } catch {
+                if let self, self.clipKey == key, self.clipPlayer == nil { self.clipNote = "Clip indisponible"; self.infoFailed = true }
             }
-            .navigationTitle(connect.now(on: device).track?.title ?? device.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
-            .task(id: connect.now(on: device).track?.id) { await loadLyrics() }
-            .task(id: showsClip ? connect.now(on: device).track?.id : nil) {
-                if showsClip, let track = connect.now(on: device).track { await clip.load(for: track) } else { clip.stop() }
-            }
-            .onDisappear { clip.stop() }
         }
     }
 
-    private func loadLyrics() async {
-        lyrics = nil
-        lyricsFailed = false
-        guard let track = connect.now(on: device).track else { return }
-        do {
-            let found = try await APIClient.shared.lyrics(for: track)
-            guard connect.now(on: device).track?.id == track.id else { return }
-            lyrics = found
-            lyricsFailed = found == nil
-        } catch {
-            lyricsFailed = true
-        }
-    }
-
-    private func message(_ text: String) -> some View {
-        Text(text).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
-            .multilineTextAlignment(.center).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func stopClip() {
+        infoTask?.cancel()
+        infoTask = nil
+        clipPlayer?.pause()
+        clipPlayer = nil
+        clipKey = nil
+        info = nil
+        polls = 0
+        seeking = false
+        infoFailed = false
+        clipDuration = nil
+        clipNote = "Recherche du clip…"
     }
 
     // MARK: Paroles
 
-    @ViewBuilder
-    private func lyricsView(position: Double) -> some View {
-        if let lyrics, !lyrics.lines.isEmpty {
-            let active = lyrics.synced ? Self.activeIndex(lyrics, at: position + 0.25 + LyricsTiming.latency) : -1
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: 24, weight: .bold))
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(!lyrics.synced || index == active ? Tone.primary : Tone.tertiary)
-                                .scaleEffect(!lyrics.synced || index == active ? 1 : 0.95)
-                                .animation(Motion.smooth, value: active)
-                                .id(index)
-                        }
-                    }
-                    .padding(.horizontal, 24).padding(.vertical, 30)
-                }
-                .onChange(of: active) { _, new in
-                    guard new >= 0 else { return }
-                    withAnimation(Motion.smooth) { proxy.scrollTo(new, anchor: .center) }
-                }
+    private func resetLyrics() {
+        lyricsKey = nil
+        lyrics = nil
+        lyricsState = .loading
+        active = -1
+    }
+
+    /// Paroles du titre ; celles de la version du clip quand il est monté autrement que le morceau (autre durée).
+    private func loadLyrics(for track: Track, waitingForClip: Bool) {
+        if waitingForClip { return }
+        let own = info?.ownVersion == true ? info?.durationSeconds : nil
+        let key = "\(track.id)|\(own ?? 0)"
+        guard lyricsKey != key else { return }
+        lyricsKey = key
+        lyrics = nil
+        lyricsState = .loading
+        active = -1
+        Task { [weak self] in
+            let found = try? await APIClient.shared.lyrics(for: track, duration: own)
+            guard let self, self.lyricsKey == key else { return }
+            if let found, found.instrumental || !found.lines.isEmpty {
+                self.lyrics = found
+                self.lyricsState = .ready
+            } else {
+                self.lyrics = nil
+                self.lyricsState = .none
             }
-        } else if lyrics?.instrumental == true {
-            message("Instrumental")
-        } else if lyricsFailed {
-            message("Pas de paroles pour ce titre.")
-        } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    /// La dernière ligne dont l'heure est passée (les lignes sont dans l'ordre).
-    private static func activeIndex(_ lyrics: Lyrics, at time: Double) -> Int {
+    private func updateActive(track: Track, position: Double, clipOn: Bool) {
+        guard let lyrics, lyrics.synced else {
+            if active != -1 { active = -1 }
+            return
+        }
+        let time = position - (clipOn ? shift : 0) + 0.25 + LyricsTiming.latency + LyricsOptions.storedOffset(for: track.id)
         var result = -1
         for (index, line) in lyrics.lines.enumerated() {
             guard let start = line.time else { continue }
             if start <= time { result = index } else { break }
         }
-        return result
+        if result != active { active = result }
     }
 
-    // MARK: Clip
-
-    @ViewBuilder
-    private func clipView(position: Double, paused: Bool) -> some View {
-        ZStack {
-            Color.black
-            ClipVideoSurface(player: clip.player)
-            if !clip.note.isEmpty {
-                Text(clip.note).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
-            }
-        }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 16)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: Int(position * 4)) { _, _ in clip.follow(position: position, paused: paused) }
-        .onChange(of: paused) { _, _ in clip.follow(position: position, paused: paused) }
-        .onChange(of: clip.player) { _, _ in clip.follow(position: position, paused: paused) }
+    /// Position à demander à l'appareil pour amener la ligne `time` à l'écoute (dans sa propre horloge : celle du clip s'il le joue).
+    func position(forLine time: Double, track: Track, clipOn: Bool) -> Double {
+        max(0, time - LyricsOptions.storedOffset(for: track.id) + (clipOn ? shift : 0))
     }
 }
 
-/// Image du clip de l'appareil piloté : muette (le son vient de lui), calée sur sa position.
-@MainActor
-final class RemoteClipFollower: ObservableObject {
-    @Published var player: AVPlayer?
-    @Published var note = "Recherche du clip…"
-    private var loadedFor: String?
+/// Paroles du titre qui joue sur l'appareil, dans le style du lecteur : la ligne chantée en pleine couleur,
+/// les autres estompées et floutées d'autant plus qu'elles sont loin ; un appui sur une ligne y amène la lecture.
+struct RemoteLyricsPanel: View {
+    @ObservedObject var follower: RemoteFollower
+    var onSeek: (Double) -> Void
 
-    func load(for track: Track) async {
-        guard loadedFor != track.id else { return }
-        stop()
-        loadedFor = track.id
-        do {
-            let info = try await APIClient.shared.clipInfo(source: track.source, id: track.sourceId)
-            guard loadedFor == track.id else { return }
-            guard info.available, let path = info.videoPath else { note = "Pas de clip pour ce titre"; return }
-            let video = try APIClient.shared.clipAsset(path: path)
-            let asset = AVURLAsset(url: video.url, options: ["AVURLAssetHTTPHeaderFieldsKey": video.headers])
-            let next = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-            next.isMuted = true
-            player = next
-            note = ""
-        } catch {
-            if loadedFor == track.id { note = "Clip indisponible" }
+    var body: some View {
+        switch follower.lyricsState {
+        case .loading:
+            ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .none:
+            EmptyState(systemImage: "quote.bubble", title: "Paroles indisponibles", message: "Pas de paroles pour ce titre.")
+                .frame(maxHeight: .infinity)
+        case .ready:
+            if let lyrics = follower.lyrics {
+                if lyrics.instrumental {
+                    EmptyState(systemImage: "pianokeys", title: "Instrumental", message: "Pas de paroles, juste la musique.")
+                        .frame(maxHeight: .infinity)
+                } else {
+                    lines(lyrics)
+                }
+            }
         }
     }
 
-    func follow(position: Double, paused: Bool) {
-        guard let player else { return }
-        let want = max(0, position)
-        let current = player.currentTime().seconds
-        if !current.isFinite || abs(current - want) > 0.6 || (paused && abs(current - want) > 0.2) {
-            player.seek(to: CMTime(seconds: want, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    private func lines(_ lyrics: Lyrics) -> some View {
+        let active = follower.active
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
+                        let distance = lyrics.synced ? abs(index - max(active, 0)) : 0
+                        Button {
+                            if lyrics.synced, let time = line.time { onSeek(time) }
+                        } label: {
+                            Text(line.text.isEmpty ? "♪" : line.text)
+                                .font(.system(size: 28, weight: .bold))
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundStyle(Tone.primary)
+                                .opacity(!lyrics.synced || index == active ? 1 : max(0.25, 0.55 - Double(distance) * 0.08))
+                                .blur(radius: lyrics.synced && index != active ? min(3.5, Double(distance) * 0.9) : 0)
+                                .scaleEffect(!lyrics.synced || index == active ? 1 : 0.96, anchor: .leading)
+                                .animation(Motion.smooth, value: active)
+                        }
+                        .buttonStyle(.plain)
+                        .id(index)
+                    }
+                }
+                .padding(.vertical, 40)
+            }
+            .scrollIndicators(.hidden)
+            .mask { EdgeFade() }
+            .onChange(of: active) { _, new in
+                guard new >= 0 else { return }
+                withAnimation(Motion.smooth) { proxy.scrollTo(new, anchor: .center) }
+            }
         }
-        if paused { player.pause() } else if player.timeControlStatus == .paused { player.play() }
-    }
-
-    func stop() {
-        player?.pause()
-        player = nil
-        loadedFor = nil
-        note = "Recherche du clip…"
     }
 }

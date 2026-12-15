@@ -28,6 +28,8 @@ class PlaybackIn(BaseModel):
     shuffle: bool | None = None
     repeat: str | None = Field(None, pattern="^(off|all|one)$")
     liked: bool | None = None
+    # Hauteur d'image du clip quand c'est lui qui joue : la position est alors celle du clip.
+    clip: int | None = Field(None, ge=1, le=4320)
     # Titre en chargement : le son ne sort pas encore.
     buffering: bool = False
 

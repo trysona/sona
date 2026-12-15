@@ -48,6 +48,7 @@ class Device:
     shuffle: bool | None = None
     repeat: str | None = None
     liked: bool | None = None
+    clip: int | None = None   # hauteur d'image du clip quand c'est lui qui joue (sa position est celle du clip)
     # Sa file d'attente (pour « À suivre » sur la télécommande).
     queue: list[dict] = field(default_factory=list)
     index: int = 0
@@ -166,7 +167,7 @@ def sync(user_id: int, device_id: str, name: str, kind: str, state: dict | None,
         device.track = queue[index]
         device.volume = state.get("volume")
         device.position, device.at = float(state.get("position") or 0), now
-        device.shuffle, device.repeat, device.liked = state.get("shuffle"), state.get("repeat"), state.get("liked")
+        device.shuffle, device.repeat, device.liked, device.clip = state.get("shuffle"), state.get("repeat"), state.get("liked"), state.get("clip")
         device.queue, device.index, device.queue_name = queue, index, state.get("name") or ""
         title = queue[index].get("source_id")
         # Un envoi n'est confirmé que quand le son sort : la source ne se tait pas pendant le chargement.
@@ -211,7 +212,7 @@ def _signature(account: Account, now: float) -> tuple:
     session = account.session
     # Options (aléatoire, répéter, j'aime) comprises : la télécommande d'un
     # autre appareil les voit changer tout de suite.
-    online = tuple(sorted((d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.volume)
+    online = tuple(sorted((d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.clip, d.volume)
                           for d in account.devices.values() if _online(d, now)))
     if session is None:
         return (None, online)
@@ -254,7 +255,7 @@ def _device_dict(device: Device, now: float, me: str | None = None) -> dict:
         "playing": device.playing and online, "track": device.track, "volume": device.volume,
         "position": round(_device_position(device, now), 2), "online": online,
         "seen_seconds": round(now - device.last_seen, 1),
-        "shuffle": device.shuffle, "repeat": device.repeat, "liked": device.liked, "buffering": device.buffering,
+        "shuffle": device.shuffle, "repeat": device.repeat, "liked": device.liked, "clip": device.clip, "buffering": device.buffering,
     }
 
 
