@@ -15,5 +15,8 @@ def test_prefs_are_shared_and_last_write_wins(client):
     # Chaque compte a les siennes ; une clé inconnue est refusée.
     other = login(client, "bob")
     assert client.get("/prefs", headers=other).json() == {"prefs": {}}
+    for key, value in (("searches", ["a", "b"]), ("news_seen", 7), ("lyr_offsets", {"deezer:1": 0.5})):
+        assert client.put(f"/prefs/{key}", headers=me, json={"value": value}).status_code == 200
+    assert client.get("/prefs", headers=me).json()["prefs"]["news_seen"]["value"] == 7
     assert client.put("/prefs/nimporte", headers=me, json={"value": 1}).status_code == 404
     assert client.put("/prefs/pins", headers=me, json={"value": "x" * 70000}).status_code == 413

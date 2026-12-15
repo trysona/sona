@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Filtres de la recherche (puces sous le champ).
@@ -34,6 +35,14 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var libraryPlaylists: [UserPlaylist] = []
     @Published private(set) var suggestions: [SearchSuggestion] = []
     @Published private(set) var recents: [String] = SearchViewModel.loadRecents()
+    /// Les recherches d'un autre appareil du compte arrivent ici.
+    private var prefsObserver: AnyCancellable?
+
+    init() {
+        prefsObserver = NotificationCenter.default.publisher(for: AccountPrefs.changed)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.recents = Self.loadRecents() }
+    }
     @Published var filter: SearchFilter = .all
     @Published private(set) var isSearching = false
     @Published private(set) var errorMessage: String?
@@ -243,16 +252,19 @@ final class SearchViewModel: ObservableObject {
         list.insert(text, at: 0)
         recents = Array(list.prefix(10))
         UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+        AccountPrefs.pushSearches()
     }
 
     func forget(_ text: String) {
         recents.removeAll { $0 == text }
         UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+        AccountPrefs.pushSearches()
     }
 
     func clearRecents() {
         recents = []
         UserDefaults.standard.removeObject(forKey: Self.recentsKey)
+        AccountPrefs.pushSearches()
     }
 }
 

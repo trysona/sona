@@ -15,7 +15,8 @@ from app.api.state import ApiDeps
 router = APIRouter(prefix="/prefs", tags=["prefs"])
 
 # Clés acceptées (une clé inconnue est refusée : la table ne sert pas de fourre-tout) et taille maximale d'une valeur.
-KEYS = {"pins"}
+# pins : épinglés · searches : recherches récentes · news_seen : dernière annonce vue · lyr_offsets : décalage des paroles par titre.
+KEYS = {"pins", "searches", "news_seen", "lyr_offsets"}
 MAX_BYTES = 64 * 1024
 
 

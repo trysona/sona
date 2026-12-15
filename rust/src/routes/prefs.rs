@@ -15,7 +15,7 @@ use crate::{
     auth::{ApiError, Approved},
 };
 
-const KEYS: [&str; 1] = ["pins"];
+const KEYS: [&str; 4] = ["pins", "searches", "news_seen", "lyr_offsets"];
 const MAX_BYTES: usize = 64 * 1024;
 
 /// Même définition que `app/db/schema.sql` : le serveur Rust ne passe pas par les migrations de Python, la table est créée au premier usage.

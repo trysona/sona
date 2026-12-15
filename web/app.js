@@ -1617,7 +1617,7 @@ const SEARCH_PAGE = 24;
 const searchUI = { filter: "all", data: null, abort: null, suggestAbort: null, suggestions: [], selected: -1 };
 const RECENTS_KEY = "sona.searches";
 const recentSearches = () => { try { return JSON.parse(store.get(RECENTS_KEY) || "[]"); } catch { return []; } };
-const saveRecents = (list) => store.set(RECENTS_KEY, JSON.stringify(list.slice(0, 10)));
+const saveRecents = (list) => { store.set(RECENTS_KEY, JSON.stringify(list.slice(0, 10))); pushPref("searches"); };
 
 /** Texte échappé, mots cherchés en surbrillance (sans tenir compte des accents ni de la casse). */
 function hlHtml(text, q) {
@@ -4789,6 +4789,7 @@ const lyricsOffset = (t) => Number(store.get(`sona.lyrOffset.${trackKey(t)}`)) |
 function setLyricsOffset(t, value) {
   const v = Math.round(Math.max(-10, Math.min(10, value)) * 10) / 10;
   store.set(`sona.lyrOffset.${trackKey(t)}`, v ? String(v) : null);
+  pushPref("lyr_offsets");
 }
 const shownOffset = (t) => (npSubs.panel() ? npSubs.offset(t) : lyricsOffset(t));
 const offsetLabel = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1).replace(".", ",")} s`;
