@@ -343,6 +343,25 @@ class Repository:
         if column == "sosie_enabled" and not value:
             await self.sosie_purge(user_id)
 
+    # -- Préférences du compte ---------------------------------------------
+
+    async def prefs_get(self, user_id: int) -> dict[str, dict]:
+        cursor = await self._db.conn.execute("SELECT key, value, updated_at FROM account_prefs WHERE user_id = ?", (user_id,))
+        return {r["key"]: {"value": json.loads(r["value"]), "updated_at": r["updated_at"]} for r in await cursor.fetchall()}
+
+    async def prefs_set(self, user_id: int, key: str, value: object, now_ms: int) -> int:
+        """Écrit la valeur ; l'horodatage ne recule jamais (deux écritures dans la même milliseconde restent ordonnées)."""
+        cursor = await self._db.conn.execute("SELECT updated_at FROM account_prefs WHERE user_id = ? AND key = ?", (user_id, key))
+        row = await cursor.fetchone()
+        at = max(now_ms, (row["updated_at"] + 1) if row else 0)
+        await self._db.conn.execute(
+            "INSERT INTO account_prefs (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (user_id, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), at),
+        )
+        await self._db.conn.commit()
+        return at
+
     # -- Annonces ---------------------------------------------------------
 
     async def announcements(self, limit: int = 20) -> list[dict]:

@@ -369,6 +369,15 @@ pub(crate) mod tests {
         assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Format inconnu : x")));
         let (s, raw) = call(&app, "PUT", "tok-ok", "/settings", Some(r#"{"format":"mp3","autoplay":false,"sosie_enabled":false,"sosie_show_location":false}"#)).await;
         assert_eq!((s, raw.as_str()), (StatusCode::OK, r#"{"quality":"lossless","format":"mp3","autoplay":false,"sosie_enabled":false,"sosie_show_location":false}"#));
+        // Préférences du compte : la dernière écriture gagne, l'horodatage avance toujours, une clé inconnue est refusée.
+        assert_eq!(call(&app, "GET", "tok-ok", "/prefs", None).await.1, r#"{"prefs":{}}"#);
+        let (s1, a) = call(&app, "PUT", "tok-ok", "/prefs/pins", Some(r#"{"value":[{"kind":"album","id":"1"}]}"#)).await;
+        let (s2, b) = call(&app, "PUT", "tok-ok", "/prefs/pins", Some(r#"{"value":[]}"#)).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert!(json(&b)["updated_at"].as_i64() > json(&a)["updated_at"].as_i64());
+        assert_eq!(json(&call(&app, "GET", "tok-ok", "/prefs", None).await.1)["prefs"]["pins"]["value"], serde_json::json!([]));
+        assert_eq!(call(&app, "GET", "secret", "/prefs", None).await.1, r#"{"prefs":{}}"#);
+        assert_eq!(call(&app, "PUT", "tok-ok", "/prefs/autre", Some(r#"{"value":1}"#)).await.0, StatusCode::NOT_FOUND);
         // Un autre espace de données n'est pas touché.
         assert_eq!(call(&app, "GET", "secret", "/settings", None).await.1, r#"{"quality":"best","format":"auto","autoplay":true,"sosie_enabled":false,"sosie_show_location":false}"#);
     }
