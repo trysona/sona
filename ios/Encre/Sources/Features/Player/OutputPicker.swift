@@ -90,20 +90,27 @@ struct OutputSheet: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: route.icon)
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(onThisPhone ? .white : Tone.secondary)
-                            .frame(width: 42, height: 42)
-                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(onThisPhone ? Color.accentColor : Tone.surfaceStrong))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(route.isExternal ? route.name : "Cet iPhone").font(Typo.rowTitle).foregroundStyle(Tone.primary)
-                            Text(route.isExternal ? "Sortie de cet iPhone" : "Haut-parleur")
-                                .font(Typo.caption).foregroundStyle(Tone.secondary)
+                    // Piloter un autre appareil : toucher cette ligne ramène la lecture ici, à la même seconde.
+                    Button {
+                        guard flag.isRemote, let device = ConnectManager.shared.remoteTarget else { return }
+                        ConnectManager.shared.listenHere(from: device)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: route.icon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(onThisPhone ? .white : Tone.secondary)
+                                .frame(width: 42, height: 42)
+                                .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(onThisPhone ? Color.accentColor : Tone.surfaceStrong))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(route.isExternal ? route.name : "Cet iPhone").font(Typo.rowTitle).foregroundStyle(Tone.primary)
+                                Text(flag.isRemote ? "Reprendre la lecture ici" : (route.isExternal ? "Sortie de cet iPhone" : "Haut-parleur"))
+                                    .font(Typo.caption).foregroundStyle(flag.isRemote ? Color.accentColor : Tone.secondary)
+                            }
+                            Spacer()
+                            if onThisPhone { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                         }
-                        Spacer()
-                        if onThisPhone { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                     ZStack {
                         HStack(spacing: 14) {
