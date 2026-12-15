@@ -725,6 +725,33 @@ def test_the_description_uses_the_clip_cookies_and_keeps_the_real_title(monkeypa
 # -- Dans l'API ----------------------------------------------------------------------------------
 
 
+def test_a_clip_cut_differently_from_the_song_is_not_mixed_and_has_its_own_lyrics(client, monkeypatch, tmp_path):
+    """Cas réel : le clip de « Tonton du bled » (113) commence par le refrain, l'album par le couplet : le son de Sona
+    mélangé par petits bouts décalait aussi les paroles."""
+    found_clip(monkeypatch, video_id="vid12345678")   # 160 s
+    mixed = tmp_path / "mix.m4a"
+    mixed.write_bytes(b"son")
+    key = ("deezer", "31", "best")
+    # Le morceau ne se retrouve que sur 40 s du clip : un autre montage.
+    clips_router._mixes[key] = {"video_id": "vid12345678", "state": "ready", "shift": 70, "runs": [[70.0, 110.0]], "path": str(mixed)}
+    info = client.get("/tracks/deezer/31/clip", headers=AUTH).json()
+    assert info["mix"] == "none" and info["own_version"] is True and info["audio_path"].endswith("/clip-audio")
+    # Pas du tout retrouvé : même chose.
+    clips_router._mixes[key] = {"video_id": "vid12345678", "state": "none", "why": "autre version"}
+    assert client.get("/tracks/deezer/31/clip", headers=AUTH).json()["own_version"] is True
+    # Le clip de Tonton du bled est réglé à la main : jamais de mélange, même sans calcul.
+    clips_router._mixes.pop(key)
+    found_clip(monkeypatch, video_id="bxi67akqWN0")
+    clips_router._mixes.pop(("deezer", "32", "best"), None)
+    info = client.get("/tracks/deezer/32/clip", headers=AUTH).json()
+    assert info["mix"] == "none" and info["own_version"] is True
+    # Un clip qui reprend tout le morceau garde son mélange et ses paroles d'origine.
+    found_clip(monkeypatch, video_id="vid12345678")
+    clips_router._mixes[("deezer", "33", "best")] = {"video_id": "vid12345678", "state": "ready", "shift": 8.1, "runs": [[8.1, 160.0]], "path": str(mixed)}
+    info = client.get("/tracks/deezer/33/clip", headers=AUTH).json()
+    assert info["mix"] == "ready" and "own_version" not in info
+
+
 def test_the_clip_info_says_when_the_mix_is_ready(client, monkeypatch, tmp_path):
     found_clip(monkeypatch, video_id="vid12345678")
     mixed = tmp_path / "mix.m4a"

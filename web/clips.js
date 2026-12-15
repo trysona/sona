@@ -109,6 +109,13 @@ const npClip = (() => {
     if (key === trackKey(t) && e === entryOf(t)) settled(t);
   }
 
+  /** Durée du clip quand c'est lui qui joue et qu'il est monté autrement que le morceau (`own_version`), sinon 0 :
+      ses paroles sont alors celles de sa version. */
+  const ownDuration = (t) => {
+    const e = t && entryOf(t);
+    return engaged === trackKey(t) && e?.info?.own_version ? Math.round(e.info.duration_seconds || 0) : 0;
+  };
+
   /** Le serveur a répondu pour le titre en cours : s'il a un clip et que la personne les aime, on s'y met. */
   function settled(t) {
     const early = together() || (audio.paused ? audio.currentTime < 1 : audio.currentTime < LATE_START_S);
@@ -967,7 +974,7 @@ const npClip = (() => {
 
   return {
     sync, follow, active, expected, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
+    has: (t) => available(t), ownDuration, quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
     bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },
   };
 })();

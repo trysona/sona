@@ -75,6 +75,28 @@ def _quality(q: str, deps: ApiDeps) -> str:
     return q if q in QUALITY_CHOICES else "best"
 
 
+# Clips montés autrement que le morceau (couplet et refrain dans un autre ordre, version single) : réglés à la main quand
+# la recherche automatique ne les repère pas. Le son de Sona n'y est jamais mélangé et les paroles suivent le montage du clip.
+OTHER_EDIT_VIDEOS = frozenset({
+    "bxi67akqWN0",   # 113 · Tonton du bled : le clip commence par le refrain
+})
+# En dessous de cette part du clip couverte par le son de Sona, le clip n'est pas ce morceau-là mais un autre montage.
+MIN_COVERED_SHARE = 0.6
+
+
+def _is_other_edit(row: dict, mix: dict | None) -> bool:
+    """Le clip est un autre montage du morceau : le morceau ne s'y retrouve pas, ou seulement par petits bouts."""
+    if row["video_id"] in OTHER_EDIT_VIDEOS:
+        return True
+    if mix is None or mix["video_id"] != row["video_id"]:
+        return False
+    if mix["state"] == "none":
+        return "retry" not in mix   # une panne passagère (YouTube refuse…) ne dit rien du montage
+    duration = row.get("duration_seconds") or 0
+    covered = sum(b - a for a, b in mix.get("runs", []))
+    return mix["state"] == "ready" and duration > 0 and covered < MIN_COVERED_SHARE * duration
+
+
 def _info(source: str, source_id: str, row: dict | None, quality: str = "best") -> dict:
     if row is None:
         return {"available": False, **_why.get((source, source_id), {})}
@@ -90,6 +112,12 @@ def _info(source: str, source_id: str, row: dict | None, quality: str = "best") 
         "audio_path": f"{base}/clip-audio",
     }
     mix = _known_mix((source, source_id, quality))
+    if _is_other_edit(row, mix):
+        # Le son du clip joue tel quel ; les paroles se cherchent pour la durée du clip (`own_version`), pas pour celle du morceau.
+        info["mix"] = "none"
+        info["mix_why"] = "le clip est monté autrement que le morceau (autre ordre des couplets et refrains)"
+        info["own_version"] = True
+        return info
     if mix is not None and mix["video_id"] == row["video_id"]:
         # « pending » : le son de Sona est en préparation (l'app redemande) ; « ready » : `audio_path` devient le son mélangé
         # (même durée et mêmes instants que le son de YouTube) et `shift` dit où est le morceau dans le clip.
@@ -202,6 +230,9 @@ def _start_mix(deps: ApiDeps, source: str, source_id: str, video_id: str, qualit
     """Lance (une fois) la recherche du morceau dans le son du clip et la fabrication du son mélangé ; relit le résultat
     déjà fabriqué s'il est sur le disque."""
     key = (source, source_id, quality)
+    if video_id in OTHER_EDIT_VIDEOS:
+        _mixes[key] = {"video_id": video_id, "state": "none", "why": "le clip est monté autrement que le morceau"}
+        return
     known = _known_mix(key)
     if known is not None and known["video_id"] == video_id and (known["state"] != "pending" or key in _mix_tasks):
         if known["state"] != "none" or time.monotonic() < known.get("retry", float("inf")):
