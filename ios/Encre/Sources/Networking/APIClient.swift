@@ -998,9 +998,11 @@ final class APIClient {
         try await send(try request("/prefs"))
     }
 
+    /// Hors de `setPref` : Swift n'accepte pas un type déclaré dans une fonction générique.
+    private struct PrefBody<V: Encodable>: Encodable { let value: V }
+
     func setPref<V: Codable>(_ key: String, _ value: V) async throws -> Pref<V> {
-        struct Body: Encodable { let value: V }
-        return try await send(try request("/prefs/\(key)", method: "PUT", bodyData: try encode(Body(value: value))))
+        try await send(try request("/prefs/\(key)", method: "PUT", bodyData: try encode(PrefBody(value: value))))
     }
 
     func setPins(_ pins: [Pin]) async throws -> PinsPrefDTO {
