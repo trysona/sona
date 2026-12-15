@@ -878,7 +878,7 @@ private struct LyricRow: View, Equatable {
             } else {
                 KaraokeLine(
                     words: KaraokeLine.timedWords(line, next: next),
-                    player: player, offset: offset, active: isActive, isPlaying: isPlaying
+                    clock: { player.exactPositionSeconds }, offset: offset, active: isActive, isPlaying: isPlaying
                 )
             }
             if let translation {
@@ -948,8 +948,8 @@ struct KaraokeLine: View {
     }
 
     let words: [TimedWord]
-    /// Pas observé : seule la ligne chantée lit sa position, à chaque image.
-    let player: PlayerManager
+    /// Position de la lecture, lue à chaque image par la seule ligne chantée (pas observée : rien ne redessine tout le reste).
+    let clock: @MainActor () -> Double
     /// Décalage réglé pour ce titre (voir `LyricsOptions.offset`).
     var offset: Double = 0
     var active = true
@@ -958,7 +958,7 @@ struct KaraokeLine: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: !active || !isPlaying)) { _ in
-            let now: Double? = active ? player.exactPositionSeconds + 0.05 + LyricsTiming.latency + offset : nil
+            let now: Double? = active ? clock() + 0.05 + LyricsTiming.latency + offset : nil
             // Un mot = une vue : il peut monter, grossir et s'illuminer seul.
             WordFlowLayout {
                 ForEach(Array(words.enumerated()), id: \.offset) { _, word in

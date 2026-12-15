@@ -146,7 +146,8 @@ struct RootTabView: View {
         .overlay(alignment: .top) {
             ConnectToast().padding(.top, 8)
         }
-        .overlay { SendFlightOverlay() }
+        // Le lecteur plein écran recouvre cette couche : il porte la sienne.
+        .overlay { if !showingPlayer { SendFlightOverlay() } }
         .task {
             ConnectManager.shared.start()
             RemoteNowPlaying.shared.start()

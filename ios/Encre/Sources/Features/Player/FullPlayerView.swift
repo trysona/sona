@@ -140,6 +140,8 @@ struct FullPlayerView: View {
             motionURL = nil
             if let track = player.current { motionURL = await MotionStore.albumURL(for: track) }
         }
+        // Le lecteur recouvre la couche de l'app : l'envol (et l'arrivée) se dessine ici quand il est ouvert.
+        .overlay { SendFlightOverlay() }
         .overlay(alignment: .top) {
             if let gesture = gestures.lastGesture {
                 Label(gesture, systemImage: "airpods")

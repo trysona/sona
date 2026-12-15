@@ -50,7 +50,7 @@ struct RemotePlayerView: View {
                             artworkPanel(track, device: device, paused: now.paused, clipOn: clipOn)
                         case .lyrics:
                             compactPanel(track, device: device) {
-                                RemoteLyricsPanel(follower: follower) { time in
+                                RemoteLyricsPanel(follower: follower, playing: !now.paused) { time in
                                     connect.remote("seek", position: follower.position(forLine: time, track: track, clipOn: clipOn))
                                 }
                             }
@@ -98,9 +98,35 @@ struct RemotePlayerView: View {
                 .background(Capsule().fill(Color.white.opacity(0.15)))
             }
             Spacer()
-            Color.clear.frame(width: 40, height: 40)
+            clipButton(device)
         }
         .padding(.top, 8)
+    }
+
+    /// Lance (ou quitte) le clip du titre sur l'appareil ; une fois lancé, il apparaît ici tout seul.
+    @ViewBuilder
+    private func clipButton(_ device: ConnectDevice) -> some View {
+        // Seuls le web et le PC savent lancer un clip, et seulement pour un titre du catalogue.
+        if let track = connect.now(on: device).track, ["web", "desktop"].contains(device.kind),
+           ["deezer", "apple", "spotify", "youtube", "soundcloud"].contains(track.source) {
+            let on = device.clip != nil
+            Button {
+                connect.remote("clip", on: !on)
+                // Le serveur cherche le clip pour l'appareil ; on lui demande aussi, pour que tout soit prêt des deux côtés.
+                if !on { Task { _ = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId, height: device.clip ?? 1080) } }
+            } label: {
+                Image(systemName: on ? "play.rectangle.fill" : "play.rectangle")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(on ? Color.black : Tone.primary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(on ? Color.white : Color.clear))
+            }
+            .buttonStyle(.pressable(scale: 0.85))
+            .sensoryFeedback(.selection, trigger: on)
+            .accessibilityLabel(on ? "Quitter le clip" : "Lancer le clip")
+        } else {
+            Color.clear.frame(width: 40, height: 40)
+        }
     }
 
     // MARK: Panneaux

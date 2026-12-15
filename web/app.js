@@ -6080,13 +6080,15 @@ function runCommand(c) {
     case "previous": prev(true); break;
     case "seek": if (c.position != null) audio.currentTime = c.position; break;
     case "volume": if (c.volume != null) setVolume(c.volume); break;
-    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); flight("in", c.queue?.[c.index || 0], c.from); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
+    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); flight("in", c.queue?.[c.index || 0], c.from, { open: true }); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
     // Télécommande complète (« Appareils » sur le téléphone).
     case "shuffle": setShuffle(!state.shuffle); renderTopbar(); startConnect.now?.(); break;
     case "repeat": state.repeat = !state.repeat; renderTopbar(); startConnect.now?.(); break;
     case "like": if (state.queue[state.index]) toggleLike(state.queue[state.index]).then(() => startConnect.now?.()); break;
+    // Le téléphone lance ou quitte le clip du titre en cours.
+    case "clip": npClip.remote(c.on !== false); break;
     case "play_tracks":
-      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); flight("in", c.queue[c.index || 0], c.from); if (c.from) toast(`Lancé depuis ${c.from}`); }
+      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); flight("in", c.queue[c.index || 0], c.from, { open: true }); if (c.from) toast(`Lancé depuis ${c.from}`); }
       break;
     case "play_index": {
       const i = (state.connect.windowStart || 0) + (c.index ?? -1);
@@ -6097,19 +6099,21 @@ function runCommand(c) {
 }
 
 /** Un titre part vers un autre appareil (`out`) ou arrive ici (`in`) : la pochette décolle ou atterrit, avec sa traînée et ses ondes. */
-function flight(kind, track, name) {
+function flight(kind, track, name, opts = {}) {
   if (!track || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   $(".flight")?.remove();
   const src = esc(big(track.cover_url, 400));
-  const art = (cls, extra = "") => `<img class="fl-art ${cls}" ${extra} src="${src}" alt="">`;
+  const sparks = [-60, -35, -15, 0, 20, 40, 65].map((dx, i) => `<i class="fl-spark" style="--dx:${dx}px;--d:${(i * 0.13).toFixed(2)}"></i>`).join("");
   const el = document.createElement("div");
   el.className = `flight ${kind}`;
-  el.innerHTML = `${[5, 4, 3, 2, 1].map((i) => art("fl-ghost", `style="--i:${i}"`)).join("")}${art("")}
+  el.innerHTML = `<div class="fl-rocket"><i class="fl-flame"></i>${sparks}<img class="fl-art" src="${src}" alt=""></div>
     ${[0, 1, 2].map((i) => `<i class="fl-ring" style="--i:${i}"></i>`).join("")}
     <span class="fl-badge">${esc(kind === "out" ? `Envoyé sur ${name}` : name ? `Reprise ici depuis ${name}` : "Reprise ici")}</span>`;
   document.body.append(el);
   haptic();
-  setTimeout(() => el.remove(), 3000);
+  setTimeout(() => el.remove(), kind === "in" ? 3600 : 3300);
+  // Un titre envoyé ici : le lecteur s'ouvre en grand quand la pochette touche (après les 0,6 s de charge de l'autre appareil).
+  if (kind === "in" && opts.open) setTimeout(() => { if (!state.npOpen && state.queue[state.index]) openNowPlaying(state.npTab || "art"); }, 1300);
 }
 
 /** Reprend une file à une position donnée (transfert, reprise). */

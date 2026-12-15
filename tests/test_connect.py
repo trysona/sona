@@ -264,13 +264,13 @@ def test_full_remote_options_and_queue(client):
     assert client.post("/connect/sync", headers=me, json={"device_id": "desktop-pc1234", "name": "PC", "kind": "desktop", "state": {**state, "clip": 0}}).status_code == 422
     queue = client.get("/connect/devices/desktop-pc1234/queue", headers=me).json()
     assert queue["index"] == 0 and queue["name"] == "Mix" and [t["title"] for t in queue["queue"]] == ["Titre", "Suivant"]
-    for action, extra in (("shuffle", {}), ("repeat", {}), ("like", {}), ("play_index", {"index": 1})):
+    for action, extra in (("shuffle", {}), ("repeat", {}), ("like", {}), ("play_index", {"index": 1}), ("clip", {"on": True})):
         sent = client.post("/connect/command", headers=me, json={"device_id": "iphone-123", "target": "desktop-pc1234",
                                                                   "action": action, **extra})
         assert sent.status_code == 204, sent.text
     got = sync(client, me, "desktop-pc1234", "PC", "desktop", state)
-    assert [c["action"] for c in got["commands"]] == ["shuffle", "repeat", "like", "play_index"]
-    assert got["commands"][-1]["index"] == 1
+    assert [c["action"] for c in got["commands"]] == ["shuffle", "repeat", "like", "play_index", "clip"]
+    assert got["commands"][-2]["index"] == 1 and got["commands"][-1]["on"] is True   # lancer le clip depuis le téléphone
     assert client.get("/connect/devices/nope-000000/queue", headers=me).status_code == 404
 
 

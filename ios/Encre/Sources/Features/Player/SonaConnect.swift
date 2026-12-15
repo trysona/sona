@@ -100,8 +100,9 @@ final class ConnectManager: ObservableObject {
     var playsOnChosenDevice: ConnectDevice? {
         // Pas besoin d'avoir « engagé » la télécommande depuis le lancement : l'appareil choisi est gardé
         // d'une fois sur l'autre, et le mini-lecteur dit déjà « Lecture sur … » (sinon le titre partait sur l'iPhone).
-        guard let chosen = chosenDevice, !PlayerManager.shared.isPlaying else { return nil }
-        return chosen
+        // Même appareil que celui affiché « Connecté à … » dans le lecteur (choisi, ou celui de la dernière lecture du compte) :
+        // sinon le titre partait sur l'iPhone, et la lecture ici coupait la télécommande.
+        remoteTarget
     }
 
     /// Siri et Raccourcis : l'appareil à piloter quand rien ne joue sur
@@ -495,7 +496,7 @@ final class ConnectManager: ObservableObject {
     }
 
     /// Télécommande de l'appareil qui joue ailleurs.
-    func remote(_ action: String, position: Double? = nil, volume: Double? = nil, index: Int? = nil) {
+    func remote(_ action: String, position: Double? = nil, volume: Double? = nil, index: Int? = nil, on: Bool? = nil) {
         guard let target = remoteTarget else { return }
         engaged = true
         // Options : réponse immédiate à l'écran, l'appareil confirme ensuite.
@@ -543,7 +544,7 @@ final class ConnectManager: ObservableObject {
         Task {
             do {
                 try await APIClient.shared.connectCommand(
-                    from: deviceId, to: target.id, action: command, position: position, volume: volume, index: index
+                    from: deviceId, to: target.id, action: command, position: position, volume: volume, index: index, on: on
                 )
             } catch {
                 show("\(target.name) ne répond pas")

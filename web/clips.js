@@ -829,6 +829,20 @@ const npClip = (() => {
     disengage();
   }
 
+  /** Commande d'un autre appareil (le téléphone) : lancer ou quitter le clip du titre en cours. */
+  async function remote(on) {
+    const t = trackOf();
+    if (!t || !catalogue(t)) return;
+    if (!on) { if (engaged === trackKey(t)) leave(isMobile()); return; }
+    if (engaged === trackKey(t)) return;
+    ensure(t);
+    // Le serveur cherche le clip (quelques secondes la première fois) : on attend sa réponse avant d'ouvrir.
+    for (let i = 0; i < 40 && !available(t) && entryOf(t)?.info?.available !== false; i++) await new Promise((r) => setTimeout(r, 500));
+    if (trackOf() && trackKey(trackOf()) === trackKey(t)) {
+      if (available(t)) open(); else toast("Pas de clip pour ce titre");
+    }
+  }
+
   function toggle(mobile) {
     const t = trackOf();
     if (!t) return;
@@ -980,7 +994,7 @@ const npClip = (() => {
 
   return {
     sync, follow, active, expected, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), ownDuration,
+    has: (t) => available(t), ownDuration, remote,
     /** Hauteur d'image du clip qui joue pour ce titre, 0 sinon : les autres appareils demandent le même fichier (déjà prêt). */
     height: (t) => { const e = t && engaged === trackKey(t) && entryOf(t); return e?.info?.available ? (e.compat && HEIGHT() > 1080 ? 1080 : HEIGHT()) : 0; }, quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
     bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },

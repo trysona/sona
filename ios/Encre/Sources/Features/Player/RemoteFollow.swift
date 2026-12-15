@@ -20,6 +20,8 @@ final class RemoteFollower: ObservableObject {
 
     private var clipKey: String?
     private var lyricsKey: String?
+    private var trackId: String?
+    private var warmedTrack: String?
     private var info: ClipInfo?
     private var infoTask: Task<Void, Never>?
     private var polls = 0
@@ -34,6 +36,9 @@ final class RemoteFollower: ObservableObject {
         stopClip()
     }
 
+    /// Décalage des paroles réglé pour ce titre dans Réglages du lecteur (positif : elles arrivent plus tôt).
+    var lyricsOffset: Double { trackId.map { LyricsOptions.storedOffset(for: $0) } ?? 0 }
+
     /// Décalage du morceau dans le clip, quand le son de Sona y est calé (sinon 0 : le son du clip suffit).
     private var shift: Double { info?.mix == "ready" ? (info?.shift ?? 0) : 0 }
 
@@ -42,10 +47,18 @@ final class RemoteFollower: ObservableObject {
         guard let device = connect.remoteTarget else { stopClip(); return }
         let now = connect.now(on: device)
         guard let track = now.track else { stopClip(); resetLyrics(); return }
+        trackId = track.id
         if let height = device.clip {
             followClip(track: track, height: height, now: now)
         } else {
             stopClip()
+            // Le serveur cherche le clip et prépare ses adresses dès qu'on le demande : on le fait à l'avance, pour que
+            // « Lancer le clip » n'attende plus la recherche (une fois par titre).
+            if warmedTrack != track.id, ["web", "desktop"].contains(device.kind),
+               ["deezer", "apple", "spotify", "youtube", "soundcloud"].contains(track.source) {
+                warmedTrack = track.id
+                Task { _ = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId, height: 1080) }
+            }
         }
         loadLyrics(for: track, waitingForClip: device.clip != nil && info == nil && !infoFailed)
         updateActive(track: track, position: now.position, clipOn: device.clip != nil)
@@ -165,6 +178,13 @@ final class RemoteFollower: ObservableObject {
         if result != active { active = result }
     }
 
+    /// Position de la lecture dans le temps du morceau (celui des paroles) : retire le décalage quand le clip joue sur l'appareil.
+    func lyricsPosition() -> Double {
+        let connect = ConnectManager.shared
+        guard let device = connect.remoteTarget else { return 0 }
+        return connect.now(on: device).position - (device.clip != nil ? shift : 0)
+    }
+
     /// Position à demander à l'appareil pour amener la ligne `time` à l'écoute (dans sa propre horloge : celle du clip s'il le joue).
     func position(forLine time: Double, track: Track, clipOn: Bool) -> Double {
         max(0, time - LyricsOptions.storedOffset(for: track.id) + (clipOn ? shift : 0))
@@ -175,6 +195,8 @@ final class RemoteFollower: ObservableObject {
 /// les autres estompées et floutées d'autant plus qu'elles sont loin ; un appui sur une ligne y amène la lecture.
 struct RemoteLyricsPanel: View {
     @ObservedObject var follower: RemoteFollower
+    /// La musique joue sur l'appareil (sinon les mots s'arrêtent où ils en sont).
+    var playing: Bool
     var onSeek: (Double) -> Void
 
     var body: some View {
@@ -196,6 +218,21 @@ struct RemoteLyricsPanel: View {
         }
     }
 
+    /// La ligne chantée s'allume mot par mot (temps de la source, sinon répartis sur la ligne) ; les autres sont du texte simple.
+    @ViewBuilder
+    private func lineText(_ line: Lyrics.Line, index: Int, lyrics: Lyrics, isActive: Bool) -> some View {
+        if isActive, !line.text.isEmpty {
+            let next = lyrics.lines[(index + 1)...].lazy.compactMap(\.time).first
+            KaraokeLine(
+                words: KaraokeLine.timedWords(line, next: next),
+                clock: { follower.lyricsPosition() }, offset: follower.lyricsOffset,
+                active: true, isPlaying: playing
+            )
+        } else {
+            Text(line.text.isEmpty ? "♪" : line.text).multilineTextAlignment(.leading)
+        }
+    }
+
     private func lines(_ lyrics: Lyrics) -> some View {
         let active = follower.active
         return ScrollViewReader { proxy in
@@ -203,17 +240,17 @@ struct RemoteLyricsPanel: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                         let distance = lyrics.synced ? abs(index - max(active, 0)) : 0
+                        let isActive = lyrics.synced && index == active
                         Button {
                             if lyrics.synced, let time = line.time { onSeek(time) }
                         } label: {
-                            Text(line.text.isEmpty ? "♪" : line.text)
+                            lineText(line, index: index, lyrics: lyrics, isActive: isActive)
                                 .font(.system(size: 28, weight: .bold))
-                                .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .foregroundStyle(Tone.primary)
-                                .opacity(!lyrics.synced || index == active ? 1 : max(0.25, 0.55 - Double(distance) * 0.08))
-                                .blur(radius: lyrics.synced && index != active ? min(3.5, Double(distance) * 0.9) : 0)
-                                .scaleEffect(!lyrics.synced || index == active ? 1 : 0.96, anchor: .leading)
+                                .opacity(!lyrics.synced || isActive ? 1 : max(0.25, 0.55 - Double(distance) * 0.08))
+                                .blur(radius: lyrics.synced && !isActive ? min(3.5, Double(distance) * 0.9) : 0)
+                                .scaleEffect(!lyrics.synced || isActive ? 1 : 0.96, anchor: .leading)
                                 .animation(Motion.smooth, value: active)
                         }
                         .buttonStyle(.plain)
