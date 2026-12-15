@@ -259,6 +259,11 @@ def test_fan_channel_named_after_the_artist_is_not_the_artist():
     assert resolver._is_by_artist(ref, candidate("Menace", "PNL - Topic", 188))
     assert resolver._is_by_artist(track(), candidate("Instant Crush", "DaftPunkVEVO"))
     assert resolver._is_by_artist(track(title="Bohemian Rhapsody", artist="Queen"), candidate("Bohemian Rhapsody", "Queen Official"))
+    # Un nom qui en prolonge un autre est un autre artiste : le clip de Gambino n'est pas celui de Gambi.
+    gambi = track(title="Mañana", artist="Gambi")
+    assert not resolver._is_by_artist(gambi, candidate("Mañana", "Gambino"))
+    assert not resolver._is_by_artist(gambi, candidate("Childish Gambino - Mañana", "Gambino VEVO"))
+    assert resolver._is_by_artist(gambi, candidate("Mañana", "Gambi Official"))
 
 
 def test_soundcloud_search_entry_becomes_a_candidate():

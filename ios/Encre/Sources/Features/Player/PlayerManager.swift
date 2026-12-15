@@ -961,11 +961,12 @@ final class PlayerManager: ObservableObject {
     /// d'un album, d'un artiste, l'historique...) et doit inclure `track`
     /// lui-même — vide pour un morceau isolé (résultat de recherche, lien
     /// collé) : "suivant"/"précédent" n'ont alors rien à proposer.
-    func play(_ track: Track, context playbackContext: [Track] = [], name: String? = nil) {
+    func play(_ track: Track, context playbackContext: [Track] = [], name: String? = nil, at tappedIndex: Int? = nil) {
         // On pilote le PC : le titre se lance dessus (comme Spotify Connect).
         if let device = ConnectManager.shared.playsOnChosenDevice {
             let list = playbackContext.isEmpty ? [track] : playbackContext
-            let index = list.firstIndex(where: { $0.id == track.id }) ?? 0
+            let index = tappedIndex.flatMap { list.indices.contains($0) && list[$0].id == track.id ? $0 : nil }
+                ?? list.firstIndex(where: { $0.id == track.id }) ?? 0
             Task { await ConnectManager.shared.play(list, index: index, name: name, on: device) }
             return
         }

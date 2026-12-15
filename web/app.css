@@ -726,6 +726,38 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .dev-opts button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; color: var(--text-2); }
 .dev-opts button.on { color: var(--accent); background: var(--accent-soft); }
 .dev-opts button:active { transform: scale(.88); }
+/* Un titre part vers un autre appareil (.out) ou arrive ici (.in) : pochette qui décolle ou atterrit, traînée, ondes, pastille. */
+.flight { position: fixed; inset: 0; z-index: 9999; pointer-events: none; background: rgba(0, 0, 0, .4); --y: -42vh; --by: calc(-42vh + 56px); animation: fl-fade 2.9s ease both; }
+.flight.in { --y: 0px; --by: 130px; }
+.fl-art { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px 0 0 -95px; border-radius: 18px; object-fit: cover; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
+.flight.out .fl-art:not(.fl-ghost) { animation: fl-fly .6s cubic-bezier(.5, 0, .9, .4) .45s both; }
+.flight.out .fl-ghost { box-shadow: none; filter: blur(calc(var(--i) * 2.5px)); animation: fl-fly .6s cubic-bezier(.5, 0, .9, .4) calc(.45s + var(--i) * .045s) both; opacity: 0; animation-name: fl-trail; }
+.flight.in .fl-ghost { display: none; }
+.flight.in .fl-art:not(.fl-ghost) { animation: fl-land .75s cubic-bezier(.2, .9, .3, 1.2) both; }
+.fl-ring { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); opacity: 0; }
+.flight.out .fl-ring { animation: fl-ring 1s ease-out calc(1.05s + var(--i) * .15s) both; }
+.flight.in .fl-ring { animation: fl-ring 1s ease-out calc(.7s + var(--i) * .15s) both; }
+.fl-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, var(--by)); padding: 9px 16px; border-radius: 99px; background: #fff; color: #000; font-weight: 600; font-size: 14px; white-space: nowrap; opacity: 0; animation: fl-pop .5s var(--spring, cubic-bezier(.34, 1.56, .64, 1)) 1.05s both; }
+.flight.in .fl-badge { animation-delay: .8s; }
+@keyframes fl-fade { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+@keyframes fl-fly { 0% { transform: translateY(0) scale(.9); } 100% { transform: translateY(var(--y)) scale(.14); opacity: 0; } }
+@keyframes fl-trail { 0% { transform: translateY(0) scale(.9); opacity: 0; } 20% { opacity: calc(.5 - var(--i) * .08); } 100% { transform: translateY(var(--y)) scale(.14); opacity: 0; } }
+@keyframes fl-land { 0% { transform: translateY(-42vh) scale(.14); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes fl-ring { 0% { transform: translateY(var(--y)) scale(.2); opacity: .8; } 100% { transform: translateY(var(--y)) scale(5); opacity: 0; } }
+@keyframes fl-pop { 0% { opacity: 0; transform: translate(-50%, var(--by)) scale(.4); } 100% { opacity: 1; transform: translate(-50%, var(--by)) scale(1); } }
+.dev-follow { margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--hairline); }
+.df-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.df-tabs button { padding: 5px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--fill); }
+.df-tabs button.on { color: var(--text); background: var(--fill-strong); }
+.df-lyrics { position: relative; max-height: 260px; overflow-y: auto; text-align: center; padding: 6px 4px; scrollbar-width: none; }
+.df-lyrics p { margin: 0; padding: 5px 0; font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--text-2); opacity: .55; transition: opacity .3s, transform .3s; }
+.df-lyrics p.on { color: var(--text); opacity: 1; transform: scale(1.04); }
+.df-lyrics p.none { font-size: 14px; font-weight: 500; opacity: .7; }
+.df-clip { position: relative; border-radius: 12px; overflow: hidden; background: var(--fill-strong); aspect-ratio: 16 / 9; }
+.df-clip video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.df-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: 13px; color: var(--text-2); pointer-events: none; }
+.df-note:empty { display: none; }
+.df-lyrics[hidden], .df-clip[hidden] { display: none; }
 .dev-next { margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--hairline); }
 .dev-next h4 { margin: 0 0 6px 4px; font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dev-next-row { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; border-radius: 9px; text-align: left; }

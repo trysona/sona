@@ -191,11 +191,18 @@ def _is_by_artist(track: TrackInfo, candidate: Candidate) -> bool:
     SPAIN » est une chaîne de fans, alors que « Queen Official » ou
     « DaftPunkVEVO » sont bien les chaînes des artistes.
     """
-    return any(
-        channel == name or SequenceMatcher(None, name, channel).ratio() >= ARTIST_SIMILARITY
-        for name in _artist_names(track)
-        for channel in _channel_names(candidate)
-    )
+    return any(_same_name(name, channel) for name in _artist_names(track) for channel in _channel_names(candidate))
+
+
+def _same_name(name: str, channel: str) -> bool:
+    """Même nom, à une faute de frappe près. Un nom prolongé sans espace est un autre
+    artiste : « Gambi » n'est pas « Gambino » (le clip de Childish Gambino passait pour le sien)."""
+    if channel == name:
+        return True
+    short, long = sorted((name, channel), key=len)
+    if long.startswith(short) and long[len(short)] != " ":
+        return False
+    return SequenceMatcher(None, name, channel).ratio() >= ARTIST_SIMILARITY
 
 
 def artist_matches(track: TrackInfo, candidate: Candidate) -> bool:

@@ -3278,6 +3278,8 @@ function renderTopbar() {
     if (act === "shuffle" || act === "repeat") toggleOption(act);
     if (act === "like" && t) toggleLike(t);
     if (act === "open") openNowPlaying(state.npTab);
+    if (act === "lyrics" && remoteDevice()) { devFollow.tab = "lyrics"; return go("#/devices"); }
+    if (act === "queue" && remoteDevice()) return go("#/devices");
     if (act === "lyrics") return drawerMode() ? toggleDrawer("lyrics") : openNowPlaying("lyrics", true);
     if (act === "queue") return drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true);
     if (act === "seek" && remote && t?.duration_seconds) {
@@ -6070,13 +6072,13 @@ function runCommand(c) {
     case "previous": prev(true); break;
     case "seek": if (c.position != null) audio.currentTime = c.position; break;
     case "volume": if (c.volume != null) setVolume(c.volume); break;
-    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
+    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); flight("in", c.queue?.[c.index || 0], c.from); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
     // Télécommande complète (« Appareils » sur le téléphone).
     case "shuffle": setShuffle(!state.shuffle); renderTopbar(); startConnect.now?.(); break;
     case "repeat": state.repeat = !state.repeat; renderTopbar(); startConnect.now?.(); break;
     case "like": if (state.queue[state.index]) toggleLike(state.queue[state.index]).then(() => startConnect.now?.()); break;
     case "play_tracks":
-      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); if (c.from) toast(`Lancé depuis ${c.from}`); }
+      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); flight("in", c.queue[c.index || 0], c.from); if (c.from) toast(`Lancé depuis ${c.from}`); }
       break;
     case "play_index": {
       const i = (state.connect.windowStart || 0) + (c.index ?? -1);
@@ -6084,6 +6086,22 @@ function runCommand(c) {
       break;
     }
   }
+}
+
+/** Un titre part vers un autre appareil (`out`) ou arrive ici (`in`) : la pochette décolle ou atterrit, avec sa traînée et ses ondes. */
+function flight(kind, track, name) {
+  if (!track || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $(".flight")?.remove();
+  const src = esc(big(track.cover_url, 400));
+  const art = (cls, extra = "") => `<img class="fl-art ${cls}" ${extra} src="${src}" alt="">`;
+  const el = document.createElement("div");
+  el.className = `flight ${kind}`;
+  el.innerHTML = `${[5, 4, 3, 2, 1].map((i) => art("fl-ghost", `style="--i:${i}"`)).join("")}${art("")}
+    ${[0, 1, 2].map((i) => `<i class="fl-ring" style="--i:${i}"></i>`).join("")}
+    <span class="fl-badge">${esc(kind === "out" ? `Envoyé sur ${name}` : name ? `Reprise ici depuis ${name}` : "Reprise ici")}</span>`;
+  document.body.append(el);
+  haptic();
+  setTimeout(() => el.remove(), 3000);
 }
 
 /** Reprend une file à une position donnée (transfert, reprise). */
@@ -6101,6 +6119,7 @@ function playFrom(queue, index, position, name) {
 function resumeHere() {
   const session = state.connect.session;
   if (!session) return;
+  flight("in", session.track, session.device_name);
   playFrom(session.queue, session.index, remotePosition(), session.name);
 }
 
@@ -6155,7 +6174,9 @@ async function sendHere(device) {
   if (!audio.paused && state.queue[state.index]?.source === "cd") { toast("Un CD ne se lit que sur ce PC"); return false; }
   await connectSync(); // position à jour avant l'envoi
   // Refusé (appareil parti, rien à envoyer) : le message d'erreur est déjà affiché.
+  const sent = state.queue[state.index] || state.connect.session?.track;
   if (!(await sendCommand(device.id, "transfer"))) return false;
+  flight("out", sent, device.name);
   expectHandoff(device, `Musique envoyée sur ${device.name}`);
   return true;
 }
@@ -6343,8 +6364,98 @@ function deviceRemote(d) {
       ${t ? `<button class="btn ghost" data-dev-here>${isMobile() ? icons.phone : icons.laptop} Écouter ici</button>` : ""}
       ${sendable ? `<button class="btn" data-dev-send>Envoyer « ${esc(session.track.title)} » sur ${esc(d.name)}</button>` : ""}
     </div>
+    ${t ? `<div id="dev-follow"></div>` : ""}
     ${t ? deviceUpNext(d) : ""}
   </div>`;
+}
+
+/** Paroles et clip de l'appareil piloté, calés sur sa position. Le bloc est gardé d'un rendu à l'autre : la vidéo ne repart pas. */
+const devFollow = { el: null, tab: store.get("sona.devFollow") === "clip" ? "clip" : "lyrics", lyKey: "", ly: null, active: -2, clipKey: "", clip: null };
+
+function devFollowEl() {
+  if (devFollow.el) return devFollow.el;
+  const el = document.createElement("div");
+  el.className = "dev-follow";
+  el.innerHTML = `<div class="df-tabs"><button data-df="lyrics">Paroles</button><button data-df="clip">Clip</button></div>
+    <div class="df-lyrics"></div>
+    <div class="df-clip"><video muted playsinline preload="auto"></video><p class="df-note"></p></div>`;
+  el.onclick = (e) => {
+    const b = e.target.closest("[data-df]");
+    if (!b) return;
+    devFollow.tab = b.dataset.df;
+    store.set("sona.devFollow", devFollow.tab);
+    updateDevFollow();
+  };
+  return (devFollow.el = el);
+}
+
+function updateDevFollow() {
+  const slot = $("#dev-follow");
+  const now = deviceNow(chosenDevice());
+  const t = now.track;
+  if (!slot || !t) return;
+  const el = devFollowEl();
+  if (el.parentNode !== slot) slot.append(el);
+  const tab = devFollow.tab;
+  $$("[data-df]", el).forEach((b) => b.classList.toggle("on", b.dataset.df === tab));
+  $(".df-lyrics", el).hidden = tab !== "lyrics";
+  $(".df-clip", el).hidden = tab !== "clip";
+  if (tab === "lyrics") { $("video", el).pause(); devFollowLyrics($(".df-lyrics", el), t, now); }
+  else devFollowClip(el, t, now);
+}
+
+function devFollowLyrics(box, t, now) {
+  const key = trackKey(t);
+  if (devFollow.lyKey !== key) {
+    devFollow.lyKey = key;
+    devFollow.ly = null;
+    devFollow.active = -2;
+    box.innerHTML = `<p class="none">Chargement des paroles…</p>`;
+    const show = (ly) => {
+      if (devFollow.lyKey !== key) return;
+      devFollow.ly = ly?.lines?.length ? ly : { lines: [], instrumental: !!ly?.instrumental };
+      const l = devFollow.ly;
+      box.innerHTML = l.lines.length
+        ? l.lines.map((x) => `<p>${x.text ? esc(x.text) : icons.note}</p>`).join("") + `<div class="lyr-foot">${esc(lyricsSourceLabel(l))}</div>`
+        : `<p class="none">${l.instrumental ? "Instrumental" : "Pas de paroles pour ce titre."}</p>`;
+      box.scrollTop = 0;
+    };
+    const cached = lyricsCacheGet(t);
+    if (cached) show(cached); else lyricsRequest(t).then(show).catch(() => show(null));
+  }
+  const ly = devFollow.ly;
+  if (!ly?.synced || !ly.lines.length) return;
+  const i = lyricsActiveIndex(ly.lines, now.position + LYRICS_LEAD + lyricsLatency() + lyricsOffset(t));
+  if (i === devFollow.active) return;
+  devFollow.active = i;
+  const lines = $$("p", box);
+  lines.forEach((p, k) => p.classList.toggle("on", k === i));
+  const p = lines[i];
+  if (p) box.scrollTo({ top: p.offsetTop - box.clientHeight / 2 + p.clientHeight / 2, behavior: "smooth" });
+}
+
+function devFollowClip(el, t, now) {
+  const wrap = $(".df-clip", el), video = $("video", wrap), note = $(".df-note", wrap);
+  const key = trackKey(t);
+  if (devFollow.clipKey !== key) {
+    devFollow.clipKey = key;
+    devFollow.clip = null;
+    video.pause();
+    video.src = "";
+    note.textContent = "Recherche du clip…";
+    api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=720&q=${encodeURIComponent(state.settings?.quality || "best")}`).then((info) => {
+      if (devFollow.clipKey !== key) return;
+      devFollow.clip = info;
+      note.textContent = info?.available ? "" : "Pas de clip pour ce titre";
+      if (info?.available) { video.src = `${BASE}${info.video_path}?token=${encodeURIComponent(token)}&h=720`; video.load(); }
+    }).catch(() => { if (devFollow.clipKey === key) note.textContent = "Clip indisponible"; });
+  }
+  if (!devFollow.clip?.available || video.readyState < 1) return;
+  // L'appareil joue le morceau, le clip peut commencer plus tôt ou plus tard (intro) : même décalage que le lecteur.
+  const want = Math.max(0, now.position - npSubs.offset(t));
+  const drift = video.currentTime - want;
+  if (Math.abs(drift) > 0.5 || (now.paused && Math.abs(drift) > 0.15)) video.currentTime = want;
+  if (now.paused || document.hidden) video.pause(); else if (video.paused) video.play().catch(() => {});
 }
 
 /** J'aime, aléatoire, répéter — tels que l'appareil les donne (absents s'il ne les donne pas). */
@@ -6437,6 +6548,7 @@ function renderDevicesPage() {
 }
 
 function updateDevicesProgress() {
+  updateDevFollow();
   const fill = $("#dev-fill");
   if (!fill) return;
   const now = deviceNow(chosenDevice());
@@ -6466,7 +6578,7 @@ function bindDevicesPage() {
   if (!root) return;
   updateDevicesProgress();
   const timer = setInterval(updateDevicesProgress, 500);
-  onLeave(() => clearInterval(timer));
+  onLeave(() => { clearInterval(timer); $("video", devFollow.el)?.pause(); });
   root.onclick = async (e) => {
     const el = (sel) => e.target.closest(sel);
     if (el("[data-dev-save]")) {
@@ -6867,6 +6979,7 @@ async function playOnDevice(d, tracks, index = 0, name = "") {
       device_id: deviceId, target: d.id, action: "play_tracks", queue, index: Math.min(index - first, queue.length - 1), name: name || null,
     }) });
     setControl(d.id);
+    flight("out", queue[Math.min(index - first, queue.length - 1)], d.name);
     expectHandoff(d, `Lecture sur ${d.name}`);
     setTimeout(() => startConnect.now?.(), 700);
   } catch (e) { toast(e.message); }

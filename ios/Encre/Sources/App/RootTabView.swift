@@ -146,6 +146,7 @@ struct RootTabView: View {
         .overlay(alignment: .top) {
             ConnectToast().padding(.top, 8)
         }
+        .overlay { SendFlightOverlay() }
         .task {
             ConnectManager.shared.start()
             RemoteNowPlaying.shared.start()

@@ -159,7 +159,20 @@ fn channel_names(c: &Candidate) -> Vec<String> {
 /// La chaîne du résultat est l'artiste du morceau (« Queen Official » oui, « PNL SPAIN » non).
 pub(crate) fn is_by_artist(track: &TrackInfo, c: &Candidate) -> bool {
     let channels = channel_names(c);
-    artist_names(track).iter().any(|name| channels.iter().any(|ch| ch == name || ratio(name, ch) >= ARTIST_SIMILARITY))
+    artist_names(track).iter().any(|name| channels.iter().any(|ch| same_name(name, ch)))
+}
+
+/// Même nom, à une faute de frappe près. Un nom prolongé sans espace est un autre artiste :
+/// « Gambi » n'est pas « Gambino » (le clip de Childish Gambino passait pour le sien).
+fn same_name(name: &str, channel: &str) -> bool {
+    if channel == name {
+        return true;
+    }
+    let (short, long) = if name.len() <= channel.len() { (name, channel) } else { (channel, name) };
+    if long.starts_with(short) && !long[short.len()..].starts_with(' ') {
+        return false;
+    }
+    ratio(name, channel) >= ARTIST_SIMILARITY
 }
 
 fn artist_matches(track: &TrackInfo, c: &Candidate) -> bool {
@@ -360,6 +373,15 @@ mod tests {
             track_number: None,
             artists: vec![],
         }
+    }
+
+    #[test]
+    fn un_nom_prolonge_est_un_autre_artiste() {
+        assert!(!same_name("gambi", "gambino"));
+        assert!(!same_name("gambino", "gambi"));
+        assert!(same_name("gambi", "gambi"));
+        assert!(same_name("daft punk", "daftpunk"));
+        assert!(same_name("queen", "queen"));
     }
 
     /// Rejoue le corpus généré par Python : mêmes notes (à 1e-9), mêmes raisons de rejet, même classement,

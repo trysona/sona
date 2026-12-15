@@ -15,6 +15,8 @@ final class ConnectManager: ObservableObject {
     @Published private(set) var session: ConnectSession?
     @Published private(set) var activeDeviceId: String?
     @Published private(set) var lastMessage: String?
+    /// Titre en train de partir vers un autre appareil (animation d'envoi).
+    @Published private(set) var flight: SendFlight?
     /// Appareil choisi dans « Appareils » pour le piloter (gardé d'un
     /// lancement à l'autre).
     @Published private(set) var controlId: String? = UserDefaults.standard.string(forKey: "encre.connectControl")
@@ -96,7 +98,9 @@ final class ConnectManager: ObservableObject {
     /// Toucher un titre lance la lecture sur l'appareil choisi dans
     /// « Appareils » (comme Spotify Connect) tant qu'on le pilote.
     var playsOnChosenDevice: ConnectDevice? {
-        guard engaged, let chosen = chosenDevice, !PlayerManager.shared.isPlaying else { return nil }
+        // Pas besoin d'avoir « engagé » la télécommande depuis le lancement : l'appareil choisi est gardé
+        // d'une fois sur l'autre, et le mini-lecteur dit déjà « Lecture sur … » (sinon le titre partait sur l'iPhone).
+        guard let chosen = chosenDevice, !PlayerManager.shared.isPlaying else { return nil }
         return chosen
     }
 
@@ -292,7 +296,7 @@ final class ConnectManager: ObservableObject {
                 remoteStartUntil = Date().addingTimeInterval(3)
                 leaveLive()
                 player.playTransferred(queue: queue, index: min(command.index ?? 0, queue.count - 1), position: 0, name: command.name)
-                if let from = command.from { show("Lancé depuis \(from)") }
+                land(queue[min(command.index ?? 0, queue.count - 1)], from: command.from)
             }
         case "play_index":
             if let index = command.index {
@@ -307,10 +311,24 @@ final class ConnectManager: ObservableObject {
                 queue: queue, index: min(command.index ?? 0, queue.count - 1),
                 position: command.position ?? 0, name: command.name
             )
-            if let from = command.from { show("Musique reprise depuis \(from)") }
+            land(queue[min(command.index ?? 0, queue.count - 1)], from: command.from)
         default:
             break
         }
+    }
+
+    /// Lance l'animation d'envoi : la pochette part vers l'appareil.
+    private func takeOff(_ track: Track?, to device: ConnectDevice) {
+        flight = SendFlight(coverURL: track?.coverURL, deviceName: device.name, deviceKind: device.kind)
+    }
+
+    /// Un titre arrive ici depuis `name` : la pochette atterrit.
+    private func land(_ track: Track?, from name: String?) {
+        flight = SendFlight(coverURL: track?.coverURL, deviceName: name ?? "un autre appareil", deviceKind: "web", incoming: true)
+    }
+
+    func endFlight(_ id: UUID) {
+        if flight?.id == id { flight = nil }
     }
 
     /// Un autre appareil envoie sa musique ici : on quitte d'abord le direct suivi, qui reprendrait la main.
@@ -375,7 +393,7 @@ final class ConnectManager: ObservableObject {
         // Ce qui joue ici s'arrête quand l'autre joue vraiment (le serveur envoie alors la pause).
         setControl(device.id)
         engaged = true
-        show("Lecture sur \(device.name)")
+        takeOff(queue[min(max(0, index - first), queue.count - 1)], to: device)
         syncSoon()
         confirmHandoff(to: device)
     }
@@ -398,6 +416,7 @@ final class ConnectManager: ObservableObject {
         }
         let playing = self.now(on: device)
         guard let track = playing.track else { return }
+        land(track, from: device.name)
         // Sa file entière, pas seulement le titre en cours. La pause lui arrive quand la musique joue ici.
         Task {
             if let queue = try? await APIClient.shared.connectQueue(deviceId: device.id), !queue.queue.isEmpty {
@@ -433,6 +452,7 @@ final class ConnectManager: ObservableObject {
     /// Reprend ici la dernière lecture du compte (sur un autre appareil).
     func resumeHere() {
         guard let session else { return }
+        land(session.track, from: session.deviceName)
         PlayerManager.shared.playTransferred(
             queue: session.queue, index: session.index, position: remotePosition, name: session.name
         )
@@ -456,7 +476,7 @@ final class ConnectManager: ObservableObject {
             return false
         }
         // La musique d'ici ne s'arrête que lorsque l'autre joue (le serveur envoie alors la pause).
-        show("Envoi sur \(device.name)…")
+        takeOff(session?.track ?? PlayerManager.shared.current, to: device)
         syncSoon()
         confirmHandoff(to: device)
         return true
@@ -641,6 +661,7 @@ struct RemotePlayerView: View {
     @State private var volume: Double?
     @State private var seeking: Double?
     @State private var showingQueue = false
+    @State private var showingFollow = false
 
     var body: some View {
         ZStack {
@@ -740,6 +761,7 @@ struct RemotePlayerView: View {
                                     connect.remote("repeat")
                                 }
                             }
+                            option("text.quote", on: false, label: "Paroles et clip") { showingFollow = true }
                             option("list.bullet", on: false, label: "À suivre") { showingQueue = true }
                         }
                         .padding(.top, 16)
@@ -779,6 +801,9 @@ struct RemotePlayerView: View {
                 }
                 .sheet(isPresented: $showingQueue) {
                     RemoteQueueSheet(device: device).presentationDetents([.medium, .large])
+                }
+                .sheet(isPresented: $showingFollow) {
+                    RemoteFollowSheet(device: device).presentationDetents([.large])
                 }
             }
         }
