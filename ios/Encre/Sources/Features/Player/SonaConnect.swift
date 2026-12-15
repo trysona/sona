@@ -296,7 +296,7 @@ final class ConnectManager: ObservableObject {
                 remoteStartUntil = Date().addingTimeInterval(3)
                 leaveLive()
                 player.playTransferred(queue: queue, index: min(command.index ?? 0, queue.count - 1), position: 0, name: command.name)
-                if let from = command.from { show("Lancé depuis \(from)") }
+                land(queue[min(command.index ?? 0, queue.count - 1)], from: command.from)
             }
         case "play_index":
             if let index = command.index {
@@ -311,7 +311,7 @@ final class ConnectManager: ObservableObject {
                 queue: queue, index: min(command.index ?? 0, queue.count - 1),
                 position: command.position ?? 0, name: command.name
             )
-            if let from = command.from { show("Musique reprise depuis \(from)") }
+            land(queue[min(command.index ?? 0, queue.count - 1)], from: command.from)
         default:
             break
         }
@@ -320,6 +320,11 @@ final class ConnectManager: ObservableObject {
     /// Lance l'animation d'envoi : la pochette part vers l'appareil.
     private func takeOff(_ track: Track?, to device: ConnectDevice) {
         flight = SendFlight(coverURL: track?.coverURL, deviceName: device.name, deviceKind: device.kind)
+    }
+
+    /// Un titre arrive ici depuis `name` : la pochette atterrit.
+    private func land(_ track: Track?, from name: String?) {
+        flight = SendFlight(coverURL: track?.coverURL, deviceName: name ?? "un autre appareil", deviceKind: "web", incoming: true)
     }
 
     func endFlight(_ id: UUID) {
@@ -411,6 +416,7 @@ final class ConnectManager: ObservableObject {
         }
         let playing = self.now(on: device)
         guard let track = playing.track else { return }
+        land(track, from: device.name)
         // Sa file entière, pas seulement le titre en cours. La pause lui arrive quand la musique joue ici.
         Task {
             if let queue = try? await APIClient.shared.connectQueue(deviceId: device.id), !queue.queue.isEmpty {
@@ -446,6 +452,7 @@ final class ConnectManager: ObservableObject {
     /// Reprend ici la dernière lecture du compte (sur un autre appareil).
     func resumeHere() {
         guard let session else { return }
+        land(session.track, from: session.deviceName)
         PlayerManager.shared.playTransferred(
             queue: session.queue, index: session.index, position: remotePosition, name: session.name
         )

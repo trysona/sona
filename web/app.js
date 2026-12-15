@@ -6072,13 +6072,13 @@ function runCommand(c) {
     case "previous": prev(true); break;
     case "seek": if (c.position != null) audio.currentTime = c.position; break;
     case "volume": if (c.volume != null) setVolume(c.volume); break;
-    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
+    case "transfer": leaveLive(); playFrom(c.queue, c.index, c.position, c.name); flight("in", c.queue?.[c.index || 0], c.from); if (c.from) toast(`Musique reprise ici depuis ${c.from}`); break;
     // Télécommande complète (« Appareils » sur le téléphone).
     case "shuffle": setShuffle(!state.shuffle); renderTopbar(); startConnect.now?.(); break;
     case "repeat": state.repeat = !state.repeat; renderTopbar(); startConnect.now?.(); break;
     case "like": if (state.queue[state.index]) toggleLike(state.queue[state.index]).then(() => startConnect.now?.()); break;
     case "play_tracks":
-      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); if (c.from) toast(`Lancé depuis ${c.from}`); }
+      if (c.queue?.length) { leaveLive(); playList(c.queue, c.index || 0, c.name || ""); flight("in", c.queue[c.index || 0], c.from); if (c.from) toast(`Lancé depuis ${c.from}`); }
       break;
     case "play_index": {
       const i = (state.connect.windowStart || 0) + (c.index ?? -1);
@@ -6086,6 +6086,22 @@ function runCommand(c) {
       break;
     }
   }
+}
+
+/** Un titre part vers un autre appareil (`out`) ou arrive ici (`in`) : la pochette décolle ou atterrit, avec sa traînée et ses ondes. */
+function flight(kind, track, name) {
+  if (!track || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $(".flight")?.remove();
+  const src = esc(big(track.cover_url, 400));
+  const art = (cls, extra = "") => `<img class="fl-art ${cls}" ${extra} src="${src}" alt="">`;
+  const el = document.createElement("div");
+  el.className = `flight ${kind}`;
+  el.innerHTML = `${[5, 4, 3, 2, 1].map((i) => art("fl-ghost", `style="--i:${i}"`)).join("")}${art("")}
+    ${[0, 1, 2].map((i) => `<i class="fl-ring" style="--i:${i}"></i>`).join("")}
+    <span class="fl-badge">${esc(kind === "out" ? `Envoyé sur ${name}` : name ? `Reprise ici depuis ${name}` : "Reprise ici")}</span>`;
+  document.body.append(el);
+  haptic();
+  setTimeout(() => el.remove(), 3000);
 }
 
 /** Reprend une file à une position donnée (transfert, reprise). */
@@ -6103,6 +6119,7 @@ function playFrom(queue, index, position, name) {
 function resumeHere() {
   const session = state.connect.session;
   if (!session) return;
+  flight("in", session.track, session.device_name);
   playFrom(session.queue, session.index, remotePosition(), session.name);
 }
 
@@ -6157,7 +6174,9 @@ async function sendHere(device) {
   if (!audio.paused && state.queue[state.index]?.source === "cd") { toast("Un CD ne se lit que sur ce PC"); return false; }
   await connectSync(); // position à jour avant l'envoi
   // Refusé (appareil parti, rien à envoyer) : le message d'erreur est déjà affiché.
+  const sent = state.queue[state.index] || state.connect.session?.track;
   if (!(await sendCommand(device.id, "transfer"))) return false;
+  flight("out", sent, device.name);
   expectHandoff(device, `Musique envoyée sur ${device.name}`);
   return true;
 }
@@ -6960,6 +6979,7 @@ async function playOnDevice(d, tracks, index = 0, name = "") {
       device_id: deviceId, target: d.id, action: "play_tracks", queue, index: Math.min(index - first, queue.length - 1), name: name || null,
     }) });
     setControl(d.id);
+    flight("out", queue[Math.min(index - first, queue.length - 1)], d.name);
     expectHandoff(d, `Lecture sur ${d.name}`);
     setTimeout(() => startConnect.now?.(), 700);
   } catch (e) { toast(e.message); }
