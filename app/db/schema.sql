@@ -503,3 +503,13 @@ CREATE TABLE IF NOT EXISTS announcements (
     link TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+
+-- Préférences du compte, partagées entre ses appareils (épinglés…) : une valeur JSON par clé, la dernière écriture gagne.
+-- `updated_at` : millisecondes, donné par le serveur.
+CREATE TABLE IF NOT EXISTS account_prefs (
+    user_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+);

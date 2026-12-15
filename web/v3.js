@@ -4,7 +4,7 @@
 
 const calmMotion = () => !!look.game || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// ── Épingles : jusqu'à 5 fiches gardées dans le menu (sur ce PC, par compte) ──
+// ── Épingles : jusqu'à 5 fiches gardées dans le menu (par compte, partagées entre les appareils) ──
 
 const PIN_MAX = 5;
 const pinsKey = () => `sona.pins.${account?.id || account?.username || ""}`;
@@ -19,7 +19,49 @@ function pinsToggled(list, pin) {
 function savePins(list) {
   store.set(pinsKey(), JSON.stringify(list));
   Sidebar.renderLists();
+  pushPins();
 }
+
+// Les épingles suivent le compte : même liste sur le web, le PC et l'iPhone (réglage « pins », dernière écriture gagnée).
+// Format commun : { kind, source, id, title, cover, round, href } ; l'iPhone n'envoie pas de href, on le reconstruit.
+const pinsAtKey = () => `${pinsKey()}.at`;
+const pinsDirtyKey = () => `${pinsKey()}.dirty`;
+
+function pinToSync(p) {
+  const m = /^#\/playlist\/(\d+)$/.exec(p.href) || /^#\/(album|artist)\/([^/]+)\/(.+)$/.exec(p.href);
+  const [kind, source, id] = !m ? ["other", "", p.href] : m.length === 2 ? ["playlist", "user", m[1]] : [m[1], m[2], m[3]];
+  return { kind, source, id, title: p.name, cover: p.cover || null, round: !!p.round, href: p.href };
+}
+
+function pinFromSync(s) {
+  const href = s.href || (s.kind === "playlist" ? `#/playlist/${s.id}` : s.kind === "album" || s.kind === "artist" ? `#/${s.kind}/${s.source}/${s.id}` : "");
+  return href ? { href, name: s.title || "", cover: s.cover || "", round: s.round ?? s.kind === "artist" } : null;
+}
+
+async function pushPins() {
+  if (!desktop || !account || webOnly) return;
+  store.set(pinsDirtyKey(), "1");
+  try {
+    const done = await api("/prefs/pins", { method: "PUT", body: JSON.stringify({ value: pinList().map(pinToSync) }) });
+    store.set(pinsAtKey(), String(done.updated_at));
+    store.set(pinsDirtyKey(), null);
+  } catch { /* hors ligne : renvoyé à la prochaine synchro */ }
+}
+
+/** Reprend les épingles du compte si elles sont plus récentes que les nôtres ; renvoie les nôtres si elles n'étaient pas parties. */
+async function syncPins() {
+  if (!desktop || !account || webOnly) return;
+  try {
+    const remote = (await api("/prefs")).prefs?.pins;
+    const at = Number(store.get(pinsAtKey())) || 0;
+    if (remote && remote.updated_at > at && !store.get(pinsDirtyKey())) {
+      store.set(pinsKey(), JSON.stringify((remote.value || []).map(pinFromSync).filter(Boolean)));
+      store.set(pinsAtKey(), String(remote.updated_at));
+      Sidebar.renderLists();
+    } else if (store.get(pinsDirtyKey()) || (!remote && pinList().length)) pushPins();
+  } catch { /* hors ligne */ }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncPins(); });
 const unpin = (href) => savePins(pinList().filter((p) => p.href !== href));
 
 function pinsHtml() {

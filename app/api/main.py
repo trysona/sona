@@ -18,7 +18,7 @@ from app.api.routers import (
     accounts, announcements, clips, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
     public, internal,
     playlists,
-    local, search, share, stats, stream, tv, uploads, user_settings,
+    local, prefs, search, share, stats, stream, tv, uploads, user_settings,
 )
 from app.api.routers import health as health_admin
 from app.api.state import ApiDeps
@@ -216,6 +216,7 @@ def create_app() -> FastAPI:
     app.include_router(library.router)
     app.include_router(history.router)
     app.include_router(user_settings.router)
+    app.include_router(prefs.router)
     app.include_router(browse.router)
     app.include_router(lyrics.router)
     app.include_router(stats.router)

@@ -969,6 +969,28 @@ final class APIClient {
         try await send(try request("/settings"))
     }
 
+    // MARK: - Préférences du compte (partagées entre appareils)
+
+    struct PinsPrefDTO: Decodable {
+        let value: [Pin]
+        let updatedAt: Int64
+        enum CodingKeys: String, CodingKey { case value; case updatedAt = "updated_at" }
+    }
+
+    struct PrefsDTO: Decodable {
+        struct Items: Decodable { let pins: PinsPrefDTO? }
+        let prefs: Items
+    }
+
+    func prefs() async throws -> PrefsDTO {
+        try await send(try request("/prefs"))
+    }
+
+    func setPins(_ pins: [Pin]) async throws -> PinsPrefDTO {
+        struct Body: Encodable { let value: [Pin] }
+        return try await send(try request("/prefs/pins", method: "PUT", bodyData: try encode(Body(value: pins))))
+    }
+
     func updateSettings(quality: String? = nil, format: String? = nil, autoplay: Bool? = nil,
                         sosieEnabled: Bool? = nil, sosieShowLocation: Bool? = nil) async throws -> UserSettingsDTO {
         struct Body: Encodable {

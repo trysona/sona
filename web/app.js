@@ -553,6 +553,7 @@ async function startApp() {
     restoreResume();
     startConnect();
     loadSidebar();
+    syncPins();
     loadLiked();
     loadSettings();
     route();
