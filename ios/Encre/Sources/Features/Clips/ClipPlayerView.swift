@@ -63,6 +63,9 @@ struct ClipPlayerView: View {
         }
         .onAppear { playback.onEnd = { advance(1) } }
         .onDisappear { playback.stop() }
+        // Un clip se regarde en grand : l'iPhone peut se coucher.
+        .onAppear { OrientationLock.allowLandscape(true) }
+        .onDisappear { OrientationLock.allowLandscape(false) }
     }
 
     private var header: some View {

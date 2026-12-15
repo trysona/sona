@@ -32,8 +32,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
           UIColorName: LaunchBackground
+        # Portrait partout ; le lecteur plein écran accepte aussi le paysage (voir OrientationLock).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # L'API Sona tourne en local (voir README du dépôt principal, section
         # « API ») : sur le même Wi-Fi que le serveur, l'app y accède en HTTP
         # simple tant qu'aucun reverse proxy HTTPS n'est en place.

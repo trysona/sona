@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct EncreApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(Look.accentKey) private var accent = LookAccent.neutre.rawValue
     @ObservedObject private var launchAuth = AuthManager.shared
     @State private var showsSplash = true
