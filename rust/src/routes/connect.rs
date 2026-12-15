@@ -48,6 +48,7 @@ struct PlaybackIn {
     shuffle: Option<bool>,
     repeat: Option<String>,
     liked: Option<bool>,
+    clip: Option<i64>,
     #[serde(default)]
     buffering: bool,
 }
@@ -192,6 +193,7 @@ async fn sync(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
             shuffle: st.shuffle.map(Value::Bool),
             repeat: st.repeat.clone().map(Value::String),
             liked: st.liked.map(Value::Bool),
+            clip: st.clip.filter(|h| (1..=4320).contains(h)),
         });
     }
     if p.bye {

@@ -39,6 +39,8 @@ struct Device {
     shuffle: Option<Value>,
     repeat: Option<Value>,
     liked: Option<Value>,
+    /// Hauteur d'image du clip quand c'est lui qui joue sur cet appareil (sa position est alors celle du clip).
+    clip: Option<i64>,
     queue: Vec<Value>,
     index: usize,
     queue_name: String,
@@ -103,6 +105,7 @@ pub struct PlaybackState {
     pub shuffle: Option<Value>,
     pub repeat: Option<Value>,
     pub liked: Option<Value>,
+    pub clip: Option<i64>,
     pub buffering: bool,
 }
 
@@ -180,13 +183,13 @@ fn device_value(d: &Device, t: f64, me: Option<&str>) -> Value {
         "playing": d.playing && on, "track": d.track, "volume": d.volume,
         "position": round_to(device_position(d, t), 2), "online": on,
         "seen_seconds": round_to(t - d.last_seen, 1),
-        "shuffle": d.shuffle, "repeat": d.repeat, "liked": d.liked, "buffering": d.buffering,
+        "shuffle": d.shuffle, "repeat": d.repeat, "liked": d.liked, "clip": d.clip, "buffering": d.buffering,
     })
 }
 
 /// Ce qui, en changeant, doit réveiller les appareils qui attendent.
 fn signature(a: &Account, t: f64) -> Value {
-    let mut on: Vec<Value> = a.devices.values().filter(|d| online(d, t)).map(|d| json!([d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.volume])).collect();
+    let mut on: Vec<Value> = a.devices.values().filter(|d| online(d, t)).map(|d| json!([d.id, d.playing, d.buffering, d.shuffle, d.repeat, d.liked, d.clip, d.volume])).collect();
     on.sort_by_key(Value::to_string);
     match &a.session {
         None => json!([null, on]),
@@ -376,7 +379,7 @@ fn sync_in(a: &mut Account, t: f64, device_id: &str, name: &str, kind: &str, sta
             device.track = Some(queue[index].clone());
             device.volume = s.volume;
             (device.position, device.at) = (s.position, t);
-            (device.shuffle, device.repeat, device.liked) = (s.shuffle, s.repeat, s.liked);
+            (device.shuffle, device.repeat, device.liked, device.clip) = (s.shuffle, s.repeat, s.liked, s.clip);
             device.queue = queue.clone();
             device.index = index;
             device.queue_name = s.name.clone().unwrap_or_default();
@@ -431,7 +434,7 @@ mod tests {
     }
 
     fn state(ids: &[&str], paused: bool) -> PlaybackState {
-        PlaybackState { queue: ids.iter().map(|i| track(i)).collect(), index: 0, position: 10.0, paused, volume: None, name: None, shuffle: None, repeat: None, liked: None, buffering: false }
+        PlaybackState { queue: ids.iter().map(|i| track(i)).collect(), index: 0, position: 10.0, paused, volume: None, name: None, shuffle: None, repeat: None, liked: None, clip: None, buffering: false }
     }
 
     #[test]
@@ -449,6 +452,19 @@ mod tests {
         assert!(phone["devices"].as_array().unwrap().iter().all(|d| d["id"] != "web-001"));
         assert_eq!(phone["session"]["paused"], true);
         assert_eq!(phone["active_device_id"], Value::Null);
+    }
+
+    #[test]
+    fn le_clip_qui_joue_est_annonce_aux_autres_appareils() {
+        let c = Connect::default();
+        c.sync(1, "web-001", "Web", "web", Some(PlaybackState { clip: Some(1080), ..state(&["a"], false) }), false);
+        let phone = c.sync(1, "phone-1", "iPhone", "iphone", None, false);
+        let web = phone["devices"].as_array().unwrap().iter().find(|d| d["id"] == "web-001").unwrap();
+        assert_eq!(web["clip"], 1080);
+        // Le clip s'arrête : plus d'annonce.
+        c.sync(1, "web-001", "Web", "web", Some(state(&["a"], false)), false);
+        let phone = c.sync(1, "phone-1", "iPhone", "iphone", None, false);
+        assert_eq!(phone["devices"].as_array().unwrap().iter().find(|d| d["id"] == "web-001").unwrap()["clip"], Value::Null);
     }
 
     #[test]

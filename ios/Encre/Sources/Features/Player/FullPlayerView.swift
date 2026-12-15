@@ -824,7 +824,7 @@ struct EdgeFade: View {
 /// sous la barre d'état, fondue vers le bas dans le fond vivant. Elle respire
 /// et dérive en continu pendant la lecture (`livingImage`), bat avec les
 /// basses, se fige en pause.
-private struct ImmersiveArtwork: View {
+struct ImmersiveArtwork: View {
     let url: String?
     let playing: Bool
     var tempo: Double? = nil
@@ -921,7 +921,7 @@ private struct QueueToggles: View {
 
 /// Ligne de file : pochette, titre, artiste, et poignée de déplacement (un
 /// appui long suffit à glisser la ligne).
-private struct QueueRow: View {
+struct QueueRow: View {
     let track: Track
     var showsHandle = true
     let action: () -> Void
@@ -957,7 +957,7 @@ private struct QueueRow: View {
     }
 }
 
-private extension View {
+extension View {
     func queueRowStyle() -> some View {
         self
             .listRowBackground(Color.clear)

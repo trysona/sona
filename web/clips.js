@@ -43,6 +43,12 @@ const npClip = (() => {
   let lastSample = 0, ambientBlocked = false, lowPower = false, dataAt = 0;
   const scrim = { top: 0.6, mid: 0.33, end: 0.9 };
   let engaged = "";              // clé du titre dont le clip joue (image ET son)
+  /** Le clip passe devant (ou s'efface) : les autres appareils le savent tout de suite (`clip` dans l'état envoyé). */
+  function setEngaged(key) {
+    if (key === engaged) return;
+    engaged = key;
+    document.dispatchEvent(new Event("sona-clip-engaged"));
+  }
   let shown = "";                // clé du titre dont la vue « clip » s'est déjà ouverte d'elle-même
 
   const trackOf = () => state.queue[state.index];
@@ -146,7 +152,7 @@ const npClip = (() => {
 
   /** Appelée au début de chaque lecture : le clip du titre démarre d'emblée s'il est déjà connu (titre d'après cherché à l'avance). */
   function prepare(t) {
-    engaged = wanted() && catalogue(t) && available(t) && may() ? trackKey(t) : "";
+    setEngaged(wanted() && catalogue(t) && available(t) && may() ? trackKey(t) : "");
     if (engaged) watchMix(t);
   }
 
@@ -198,7 +204,7 @@ const npClip = (() => {
 
   function engage(t) {
     const position = resumeAt(t, true);
-    engaged = trackKey(t);
+    setEngaged(trackKey(t));
     if (controls()) store.set("sona.clip", "1");   // suivre une session n'est pas un choix à retenir
     playAt(state.index, { position });
     watchMix(t);
@@ -207,7 +213,7 @@ const npClip = (() => {
   function disengage() {
     const t = trackOf();
     const position = t ? resumeAt(t, false) : 0;
-    engaged = "";
+    setEngaged("");
     store.set("sona.clip", null);
     playAt(state.index, { position });
   }
@@ -219,7 +225,7 @@ const npClip = (() => {
     const e = entryOf(t);
     const url = sound(t);
     if (e) e.failed = true;
-    engaged = "";
+    setEngaged("");
     toast("Le clip n'a pas pu être lu : le morceau reprend");
     if (state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
     playAt(state.index);
@@ -792,7 +798,7 @@ const npClip = (() => {
       if (state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
       if (!t || engaged !== trackKey(t)) return;
       const position = resumeAt(t, false);
-      engaged = "";
+      setEngaged("");
       playAt(state.index, { position });
     }
   }
@@ -836,7 +842,7 @@ const npClip = (() => {
       const was = engaged === trackKey(t);
       entries.set(trackKey(t), { info, quality: listening(), retries: 0, at: Date.now() });
       srcFor = "";
-      engaged = "";
+      setEngaged("");
       toast(info.available ? "Clip écarté : un autre est proposé" : "Clip écarté : pas d'autre clip pour ce titre");
       if (info.available && was) return engage(t);
       if (!info.available && state.npTab === "clip") state.npTab = isMobile() ? "art" : "lyrics";
@@ -873,7 +879,7 @@ const npClip = (() => {
     const was = engaged === trackKey(t);
     entries.set(trackKey(t), { info, quality: listening(), retries: 0, at: Date.now() });
     srcFor = "";
-    engaged = "";
+    setEngaged("");
     toast("Clip remplacé");
     if (!sameTrack(t, trackOf())) return;
     if (was || state.npTab === "clip" || wanted()) return engage(t);
@@ -974,7 +980,9 @@ const npClip = (() => {
 
   return {
     sync, follow, active, expected, closed, coversBackground, toggle, open, menu, icon, fitIcon, pipIcon, layout, sound, prepare, fallback, cycleFit, togglePip, kept, autoOffset,
-    has: (t) => available(t), ownDuration, quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
+    has: (t) => available(t), ownDuration,
+    /** Hauteur d'image du clip qui joue pour ce titre, 0 sinon : les autres appareils demandent le même fichier (déjà prêt). */
+    height: (t) => { const e = t && engaged === trackKey(t) && entryOf(t); return e?.info?.available ? (e.compat && HEIGHT() > 1080 ? 1080 : HEIGHT()) : 0; }, quality, QUALITIES, autoHeight, setQuality, pip: pipOn, fits: FITS, fit: fitSetting, sidesList: SIDES, sides: sidesSetting, setSides, toggleCard, cardIcon, card, beat,
     bars: (px, w, h) => { const box = litBox(px, w, h); return box && barsOf(box, w, h); },
   };
 })();

@@ -256,7 +256,12 @@ def test_full_remote_options_and_queue(client):
     sync(client, me, "desktop-pc1234", "PC", "desktop", state)
     phone = sync(client, me, "iphone-123", "iPhone", "iphone")
     pc = next(d for d in phone["devices"] if d["id"] == "desktop-pc1234")
-    assert pc["shuffle"] is True and pc["repeat"] == "one" and pc["liked"] is False
+    assert pc["shuffle"] is True and pc["repeat"] == "one" and pc["liked"] is False and pc["clip"] is None
+    # Le clip joue sur le PC : la télécommande sait que sa position est celle du clip, et la hauteur à demander.
+    sync(client, me, "desktop-pc1234", "PC", "desktop", {**state, "clip": 1080})
+    pc = next(d for d in sync(client, me, "iphone-123", "iPhone", "iphone")["devices"] if d["id"] == "desktop-pc1234")
+    assert pc["clip"] == 1080
+    assert client.post("/connect/sync", headers=me, json={"device_id": "desktop-pc1234", "name": "PC", "kind": "desktop", "state": {**state, "clip": 0}}).status_code == 422
     queue = client.get("/connect/devices/desktop-pc1234/queue", headers=me).json()
     assert queue["index"] == 0 and queue["name"] == "Mix" and [t["title"] for t in queue["queue"]] == ["Titre", "Suivant"]
     for action, extra in (("shuffle", {}), ("repeat", {}), ("like", {}), ("play_index", {"index": 1})):

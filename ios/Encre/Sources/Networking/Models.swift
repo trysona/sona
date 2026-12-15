@@ -1677,9 +1677,11 @@ struct ConnectDevice: Codable, Hashable, Identifiable {
     var repeatMode: String?
     var liked: Bool?
     var buffering: Bool?
+    /// Hauteur d'image du clip quand c'est lui qui joue sur l'appareil (sa position est alors celle du clip) ; nil sinon.
+    var clip: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, playing, track, volume, position, shuffle, liked, buffering
+        case id, name, kind, playing, track, volume, position, shuffle, liked, buffering, clip
         case isMe = "is_me"
         case repeatMode = "repeat"
     }

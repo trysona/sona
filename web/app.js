@@ -5922,6 +5922,8 @@ function localState() {
     queue, index: state.index - start, position: audio.currentTime || 0, paused: audio.paused,
     buffering: !audio.paused && audio.readyState < 3, volume: vol.level, name: state.name || null,
     shuffle: state.shuffle, repeat: state.repeat ? "one" : "off", liked: t ? state.liked.has(trackKey(t)) : null,
+    // Le clip joue ici : la position envoyée est celle du clip, pas celle du morceau.
+    clip: (t && npClip.height(t)) || null,
   };
 }
 
@@ -6029,6 +6031,7 @@ function startConnect() {
     }).catch(() => {});
   });
   startConnect.now = report;
+  document.addEventListener("sona-clip-engaged", report);
   setInterval(() => remoteDevice() && updateProgress(), 500);
 }
 
@@ -6396,11 +6399,20 @@ function devFollowEl() {
 
 function updateDevFollow() {
   const slot = $("#dev-follow");
-  const now = deviceNow(chosenDevice());
+  const dev = chosenDevice();
+  const now = deviceNow(dev);
   const t = now.track;
   if (!slot || !t) return;
   const el = devFollowEl();
   if (el.parentNode !== slot) slot.append(el);
+  // Le clip passe tout seul devant quand il joue sur l'appareil (et s'efface quand il s'arrête) ; les paroles, c'est au choix.
+  const clipOn = !!dev?.clip;
+  if (devFollow.clipOn !== clipOn) {
+    devFollow.clipOn = clipOn;
+    if (clipOn) devFollow.tab = "clip"; else if (devFollow.tab === "clip") devFollow.tab = "lyrics";
+  }
+  now.clip = clipOn ? dev.clip : 0;
+  if (clipOn && devFollow.tab !== "clip") devFollowInfo(t, now.clip);
   const tab = devFollow.tab;
   $$("[data-df]", el).forEach((b) => b.classList.toggle("on", b.dataset.df === tab));
   $(".df-lyrics", el).hidden = tab !== "lyrics";
@@ -6430,7 +6442,9 @@ function devFollowLyrics(box, t, now) {
   }
   const ly = devFollow.ly;
   if (!ly?.synced || !ly.lines.length) return;
-  const i = lyricsActiveIndex(ly.lines, now.position + LYRICS_LEAD + lyricsLatency() + lyricsOffset(t));
+  // Le clip joue : sa position est celle du clip, les paroles se calent en retirant le décalage du morceau dans le clip.
+  const shift = now.clip && devFollow.infoKey?.startsWith(`${trackKey(t)}|`) && devFollow.clip?.mix === "ready" && Number.isFinite(devFollow.clip.shift) ? devFollow.clip.shift : 0;
+  const i = lyricsActiveIndex(ly.lines, now.position - shift + LYRICS_LEAD + lyricsLatency() + lyricsOffset(t));
   if (i === devFollow.active) return;
   devFollow.active = i;
   const lines = $$("p", box);
@@ -6439,25 +6453,45 @@ function devFollowLyrics(box, t, now) {
   if (p) box.scrollTo({ top: p.offsetTop - box.clientHeight / 2 + p.clientHeight / 2, behavior: "smooth" });
 }
 
+/** Fiche du clip du titre (adresses, décalage du morceau dans le clip) : une seule demande par titre et par hauteur. */
+function devFollowInfo(t, height) {
+  const key = `${trackKey(t)}|${height}`;
+  if (devFollow.infoKey === key) return;
+  devFollow.infoKey = key;
+  devFollow.clip = null;
+  api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=${height}&q=${encodeURIComponent(state.settings?.quality || "best")}`).then((info) => {
+    if (devFollow.infoKey !== key) return;
+    devFollow.clip = info;
+    // Le son mélangé se prépare pendant que le clip joue : on redemande jusqu'à ce qu'il soit prêt (le décalage des paroles en dépend).
+    if (info?.mix === "pending" && (devFollow.polls = (devFollow.polls || 0) + 1) < 8) setTimeout(() => { if (devFollow.infoKey === key) { devFollow.infoKey = ""; devFollowInfo(t, height); } }, 5000);
+  }).catch(() => { if (devFollow.infoKey === key) devFollow.infoKey = ""; });
+}
+
 function devFollowClip(el, t, now) {
   const wrap = $(".df-clip", el), video = $("video", wrap), note = $(".df-note", wrap);
-  const key = trackKey(t);
+  // Même hauteur que sur l'appareil : le fichier est déjà prêt sur le serveur, rien à attendre.
+  const height = now.clip || 720;
+  const key = `${trackKey(t)}|${height}`;
   if (devFollow.clipKey !== key) {
     devFollow.clipKey = key;
-    devFollow.clip = null;
+    devFollow.videoKey = "";
     video.pause();
     video.src = "";
     note.textContent = "Recherche du clip…";
-    api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=720&q=${encodeURIComponent(state.settings?.quality || "best")}`).then((info) => {
-      if (devFollow.clipKey !== key) return;
-      devFollow.clip = info;
-      note.textContent = info?.available ? "" : "Pas de clip pour ce titre";
-      if (info?.available) { video.src = `${BASE}${info.video_path}?token=${encodeURIComponent(token)}&h=720`; video.load(); }
-    }).catch(() => { if (devFollow.clipKey === key) note.textContent = "Clip indisponible"; });
+    devFollow.polls = 0;
   }
-  if (!devFollow.clip?.available || video.readyState < 1) return;
-  // L'appareil joue le morceau, le clip peut commencer plus tôt ou plus tard (intro) : même décalage que le lecteur.
-  const want = Math.max(0, now.position - npSubs.offset(t));
+  devFollowInfo(t, height);
+  const info = devFollow.infoKey === key ? devFollow.clip : null;
+  if (info && !info.available) note.textContent = "Pas de clip pour ce titre";
+  else if (info && devFollow.videoKey !== key) {
+    devFollow.videoKey = key;
+    note.textContent = "";
+    video.src = `${BASE}${info.video_path}?token=${encodeURIComponent(token)}&h=${height}`;
+    video.load();
+  }
+  if (!info?.available || video.readyState < 1) return;
+  // Le clip joue sur l'appareil : sa position est déjà celle du clip. Sinon il joue le morceau, et le clip peut commencer plus tôt ou plus tard (intro).
+  const want = Math.max(0, now.clip ? now.position : now.position - npSubs.offset(t));
   const drift = video.currentTime - want;
   if (Math.abs(drift) > 0.5 || (now.paused && Math.abs(drift) > 0.15)) video.currentTime = want;
   if (now.paused || document.hidden) video.pause(); else if (video.paused) video.play().catch(() => {});
