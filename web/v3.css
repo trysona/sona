@@ -234,17 +234,18 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
 
 @media (min-width: 761px) {
   html.desktop[data-bar="compact"], html.desktop[data-bar="carte"] { --bar-h: 0px; }
-  html.desktop[data-bar="compact"] .page { padding-bottom: 130px; }
+  html.desktop[data-bar="compact"] .page { padding-bottom: 148px; }
   html.desktop[data-bar="carte"] .page { padding-right: 344px; }
 
   html.desktop[data-bar="compact"] .topbar, html.desktop[data-bar="carte"] .topbar {
     border: 1px solid var(--hairline); background: #101010; box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
   }
+  /* Deux étages : pochette, titre, commandes au centre exact et outils ; dessous, la ligne de temps sur toute la largeur. */
   html.desktop[data-bar="compact"] .topbar {
-    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(700px, calc(100% - 200px)); height: 70px; border-radius: 18px; overflow: hidden;
-    grid-template-columns: 46px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 0 16px 0 12px;
+    left: 0; right: 0; bottom: 14px; margin: 0 auto; width: min(760px, calc(100% - 200px)); height: 90px; border-radius: 20px; overflow: hidden;
+    grid-template-columns: 50px minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 64px 26px; column-gap: 14px; padding: 0 18px;
   }
-  html.desktop[data-bar="compact"] .topbar .lcd .art { border-radius: 10px; }
+  html.desktop[data-bar="compact"] .topbar .lcd .art { width: 50px; height: 50px; border-radius: 11px; align-self: center; }
   html.desktop[data-bar="compact"] .topbar .lcd .meta { transform: none; translate: none; margin: 0; align-self: center; }
   /* Les couleurs du titre en cours, comme le fond des fiches : elles dérivent d'un côté à l'autre. */
   html.desktop[data-bar="compact"] .topbar::before {
@@ -252,10 +253,17 @@ html.desktop :is(.np-tabs, .drawer-tabs) button.on { background: transparent; co
   }
   html.desktop[data-bar="compact"] .topbar { --text-2: rgb(255 255 255 / 0.8); --text-3: rgb(255 255 255 / 0.65); }
   html.desktop[data-bar="compact"] .topbar .transport { grid-area: 1 / 3; margin: 0; }
-  html.desktop[data-bar="compact"] .topbar .right-tools { grid-area: 1 / 4; margin: 0; }
-  html.desktop[data-bar="compact"] .topbar :is(.tm, .volume input, .vol-pct, [data-act="shuffle"], [data-act="repeat"], [data-act="lyrics"], [data-act="devices"], [data-act="mini"]) { display: none; }
+  html.desktop[data-bar="compact"] .topbar .right-tools { grid-area: 1 / 4; margin: 0; justify-self: end; gap: 2px; }
+  html.desktop[data-bar="compact"] .topbar :is(.volume input, .vol-pct, [data-act="shuffle"], [data-act="repeat"], [data-act="lyrics"], [data-act="mini"]) { display: none; }
   html.desktop[data-bar="compact"] .topbar .volume { width: auto; }
-  html.desktop[data-bar="compact"] .topbar .lcd .progress { position: absolute; left: 36px; right: 36px; bottom: 0; width: auto; }
+  /* La ligne de temps : temps écoulé, barre, temps restant, alignés sur les bords de la barre. */
+  html.desktop[data-bar="compact"] .topbar .lcd .progress { position: absolute; left: 44px; right: 44px; top: 75px; width: auto; height: 4px; border-radius: 4px; background: rgb(255 255 255 / 0.22); transition: height 0.15s; }
+  html.desktop[data-bar="compact"] .topbar .lcd .progress:hover { height: 7px; top: 73.5px; }
+  html.desktop[data-bar="compact"] .topbar .lcd .tm { position: absolute; top: 68px; width: 38px; line-height: 18px; font-size: 11px; opacity: 1; }
+  html.desktop[data-bar="compact"] .topbar .lcd .tm.cur { left: 0; text-align: left; }
+  html.desktop[data-bar="compact"] .topbar .lcd .tm.rem { right: 0; text-align: right; }
+  /* Absolus dans la grille : sans zone propre, ils se calent sur une colonne et sortent de la barre. */
+  html.desktop[data-bar="compact"] .topbar .lcd :is(.progress, .tm) { grid-area: 1 / 1 / -1 / -1; }
 
   html.desktop[data-bar="carte"] .topbar {
     left: auto; right: 16px; bottom: 16px; width: 308px; height: auto; border-radius: 20px; padding: 14px;
@@ -337,7 +345,7 @@ html.desktop[data-game="on"] :is(.v3-back, .v3-burst, .ambient, canvas.v3-sonami
 html.desktop[data-game="on"] .topbar::before { display: none !important; }
 
 /* Le message ne tombe pas sur le lecteur compact. */
-@media (min-width: 761px) { html.desktop[data-bar="compact"] .toast { bottom: 100px; } }
+@media (min-width: 761px) { html.desktop[data-bar="compact"] .toast { bottom: 118px; } }
 .v3-tack .icon { width: 18px; height: 18px; }
 
 /* ══ Respiration : les lignes ne se touchent plus, la file est calée sur un seul bord ══ */
@@ -384,14 +392,15 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
 }
 
 /* ══ Lecteur pleine largeur : un bandeau arrondi posé en bas, teinté par la pochette ; commandes, pochette, titre et
-      sa progression dessous, outils à droite ══ */
+      sa progression (temps aux deux bouts) qui prennent toute la place libre, outils à droite ══ */
 
 @media (min-width: 761px) {
   html.desktop[data-bar="plein"] { --bar-h: 96px; }
   html.desktop[data-bar="plein"] .topbar, html.desktop[data-bar="plein"].drawer-open .topbar {
     left: 9px; right: 9px; bottom: 9px; height: 78px; overflow: hidden; border-radius: 22px; background: #101010;
     border: 1px solid rgb(255 255 255 / 0.13); box-shadow: 0 14px 40px rgb(0 0 0 / 0.5);
-    grid-template-columns: auto 60px minmax(0, 460px) minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; row-gap: 0; padding: 0 18px;
+    /* commandes · pochette · temps écoulé · titre et barre (tout le reste) · temps restant · outils */
+    grid-template-columns: auto 60px auto minmax(0, 1fr) auto auto; grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; row-gap: 0; padding: 0 22px 0 18px;
     --text-2: rgb(255 255 255 / 0.8); --text-3: rgb(255 255 255 / 0.65); --hairline: rgb(255 255 255 / 0.2);
   }
   html.desktop[data-bar="plein"] .app.has-backdrop .topbar { background: rgb(16 16 16 / 0.82); border-top-color: rgb(255 255 255 / 0.13); }
@@ -402,20 +411,25 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop[data-bar="plein"] .topbar .transport { grid-area: 1 / 1 / -1 / 2; margin: 0 10px 0 0; }
   html.desktop[data-bar="plein"] .topbar .tbtn.big, html.desktop[data-bar="plein"] .topbar .tbtn.big:hover { width: 46px; height: 46px; border-radius: 50%; }
   html.desktop[data-bar="plein"] .topbar .lcd .art { grid-area: 1 / 2 / -1 / 3; width: 60px; height: 60px; border-radius: 11px; }
-  html.desktop[data-bar="plein"] .topbar .lcd .meta { grid-area: 2 / 3; position: static; padding: 0; margin: 0; transform: none; translate: none; }
-  html.desktop[data-bar="plein"] .topbar .lcd .progress { grid-area: 3 / 3; margin-top: 8px; height: 4px; }
-  html.desktop[data-bar="plein"] .topbar .lcd.idle > span { grid-area: 1 / 2 / -1 / 4; align-self: center; }
-  html.desktop[data-bar="plein"] .topbar .right-tools { grid-area: 1 / 5 / -1 / 6; margin: 0; }
-  /* Les temps n'apparaissent qu'au survol, à droite du titre. */
-  html.desktop[data-bar="plein"] .topbar .tm { display: inline; grid-area: 2 / 4; align-self: end; justify-self: start; opacity: 0; transition: opacity 0.2s; }
-  html.desktop[data-bar="plein"] .topbar .tm.rem { grid-area: 3 / 4; align-self: end; margin-bottom: -5px; }
-  html.desktop[data-bar="plein"] .topbar:hover .tm { opacity: 0.8; }
+  html.desktop[data-bar="plein"] .topbar .lcd .meta { grid-area: 2 / 3 / 3 / 6; text-align: center; position: static; padding: 0; margin: 0; transform: none; translate: none; }
+  html.desktop[data-bar="plein"] .topbar .lcd .meta .t { font-size: 14.5px; }
+  html.desktop[data-bar="plein"] .topbar .lcd .progress { grid-area: 3 / 4; align-self: center; margin-top: 8px; height: 4px; transition: height 0.15s; }
+  html.desktop[data-bar="plein"] .topbar .lcd .progress:hover { height: 7px; }
+  html.desktop[data-bar="plein"] .topbar .lcd.idle > span { grid-area: 1 / 2 / -1 / 6; align-self: center; }
+  html.desktop[data-bar="plein"] .topbar .right-tools { grid-area: 1 / 6 / -1 / 7; margin: 0; }
+  html.desktop[data-bar="plein"] .topbar .volume { width: 150px; }
+  /* Les temps restent affichés aux deux bouts de la barre (ils ne sortaient qu'au survol, rangés à côté du titre). */
+  html.desktop[data-bar="plein"] .topbar .lcd .tm { display: inline; position: static; opacity: 1; align-self: center; margin-top: 8px; font-size: 11.5px; color: var(--text-2); }
+  html.desktop[data-bar="plein"] .topbar .lcd .tm.cur { grid-area: 3 / 3; justify-self: start; min-width: 3.4em; }
+  html.desktop[data-bar="plein"] .topbar .lcd .tm.rem { grid-area: 3 / 5; justify-self: end; min-width: 3.4em; text-align: right; }
 }
 
 @media (min-width: 761px) and (max-width: 1100px) {
-  html.desktop[data-bar="plein"] .topbar, html.desktop[data-bar="plein"].drawer-open .topbar { grid-template-columns: auto 54px minmax(0, 1fr) 0 auto; column-gap: 10px; padding: 0 12px; }
+  html.desktop[data-bar="plein"] .topbar, html.desktop[data-bar="plein"].drawer-open .topbar { grid-template-columns: auto 54px 0 minmax(0, 1fr) 0 auto; column-gap: 10px; padding: 0 14px 0 12px; }
   html.desktop[data-bar="plein"] .topbar .lcd .art { width: 54px; height: 54px; }
-  html.desktop[data-bar="plein"] .topbar .tm { display: none; }
+  html.desktop[data-bar="plein"] .topbar .lcd .tm { display: none; }
+  html.desktop[data-bar="plein"] .topbar .lcd .progress { grid-area: 3 / 3 / 4 / 6; }
+  html.desktop[data-bar="plein"] .topbar .volume { width: 96px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
