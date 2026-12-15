@@ -23,7 +23,7 @@ const PENDING_SECONDS: f64 = 30.0;
 const FORGET_SECONDS: f64 = 24.0 * 3600.0;
 const MAX_QUEUE: usize = 150;
 const MAX_COMMANDS: usize = 20;
-pub const ACTIONS: [&str; 13] = ["play", "pause", "toggle", "next", "previous", "seek", "volume", "transfer", "shuffle", "repeat", "like", "play_index", "play_tracks"];
+pub const ACTIONS: [&str; 14] = ["play", "pause", "toggle", "next", "previous", "seek", "volume", "transfer", "shuffle", "repeat", "like", "play_index", "play_tracks", "clip"];
 
 #[derive(Clone, Default)]
 struct Device {

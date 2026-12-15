@@ -69,6 +69,8 @@ class CommandIn(BaseModel):
     # `play_tracks` : les titres à lancer sur l'appareil, et le nom de la liste.
     queue: list[Track] | None = Field(None, min_length=1, max_length=MAX_QUEUE)
     name: str | None = Field(None, max_length=200)
+    # `clip` : lancer (true) ou quitter (false) le clip du titre en cours.
+    on: bool | None = None
 
 
 @router.post("/sync")
@@ -100,7 +102,7 @@ async def sync(payload: SyncIn, request: Request, deps: ApiDeps = Depends(requir
 @router.post("/command", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def send_command(payload: CommandIn, deps: ApiDeps = Depends(require_token)) -> None:
     extra = {k: v for k, v in (("position", payload.position), ("volume", payload.volume), ("index", payload.index),
-                               ("name", payload.name)) if v is not None}
+                               ("name", payload.name), ("on", payload.on)) if v is not None}
     if payload.action == "play_tracks":
         if not payload.queue:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Aucun titre à lancer.")

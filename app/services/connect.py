@@ -28,7 +28,9 @@ ACTIONS = {"play", "pause", "toggle", "next", "previous", "seek", "volume", "tra
            # Télécommande complète (Appareils) : options et file de l'appareil.
            "shuffle", "repeat", "like", "play_index",
            # Lancer une liste de titres sur l'appareil (recherche, album…).
-           "play_tracks"}
+           "play_tracks",
+           # Lancer (on) ou quitter le clip du titre en cours.
+           "clip"}
 
 
 @dataclass

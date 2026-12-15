@@ -97,6 +97,8 @@ struct CommandIn {
     index: Option<i64>,
     queue: Option<Vec<Track>>,
     name: Option<String>,
+    /// `clip` : lancer (true) ou quitter (false) le clip du titre en cours.
+    on: Option<bool>,
 }
 
 type Loc = Vec<Value>;
@@ -245,6 +247,9 @@ async fn send_command(State(s): State<AppState>, Approved(c): Approved, ApiJson(
     }
     if let Some(v) = &p.name {
         extra.insert("name".into(), json!(v));
+    }
+    if let Some(v) = p.on {
+        extra.insert("on".into(), json!(v));
     }
     if p.action == "play_tracks" {
         let Some(queue) = p.queue.as_ref().filter(|q| !q.is_empty()) else {
