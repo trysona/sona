@@ -164,7 +164,7 @@ final class ConnectManager: ObservableObject {
                     if self.controlId != nil { self.setControl(nil) }
                     self.engaged = false
                 }
-                RemoteFlag.shared.update(!playing && self.remoteTarget != nil)
+                self.publishRemote(playing: playing)
                 // Lecture/pause ici : les autres appareils le savent tout de suite.
                 // Suivre une session ou une station n'est pas un transfert : mes autres appareils continuent.
                 if playing, Date() > self.remoteStartUntil, !PlayerManager.shared.followsParty { self.claimPending = true }
@@ -256,7 +256,7 @@ final class ConnectManager: ObservableObject {
             loginRequest = ask
         }
         for command in response.commands { run(command) }
-        RemoteFlag.shared.update(remoteTarget != nil)
+        publishRemote()
         return true
     }
 
@@ -361,7 +361,17 @@ final class ConnectManager: ObservableObject {
         controlId = id
         if id == nil { engaged = false }
         UserDefaults.standard.set(id, forKey: "encre.connectControl")
-        RemoteFlag.shared.update(remoteTarget != nil)
+        publishRemote()
+    }
+
+    /// Dit aux listes quel titre joue sur l'appareil piloté (rien si l'iPhone joue lui-même).
+    private func publishRemote(playing: Bool? = nil) {
+        guard !(playing ?? PlayerManager.shared.isPlaying), let device = remoteTarget else {
+            RemoteFlag.shared.update(false)
+            return
+        }
+        let state = now(on: device)
+        RemoteFlag.shared.update(true, trackId: state.track?.id, paused: state.paused)
     }
 
     /// Choisi dans « Appareils » : l'iPhone devient sa télécommande (sa
@@ -561,9 +571,15 @@ final class ConnectManager: ObservableObject {
 final class RemoteFlag: ObservableObject {
     static let shared = RemoteFlag()
     @Published private(set) var isRemote = false
+    /// Le titre de l'appareil piloté et son état : les listes marquent CE titre-là (pas celui resté chargé sur l'iPhone).
+    @Published private(set) var trackId: String?
+    @Published private(set) var paused = true
 
-    func update(_ value: Bool) {
+    func update(_ value: Bool, trackId: String? = nil, paused: Bool = true) {
         if value != isRemote { isRemote = value }
+        let id = value ? trackId : nil
+        if id != self.trackId { self.trackId = id }
+        if paused != self.paused { self.paused = paused }
     }
 }
 

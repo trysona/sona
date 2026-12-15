@@ -21,6 +21,10 @@ struct TrackRow: View {
     var action: () -> Void
     @Environment(\.addToPlaylist) private var addToPlaylist
     @ObservedObject private var downloads = DownloadManager.shared
+    // Piloter un autre appareil : c'est son titre qui est « en cours », pas celui resté chargé sur l'iPhone.
+    @ObservedObject private var remote = RemoteFlag.shared
+    private var current: Bool { remote.isRemote ? remote.trackId == track.id : isCurrent }
+    private var animating: Bool { remote.isRemote ? !remote.paused : isPlaying }
     @State private var showsCredits = false
     @State private var sharing = false
     @State private var showsQuality = false
@@ -33,8 +37,8 @@ struct TrackRow: View {
             HStack(spacing: 14) {
                 if let index {
                     ZStack {
-                        if isCurrent {
-                            EqualizerBars(isAnimating: isPlaying).frame(width: 14, height: 14)
+                        if current {
+                            EqualizerBars(isAnimating: animating).frame(width: 14, height: 14)
                         } else {
                             Text("\(index)").font(Typo.body).foregroundStyle(Tone.tertiary).monospacedDigit()
                         }
@@ -44,9 +48,9 @@ struct TrackRow: View {
                 if showsArtwork {
                     ZStack {
                         Artwork(url: track.coverURL, cornerRadius: 6)
-                        if isCurrent && index == nil {
+                        if current && index == nil {
                             Color.black.opacity(0.45)
-                            EqualizerBars(isAnimating: isPlaying).frame(width: 16, height: 16)
+                            EqualizerBars(isAnimating: animating).frame(width: 16, height: 16)
                         }
                     }
                     .frame(width: 50, height: 50)
