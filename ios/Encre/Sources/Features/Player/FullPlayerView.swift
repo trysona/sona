@@ -46,6 +46,9 @@ struct FullPlayerView: View {
     @ObservedObject private var archive = ArchiveTheme.shared
     @ObservedObject private var pnl = PnlTheme.shared
     @Namespace private var hero
+    /// Paysage : un clip existe pour le titre en cours (on peut l'ouvrir en cinéma).
+    @State private var clipLaunch: ClipLaunch?
+    @State private var clipTrackId: String?
 
     private struct AutoHideKey: Equatable {
         var panel: Panel
@@ -55,11 +58,51 @@ struct FullPlayerView: View {
     }
 
     var body: some View {
-        if remote.isRemote {
-            RemotePlayerView { dismiss() }
-                .transition(.opacity)
-        } else {
-            localPlayer
+        Group {
+            if remote.isRemote {
+                RemotePlayerView { dismiss() }
+                    .transition(.opacity)
+            } else {
+                localPlayer
+            }
+        }
+        // Le lecteur est le seul écran qui tourne : en paysage, il change de disposition.
+        .onAppear { OrientationLock.allowLandscape(true) }
+        .onDisappear { OrientationLock.allowLandscape(false) }
+    }
+
+    /// Disposition horizontale : pochette à gauche, paroles et commandes à droite.
+    @ViewBuilder
+    private func landscape(_ track: Track) -> some View {
+        let source = LandscapeSource(
+            track: track,
+            paused: !player.isPlaying,
+            buffering: player.isLoading,
+            position: { player.exactPositionSeconds },
+            duration: player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0),
+            toggle: { player.togglePlayPause() },
+            next: { player.next() },
+            previous: { player.previous() },
+            seek: { player.seek(toSeconds: $0) },
+            liked: isLiked,
+            like: { Task { await toggleLike(track) } },
+            close: { dismiss() },
+            badge: nil
+        )
+        LandscapePlayerView(
+            source: source, palette: palette,
+            clipAction: clipTrackId == track.id ? { clipLaunch = ClipLaunch(tracks: [track], index: 0) } : nil
+        ) {
+            LyricsView(player: player, track: track)
+        } subtitle: {
+            EmptyView()
+        }
+        .task(id: track.id) {
+            clipTrackId = nil
+            guard ["deezer", "apple", "spotify", "youtube", "soundcloud"].contains(track.source) else { return }
+            if let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId), info.available {
+                clipTrackId = track.id
+            }
         }
     }
 
@@ -123,6 +166,17 @@ struct FullPlayerView: View {
             }
         }
         .animation(.easeInOut(duration: 0.9), value: palette)
+        // Téléphone couché : la disposition horizontale recouvre l'écran vertical.
+        .overlay {
+            GeometryReader { geo in
+                if geo.size.width > geo.size.height, let track = player.current {
+                    landscape(track).frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+        }
+        .fullScreenCover(item: $clipLaunch) { launch in
+            ClipPlayerView(tracks: launch.tracks, index: launch.index).environmentObject(player)
+        }
         .task(id: player.current?.coverURL) {
             let colors = Look.tintEnabled
                 ? await ArtworkPalette.meshColors(for: player.current?.coverURL)

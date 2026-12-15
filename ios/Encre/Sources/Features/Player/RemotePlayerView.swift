@@ -24,6 +24,53 @@ struct RemotePlayerView: View {
     }
 
     private func screen(_ device: ConnectDevice) -> some View {
+        portrait(device)
+            // Téléphone couché : la disposition horizontale (cinéma quand le clip joue) recouvre l'écran vertical.
+            .overlay {
+                GeometryReader { geo in
+                    if geo.size.width > geo.size.height, let track = connect.now(on: device).track {
+                        landscape(device, track).frame(width: geo.size.width, height: geo.size.height)
+                    }
+                }
+            }
+    }
+
+    private func landscape(_ device: ConnectDevice, _ track: Track) -> some View {
+        let now = connect.now(on: device)
+        let clipOn = device.clip != nil
+        let duration = clipOn ? (follower.clipDuration ?? Double(track.durationSeconds ?? 0)) : Double(track.durationSeconds ?? 0)
+        let canClip = ["web", "desktop"].contains(device.kind)
+            && ["deezer", "apple", "spotify", "youtube", "soundcloud"].contains(track.source)
+        let source = LandscapeSource(
+            track: track,
+            paused: now.paused,
+            buffering: device.buffering == true,
+            position: { connect.now(on: device).position },
+            duration: duration,
+            toggle: { connect.remote("toggle") },
+            next: { connect.remote("next") },
+            previous: { connect.remote("previous") },
+            seek: { connect.remote("seek", position: $0) },
+            liked: device.liked,
+            like: device.liked == nil ? nil : { connect.remote("like") },
+            close: onClose,
+            badge: "Connecté à \(device.name)"
+        )
+        return LandscapePlayerView(
+            source: source, palette: palette,
+            clip: clipOn ? LandscapeClip(player: follower.clipPlayer, note: follower.clipNote) : nil,
+            clipAction: canClip ? { connect.remote("clip", on: !clipOn) } : nil
+        ) {
+            RemoteLyricsPanel(follower: follower, playing: !now.paused) { time in
+                connect.remote("seek", position: follower.position(forLine: time, track: track, clipOn: clipOn))
+            }
+        } subtitle: {
+            RemoteSubtitle(follower: follower, playing: !now.paused)
+        }
+        .task(id: track.coverURL) { palette = await ArtworkPalette.colors(for: track.coverURL) }
+    }
+
+    private func portrait(_ device: ConnectDevice) -> some View {
         let now = connect.now(on: device)
         let clipOn = device.clip != nil && now.track != nil
         return ZStack {
