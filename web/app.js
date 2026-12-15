@@ -4564,10 +4564,15 @@ const LYRICS_RANK = { word: 2, line: 1 };
 /** Précision des paroles : mot par mot > ligne par ligne > synchro
  * approximative (autre version du titre) > texte brut. */
 const lyricsRank = (ly) => (ly ? (ly.approximate ? 0.5 : LYRICS_RANK[ly.sync] || 0) : 0);
+/** Durée à chercher pour les paroles : celle du clip quand il joue et qu'il est monté autrement que le morceau
+    (paroles de sa version, pas de l'album). */
+const lyricsDuration = (t) => npClip.ownDuration(t) || t.duration_seconds;
+const lyricsKey = (t) => (npClip.ownDuration(t) ? `${trackKey(t)}@clip` : trackKey(t));
 const lyricsQuery = (t) => {
   const q = new URLSearchParams({ title: t.title, artist: t.artist });
   if (t.album) q.set("album", t.album);
-  if (t.duration_seconds) q.set("duration", t.duration_seconds);
+  const d = lyricsDuration(t);
+  if (d) q.set("duration", d);
   return q;
 };
 
@@ -4578,7 +4583,7 @@ const lyricsMem = new Map();
 const lyricsInflight = new Map();
 const LYR_CACHE_MAX = 12, LYR_CACHE_BYTES = 120000;
 function lyricsCacheGet(t) {
-  const k = trackKey(t);
+  const k = lyricsKey(t);
   if (lyricsMem.has(k)) return lyricsMem.get(k);
   try {
     const raw = store.get(`sona.lyr.${k}`);
@@ -4589,7 +4594,7 @@ function lyricsCacheGet(t) {
 }
 function lyricsCachePut(t, ly) {
   if (!ly?.lines?.length) return;
-  const k = trackKey(t);
+  const k = lyricsKey(t);
   lyricsMem.delete(k);
   lyricsMem.set(k, ly);
   while (lyricsMem.size > 60) lyricsMem.delete(lyricsMem.keys().next().value);
@@ -4605,7 +4610,7 @@ function lyricsCachePut(t, ly) {
 }
 /** Une seule requête par titre, partagée entre l'affichage et le préchargement. */
 function lyricsRequest(t) {
-  const k = trackKey(t);
+  const k = lyricsKey(t);
   if (!lyricsInflight.has(k)) {
     lyricsInflight.set(k, api(`/lyrics?${lyricsQuery(t)}`)
       .then((ly) => { lyricsCachePut(t, ly); return ly; })
