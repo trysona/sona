@@ -726,6 +726,19 @@ html[data-lyrblur="off"] .lyrics p, html[data-lyrblur="off"] .lyrics p.near { fi
 .dev-opts button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; color: var(--text-2); }
 .dev-opts button.on { color: var(--accent); background: var(--accent-soft); }
 .dev-opts button:active { transform: scale(.88); }
+.dev-follow { margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--hairline); }
+.df-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.df-tabs button { padding: 5px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--fill); }
+.df-tabs button.on { color: var(--text); background: var(--fill-strong); }
+.df-lyrics { position: relative; max-height: 260px; overflow-y: auto; text-align: center; padding: 6px 4px; scrollbar-width: none; }
+.df-lyrics p { margin: 0; padding: 5px 0; font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--text-2); opacity: .55; transition: opacity .3s, transform .3s; }
+.df-lyrics p.on { color: var(--text); opacity: 1; transform: scale(1.04); }
+.df-lyrics p.none { font-size: 14px; font-weight: 500; opacity: .7; }
+.df-clip { position: relative; border-radius: 12px; overflow: hidden; background: var(--fill-strong); aspect-ratio: 16 / 9; }
+.df-clip video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.df-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: 13px; color: var(--text-2); pointer-events: none; }
+.df-note:empty { display: none; }
+.df-lyrics[hidden], .df-clip[hidden] { display: none; }
 .dev-next { margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--hairline); }
 .dev-next h4 { margin: 0 0 6px 4px; font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dev-next-row { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; border-radius: 9px; text-align: left; }

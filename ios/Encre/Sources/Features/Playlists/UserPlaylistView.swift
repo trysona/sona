@@ -295,7 +295,7 @@ struct UserPlaylistView: View {
     private func play(from index: Int) {
         let tracks = entries.map(\.track)
         guard tracks.indices.contains(index), let playlist else { return }
-        player.play(tracks[index], context: tracks, name: playlist.name)
+        player.play(tracks[index], context: tracks, name: playlist.name, at: index)
     }
 
     // MARK: - Actions

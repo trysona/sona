@@ -3278,6 +3278,8 @@ function renderTopbar() {
     if (act === "shuffle" || act === "repeat") toggleOption(act);
     if (act === "like" && t) toggleLike(t);
     if (act === "open") openNowPlaying(state.npTab);
+    if (act === "lyrics" && remoteDevice()) { devFollow.tab = "lyrics"; return go("#/devices"); }
+    if (act === "queue" && remoteDevice()) return go("#/devices");
     if (act === "lyrics") return drawerMode() ? toggleDrawer("lyrics") : openNowPlaying("lyrics", true);
     if (act === "queue") return drawerMode() ? toggleDrawer("queue") : openNowPlaying("queue", true);
     if (act === "seek" && remote && t?.duration_seconds) {
@@ -6343,8 +6345,98 @@ function deviceRemote(d) {
       ${t ? `<button class="btn ghost" data-dev-here>${isMobile() ? icons.phone : icons.laptop} Écouter ici</button>` : ""}
       ${sendable ? `<button class="btn" data-dev-send>Envoyer « ${esc(session.track.title)} » sur ${esc(d.name)}</button>` : ""}
     </div>
+    ${t ? `<div id="dev-follow"></div>` : ""}
     ${t ? deviceUpNext(d) : ""}
   </div>`;
+}
+
+/** Paroles et clip de l'appareil piloté, calés sur sa position. Le bloc est gardé d'un rendu à l'autre : la vidéo ne repart pas. */
+const devFollow = { el: null, tab: store.get("sona.devFollow") === "clip" ? "clip" : "lyrics", lyKey: "", ly: null, active: -2, clipKey: "", clip: null };
+
+function devFollowEl() {
+  if (devFollow.el) return devFollow.el;
+  const el = document.createElement("div");
+  el.className = "dev-follow";
+  el.innerHTML = `<div class="df-tabs"><button data-df="lyrics">Paroles</button><button data-df="clip">Clip</button></div>
+    <div class="df-lyrics"></div>
+    <div class="df-clip"><video muted playsinline preload="auto"></video><p class="df-note"></p></div>`;
+  el.onclick = (e) => {
+    const b = e.target.closest("[data-df]");
+    if (!b) return;
+    devFollow.tab = b.dataset.df;
+    store.set("sona.devFollow", devFollow.tab);
+    updateDevFollow();
+  };
+  return (devFollow.el = el);
+}
+
+function updateDevFollow() {
+  const slot = $("#dev-follow");
+  const now = deviceNow(chosenDevice());
+  const t = now.track;
+  if (!slot || !t) return;
+  const el = devFollowEl();
+  if (el.parentNode !== slot) slot.append(el);
+  const tab = devFollow.tab;
+  $$("[data-df]", el).forEach((b) => b.classList.toggle("on", b.dataset.df === tab));
+  $(".df-lyrics", el).hidden = tab !== "lyrics";
+  $(".df-clip", el).hidden = tab !== "clip";
+  if (tab === "lyrics") { $("video", el).pause(); devFollowLyrics($(".df-lyrics", el), t, now); }
+  else devFollowClip(el, t, now);
+}
+
+function devFollowLyrics(box, t, now) {
+  const key = trackKey(t);
+  if (devFollow.lyKey !== key) {
+    devFollow.lyKey = key;
+    devFollow.ly = null;
+    devFollow.active = -2;
+    box.innerHTML = `<p class="none">Chargement des paroles…</p>`;
+    const show = (ly) => {
+      if (devFollow.lyKey !== key) return;
+      devFollow.ly = ly?.lines?.length ? ly : { lines: [], instrumental: !!ly?.instrumental };
+      const l = devFollow.ly;
+      box.innerHTML = l.lines.length
+        ? l.lines.map((x) => `<p>${x.text ? esc(x.text) : icons.note}</p>`).join("") + `<div class="lyr-foot">${esc(lyricsSourceLabel(l))}</div>`
+        : `<p class="none">${l.instrumental ? "Instrumental" : "Pas de paroles pour ce titre."}</p>`;
+      box.scrollTop = 0;
+    };
+    const cached = lyricsCacheGet(t);
+    if (cached) show(cached); else lyricsRequest(t).then(show).catch(() => show(null));
+  }
+  const ly = devFollow.ly;
+  if (!ly?.synced || !ly.lines.length) return;
+  const i = lyricsActiveIndex(ly.lines, now.position + LYRICS_LEAD + lyricsLatency() + lyricsOffset(t));
+  if (i === devFollow.active) return;
+  devFollow.active = i;
+  const lines = $$("p", box);
+  lines.forEach((p, k) => p.classList.toggle("on", k === i));
+  const p = lines[i];
+  if (p) box.scrollTo({ top: p.offsetTop - box.clientHeight / 2 + p.clientHeight / 2, behavior: "smooth" });
+}
+
+function devFollowClip(el, t, now) {
+  const wrap = $(".df-clip", el), video = $("video", wrap), note = $(".df-note", wrap);
+  const key = trackKey(t);
+  if (devFollow.clipKey !== key) {
+    devFollow.clipKey = key;
+    devFollow.clip = null;
+    video.pause();
+    video.src = "";
+    note.textContent = "Recherche du clip…";
+    api(`/tracks/${encodeURIComponent(t.source)}/${encodeURIComponent(t.source_id)}/clip?h=720&q=${encodeURIComponent(state.settings?.quality || "best")}`).then((info) => {
+      if (devFollow.clipKey !== key) return;
+      devFollow.clip = info;
+      note.textContent = info?.available ? "" : "Pas de clip pour ce titre";
+      if (info?.available) { video.src = `${BASE}${info.video_path}?token=${encodeURIComponent(token)}&h=720`; video.load(); }
+    }).catch(() => { if (devFollow.clipKey === key) note.textContent = "Clip indisponible"; });
+  }
+  if (!devFollow.clip?.available || video.readyState < 1) return;
+  // L'appareil joue le morceau, le clip peut commencer plus tôt ou plus tard (intro) : même décalage que le lecteur.
+  const want = Math.max(0, now.position - npSubs.offset(t));
+  const drift = video.currentTime - want;
+  if (Math.abs(drift) > 0.5 || (now.paused && Math.abs(drift) > 0.15)) video.currentTime = want;
+  if (now.paused || document.hidden) video.pause(); else if (video.paused) video.play().catch(() => {});
 }
 
 /** J'aime, aléatoire, répéter — tels que l'appareil les donne (absents s'il ne les donne pas). */
@@ -6437,6 +6529,7 @@ function renderDevicesPage() {
 }
 
 function updateDevicesProgress() {
+  updateDevFollow();
   const fill = $("#dev-fill");
   if (!fill) return;
   const now = deviceNow(chosenDevice());
@@ -6466,7 +6559,7 @@ function bindDevicesPage() {
   if (!root) return;
   updateDevicesProgress();
   const timer = setInterval(updateDevicesProgress, 500);
-  onLeave(() => clearInterval(timer));
+  onLeave(() => { clearInterval(timer); $("video", devFollow.el)?.pause(); });
   root.onclick = async (e) => {
     const el = (sel) => e.target.closest(sel);
     if (el("[data-dev-save]")) {
