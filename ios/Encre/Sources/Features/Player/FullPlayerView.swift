@@ -14,7 +14,7 @@ struct FullPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var artistsCache = TrackArtistsCache.shared
 
-    private enum Panel: Equatable { case artwork, lyrics, queue }
+    private enum Panel: Equatable { case artwork, lyrics, queue, clip }
     @State private var panel: Panel = .artwork
     @State private var palette: [Color] = ArtworkPalette.fallback
     @State private var isLiked = false
@@ -49,6 +49,8 @@ struct FullPlayerView: View {
     /// Paysage : un clip existe pour le titre en cours (on peut l'ouvrir en cinéma).
     @State private var clipLaunch: ClipLaunch?
     @State private var clipTrackId: String?
+    /// Le clip du titre qui joue dans l'app, dans le lecteur (onglet « clip »).
+    @StateObject private var localClip = LocalClipFollower()
 
     private struct AutoHideKey: Equatable {
         var panel: Panel
@@ -150,6 +152,10 @@ struct FullPlayerView: View {
                                     .simultaneousGesture(TapGesture().onEnded { revealControls() })
                             }
                         case .queue: compactPanel(track) { queueList }
+                        case .clip:
+                            compactPanel(track) {
+                                LocalClipPanel(follower: localClip) { clipLaunch = ClipLaunch(tracks: [track], index: 0) }
+                            }
                         }
                     }
                     .frame(maxHeight: .infinity)
@@ -188,6 +194,11 @@ struct FullPlayerView: View {
         // On entre en station avec la file ouverte : elle n'existe plus, retour à la pochette.
         .onChange(of: player.onStation) { _, live in
             if live && panel == .queue { withAnimation(Motion.smooth) { panel = .artwork } }
+        }
+        // Le clip ne se charge et ne suit la musique que tant que son onglet est ouvert.
+        .task(id: panel == .clip) {
+            guard panel == .clip else { return }
+            await localClip.run(music: player)
         }
         // Pochette animée Apple Music de l'album (si elle existe).
         .task(id: player.current?.albumSourceId) {
@@ -639,6 +650,10 @@ struct FullPlayerView: View {
             HStack(alignment: .top) {
                 panelButton(.lyrics, icon: "quote.bubble")
                 Spacer()
+                if !player.onStation {
+                    panelButton(.clip, icon: "play.rectangle")
+                    Spacer()
+                }
                 OutputButton()
                 Spacer()
                 if player.onStation {
