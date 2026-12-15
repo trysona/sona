@@ -23,11 +23,11 @@ struct AnnouncementPresenter: ViewModifier {
         content
             .fullScreenCover(item: $dump) { news in
                 SonadumpAnnouncement(news: news) { go(news) }
-                    .onAppear { seen = news.id }
+                    .onAppear { seen = news.id; AccountPrefs.pushNewsSeen() }
             }
             .sheet(item: $note) { news in
                 SimpleAnnouncement(news: news) { go(news) }
-                    .onAppear { seen = news.id }
+                    .onAppear { seen = news.id; AccountPrefs.pushNewsSeen() }
                     .presentationDetents([.medium])
             }
             .task { await check() }
@@ -39,6 +39,7 @@ struct AnnouncementPresenter: ViewModifier {
     private func check() async {
         // La page d'accueil d'abord.
         try? await Task.sleep(for: .milliseconds(800))
+        await AccountPrefs.sync()  // l'annonce vue sur un autre appareil d'abord
         guard !busy, dump == nil, note == nil,
               let news = try? await APIClient.shared.announcements().first, news.id > seen else { return }
         if news.style == "sonadump" { dump = news } else { note = news }

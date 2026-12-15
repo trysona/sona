@@ -47,6 +47,7 @@ final class LyricsOptions: ObservableObject {
         } else {
             UserDefaults.standard.set(clamped, forKey: Self.offsetKey(trackID))
         }
+        AccountPrefs.pushLyricsOffsets()
     }
 
     /// Décalage gardé pour un titre (aussi lu par l'activité en direct).

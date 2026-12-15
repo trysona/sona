@@ -17,9 +17,10 @@ const SonaNews = (() => {
     if (document.querySelector(".sheet-wrap, .sd, .recap, .np.open, .auth")) return;
     busy = true;
     try {
+      await prefsPulled;  // la dernière annonce vue sur un autre appareil d'abord
       const news = fresh(await api("/announcements"), Number(store.get(SEEN)) || 0);
       checkedAt = Date.now();
-      if (news) { show(news); store.set(SEEN, String(news.id)); }
+      if (news) { show(news); store.set(SEEN, String(news.id)); pushPref("news_seen"); }
     } catch { /* hors ligne ou serveur pas à jour : au prochain retour sur l'app */ }
     finally { busy = false; }
   }

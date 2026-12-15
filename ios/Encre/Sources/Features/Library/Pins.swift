@@ -120,11 +120,16 @@ final class PinStore: ObservableObject {
         UserDefaults.standard.set(false, forKey: Self.dirtyKey)
     }
 
-    /// Au lancement et au retour dans l'app : reprend la liste du compte si elle est plus récente, sinon envoie la nôtre
+    /// Déconnexion : les épingles du compte quitté ne restent pas.
+    func forgetAccount() {
+        all = []
+        let defaults = UserDefaults.standard
+        for key in [Self.key, Self.atKey, Self.dirtyKey] { defaults.removeObject(forKey: key) }
+    }
+
+    /// Au lancement et au retour dans l'app (`remote` : ce que le serveur a, lu par `AccountPrefs`) : reprend la liste du compte si elle est plus récente, sinon envoie la nôtre
     /// (modifiée hors ligne, ou jamais partagée).
-    func sync() async {
-        guard let answer = try? await APIClient.shared.prefs() else { return }
-        let remote = answer.prefs.pins
+    func sync(remote: APIClient.PinsPrefDTO?) async {
         let defaults = UserDefaults.standard
         let dirty = defaults.bool(forKey: Self.dirtyKey)
         if let remote, remote.updatedAt > Int64(defaults.integer(forKey: Self.atKey)), !dirty {

@@ -971,14 +971,26 @@ final class APIClient {
 
     // MARK: - Préférences du compte (partagées entre appareils)
 
-    struct PinsPrefDTO: Decodable {
-        let value: [Pin]
+    /// Une préférence du compte et le moment (ms, donné par le serveur) de sa dernière écriture.
+    struct Pref<V: Decodable>: Decodable {
+        let value: V
         let updatedAt: Int64
         enum CodingKeys: String, CodingKey { case value; case updatedAt = "updated_at" }
     }
+    typealias PinsPrefDTO = Pref<[Pin]>
 
     struct PrefsDTO: Decodable {
-        struct Items: Decodable { let pins: PinsPrefDTO? }
+        struct Items: Decodable {
+            let pins: Pref<[Pin]>?
+            let searches: Pref<[String]>?
+            let newsSeen: Pref<Int>?
+            let lyricsOffsets: Pref<[String: Double]>?
+            enum CodingKeys: String, CodingKey {
+                case pins, searches
+                case newsSeen = "news_seen"
+                case lyricsOffsets = "lyr_offsets"
+            }
+        }
         let prefs: Items
     }
 
@@ -986,9 +998,15 @@ final class APIClient {
         try await send(try request("/prefs"))
     }
 
+    /// Hors de `setPref` : Swift n'accepte pas un type déclaré dans une fonction générique.
+    private struct PrefBody<V: Encodable>: Encodable { let value: V }
+
+    func setPref<V: Codable>(_ key: String, _ value: V) async throws -> Pref<V> {
+        try await send(try request("/prefs/\(key)", method: "PUT", bodyData: try encode(PrefBody(value: value))))
+    }
+
     func setPins(_ pins: [Pin]) async throws -> PinsPrefDTO {
-        struct Body: Encodable { let value: [Pin] }
-        return try await send(try request("/prefs/pins", method: "PUT", bodyData: try encode(Body(value: pins))))
+        try await setPref("pins", pins)
     }
 
     func updateSettings(quality: String? = nil, format: String? = nil, autoplay: Bool? = nil,

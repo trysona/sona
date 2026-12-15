@@ -215,6 +215,8 @@ final class AuthManager: ObservableObject {
         PlayerManager.shared.forgetAccount()
         HomeViewModel.forget()
         LibraryMatches.forget()
+        AccountPrefs.forgetAccount()
+        PinStore.shared.forgetAccount()
         if SupabaseAuth.shared.hasSession {
             await SupabaseAuth.shared.signOut()
         } else if !APIConfig.shared.sessionToken.isEmpty {

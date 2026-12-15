@@ -19,14 +19,13 @@ function pinsToggled(list, pin) {
 function savePins(list) {
   store.set(pinsKey(), JSON.stringify(list));
   Sidebar.renderLists();
-  pushPins();
+  pushPref("pins");
 }
 
-// Les épingles suivent le compte : même liste sur le web, le PC et l'iPhone (réglage « pins », dernière écriture gagnée).
-// Format commun : { kind, source, id, title, cover, round, href } ; l'iPhone n'envoie pas de href, on le reconstruit.
-const pinsAtKey = () => `${pinsKey()}.at`;
-const pinsDirtyKey = () => `${pinsKey()}.dirty`;
-
+// Ce qui est personnel suit le compte : même liste sur le web, le PC et l'iPhone (épingles, recherches récentes, dernière
+// annonce vue, décalage des paroles par titre). Une valeur JSON par clé côté serveur, la dernière écriture gagne ;
+// `max` : on garde la plus grande (un compteur ne recule pas).
+// Format commun d'une épingle : { kind, source, id, title, cover, round, href } ; l'iPhone n'envoie pas de href, on le reconstruit.
 function pinToSync(p) {
   const m = /^#\/playlist\/(\d+)$/.exec(p.href) || /^#\/(album|artist)\/([^/]+)\/(.+)$/.exec(p.href);
   const [kind, source, id] = !m ? ["other", "", p.href] : m.length === 2 ? ["playlist", "user", m[1]] : [m[1], m[2], m[3]];
@@ -38,28 +37,53 @@ function pinFromSync(s) {
   return href ? { href, name: s.title || "", cover: s.cover || "", round: s.round ?? s.kind === "artist" } : null;
 }
 
-async function pushPins() {
-  if (!desktop || !account || webOnly) return;
-  store.set(pinsDirtyKey(), "1");
+const LYR_OFFSET = "sona.lyrOffset.";
+const PREFS = {
+  pins: { get: () => pinList().map(pinToSync), set: (v) => { store.set(pinsKey(), JSON.stringify(v.map(pinFromSync).filter(Boolean))); Sidebar.renderLists(); } },
+  searches: { get: () => recentSearches(), set: (v) => store.set(RECENTS_KEY, JSON.stringify(v.slice(0, 10))) },
+  news_seen: { max: true, get: () => Number(store.get("sona.newsSeen")) || 0, set: (v) => store.set("sona.newsSeen", String(v)) },
+  lyr_offsets: {
+    get: () => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(LYR_OFFSET)).map((k) => [k.slice(LYR_OFFSET.length), Number(localStorage.getItem(k)) || 0]).filter(([, v]) => v)),
+    set: (v) => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith(LYR_OFFSET)) store.set(k, null);
+      for (const [k, n] of Object.entries(v)) store.set(LYR_OFFSET + k, String(n));
+    },
+  },
+};
+const prefScope = () => `sona.prefs.${account?.id || account?.username || ""}`;
+const prefAt = (k) => `${prefScope()}.${k}.at`;
+const prefDirty = (k) => `${prefScope()}.${k}.dirty`;
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function pushPref(key) {
+  if (!account || webOnly) return;
+  store.set(prefDirty(key), "1");
   try {
-    const done = await api("/prefs/pins", { method: "PUT", body: JSON.stringify({ value: pinList().map(pinToSync) }) });
-    store.set(pinsAtKey(), String(done.updated_at));
-    store.set(pinsDirtyKey(), null);
+    const done = await api(`/prefs/${key}`, { method: "PUT", body: JSON.stringify({ value: PREFS[key].get() }) });
+    store.set(prefAt(key), String(done.updated_at));
+    store.set(prefDirty(key), null);
   } catch { /* hors ligne : renvoyé à la prochaine synchro */ }
 }
 
-/** Reprend les épingles du compte si elles sont plus récentes que les nôtres ; renvoie les nôtres si elles n'étaient pas parties. */
-async function syncPins() {
-  if (!desktop || !account || webOnly) return;
-  try {
-    const remote = (await api("/prefs")).prefs?.pins;
-    const at = Number(store.get(pinsAtKey())) || 0;
-    if (remote && remote.updated_at > at && !store.get(pinsDirtyKey())) {
-      store.set(pinsKey(), JSON.stringify((remote.value || []).map(pinFromSync).filter(Boolean)));
-      store.set(pinsAtKey(), String(remote.updated_at));
-      Sidebar.renderLists();
-    } else if (store.get(pinsDirtyKey()) || (!remote && pinList().length)) pushPins();
-  } catch { /* hors ligne */ }
+/** Reprend ce que le compte a de plus récent, renvoie ce qui n'était pas parti. Une seule requête pour toutes les clés. */
+let prefsPulled = Promise.resolve();
+function syncPins() {
+  if (!account || webOnly) return prefsPulled;
+  return (prefsPulled = (async () => {
+    let remote;
+    try { remote = (await api("/prefs")).prefs || {}; } catch { return; }  // hors ligne
+    for (const [key, spec] of Object.entries(PREFS)) {
+      const server = remote[key], local = spec.get(), dirty = !!store.get(prefDirty(key));
+      if (spec.max) {
+        const best = Math.max(local, server?.value || 0);
+        if (best !== local) spec.set(best);
+        if (best !== (server?.value || 0)) pushPref(key);
+      } else if (server && server.updated_at > (Number(store.get(prefAt(key))) || 0) && !dirty) {
+        if (!sameJson(server.value, local)) spec.set(server.value);
+        store.set(prefAt(key), String(server.updated_at));
+      } else if (dirty || (!server && (Array.isArray(local) ? local.length : Object.keys(local).length))) pushPref(key);
+    }
+  })());
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) syncPins(); });
 const unpin = (href) => savePins(pinList().filter((p) => p.href !== href));
