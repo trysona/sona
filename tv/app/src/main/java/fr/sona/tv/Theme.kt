@@ -14,15 +14,41 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Les trois thèmes de Sona : le noir de base, Archive (mono, doré) et GTA VI (néons Vice City). */
-enum class ThemeId(val key: String, val label: String, val hint: String) {
-    Sona("sona", "Sona", "Noir profond, verre fumé, la couleur vient des pochettes"),
-    Archive("archive", "Archive", "Monospace, noir et doré"),
-    Gta("gta", "GTA VI", "Coucher de soleil de Vice City, rose et cyan néon");
+/**
+ * Les trois directions artistiques de Sona : le noir de base, Archive (mono, doré) et GTA VI (néons Vice City).
+ * Archive et GTA VI sont des thèmes exclusifs : on ne les choisit pas, ils s'allument d'eux-mêmes selon le titre
+ * qu'on écoute (voir [themeFor]), comme sur le site et sur iPhone.
+ */
+enum class ThemeId { Sona, Archive, Gta }
 
-    companion object {
-        fun fromKey(key: String) = entries.firstOrNull { it.key == key } ?: Sona
-    }
+private val GTA_ARTISTS = setOf("deezer:237278551", "youtube:UCJ97ksybdciBBv7xsFSK6HA")
+
+/** « (from GTAVI: The Album) », « Grand Theft Auto VI: The Album » — mais pas « GTA VI » d'un autre artiste : il faut les deux-points. */
+private val GTA_TAG = Regex("(?:\\bgtavi|grand theft auto vi)\\s*:", RegexOption.IGNORE_CASE)
+
+/** Minuscules, sans accents ni ponctuation, mots séparés d'une espace. */
+private fun words(text: String?): String =
+    java.text.Normalizer.normalize(text.orEmpty(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() }
+        .joinToString(" ")
+
+private fun isGtaName(name: String?) = words(name) == "grand theft auto vi"
+
+private fun isGtaTrack(t: Track): Boolean =
+    isGtaName(t.artist) ||
+        GTA_ARTISTS.contains("${t.artistSource ?: t.source}:${t.artistSourceId}") ||
+        GTA_TAG.containsMatchIn(t.album.orEmpty()) || GTA_TAG.containsMatchIn(t.title) ||
+        t.artists.any { isGtaName((it["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content) }
+
+/** Le thème du titre en cours : GTA VI pour l'album officiel, Archive pour un artiste à identités, sinon Sona. */
+fun themeFor(track: Track?): ThemeId = when {
+    track == null -> ThemeId.Sona
+    isGtaTrack(track) -> ThemeId.Gta
+    !track.persona.isNullOrBlank() -> ThemeId.Archive
+    else -> ThemeId.Sona
 }
 
 /** Direction artistique de Sona : noir, blanc, gris par transparence — et l'accent rose du site. */
@@ -121,8 +147,9 @@ val LocalLook = compositionLocalOf { SonaLook }
 
 @Composable
 fun SonaTheme(content: @Composable () -> Unit) {
-    val id by Hub.theme.collectAsState()
-    val look = lookFor(id)
+    val queue by Hub.queue.collectAsState()
+    val index by Hub.index.collectAsState()
+    val look = lookFor(themeFor(queue.getOrNull(index)))
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         MaterialTheme(
             colorScheme = darkColorScheme(

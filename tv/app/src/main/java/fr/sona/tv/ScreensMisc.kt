@@ -310,8 +310,6 @@ private fun SettingRow(label: String, value: String, hint: String? = null, onCli
 
 @Composable
 fun SettingsScreen() {
-    val look = LocalLook.current
-    val theme by Hub.theme.collectAsState()
     val keepScreenOn by Hub.keepScreenOn.collectAsState()
     var name by remember { mutableStateOf(Hub.settings.deviceName) }
     var server by remember { mutableStateOf(Hub.settings.server) }
@@ -323,34 +321,10 @@ fun SettingsScreen() {
         PageTitle("Réglages", modifier = Modifier.reveal(0))
 
         SectionHeader("Apparence")
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            ThemeId.entries.forEach { id ->
-                val l = lookFor(id)
-                val on = id == theme
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .pressable(RoundedCornerShape(18.dp)) { Hub.setTheme(id) }
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(if (on) 3.dp else 1.dp, if (on) look.accent else look.separator, RoundedCornerShape(18.dp)),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().height(100.dp)
-                            .then(if (l.backgroundBrush != null) Modifier.background(l.backgroundBrush) else Modifier.background(l.background)),
-                        Alignment.Center,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(l.corner.coerceAtMost(10.dp))).background(l.surfaceStrong))
-                            Box(Modifier.size(width = 70.dp, height = 12.dp).clip(RoundedCornerShape(50)).background(l.accent))
-                        }
-                    }
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SonaText(id.label, 19.sp, FontWeight.Bold)
-                        SonaText(id.hint, 14.sp, tone = 1, maxLines = 3)
-                    }
-                }
-            }
-        }
+        SonaText(
+            "Les thèmes exclusifs (GTA VI, Archive…) ne se choisissent pas : ils s'allument tout seuls selon la musique que tu écoutes.",
+            18.sp, tone = 1,
+        )
 
         SectionHeader("Cette TV")
         SettingRow("Nom dans Sona Connect", name, "Comment cette TV s'appelle dans la liste de tes appareils.") { editing = "name" }

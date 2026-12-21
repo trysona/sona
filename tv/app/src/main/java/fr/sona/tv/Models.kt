@@ -21,7 +21,10 @@ data class Track(
     val year: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Int? = null,
     @SerialName("cover_url") val coverUrl: String? = null,
+    @SerialName("artist_source") val artistSource: String? = null,
     @SerialName("artist_source_id") val artistSourceId: String? = null,
+    /** Identité d'un artiste à identités (FEMTOGO…) : allume le thème Archive. */
+    val persona: String? = null,
     @SerialName("album_source_id") val albumSourceId: String? = null,
     val bpm: Double? = null,
     @SerialName("disc_number") val discNumber: Int? = null,

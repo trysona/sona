@@ -65,9 +65,6 @@ object Hub {
     val session = MutableStateFlow<SessionOut?>(null)
     val message = MutableStateFlow<String?>(null)
 
-    /** Thème choisi (Sona, Archive, GTA VI). */
-    val theme = MutableStateFlow(ThemeId.Sona)
-
     /** Couleur dominante (sombre) de la pochette en cours : fond du lecteur, comme dans Musique. */
     val coverColor = MutableStateFlow<Int?>(null)
 
@@ -98,18 +95,12 @@ object Hub {
         settings = Settings(application)
         api = Api(settings)
         loggedIn.value = settings.token.isNotBlank()
-        theme.value = ThemeId.fromKey(settings.theme)
         keepScreenOn.value = settings.keepScreenOn
     }
 
     fun setKeepScreenOn(keep: Boolean) {
         settings.keepScreenOn = keep
         keepScreenOn.value = keep
-    }
-
-    fun setTheme(id: ThemeId) {
-        settings.theme = id.key
-        theme.value = id
     }
 
     // ── Lecteur ──────────────────────────────────────────────────────────────
