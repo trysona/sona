@@ -1775,11 +1775,12 @@ struct DeviceLoginRequest: Codable, Hashable, Identifiable {
     }
 }
 
-/// Symbole d'un appareil Sona Connect : iPhone, casque (Meta Quest) ou ordinateur.
+/// Symbole d'un appareil Sona Connect : iPhone, casque (Meta Quest), télévision (Android TV) ou ordinateur.
 func connectDeviceSymbol(_ kind: String) -> String {
     switch kind {
     case "iphone": return "iphone"
     case "quest": return "visionpro"
+    case "tv": return "tv"
     default: return "laptopcomputer"
     }
 }

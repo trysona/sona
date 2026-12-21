@@ -29,3 +29,8 @@ rust/target/
 
 # Fichiers locaux du CLI Supabase
 supabase/.temp/
+
+# Android (quest/, tv/)
+local.properties
+.gradle/
+build/
