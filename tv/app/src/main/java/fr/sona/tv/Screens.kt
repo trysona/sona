@@ -276,7 +276,7 @@ fun HomeScreen() {
         item {
             Loaded(mixes) { list ->
                 HorizontalShelf(list, Modifier.reveal(3)) { _, mix ->
-                    CoverCard(mix.covers.firstOrNull(), mix.title, mix.subtitle, { Nav.go(Route.MixPage(mix)) })
+                    CoverCard(mix.covers.firstOrNull(), mix.title, mix.subtitle, { Nav.go(Route.MixPage(mix)) }, size = 170.dp)
                 }
             }
         }

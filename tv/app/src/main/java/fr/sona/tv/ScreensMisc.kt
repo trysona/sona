@@ -164,44 +164,47 @@ fun LoginScreen() {
             }
         }
     }
-    Box(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp), Alignment.Center) {
+    // Tout doit tenir sans défiler : une télécommande ne fait pas glisser l'écran (TV de 960 × 540 dp au plus juste).
+    Box(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 20.dp), Alignment.Center) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SonaText("Sona", 72.sp, FontWeight.ExtraBold, title = true, modifier = Modifier.reveal(0))
-            SonaText("Ta musique, en clair — sur ta télé.", 22.sp, tone = 1, modifier = Modifier.reveal(1))
-            Spacer(Modifier.height(14.dp))
+            SonaText("Sona", 52.sp, FontWeight.ExtraBold, title = true, modifier = Modifier.reveal(0))
+            SonaText("Ta musique, en clair — sur ta télé.", 20.sp, tone = 1, modifier = Modifier.reveal(1))
+            Spacer(Modifier.height(6.dp))
             val s = start
             if (s == null) {
                 CircularProgressIndicator(color = look.accent)
                 error?.let { SonaText(it, 16.sp, tone = 2, align = TextAlign.Center) }
             } else {
                 Row(
-                    Modifier.glass(24.dp).reveal(2).padding(30.dp),
-                    horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.glass(24.dp).reveal(2).padding(26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.width(470.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        SonaText("Connecte cette TV à ton compte", 26.sp, FontWeight.Bold, title = true)
-                        Step(1, "Ouvre Sona sur ton iPhone, ton Android ou le site, connecté à ton compte.")
-                        Step(2, "Une demande « ${Hub.settings.deviceName} veut se connecter » s'affiche : appuie sur Autoriser.")
-                        Step(3, "Vérifie que le code est bien :")
-                        SonaText(s.userCode, 46.sp, FontWeight.ExtraBold, tone = 3, modifier = Modifier.padding(start = 42.dp))
+                    Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SonaText("Connecte cette TV à ton compte", 24.sp, FontWeight.Bold, title = true)
+                        Step(1, "Ouvre Sona sur ton téléphone ou sur le site, connecté à ton compte.")
+                        Step(2, "Appuie sur Autoriser quand la demande « ${Hub.settings.deviceName} » apparaît.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StepNumber(3)
+                            SonaText("Vérifie le code :", 18.sp, tone = 1)
+                            SonaText(s.userCode, 36.sp, FontWeight.ExtraBold, tone = 3)
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(20.dp), color = look.accent, strokeWidth = 2.dp)
                             SonaText("En attente de ton autorisation…", 16.sp, tone = 1)
                         }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val bitmap = remember(s.verifyUrl) { qrBitmap(s.verifyUrl) }
-                        Image(bitmap, "QR code de connexion", Modifier.size(210.dp).clip(RoundedCornerShape(12.dp)))
-                        SonaText("Pas de demande ? Scanne ce code", 14.sp, tone = 2, align = TextAlign.Center, modifier = Modifier.width(210.dp))
+                        Image(bitmap, "QR code de connexion", Modifier.size(190.dp).clip(RoundedCornerShape(12.dp)))
+                        SonaText("Ou scanne ce code", 14.sp, tone = 2, align = TextAlign.Center, modifier = Modifier.width(190.dp))
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            PillButton("Changer de serveur", { editServer = true }, primary = false)
+            Spacer(Modifier.height(6.dp))
+            PillButton("Changer de serveur", { editServer = true }, Modifier.height(46.dp), primary = false)
         }
     }
     if (editServer) {
@@ -215,12 +218,17 @@ fun LoginScreen() {
 }
 
 @Composable
-private fun Step(n: Int, text: String) {
+private fun StepNumber(n: Int) {
     val look = LocalLook.current
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(50)).background(look.surfaceStrong), Alignment.Center) {
+        SonaText("$n", 16.sp, FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Step(n: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(50)).background(look.surfaceStrong), Alignment.Center) {
-            SonaText("$n", 16.sp, FontWeight.Bold)
-        }
+        StepNumber(n)
         SonaText(text, 18.sp, tone = 1, modifier = Modifier.weight(1f))
     }
 }
@@ -315,13 +323,13 @@ fun SettingsScreen() {
         PageTitle("Réglages", modifier = Modifier.reveal(0))
 
         SectionHeader("Apparence")
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             ThemeId.entries.forEach { id ->
                 val l = lookFor(id)
                 val on = id == theme
                 Column(
                     Modifier
-                        .width(236.dp)
+                        .weight(1f)
                         .pressable(RoundedCornerShape(18.dp)) { Hub.setTheme(id) }
                         .clip(RoundedCornerShape(18.dp))
                         .border(if (on) 3.dp else 1.dp, if (on) look.accent else look.separator, RoundedCornerShape(18.dp)),
@@ -338,7 +346,7 @@ fun SettingsScreen() {
                     }
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SonaText(id.label, 19.sp, FontWeight.Bold)
-                        SonaText(id.hint, 14.sp, tone = 1, maxLines = 2)
+                        SonaText(id.hint, 14.sp, tone = 1, maxLines = 3)
                     }
                 }
             }
