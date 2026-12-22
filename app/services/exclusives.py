@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "exclusive"
 KINDS = {"exclu": "Exclu", "inedit": "Inédit"}
+# Artistes qui sortent leurs propres sons ici : ni tag « Exclu » ni année sur leurs titres.
+SELF_RELEASED = {("exclusive", "zecki")}
 AUDIO_TYPES = {suffix: media for suffix, media in local_library.MEDIA_TYPES.items()}
 MAX_AUDIO_BYTES = 300 * 1024 * 1024
 MAX_COVER_BYTES = 8 * 1024 * 1024
@@ -41,18 +43,19 @@ def track_dict(row: dict, cover_url: str, extras: list[dict] | None = None) -> d
     """Le titre au format de l'app. `artist_source_id` reste celui de la fiche de
     l'artiste (Deezer…) ; `artist_source` dit de quelle source il vient, puisque
     `source` vaut ici « exclusive »."""
+    own = (row["artist_source"], row["artist_source_id"]) in SELF_RELEASED
     return {
         "source": SOURCE,
         "source_id": row["id"],
         "title": row["title"],
         "artist": row["artist"],
         "album": row.get("album"),
-        "year": row["year"],
+        "year": None if own else row["year"],
         "duration_seconds": row["duration_seconds"],
         "cover_url": cover_url,
         "artist_source": row["artist_source"],
         "artist_source_id": row["artist_source_id"],
-        "tag": tag_label(row["kind"]),
+        "tag": None if own else tag_label(row["kind"]),
         "persona": row.get("persona"),
         "track_number": row.get("track_number"),
         "exclusive": True,

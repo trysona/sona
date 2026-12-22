@@ -358,3 +358,14 @@ def test_same_title_twice_is_refused_for_an_artist_without_identity(client):
     first = _add(client, title="Karaté", artist="Zecki", artist_source="exclusive", artist_source_id="zecki")
     again = _add(client, title="karaté", artist="Zecki", artist_source="exclusive", artist_source_id="zecki")
     assert first.status_code == 201 and again.status_code == 409
+
+
+def test_self_released_artist_has_no_tag_nor_year():
+    from app.services import exclusives
+
+    row = {"id": "x", "title": "T", "artist": "Zecki", "artist_source": "exclusive", "artist_source_id": "zecki",
+           "year": "2026", "kind": "exclu", "duration_seconds": 1, "filename": "a.wav", "size": 1}
+    track = exclusives.track_dict(row, "")
+    assert track["tag"] is None and track["year"] is None
+    other = exclusives.track_dict({**row, "artist_source_id": "autre"}, "")
+    assert other["tag"] == "Exclu" and other["year"] == "2026"

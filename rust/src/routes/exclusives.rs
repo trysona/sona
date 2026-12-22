@@ -40,6 +40,11 @@ pub fn routes() -> Router<AppState> {
 pub(super) const KINDS: [(&str, &str); 2] = [("exclu", "Exclu"), ("inedit", "Inédit")];
 pub(super) const MAIN: &str = "main";
 
+/// Artistes qui sortent leurs propres sons ici : ni tag « Exclu » ni année (`SELF_RELEASED` en Python).
+fn self_released(row: &Exclusive) -> bool {
+    row.artist_source.as_deref() == Some("exclusive") && row.artist_source_id.as_deref() == Some("zecki")
+}
+
 pub(super) fn internal(e: sqlx::Error) -> ApiError {
     ApiError::internal(e)
 }
@@ -149,7 +154,7 @@ pub(super) struct ExclusiveTrack {
     cover_url: String,
     artist_source: Option<String>,
     artist_source_id: Option<String>,
-    tag: &'static str,
+    tag: Option<&'static str>,
     persona: Option<String>,
     track_number: Option<i64>,
     exclusive: bool,
@@ -177,12 +182,12 @@ pub(super) fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) ->
         title: row.title.clone(),
         artist: row.artist.clone(),
         album: row.album.clone(),
-        year: row.year.clone(),
+        year: row.year.clone().filter(|_| !self_released(row)),
         duration_seconds: row.duration_seconds,
         cover_url: cover_url(base, row),
         artist_source: row.artist_source.clone(),
         artist_source_id: row.artist_source_id.clone(),
-        tag: KINDS.iter().find(|(k, _)| *k == row.kind).map_or(KINDS[0].1, |(_, t)| t),
+        tag: (!self_released(row)).then(|| KINDS.iter().find(|(k, _)| *k == row.kind).map_or(KINDS[0].1, |(_, t)| t)),
         persona: row.persona.clone(),
         track_number: row.track_number,
         exclusive: true,
@@ -202,7 +207,7 @@ pub(super) async fn api_track(s: &AppState, headers: &HeaderMap, id: &str) -> Re
         title: row.title.clone(),
         artist: row.artist.clone(),
         album: row.album.clone(),
-        year: row.year.clone(),
+        year: row.year.clone().filter(|_| !self_released(&row)),
         duration_seconds: row.duration_seconds,
         cover_url: Some(cover_url(&request_base(headers), &row)),
         artist_source_id: row.artist_source_id.clone(),
