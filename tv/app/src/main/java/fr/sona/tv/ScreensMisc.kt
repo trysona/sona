@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -54,6 +54,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +100,8 @@ fun TextEditDialog(title: String, hint: String, initial: String, onSave: (String
         keyboard?.show()
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Celui de la fenêtre : celui de l'écran derrière déplacerait le curseur dans la page cachée.
+        val saveButton = remember { FocusRequester() }
         Column(
             Modifier.width(640.dp).background(look.background, RoundedCornerShape(26.dp)).glass(26.dp, strong = true).padding(26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -111,11 +118,17 @@ fun TextEditDialog(title: String, hint: String, initial: String, onSave: (String
                     cursorBrush = SolidColor(look.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onSave(text) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                            keyboard?.hide()
+                            runCatching { saveButton.requestFocus() }
+                            true
+                        } else false
+                    },
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton("Enregistrer", { onSave(text) })
+                PillButton("Enregistrer", { onSave(text) }, Modifier.focusRequester(saveButton))
                 PillButton("Annuler", onDismiss, primary = false)
             }
         }
@@ -184,7 +197,7 @@ fun LoginScreen() {
                 ) {
                     Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SonaText("Connecte cette TV à ton compte", 24.sp, FontWeight.Bold, title = true)
-                        Step(1, "Ouvre Sona sur ton téléphone ou sur le site, connecté à ton compte.")
+                        Step(1, "Scanne le QR code avec l'appareil photo de ton téléphone et connecte-toi. Ou ouvre Sona sur un appareil du même Wi-Fi.")
                         Step(2, "Appuie sur Autoriser quand la demande « ${Hub.settings.deviceName} » apparaît.")
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             StepNumber(3)
@@ -199,12 +212,12 @@ fun LoginScreen() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val bitmap = remember(s.verifyUrl) { qrBitmap(s.verifyUrl) }
                         Image(bitmap, "QR code de connexion", Modifier.size(190.dp).clip(RoundedCornerShape(12.dp)))
-                        SonaText("Ou scanne ce code", 14.sp, tone = 2, align = TextAlign.Center, modifier = Modifier.width(190.dp))
+                        SonaText("Scanne avec ton téléphone", 14.sp, tone = 2, align = TextAlign.Center, modifier = Modifier.width(190.dp))
                     }
                 }
             }
             Spacer(Modifier.height(6.dp))
-            PillButton("Changer de serveur", { editServer = true }, Modifier.height(46.dp), primary = false)
+            PillButton("Changer de serveur", { editServer = true }, Modifier.autoFocus().height(46.dp), primary = false)
         }
     }
     if (editServer) {
@@ -241,45 +254,53 @@ fun DevicesScreen() {
     val devices by Hub.devices.collectAsState()
     val active by Hub.activeDeviceId.collectAsState()
     val session by Hub.session.collectAsState()
+    val queue by Hub.queue.collectAsState()
     val me = Hub.settings.deviceId
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            PageTitle(
-                "Appareils",
-                "Sona Connect : tous tes appareils se voient. Pilote la musique d'ici, ou lance-la depuis ton téléphone ou le site.",
-                Modifier.reveal(0),
-            )
-        }
-        val s = session
-        if (s != null && s.deviceId != me && s.track != null) {
-            item {
-                Row(Modifier.fillMaxWidth().glass(strong = true).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Cover(s.track.coverUrl, Modifier.size(76.dp))
-                    Column(Modifier.weight(1f)) {
-                        SonaText("Reprendre ici", 16.sp, FontWeight.Bold, tone = 3)
-                        SonaText("${s.track.title} — ${s.track.artist}", 20.sp, FontWeight.SemiBold, maxLines = 1)
-                        SonaText("Sur ${s.deviceName}", 15.sp, tone = 1)
-                    }
-                    PillButton("Écouter ici", { Hub.remote(me, "transfer") }, icon = Icons.Filled.Cast)
-                }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 28.dp, top = 22.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "title") {
+            Column {
+                SonaText("Appareils", 32.sp, FontWeight.Bold, title = true)
+                SonaText("Choisis où la musique doit jouer, ou pilote-la d'ici.", 16.sp, tone = 1)
             }
         }
         if (devices.isEmpty()) {
-            item { SonaText("Aucun appareil connecté pour l'instant.", 18.sp, tone = 2) }
+            item(key = "empty") { SonaText("Aucun appareil connecté pour l'instant : ouvre Sona sur ton téléphone ou ton ordinateur.", 17.sp, tone = 2) }
         }
-        items(devices, key = { it.id }) { d ->
-            Row(Modifier.fillMaxWidth().glass().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Icon(kindIcon(d.kind), null, tint = if (d.id == active) look.accent else look.secondary, modifier = Modifier.size(40.dp))
-                Column(Modifier.weight(1f)) {
-                    SonaText(if (d.isMe) "${d.name} (cette TV)" else d.name, 20.sp, FontWeight.SemiBold, maxLines = 1)
-                    SonaText(
-                        d.track?.let { "${if (d.playing) "En lecture" else "En pause"} · ${it.title} — ${it.artist}" } ?: "Rien en lecture",
-                        16.sp, tone = 1, maxLines = 1,
-                    )
+        itemsIndexed(devices, key = { _, d -> d.id }) { i, d ->
+            val mine = d.isMe || d.id == me
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .focusKey("device:${d.id}", default = i == 0)
+                        .pressable(RoundedCornerShape(look.corner), focusScale = 1.015f) {
+                            when {
+                                // OK sur un appareil : la musique y passe.
+                                mine && session?.track != null && session?.deviceId != me -> Hub.remote(me, "transfer")
+                                mine && queue.isNotEmpty() -> Nav.openPlayer()
+                                !mine && (queue.isNotEmpty() || session?.track != null) -> {
+                                    Hub.remote(d.id, "transfer")
+                                    Hub.message.value = "La musique passe sur ${d.name}"
+                                }
+                                else -> Hub.message.value = "Lance d'abord une musique."
+                            }
+                        }
+                        .glass(strong = d.id == active)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(kindIcon(d.kind), null, tint = if (d.id == active) look.accent else look.secondary, modifier = Modifier.size(34.dp))
+                    Column(Modifier.weight(1f)) {
+                        SonaText(if (mine) "${d.name} (cette TV)" else d.name, 19.sp, FontWeight.SemiBold, maxLines = 1)
+                        SonaText(
+                            d.track?.let { "${if (d.playing) "En lecture" else "En pause"} · ${it.title} — ${it.artist}" } ?: "Rien en lecture",
+                            15.sp, tone = 1, maxLines = 1,
+                        )
+                    }
                 }
-                if (!d.isMe && d.track != null) {
-                    TvIconButton(if (d.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture / pause", { Hub.remote(d.id, if (d.playing) "pause" else "play") })
-                    TvIconButton(Icons.Filled.SkipNext, "Suivant", { Hub.remote(d.id, "next") })
+                if (!mine && d.track != null) {
+                    TvIconButton(if (d.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture / pause", { Hub.remote(d.id, if (d.playing) "pause" else "play") }, Modifier.focusKey("toggle:${d.id}"), size = 52.dp, iconSize = 28.dp)
+                    TvIconButton(Icons.Filled.SkipNext, "Suivant", { Hub.remote(d.id, "next") }, Modifier.focusKey("next:${d.id}"), size = 52.dp, iconSize = 28.dp)
                 }
             }
         }
@@ -290,21 +311,21 @@ fun DevicesScreen() {
 
 /** Une ligne de réglage : le nom, sa valeur actuelle, OK pour la changer. */
 @Composable
-private fun SettingRow(label: String, value: String, hint: String? = null, onClick: () -> Unit) {
+private fun SettingRow(label: String, value: String, hint: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val look = LocalLook.current
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .pressable(RoundedCornerShape(look.corner), focusScale = 1.015f, onClick = onClick)
+            .pressable(RoundedCornerShape(look.corner), focusScale = 1.012f, onClick = onClick)
             .glass()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            SonaText(label, 19.sp, FontWeight.SemiBold)
+            SonaText(label, 18.sp, FontWeight.SemiBold)
             if (hint != null) SonaText(hint, 14.sp, tone = 1)
         }
-        SonaText(value, 18.sp, tone = 3, maxLines = 1)
+        SonaText(value, 17.sp, tone = 3, maxLines = 1)
     }
 }
 
@@ -318,24 +339,18 @@ fun SettingsScreen() {
     val version = remember {
         runCatching { Hub.app.packageManager.getPackageInfo(Hub.app.packageName, 0).versionName }.getOrNull().orEmpty()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageTitle("Réglages", modifier = Modifier.reveal(0))
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 28.dp, top = 22.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SonaText("Réglages", 32.sp, FontWeight.Bold, title = true)
 
-        SectionHeader("Apparence")
-        SonaText(
-            "Les thèmes exclusifs (GTA VI, Archive…) ne se choisissent pas : ils s'allument tout seuls selon la musique que tu écoutes.",
-            18.sp, tone = 1,
-        )
-
-        SectionHeader("Cette TV")
-        SettingRow("Nom dans Sona Connect", name, "Comment cette TV s'appelle dans la liste de tes appareils.") { editing = "name" }
-        SettingRow("Serveur Sona", server.removePrefix("https://"), "Sauf si tu as ton propre serveur, ne change rien.") { editing = "server" }
         SettingRow(
             "Écran allumé pendant la lecture", if (keepScreenOn) "Activé" else "Désactivé",
-            "Évite l'économiseur d'écran : les paroles restent à l'écran tant que la musique joue.",
+            "Évite l'économiseur d'écran : les paroles restent affichées tant que la musique joue.",
+            Modifier.focusKey("screen", default = true),
         ) { Hub.setKeepScreenOn(!keepScreenOn) }
-
-        SectionHeader("Mises à jour")
+        SettingRow("Nom dans Sona Connect", name, "Comment cette TV s'appelle dans la liste de tes appareils.", Modifier.focusKey("name")) { editing = "name" }
         SettingRow(
             "Version installée : $version",
             when (val u = update) {
@@ -347,14 +362,12 @@ fun SettingsScreen() {
                 UpdateState.Idle -> "Rechercher"
             },
             (update as? UpdateState.Failed)?.message ?: "Sona cherche et télécharge les nouvelles versions toute seule.",
+            Modifier.focusKey("update"),
         ) { if (update is UpdateState.Ready) Updater.install() else Updater.checkNow() }
-
-        SectionHeader("Compte")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Se déconnecter", { Hub.logout() }, primary = false)
-        }
-        SonaText("Sona pour Android TV${if (version.isNotBlank()) " · $version" else ""}", 14.sp, tone = 2, modifier = Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(24.dp))
+        SettingRow("Serveur Sona", server.removePrefix("https://"), "Sauf si tu as ton propre serveur, ne change rien.", Modifier.focusKey("server")) { editing = "server" }
+        SettingRow("Se déconnecter", "", "Cette TV oubliera ton compte.", Modifier.focusKey("logout")) { editing = "logout" }
+        SonaText("Les thèmes exclusifs (GTA VI, Archive…) s'allument tout seuls selon la musique que tu écoutes.", 14.sp, tone = 2)
+        SonaText("Sona pour Android TV${if (version.isNotBlank()) " · $version" else ""}", 14.sp, tone = 2)
     }
     when (editing) {
         "name" -> TextEditDialog(
@@ -364,8 +377,34 @@ fun SettingsScreen() {
         )
         "server" -> TextEditDialog(
             title = "Serveur Sona", hint = "L'adresse de ton serveur, avec https://. Il faudra te reconnecter si tu la changes.", initial = server,
-            onSave = { Hub.settings.server = it; server = Hub.settings.server; editing = null },
+            onSave = {
+                val before = Hub.settings.server
+                Hub.settings.server = it
+                server = Hub.settings.server
+                editing = null
+                if (server != before) Hub.logout() // le compte est celui de l'ancien serveur
+            },
             onDismiss = { editing = null },
         )
+        // Une confirmation : un appui de trop sur la télécommande ne doit pas déconnecter.
+        "logout" -> ConfirmDialog("Se déconnecter ?", "Il faudra autoriser à nouveau cette TV.", "Se déconnecter", { editing = null; Hub.logout() }) { editing = null }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val look = LocalLook.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.width(480.dp).background(look.background, RoundedCornerShape(26.dp)).glass(26.dp, strong = true).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SonaText(title, 24.sp, FontWeight.Bold, title = true)
+            SonaText(text, 16.sp, tone = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Annuler", onDismiss, Modifier.autoFocus())
+                PillButton(confirm, onConfirm, primary = false)
+            }
+        }
     }
 }

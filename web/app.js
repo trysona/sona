@@ -425,6 +425,8 @@ async function webClosed(params) {
   return false;
 }
 
+const LINK_TTL_MS = 10 * 60 * 1000; // durée de vie d'un code de TV (app/services/device_login.py)
+
 async function boot() {
   registerServiceWorker();
   const params = new URLSearchParams(location.search);
@@ -432,8 +434,11 @@ async function boot() {
   if (params.get("party")) store.set("sona.joinParty", params.get("party").toUpperCase());
   // Lien d'invitation privé (à durée limitée) : transmis au serveur au moment de rejoindre.
   if (params.get("invite") && /^[a-f0-9]{16,96}$/i.test(params.get("invite"))) store.set("sona.partyInvite", params.get("invite"));
-  // QR code d'une TV : le code survit à la connexion.
-  if (params.get("link")) store.set("sona.linkCode", params.get("link").toUpperCase());
+  // QR code d'une TV : le code survit à la connexion (le temps qu'il reste valable côté serveur).
+  if (params.get("link")) {
+    store.set("sona.linkCode", params.get("link").toUpperCase());
+    store.set("sona.linkAt", String(Date.now()));
+  } else if (!(Date.now() - store.get("sona.linkAt") < LINK_TTL_MS)) store.set("sona.linkCode", null);
   SonaSocial.rememberInvite(params);
   // L'application demande à être connectée : le défi survit au passage par un fournisseur.
   if (!desktop && /^[A-Za-z0-9_-]{43}$/.test(params.get("app") || "")) {
@@ -507,17 +512,21 @@ async function adoptOldAccount(acc) {
 
 /** Pas connecté, sur le site : la page de présentation d'abord (on s'y connecte ou on y crée son compte).
     Directement la connexion pour : l'app installée, l'app Windows, `?connexion` (bouton de la présentation),
-    et un lien de soirée ou d'ami en attente. Sans page de présentation à cette adresse (serveur de l'API,
+    le QR code d'une TV, et un lien de soirée ou d'ami en attente. Sans page de présentation à cette adresse (serveur de l'API,
     test local), on garde la connexion. */
 async function landing() {
-  const direct = standalone || desktop || new URLSearchParams(location.search).has("connexion") || store.get("sona.joinParty") || store.get("sona.friendCode");
+  const tv = store.get("sona.linkCode");
+  const direct = standalone || desktop || tv || new URLSearchParams(location.search).has("connexion") || store.get("sona.joinParty") || store.get("sona.friendCode");
   if (!direct) {
     try {
       const res = await fetch("presentation", { method: "HEAD", cache: "no-store" });
       if (res.ok) { location.replace("presentation"); return; }
     } catch { /* réseau coupé : la connexion */ }
   }
-  SonaUI.authScreen({ mode: store.get("sona.friendCode") ? "signup" : "signin" });
+  SonaUI.authScreen({
+    mode: store.get("sona.friendCode") ? "signup" : "signin",
+    notice: tv ? "Connecte-toi pour autoriser ta télé." : "",
+  });
 }
 
 /** Sans réseau : la page « Téléchargés », et la lecture de ce qui est sur l'appareil. */

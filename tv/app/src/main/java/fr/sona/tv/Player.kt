@@ -3,6 +3,7 @@ package fr.sona.tv
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -43,12 +49,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private enum class Pane(val label: String) { Lyrics("Paroles"), Queue("À suivre") }
+private enum class Pane(val label: String) { None(""), Lyrics("Paroles"), Queue("À suivre") }
+
+/** Le volet choisi est gardé d'une ouverture à l'autre. */
+private var lastPane = Pane.Lyrics
 
 /**
- * Le lecteur plein écran : pochette, titre, paroles qui défilent. À la télécommande :
- * OK = lecture/pause (le bouton est déjà posé dessus), flèches gauche/droite sur la barre = ±10 s,
- * Retour = on referme.
+ * Le lecteur plein écran : pochette, titre, paroles ou file d'attente. À la télécommande : le focus arrive sur
+ * lecture/pause, « haut » mène à la barre (gauche/droite = ±10 s), « Retour » referme.
  */
 @Composable
 fun PlayerScreen() {
@@ -58,10 +66,18 @@ fun PlayerScreen() {
     val queueName by Hub.queueName.collectAsState()
     val coverColor by Hub.coverColor.collectAsState()
     val sleepEnd by Hub.sleepEndsAt.collectAsState()
+    val liked by Hub.liked.collectAsState()
     val track = queue.getOrNull(index)
-    var pane by remember { mutableStateOf(Pane.Lyrics) }
+    var pane by remember { mutableStateOf(lastPane) }
+    var focusQueue by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
     var sleep by remember { mutableStateOf(false) }
+
+    fun toggle(p: Pane) {
+        pane = if (pane == p) Pane.None else p
+        lastPane = pane
+        focusQueue = pane == Pane.Queue
+    }
 
     // Le fond prend la couleur de la pochette (Sona), l'or d'Archive, ou le coucher de soleil de Vice City.
     val tint by animateColorAsState(coverColor?.let { Color(it) } ?: Color(0xFF1C1C24), tween(800), label = "tint")
@@ -70,38 +86,73 @@ fun PlayerScreen() {
         ThemeId.Archive -> Brush.verticalGradient(listOf(tint.copy(alpha = 0.40f), look.background))
         ThemeId.Sona -> Brush.verticalGradient(listOf(tint, Color.Black))
     }
-    Box(Modifier.fillMaxSize().background(look.background).background(backdrop)) {
-        if (track == null) return@Box
-        Column(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Zone du haut : pochette + titre à gauche, paroles ou file d'attente à droite.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(look.background)
+            .background(backdrop)
+            // La télécommande reste dans le lecteur tant qu'il est ouvert.
+            .focusProperties { exit = { if (Nav.playerOpen.value) FocusRequester.Cancel else FocusRequester.Default } }
+            .focusGroup(),
+    ) {
+        if (track == null) {
+            EmptyState("Rien en lecture", "Retour pour choisir une musique.")
+            return@Box
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                SonaText(
+                    if (queueName.isNotBlank()) "EN LECTURE · ${queueName.uppercase()}" else "EN LECTURE",
+                    12.sp, FontWeight.Bold, tone = 1, maxLines = 1, modifier = Modifier.weight(1f),
+                )
+                queue.getOrNull(index + 1)?.let {
+                    SonaText("Ensuite : ${it.title} — ${it.artist}", 12.sp, tone = 2, maxLines = 1, modifier = Modifier.weight(1f), align = TextAlign.End)
+                }
+            }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val cover = (maxHeight - 112.dp).coerceIn(150.dp, 440.dp)
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-                    Column(Modifier.width(cover), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (pane == Pane.None) {
+                    val cover = (maxHeight - 16.dp).coerceIn(150.dp, 320.dp)
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                         Cover(track.coverUrl, Modifier.size(cover))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            SonaText(track.title, 28.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
-                            SonaText(track.artist, 19.sp, tone = 1, maxLines = 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SonaText(track.title, 40.sp, FontWeight.ExtraBold, maxLines = 3, title = true)
+                            SonaText(track.artist, 22.sp, tone = 1, maxLines = 2)
+                            track.album?.let { SonaText(it, 16.sp, tone = 2, maxLines = 1) }
                         }
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        SonaText(
-                            if (pane == Pane.Queue) "À SUIVRE" else if (queueName.isNotBlank()) "EN LECTURE · ${queueName.uppercase()}" else "EN LECTURE",
-                            13.sp, FontWeight.Bold, tone = 2, maxLines = 1,
-                        )
-                        Box(Modifier.weight(1f).fillMaxWidth()) { PaneContent(pane) }
+                } else {
+                    val cover = (maxHeight - 96.dp).coerceIn(130.dp, 250.dp)
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                        Column(Modifier.width(cover).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                            Cover(track.coverUrl, Modifier.size(cover))
+                            Column {
+                                SonaText(track.title, 21.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
+                                SonaText(track.artist, 16.sp, tone = 1, maxLines = 1)
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            if (pane == Pane.Lyrics) LyricsView(Modifier.fillMaxSize(), 30.sp)
+                            else QueuePane(focusQueue)
+                        }
                     }
                 }
             }
             TvSeekBar()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Pane.entries.forEach { p -> Chip(p.label, p == pane, { pane = p }) }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(Pane.Lyrics.label, pane == Pane.Lyrics, { toggle(Pane.Lyrics) })
+                    Chip(Pane.Queue.label, pane == Pane.Queue, { toggle(Pane.Queue) })
                 }
                 TransportControls(playFocus = Modifier.autoFocus())
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                    TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 56.dp, iconSize = 28.dp, tint = look.secondary)
-                    TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 56.dp, iconSize = 28.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                    val like = liked.contains(Hub.likeKey(track))
+                    TvIconButton(
+                        if (like) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        if (like) "Retirer des titres aimés" else "Ajouter aux titres aimés",
+                        { Hub.toggleLike(track) }, size = 52.dp, iconSize = 26.dp, tint = if (like) look.accent else look.secondary,
+                    )
+                    TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 52.dp, iconSize = 26.dp, tint = look.secondary)
+                    TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 52.dp, iconSize = 26.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
                 }
             }
         }
@@ -111,21 +162,17 @@ fun PlayerScreen() {
 }
 
 @Composable
-private fun PaneContent(pane: Pane) {
-    when (pane) {
-        Pane.Lyrics -> LyricsView(Modifier.fillMaxSize(), 34.sp)
-        Pane.Queue -> QueuePane()
-    }
-}
-
-@Composable
-private fun QueuePane() {
+private fun QueuePane(takeFocus: Boolean) {
     val queue by Hub.queue.collectAsState()
     val index by Hub.index.collectAsState()
     val state = rememberLazyListState()
+    // Le titre en cours est à l'écran à l'ouverture, et reçoit le focus quand on vient de demander la file.
     LaunchedEffect(Unit) { state.scrollToItem((index - 1).coerceAtLeast(0)) }
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp)) {
-        itemsIndexed(queue) { i, t -> TrackItem(t, { Hub.jumpTo(i) }, current = i == index) }
+    val start = remember { index }
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(vertical = 8.dp, horizontal = 6.dp)) {
+        itemsIndexed(queue) { i, t ->
+            TrackItem(t, { Hub.jumpTo(i) }, if (takeFocus && i == start) Modifier.autoFocus() else Modifier, current = i == index)
+        }
     }
 }
 

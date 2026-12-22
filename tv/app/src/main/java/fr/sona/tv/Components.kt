@@ -19,7 +19,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,22 +45,37 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -85,6 +102,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 
@@ -127,11 +145,16 @@ fun Modifier.pressable(shape: Shape? = null, focusScale: Float = 1.05f, onClick:
 /** Donne le focus à cet élément dès son apparition (fenêtres, lecteur) : on n'attend pas la première flèche. */
 fun Modifier.autoFocus(): Modifier = composed {
     val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(60)
-        runCatching { requester.requestFocus() }
+        // Une fenêtre qui s'ouvre n'est pas toujours prête du premier coup : on insiste jusqu'à l'avoir.
+        repeat(12) {
+            delay(80)
+            if (focused) return@LaunchedEffect
+            runCatching { requester.requestFocus() }
+        }
     }
-    this.focusRequester(requester)
+    this.onFocusChanged { if (it.isFocused) focused = true }.focusRequester(requester)
 }
 
 fun Modifier.reveal(index: Int = 0): Modifier = composed {
@@ -191,6 +214,8 @@ fun SonaText(
         text = if (title && look.uppercaseTitles) text.uppercase() else text,
         color = tint,
         fontSize = size,
+        // Sans interligne explicite, celui du thème (24 sp) reste : deux grandes lignes se chevauchent.
+        lineHeight = size * 1.25f,
         fontWeight = weight,
         fontFamily = look.font,
         letterSpacing = if (title) (-0.4).sp else 0.sp,
@@ -280,16 +305,20 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
-fun Cover(url: String?, modifier: Modifier = Modifier, round: Boolean = false) {
+fun Cover(url: String?, modifier: Modifier = Modifier, round: Boolean = false, fallback: ImageVector = Icons.Rounded.MusicNote) {
     val look = LocalLook.current
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier
+    var failed by remember(url) { mutableStateOf(false) }
+    Box(
+        modifier
             .clip(if (round) CircleShape else RoundedCornerShape(if (look.corner < 6.dp) look.corner else 10.dp))
             .background(look.surfaceStrong),
-    )
+        Alignment.Center,
+    ) {
+        if (url.isNullOrBlank() || failed) Icon(fallback, null, tint = look.tertiary, modifier = Modifier.fillMaxSize(0.4f))
+        if (!url.isNullOrBlank()) {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.fillMaxSize())
+        }
+    }
 }
 
 @Composable
@@ -347,12 +376,14 @@ fun TrackItem(
 ) {
     val look = LocalLook.current
     val playing by Hub.playing.collectAsState()
+    var focused by remember { mutableStateOf(false) }
     Row(
         modifier
             .fillMaxWidth()
-            .pressable(RoundedCornerShape(look.corner), focusScale = 1.02f, onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }
+            .pressable(RoundedCornerShape(look.corner), focusScale = 1.015f, onClick = onClick)
             .clip(RoundedCornerShape(look.corner))
-            .background(if (current) look.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .background(if (focused) look.surfaceStrong else if (current) look.accent.copy(alpha = 0.10f) else Color.Transparent)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -362,10 +393,10 @@ fun TrackItem(
                 if (current) NowBars(playing) else SonaText("$number", 17.sp, tone = 2)
             }
         }
-        if (showCover) Cover(track.coverUrl, Modifier.size(60.dp))
+        if (showCover) Cover(track.coverUrl, Modifier.size(52.dp))
         Column(Modifier.weight(1f)) {
             SonaText(track.title, 19.sp, FontWeight.Medium, maxLines = 1)
-            SonaText(listOfNotNull(track.artist, track.album).joinToString(" · "), 16.sp, tone = 1, maxLines = 1)
+            SonaText(listOfNotNull(track.artist.ifBlank { null }, track.album).joinToString(" · "), 15.sp, tone = 1, maxLines = 1)
         }
         if (current && showCover) NowBars(playing)
         track.durationSeconds?.let { SonaText(formatTime(it * 1000L), 16.sp, tone = 2) }
@@ -377,29 +408,50 @@ fun TrackItem(
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
     data class Done<T>(val value: T) : Load<T>
-    data class Failed(val message: String) : Load<Nothing>
+    data class Failed(val message: String, val retry: () -> Unit) : Load<Nothing>
 }
 
+/** Ce qui a déjà été chargé : revenir sur un écran l'affiche tout de suite (et le focus retrouve sa place). */
+object DataCache {
+    private val map = java.util.concurrent.ConcurrentHashMap<Any, Any>()
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> get(key: Any): T? = map[key] as T?
+
+    fun put(key: Any, value: Any) { map[key] = value }
+
+    fun clear() = map.clear()
+}
+
+/** Charge une donnée : la copie gardée d'abord, puis la fraîche. */
 @Composable
-fun <T> load(key: Any?, block: suspend () -> T): State<Load<T>> = produceState<Load<T>>(Load.Loading, key) {
-    value = Load.Loading
-    value = try {
-        Load.Done(withContext(Dispatchers.IO) { block() })
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Load.Failed(e.message ?: "Impossible de charger")
+fun <T : Any> load(key: Any, block: suspend () -> T): State<Load<T>> {
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    val cached = remember(key) { DataCache.get<T>(key) }
+    return produceState<Load<T>>(cached?.let { Load.Done(it) } ?: Load.Loading, key, attempt) {
+        try {
+            val fresh = withContext(Dispatchers.IO) { block() }
+            DataCache.put(key, fresh)
+            value = Load.Done(fresh)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (value !is Load.Done) value = Load.Failed(e.message ?: "Impossible de charger") { value = Load.Loading; attempt++ }
+        }
     }
 }
 
-/** Affiche la donnée, ou un chargement discret, ou l'erreur. */
+/** Affiche la donnée, ou un chargement discret, ou l'erreur avec « Réessayer ». */
 @Composable
-fun <T> Loaded(state: Load<T>, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+fun <T> Loaded(state: Load<T>, modifier: Modifier = Modifier, focusKey: String = "retry", content: @Composable (T) -> Unit) {
     when (state) {
         Load.Loading -> Box(modifier.fillMaxWidth().padding(28.dp), Alignment.Center) {
             CircularProgressIndicator(Modifier.size(30.dp), color = LocalLook.current.accent, strokeWidth = 3.dp)
         }
-        is Load.Failed -> SonaText(state.message, 16.sp, tone = 2, modifier = modifier.padding(12.dp))
+        is Load.Failed -> Row(modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            SonaText(state.message, 16.sp, tone = 2, modifier = Modifier.weight(1f, fill = false))
+            PillButton("Réessayer", state.retry, Modifier.focusKey(focusKey), primary = false)
+        }
         is Load.Done -> content(state.value)
     }
 }
@@ -416,45 +468,93 @@ fun EmptyState(title: String, text: String = "") {
 
 // ── Paroles synchronisées ────────────────────────────────────────────────────────────────
 
-/** Les paroles défilent toutes seules, en suivant la lecture : à la télécommande, rien à toucher ici. */
+/**
+ * Les paroles suivent la lecture : la ligne en cours reste au même endroit, les autres sont en retrait.
+ * Sans minutage, on les fait défiler avec les flèches haut / bas.
+ */
 @Composable
-fun LyricsView(modifier: Modifier = Modifier, fontSize: TextUnit = 34.sp) {
+fun LyricsView(modifier: Modifier = Modifier, fontSize: TextUnit = 30.sp) {
     val look = LocalLook.current
     val lyrics by Hub.lyrics.collectAsState()
-    val position by Hub.positionMs.collectAsState()
     val l = lyrics
-    val synced = l != null && l.synced && l.lines.any { it.time != null }
-    val current = if (synced && l != null) {
-        l.lines.indexOfLast { (it.time ?: Double.MAX_VALUE) * 1000 <= position }
-    } else -1
-    val listState = rememberLazyListState()
-    LaunchedEffect(current) {
-        if (current >= 0) listState.animateScrollToItem((current - 1).coerceAtLeast(0))
-    }
     when {
         l == null -> Box(modifier, Alignment.Center) {
             CircularProgressIndicator(Modifier.size(32.dp), color = look.accent, strokeWidth = 3.dp)
         }
         l.instrumental -> Box(modifier, Alignment.Center) { SonaText("Instrumental", 26.sp, tone = 2) }
         l.lines.isEmpty() -> Box(modifier, Alignment.Center) { SonaText("Pas de paroles pour ce titre", 22.sp, tone = 2) }
-        else -> LazyColumn(modifier, state = listState, contentPadding = PaddingValues(vertical = 40.dp)) {
+        // Un nouveau titre repart du début (et pas de la position des paroles précédentes).
+        else -> androidx.compose.runtime.key(l) { LyricsLines(l, modifier, fontSize) }
+    }
+}
+
+@Composable
+private fun LyricsLines(l: LyricsOut, modifier: Modifier, fontSize: TextUnit) {
+    val look = LocalLook.current
+    val position by Hub.positionMs.collectAsState()
+    val synced = l.synced && l.lines.any { it.time != null }
+    val current = if (synced) l.lines.indexOfLast { (it.time ?: Double.MAX_VALUE) * 1000 <= position } else -1
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        if (synced) listState.animateScrollToItem(current.coerceAtLeast(0))
+    }
+    BoxWithConstraints(modifier) {
+        val top = if (synced) maxHeight * 0.28f else 12.dp
+        val bottom = if (synced) maxHeight * 0.65f else 32.dp
+        val step = with(LocalDensity.current) { (maxHeight * 0.4f).toPx() }
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                // Fondu en haut et en bas : une ligne coupée ne saute pas aux yeux.
+                .drawWithContent {
+                    // Un calque à part : le masque n'efface que les paroles, pas le fond derrière elles.
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.1f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                        canvas.restore()
+                    }
+                }
+                .then(
+                    if (synced) Modifier else Modifier
+                        .onFocusChanged { focused = it.isFocused }
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val dy = when {
+                                e.key == Key.DirectionDown && listState.canScrollForward -> step
+                                e.key == Key.DirectionUp && listState.canScrollBackward -> -step
+                                else -> return@onPreviewKeyEvent false // au bout : la flèche sort des paroles
+                            }
+                            scope.launch { listState.animateScrollBy(dy) }
+                            true
+                        }
+                        .focusable()
+                        .border(BorderStroke(2.dp, if (focused) look.separator else Color.Transparent), RoundedCornerShape(look.corner)),
+                ),
+            state = listState,
+            userScrollEnabled = false,
+            contentPadding = PaddingValues(top = top, bottom = bottom, start = 10.dp, end = 10.dp),
+        ) {
             itemsIndexed(l.lines) { i, line ->
-                val on = !synced || i == current
-                val scale by animateFloatAsState(if (i == current) 1f else 0.92f, spring(stiffness = 300f), label = "line")
+                val alpha by animateFloatAsState(
+                    when {
+                        !synced -> 0.92f
+                        i == current -> 1f
+                        i < current -> 0.25f
+                        else -> 0.45f
+                    },
+                    tween(300), label = "line",
+                )
                 Text(
                     text = line.text.ifBlank { "♪" },
                     fontSize = fontSize,
-                    fontWeight = if (i == current) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    lineHeight = fontSize * 1.3f,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = look.font,
-                    color = if (on) look.primary else look.primary.copy(alpha = 0.32f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                        }
-                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                    color = look.primary.copy(alpha = alpha),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                 )
             }
         }
@@ -535,9 +635,15 @@ fun TvSeekBar(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun <T> HorizontalShelf(items: List<T>, modifier: Modifier = Modifier, content: @Composable (Int, T) -> Unit) {
-    // Marge verticale : l'élément posé grossit, et une liste rogne ce qui dépasse.
-    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = 2.dp, end = 24.dp, top = 12.dp, bottom = 12.dp)) {
-        itemsIndexed(items) { i, item -> content(i, item) }
+fun <T> HorizontalShelf(items: List<T>, modifier: Modifier = Modifier, key: ((T) -> Any)? = null, content: @Composable (Int, T) -> Unit) {
+    // Dans la rangée, l'élément choisi reste près du bord gauche ; la liste autour garde son propre pivot.
+    val outer = LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides remember { PivotSpec(0.02f) }) {
+        // Marge verticale : l'élément posé grossit, et une liste rogne ce qui dépasse.
+        LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 40.dp, top = 8.dp, bottom = 8.dp)) {
+            itemsIndexed(items, key = key?.let { k -> { _: Int, item: T -> k(item) } }) { i, item ->
+                CompositionLocalProvider(LocalBringIntoViewSpec provides outer) { content(i, item) }
+            }
+        }
     }
 }

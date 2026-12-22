@@ -35,6 +35,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("keep_screen_on", true)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
 
+    /** Dernières recherches qui ont mené quelque part, la plus récente d'abord. */
+    var recentSearches: List<String>
+        get() = prefs.getString("recent_searches", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString("recent_searches", value.joinToString("\n")).apply()
+
     private fun defaultName(): String {
         val model = Build.MODEL.orEmpty().trim()
         return if (model.isBlank()) "Android TV" else "Android TV · $model"
