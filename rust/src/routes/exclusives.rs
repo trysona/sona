@@ -241,7 +241,7 @@ pub(super) async fn add_to_album(s: &AppState, headers: &HeaderMap, album: &mut 
     let mut rows = repo::exclusive_list(&s.db, Some((&source, &artist, ""))).await.map_err(internal)?;
     rows.retain(|r| {
         r.artist_source.as_deref() == Some(source.as_str())
-            && r.track_number.is_some()
+            && r.track_number.is_some_and(|n| n <= present.len() as i64 + 1)
             && r.persona.as_deref().unwrap_or("").is_empty()
             && r.album.as_deref().is_some_and(|a| fold(a) == title)
             && !present.contains(&fold(&r.title))

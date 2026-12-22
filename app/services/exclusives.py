@@ -285,7 +285,7 @@ def add_to_album(album: dict, rows: list[dict], as_track) -> None:
     title, tracks = _fold(album["title"]), album["tracks"]
     present = {_fold(t["title"]) for t in tracks}
     found = [r for r in rows if r["artist_source"] == album["source"] and r["artist_source_id"] == album["artist_source_id"]
-             and r.get("track_number") and not r.get("persona") and _fold(r.get("album")) == title and _fold(r["title"]) not in present]
+             and r.get("track_number") and r["track_number"] <= len(tracks) + 1 and not r.get("persona") and _fold(r.get("album")) == title and _fold(r["title"]) not in present]
     if not found:
         return
     for row in sorted(found, key=lambda r: r["track_number"]):

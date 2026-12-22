@@ -377,7 +377,7 @@ def test_an_exclusive_takes_its_number_in_the_album():
     album = {"source": "deezer", "artist_source_id": "7", "title": "Comme prévu",
              "tracks": [{"title": "Un", "duration_seconds": 10}, {"title": "Trois", "duration_seconds": 30}]}
     row = {"artist_source": "deezer", "artist_source_id": "7", "album": "COMME PREVU", "title": "Deux", "track_number": 2}
-    others = [{**row, "album": "Autre"}, {**row, "artist_source_id": "8"}, {**row, "title": "un"}, {**row, "track_number": None}]
+    others = [{**row, "album": "Autre"}, {**row, "artist_source_id": "8"}, {**row, "title": "un"}, {**row, "track_number": None}, {**row, "title": "Loin", "track_number": 18}]
     exclusives.add_to_album(album, [row, *others], lambda r: {"title": r["title"], "duration_seconds": 20})
     assert [(t["title"], t["track_number"]) for t in album["tracks"]] == [("Un", 1), ("Deux", 2), ("Trois", 3)]
     assert album["track_count"] == 3 and album["duration_seconds"] == 60
