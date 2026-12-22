@@ -38,7 +38,11 @@ data class Track(
 data class SearchResponse(val tracks: List<Track> = emptyList())
 
 @Serializable
-data class LyricsLine(val time: Double? = null, val text: String)
+data class LyricsLine(val time: Double? = null, val text: String, val words: List<LyricsWord>? = null)
+
+/** Un mot (ou une syllabe) et son moment, en secondes ; `end` manque quand la source ne le donne pas. */
+@Serializable
+data class LyricsWord(val time: Double, val text: String, val end: Double? = null)
 
 @Serializable
 data class LyricsOut(

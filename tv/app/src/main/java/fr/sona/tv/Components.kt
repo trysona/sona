@@ -19,9 +19,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,10 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,22 +56,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -102,7 +90,6 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 
@@ -300,7 +287,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .pressable(RoundedCornerShape(50), onClick = onClick)
             .clip(RoundedCornerShape(50))
             .background(if (selected) look.buttonFill else look.surfaceStrong)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
     ) { SonaText(text, 17.sp, FontWeight.SemiBold, color = if (selected) look.buttonText else look.primary, maxLines = 1) }
 }
 
@@ -462,101 +449,6 @@ fun EmptyState(title: String, text: String = "") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SonaText(title, 26.sp, FontWeight.Bold, align = TextAlign.Center, title = true)
             if (text.isNotEmpty()) SonaText(text, 18.sp, tone = 1, align = TextAlign.Center)
-        }
-    }
-}
-
-// ── Paroles synchronisées ────────────────────────────────────────────────────────────────
-
-/**
- * Les paroles suivent la lecture : la ligne en cours reste au même endroit, les autres sont en retrait.
- * Sans minutage, on les fait défiler avec les flèches haut / bas.
- */
-@Composable
-fun LyricsView(modifier: Modifier = Modifier, fontSize: TextUnit = 30.sp) {
-    val look = LocalLook.current
-    val lyrics by Hub.lyrics.collectAsState()
-    val l = lyrics
-    when {
-        l == null -> Box(modifier, Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(32.dp), color = look.accent, strokeWidth = 3.dp)
-        }
-        l.instrumental -> Box(modifier, Alignment.Center) { SonaText("Instrumental", 26.sp, tone = 2) }
-        l.lines.isEmpty() -> Box(modifier, Alignment.Center) { SonaText("Pas de paroles pour ce titre", 22.sp, tone = 2) }
-        // Un nouveau titre repart du début (et pas de la position des paroles précédentes).
-        else -> androidx.compose.runtime.key(l) { LyricsLines(l, modifier, fontSize) }
-    }
-}
-
-@Composable
-private fun LyricsLines(l: LyricsOut, modifier: Modifier, fontSize: TextUnit) {
-    val look = LocalLook.current
-    val position by Hub.positionMs.collectAsState()
-    val synced = l.synced && l.lines.any { it.time != null }
-    val current = if (synced) l.lines.indexOfLast { (it.time ?: Double.MAX_VALUE) * 1000 <= position } else -1
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(current) {
-        if (synced) listState.animateScrollToItem(current.coerceAtLeast(0))
-    }
-    BoxWithConstraints(modifier) {
-        val top = if (synced) maxHeight * 0.28f else 12.dp
-        val bottom = if (synced) maxHeight * 0.65f else 32.dp
-        val step = with(LocalDensity.current) { (maxHeight * 0.4f).toPx() }
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                // Fondu en haut et en bas : une ligne coupée ne saute pas aux yeux.
-                .drawWithContent {
-                    // Un calque à part : le masque n'efface que les paroles, pas le fond derrière elles.
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-                        drawContent()
-                        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.1f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                        canvas.restore()
-                    }
-                }
-                .then(
-                    if (synced) Modifier else Modifier
-                        .onFocusChanged { focused = it.isFocused }
-                        .onPreviewKeyEvent { e ->
-                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            val dy = when {
-                                e.key == Key.DirectionDown && listState.canScrollForward -> step
-                                e.key == Key.DirectionUp && listState.canScrollBackward -> -step
-                                else -> return@onPreviewKeyEvent false // au bout : la flèche sort des paroles
-                            }
-                            scope.launch { listState.animateScrollBy(dy) }
-                            true
-                        }
-                        .focusable()
-                        .border(BorderStroke(2.dp, if (focused) look.separator else Color.Transparent), RoundedCornerShape(look.corner)),
-                ),
-            state = listState,
-            userScrollEnabled = false,
-            contentPadding = PaddingValues(top = top, bottom = bottom, start = 10.dp, end = 10.dp),
-        ) {
-            itemsIndexed(l.lines) { i, line ->
-                val alpha by animateFloatAsState(
-                    when {
-                        !synced -> 0.92f
-                        i == current -> 1f
-                        i < current -> 0.25f
-                        else -> 0.45f
-                    },
-                    tween(300), label = "line",
-                )
-                Text(
-                    text = line.text.ifBlank { "♪" },
-                    fontSize = fontSize,
-                    lineHeight = fontSize * 1.3f,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = look.font,
-                    color = look.primary.copy(alpha = alpha),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                )
-            }
         }
     }
 }

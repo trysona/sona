@@ -10,8 +10,11 @@ l'app Meta Quest (`quest/`), avec une interface refaite pour l'écran de télé 
   ou le site (`/auth/device`).
 - **Accueil** (accès rapide, écoutés récemment, mix, albums, radios), **recherche** avec un clavier à l'écran
   (ou la dictée, ou un clavier branché), **bibliothèque**, albums, artistes et playlists.
-- **Lecteur** : pochette en grand, paroles synchronisées, file d'attente, cœur, aléatoire, répéter, minuteur
-  de sommeil.
+- **Lecteur immersif** (`Player.kt`, `Backdrop.kt`) : la pochette floutée en fond, pochette en grand ou paroles,
+  file d'attente, cœur, aléatoire, répéter, minuteur de sommeil. Sans appui pendant 8 s, les commandes
+  s'effacent.
+- **Paroles mot à mot** (`Lyrics.kt`, `LyricsTiming.kt`) : le minutage de la source quand il existe, sinon une
+  estimation à partir de la ligne, comme sur le site.
 - **Sona Connect** : la télé se signale (`kind: tv`), reçoit les commandes, et peut piloter les autres
   appareils.
 - **Mises à jour automatiques** (`Updater.kt`) : la télé lit `version.json` dans la version « tv », télécharge
