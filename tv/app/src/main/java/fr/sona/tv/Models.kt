@@ -237,6 +237,12 @@ data class Artist(
 )
 
 @Serializable
+data class Discography(val albums: List<Album> = emptyList(), val singles: List<Album> = emptyList())
+
+@Serializable
+data class LibraryAddIn(val source: String, @SerialName("source_id") val sourceId: String)
+
+@Serializable
 data class RadioStation(
     val id: String,
     val title: String,

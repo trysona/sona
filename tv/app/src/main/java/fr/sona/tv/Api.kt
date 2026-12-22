@@ -108,6 +108,18 @@ class Api(private val settings: Settings) {
     suspend fun album(source: String, id: String): Album = get("/albums/$source/$id")
     suspend fun artist(source: String, id: String): Artist = get("/artists/$source/$id")
     suspend fun artistTopTracks(source: String, id: String): List<Track> = get("/artists/$source/$id/top-tracks")
+    suspend fun artistAlbums(source: String, id: String): Discography = get("/artists/$source/$id/albums")
+    suspend fun related(source: String, id: String): List<Artist> = get("/artists/$source/$id/related")
+
+    suspend fun libraryAdd(kind: String, source: String, id: String) {
+        call(request("/library/$kind").post(body(LibraryAddIn(source, id))).build())
+    }
+
+    suspend fun libraryRemove(kind: String, source: String, id: String) {
+        val url = "${settings.server}/library/$kind".toHttpUrl().newBuilder().addPathSegment(source).addPathSegment(id).build()
+        call(request("/library/$kind").url(url).delete().build())
+    }
+
     suspend fun radios(): List<RadioGroup> = get("/browse/radios")
     suspend fun radioTracks(id: String): List<Track> = get("/radios/$id/tracks")
 

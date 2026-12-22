@@ -8,15 +8,18 @@ l'app Meta Quest (`quest/`), avec une interface refaite pour l'écran de télé 
 
 - **Connexion sans clavier** : la télé affiche un code et un QR code ; on autorise depuis le téléphone
   ou le site (`/auth/device`).
-- **Accueil, recherche** (avec la dictée si la télé a la reconnaissance vocale), **bibliothèque**, albums,
-  artistes et playlists.
-- **Lecteur** : pochette, paroles synchronisées, file d'attente, aléatoire, répéter, minuteur de sommeil.
+- **Accueil** (accès rapide, écoutés récemment, mix, albums, radios), **recherche** avec un clavier à l'écran
+  (ou la dictée, ou un clavier branché), **bibliothèque**, albums, artistes et playlists.
+- **Lecteur** : pochette en grand, paroles synchronisées, file d'attente, cœur, aléatoire, répéter, minuteur
+  de sommeil.
 - **Sona Connect** : la télé se signale (`kind: tv`), reçoit les commandes, et peut piloter les autres
   appareils.
 - **Mises à jour automatiques** (`Updater.kt`) : la télé lit `version.json` dans la version « tv », télécharge
   l'APK, vérifie son empreinte et l'installe (sans rien demander à partir d'Android 12, quand on a quitté Sona
   et que rien ne joue ; sinon par la carte « Installer »).
-- **Barre du bas** : celle de l'app Android (branche `feat/android-native`), à la place d'une barre latérale.
+- **Barre latérale** (`Shell.kt`) : repliée sur ses icônes, elle s'ouvre avec la flèche gauche.
+- **Mémoire du focus** (`Focus.kt`) : chaque écran revient sur l'élément qu'on avait choisi. Un nouvel élément
+  activable reçoit `Modifier.focusKey("…")` avant `pressable`.
 - **Thèmes exclusifs** : GTA VI et Archive s'allument seuls selon le titre en cours.
 
 ## Installer
@@ -49,7 +52,6 @@ Un build à la main ou d'une pull request est signé avec la clé de débogage p
 - Pas d'onglets « Amis » ni « Stats », contrairement à l'app Android.
 - Interface en français seulement.
 - Pas de thème PNL.
-- « J'aime » n'est pas branché sur la télé.
 
 ## Compiler à la main
 

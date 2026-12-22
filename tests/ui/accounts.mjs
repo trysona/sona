@@ -70,6 +70,20 @@ const hasScrollX = (page) => page.evaluate(() => document.documentElement.scroll
 }
 
 {
+  // QR code d'une TV, pas encore connecté : la connexion (jamais la page de présentation), puis la demande de la TV.
+  const t = await open({ search: "?link=abcd-efgh" });
+  await t.page.waitForSelector(".auth-card");
+  ok("QR code TV : écran de connexion, pas la vitrine", !t.page.url().includes("presentation") && /autoriser ta télé/.test(await text(t.page)));
+  ok("QR code TV : le code est gardé", (await t.page.evaluate(() => localStorage.getItem("sona.linkCode"))) === "ABCD-EFGH");
+  await t.page.fill('input[name="email"]', "alice@example.org");
+  await t.page.click("[data-password]");
+  await t.page.fill('input[name="password"]', "Correct-horse-9");
+  await t.page.click("#auth-password button.btn");
+  await t.page.waitForFunction(() => location.hash.startsWith("#/link/ABCD-EFGH"), null, { timeout: 5000 }).then(() => ok("QR code TV : après connexion, la page d'autorisation", true), () => ok("QR code TV : après connexion, la page d'autorisation", false, t.page.url()));
+  await t.close();
+}
+
+{
   const t = await open();
   await t.page.click('[data-provider="google"]');
   await wait(t.page, 200);

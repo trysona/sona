@@ -65,6 +65,9 @@ object Hub {
     val session = MutableStateFlow<SessionOut?>(null)
     val message = MutableStateFlow<String?>(null)
 
+    /** Les titres aimés (`source:id`), pour le cœur du lecteur. */
+    val liked = MutableStateFlow<Set<String>>(emptySet())
+
     /** Couleur dominante (sombre) de la pochette en cours : fond du lecteur, comme dans Musique. */
     val coverColor = MutableStateFlow<Int?>(null)
 
@@ -80,6 +83,10 @@ object Hub {
     private var tickerJob: Job? = null
     private var coverJob: Job? = null
     private var sleepJob: Job? = null
+    private var likedJob: Job? = null
+
+    /** Titres illisibles d'affilée : au-delà de quelques-uns, on arrête au lieu de défiler toute la file. */
+    private var failures = 0
 
     /** « Je viens de lancer la lecture ici » : les autres appareils se mettent en pause. */
     private var claimNext = false
@@ -96,6 +103,7 @@ object Hub {
         api = Api(settings)
         loggedIn.value = settings.token.isNotBlank()
         keepScreenOn.value = settings.keepScreenOn
+        if (loggedIn.value) loadLiked()
     }
 
     fun setKeepScreenOn(keep: Boolean) {
@@ -124,6 +132,7 @@ object Hub {
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing.value = isPlaying
+                if (isPlaying) failures = 0
                 kick.trySend(Unit)
             }
 
@@ -150,11 +159,15 @@ object Hub {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                message.value = "Lecture impossible (${error.errorCodeName}). Titre suivant…"
-                if (p.hasNextMediaItem()) {
-                    p.seekToNextMediaItem()
-                    p.prepare()
+                // Sans réseau, tous les titres échouent : avec la répétition, on tournerait sans fin.
+                if (++failures >= 3 || !p.hasNextMediaItem()) {
+                    message.value = "Lecture impossible : vérifie la connexion, puis appuie sur lecture."
+                    p.pause()
+                    return
                 }
+                message.value = "Ce titre ne se lit pas, je passe au suivant."
+                p.seekToNextMediaItem()
+                p.prepare()
             }
         })
         player = p
@@ -222,6 +235,7 @@ object Hub {
         play: Boolean = true,
     ) {
         if (tracks.isEmpty()) return
+        failures = 0
         ensureService()
         val p = player()
         // File plafonnée : une fenêtre autour du titre choisi (au-delà du 150ᵉ, un autre se lançait).
@@ -243,6 +257,20 @@ object Hub {
 
     fun toggle() {
         val p = player ?: return
+        // Après une erreur ou à la fin de la file, « lecture » doit repartir.
+        if (p.playbackState == Player.STATE_IDLE) {
+            failures = 0
+            p.prepare()
+            p.play()
+            claimNext = true
+            return
+        }
+        if (p.playbackState == Player.STATE_ENDED) {
+            p.seekTo(0, 0)
+            p.play()
+            claimNext = true
+            return
+        }
         if (p.playWhenReady) p.pause() else {
             p.play()
             claimNext = true
@@ -370,11 +398,42 @@ object Hub {
         }
     }
 
+    // ── Titres aimés ─────────────────────────────────────────────────────────
+
+    fun likeKey(t: Track) = "${t.source}:${t.sourceId}"
+
+    fun loadLiked() {
+        likedJob?.cancel()
+        likedJob = scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.library("track", 500) } }
+                .onSuccess { r -> liked.value = r.items.map { "${it.source}:${it.sourceId}" }.toSet() }
+        }
+    }
+
+    fun toggleLike(t: Track) {
+        val key = likeKey(t)
+        val was = key in liked.value
+        liked.value = if (was) liked.value - key else liked.value + key // le cœur répond tout de suite
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (was) api.libraryRemove("track", t.source, t.sourceId) else api.libraryAdd("track", t.source, t.sourceId)
+                }
+            }.onFailure {
+                liked.value = if (was) liked.value + key else liked.value - key
+                message.value = it.message ?: "Impossible pour le moment"
+            }
+        }
+    }
+
     // ── Compte ───────────────────────────────────────────────────────────────
 
     fun login(token: String) {
         settings.token = token
+        DataCache.clear()
+        Nav.reset()
         loggedIn.value = true
+        loadLiked()
         kick.trySend(Unit)
     }
 
@@ -383,8 +442,14 @@ object Hub {
         loggedIn.value = false
         player?.run { stop(); clearMediaItems() }
         queue.value = emptyList()
+        queueName.value = ""
+        lyrics.value = null
+        coverColor.value = null
+        liked.value = emptySet()
         devices.value = emptyList()
         session.value = null
+        DataCache.clear()
+        Nav.reset()
     }
 
     // ── Sona Connect ─────────────────────────────────────────────────────────
@@ -513,6 +578,7 @@ object Hub {
             }
             "transfer", "play_tracks" -> c.queue?.let {
                 playQueue(it, c.index ?: 0, c.name.orEmpty(), c.position ?: 0.0)
+                if (it.isNotEmpty()) Nav.openPlayer() // envoyé depuis le téléphone : on montre ce qui joue
             }
             else -> Unit // « like » : géré par les autres appareils
         }
