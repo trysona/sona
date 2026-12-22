@@ -230,6 +230,65 @@ pub(super) async fn one_track(s: &AppState, base: &str, id: &str) -> Result<Excl
     Ok(track(base, &row, extras.get(id).map_or(&[][..], Vec::as_slice)))
 }
 
+// ── Exclus dans un album de plateforme ───────────────────────────────────────
+
+/// Les exclus rangés dans cet album (même fiche artiste, même nom, avec un numéro) prennent leur place.
+pub(super) async fn add_to_album(s: &AppState, headers: &HeaderMap, album: &mut Value) -> Result<(), ApiError> {
+    let text = |k: &str| album[k].as_str().map(str::to_string);
+    let (Some(source), Some(artist), Some(title)) = (text("source"), text("artist_source_id"), text("title")) else { return Ok(()) };
+    let present: Vec<String> = album["tracks"].as_array().into_iter().flatten().filter_map(|t| t["title"].as_str().map(fold)).collect();
+    let title = fold(&title);
+    let mut rows = repo::exclusive_list(&s.db, Some((&source, &artist, ""))).await.map_err(internal)?;
+    rows.retain(|r| {
+        r.artist_source.as_deref() == Some(source.as_str())
+            && r.track_number.is_some()
+            && r.persona.as_deref().unwrap_or("").is_empty()
+            && r.album.as_deref().is_some_and(|a| fold(a) == title)
+            && !present.contains(&fold(&r.title))
+    });
+    if rows.is_empty() {
+        return Ok(());
+    }
+    rows.sort_by_key(|r| r.track_number);
+    let mut added = Vec::new();
+    for (row, t) in rows.iter().zip(tracks(s, &request_base(headers), &rows).await?) {
+        added.push((row.track_number.unwrap_or(1), serde_json::to_value(t).map_err(|e| ApiError::internal(e))?));
+    }
+    place(album, added);
+    Ok(())
+}
+
+fn place(album: &mut Value, added: Vec<(i64, Value)>) {
+    let Some(list) = album["tracks"].as_array_mut() else { return };
+    for (number, t) in added {
+        list.insert((number.max(1) as usize - 1).min(list.len()), t);
+    }
+    // shortcut: la numérotation n'est refaite que sur un disque ; gérer les doubles albums quand il y en aura un.
+    if list.iter().all(|t| t["disc_number"].as_i64().unwrap_or(1) == 1) {
+        for (i, t) in list.iter_mut().enumerate() {
+            t["track_number"] = json!(i + 1);
+        }
+    }
+    let count = list.len();
+    let seconds: i64 = list.iter().filter_map(|t| t["duration_seconds"].as_i64()).sum();
+    album["track_count"] = json!(count);
+    album["duration_seconds"] = json!(seconds);
+}
+
+#[cfg(test)]
+mod album_tests {
+    use super::*;
+
+    #[test]
+    fn an_exclusive_takes_its_number_in_the_album() {
+        let mut album = json!({"tracks": [{"title": "Un", "duration_seconds": 10}, {"title": "Trois", "duration_seconds": 30}]});
+        place(&mut album, vec![(2, json!({"title": "Deux", "duration_seconds": 20}))]);
+        let got: Vec<_> = album["tracks"].as_array().unwrap().iter().map(|t| (t["title"].as_str().unwrap(), t["track_number"].as_i64().unwrap())).collect();
+        assert_eq!(got, [("Un", 1), ("Deux", 2), ("Trois", 3)]);
+        assert_eq!((album["track_count"].as_i64(), album["duration_seconds"].as_i64()), (Some(3), Some(60)));
+    }
+}
+
 // ── Lecture ──────────────────────────────────────────────────────────────────
 
 async fn status(State(s): State<AppState>, Approved(c): Approved) -> Json<Value> {

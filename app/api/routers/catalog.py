@@ -12,7 +12,7 @@ from app.api.state import ApiDeps
 from app.services import lookup
 from app.providers.base import AlbumInfo, TrackInfo
 from app.providers.deezer import DeezerError
-from app.services import album_versions, apple_motion, artist_bio, artist_search, credits, djradio, upcoming
+from app.services import album_versions, apple_motion, artist_bio, artist_search, credits, djradio, exclusives, upcoming
 
 router = APIRouter(tags=["catalog"])
 
@@ -63,13 +63,17 @@ async def get_track_credits(
     return await _handle(credits.build(deps, source, source_id, details))
 
 
-@router.get("/albums/{source}/{source_id}", response_model=Album)
-async def get_album(source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> Album:
+@router.get("/albums/{source}/{source_id}", response_model=None)
+async def get_album(request: Request, source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> dict:
     album = await _handle(lookup.get_album(deps, source, source_id))
     # Pochette (et titres, pour un album annoncé) qui manquent : Apple Music.
     await upcoming.enrich_albums([album])
     await deps.repo.history_add(deps.user_id, album)
-    return Album.from_info(album)
+    out = Album.from_info(album).model_dump()
+    if out["artist_source_id"]:
+        rows = await deps.repo.exclusive_list(source, out["artist_source_id"], "")
+        exclusives.add_to_album(out, rows, lambda row: exclusive_track(request, row))
+    return out
 
 
 @router.get("/albums/{source}/{source_id}/motion")
