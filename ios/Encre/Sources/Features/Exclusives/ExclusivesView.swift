@@ -261,6 +261,7 @@ struct ExclusiveArtistView: View {
         "deezer:9197980": "https://trysona.fr/img/damso.jpg", "deezer:162070292": "https://trysona.fr/img/kerchak.jpg",
         "deezer:5542343": "https://trysona.fr/img/ninho.jpg", "deezer:121672292": "https://trysona.fr/img/werenoi.jpg",
         "exclusive:enk2": "https://trysona.fr/img/enk2.jpg", "deezer:7668530": "https://trysona.fr/img/ziak.jpg",
+        "deezer:2957": "https://trysona.fr/img/zed.jpg", "deezer:135429392": "https://trysona.fr/img/blk140.jpg",
     ]
 
     private var releases: [ReleaseSection] {
