@@ -199,7 +199,7 @@ struct ExclusivesView: View {
                     Artwork(url: Pnl.cover(Pnl.art, size: 500), cornerRadius: 12)
                         .aspectRatio(1, contentMode: .fit)
                 } else {
-                    Artwork(url: group.tracks.first?.coverURL, cornerRadius: 12, symbol: "person.fill")
+                    Artwork(url: ExclusiveArtistView.photos[group.id] ?? group.tracks.first?.coverURL, cornerRadius: 12, symbol: "person.fill")
                         .aspectRatio(1, contentMode: .fit)
                 }
             }
@@ -254,10 +254,13 @@ struct ExclusiveArtistView: View {
     }
 
     /// Mêmes photos que le web (`ARTIST_IMAGE` dans web/app.js).
-    private static let photos = [
+    static let photos = [
         "exclusive:zecki": "https://trysona.fr/img/zecki.jpg", "exclusive:strano": "https://trysona.fr/img/strano.jpg",
         "deezer:252768072": "https://trysona.fr/img/saif.jpg", "deezer:270946182": "https://trysona.fr/img/pato.jpg",
         "deezer:348116081": "https://trysona.fr/img/chems.jpg",
+        "deezer:9197980": "https://trysona.fr/img/damso.jpg", "deezer:162070292": "https://trysona.fr/img/kerchak.jpg",
+        "deezer:5542343": "https://trysona.fr/img/ninho.jpg", "deezer:121672292": "https://trysona.fr/img/werenoi.jpg",
+        "exclusive:enk2": "https://trysona.fr/img/enk2.jpg",
     ]
 
     private var releases: [ReleaseSection] {
