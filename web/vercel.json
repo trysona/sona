@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "redirects": [
+    { "source": "/tv.apk", "destination": "https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -15,7 +18,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
     },
     {
-      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|station.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|sonadump.js|sonadump.css|annonces.js|maj.js|cd.js|communaute.js|communaute.css|desktop.css|presentation-i18n.js|presentation|mentions-legales|confidentialite|conditions|now)",
+      "source": "/(app.js|app.css|sw.js|accounts.js|accounts-ui.js|accounts-settings.js|accounts-social.js|accounts-admin.js|accounts-party.js|station.js|accounts.css|sidebar.js|sidebar.css|silk.js|pochette.css|sonadump.js|sonadump.css|annonces.js|maj.js|cd.js|communaute.js|communaute.css|desktop.css|presentation-i18n.js|presentation|mentions-legales|confidentialite|conditions|now|tv)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=31536000, must-revalidate" }]
     },
     {

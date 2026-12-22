@@ -30,7 +30,7 @@ self.addEventListener("fetch", (event) => {
   // Flux audio servi sous /web ? jamais : seulement les fichiers du site.
   if (request.headers.has("range")) return;
   // Page de présentation : autre page du même site, jamais gardée à la place de l'app.
-  if (["presentation", "mentions-legales", "confidentialite", "conditions"].some((p) => url.pathname === scope.pathname + p || url.pathname === scope.pathname + p + ".html")) return;
+  if (["presentation", "mentions-legales", "confidentialite", "conditions", "tv", "tv.apk"].some((p) => url.pathname === scope.pathname + p || url.pathname === scope.pathname + p + ".html")) return;
 
   if (url.pathname.includes("/icons/")) {
     event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((res) => keep(request, res))));

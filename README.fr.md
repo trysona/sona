@@ -60,6 +60,7 @@ Une seule API, un seul compte, et le même catalogue partout : sur iPhone, sur l
 |---|---|
 | **iPhone** — `ios/` | App SwiftUI native : widgets, Live Activities, Siri et bouton Action, mode voiture, téléchargements hors ligne, notifications. Compilée par GitHub Actions. |
 | **Web** — `web/` | Le même Sona dans le navigateur, sur ordinateur et téléphone. Installable (PWA). |
+| **Android TV** — `tv/` | App native pour la télé (Android TV, Google TV, Fire TV), pilotée à la télécommande, avec Sona Connect et les paroles en grand. [Guide d'installation](https://trysona.fr/tv). |
 | **Windows** — `desktop/` | Le site dans une vraie fenêtre « verre liquide » (Electron), avec Sona Connect. |
 | **Telegram** — `app/bot/` | Le bot d'origine : cherche et envoie les morceaux dans la conversation, avec une interface en écrans plutôt qu'en commandes. |
 

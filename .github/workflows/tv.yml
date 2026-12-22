@@ -69,7 +69,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          NOTES="Sona pour Android TV 1.0.${{ github.run_number }} — à installer avec l'appli Downloader (code en entrée sur trysona.fr/presentation), une clé USB ou ADB (adb install -r Sona-TV.apk). Voir tv/README.md."
+          NOTES="Sona pour Android TV 1.0.${{ github.run_number }} — à installer avec l'appli Downloader (adresse trysona.fr/tv.apk), une clé USB ou ADB (adb install -r Sona-TV.apk). Guide : trysona.fr/tv."
           if ! gh release view tv --repo "$REPO" >/dev/null 2>&1; then
             gh release create tv --repo "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sona pour Android TV" --notes "$NOTES"
           else

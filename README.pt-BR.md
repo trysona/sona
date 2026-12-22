@@ -23,6 +23,7 @@ Letras palavra por palavra, seus próprios arquivos sem perdas, escuta em grupo 
 | **Android** | Abra [o site](https://trysona.fr/presentation) no Chrome, menu ⋮, **Instalar app** |
 | **iPhone / iPad** | Abra [o site](https://trysona.fr/presentation) no Safari, **Compartilhar**, **Adicionar à Tela de Início** (há um `.ipa` nativo para sideload em [Releases](https://github.com/trysona/sona/releases)) |
 | **Windows** | [Baixe o instalador](https://github.com/trysona/sona/releases/tag/windows) |
+| **Android TV / Fire TV** | [Siga o guia](https://trysona.fr/tv): na TV, digite `trysona.fr/tv.apk` no app Downloader |
 
 Aberto a todos: crie uma conta com e-mail, Google, Discord ou GitHub (ou passkey), ou teste sem conta. O Last.fm é opcional. Por padrão ninguém é amigo de ninguém. Configuração: [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md).
 
