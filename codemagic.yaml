@@ -1,0 +1,46 @@
+# Secours pour compiler l'app iOS quand les runners macOS de GitHub sont saturés (« job not acquired »).
+# Ne publie rien : la publication (releases + source AltStore) reste faite par .github/workflows/ios.yml.
+#
+# Mise en route, une seule fois, par le propriétaire du dépôt :
+#   1. Créer un compte sur codemagic.io (offre gratuite) en se connectant avec GitHub.
+#   2. « Add application » → choisir trysona/sona (dépôt public) → type de projet « codemagic.yaml ».
+#   3. Le workflow « ios-compile » se lance alors tout seul sur chaque pull request qui touche ios/.
+workflows:
+  ios-compile:
+    name: Compilation iOS (secours)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    when:
+      changeset:
+        includes:
+          - 'ios/'
+    triggering:
+      events:
+        - pull_request
+      cancel_previous_builds: true
+    scripts:
+      - name: Installer XcodeGen
+        script: brew install xcodegen
+      - name: Générer le projet Xcode
+        script: cd ios/Encre && xcodegen generate
+      - name: Compiler pour appareil, sans signature
+        # Même commande que le job « ipa (sideload) » de GitHub, sans le numéro de version de release.
+        script: |
+          set -o pipefail
+          cd ios/Encre
+          xcodebuild build \
+            -project Encre.xcodeproj \
+            -scheme Encre \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            MARKETING_VERSION="$(tr -d '[:space:]' < ../VERSION)" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
