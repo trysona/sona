@@ -379,7 +379,7 @@ struct ExclusiveArtistView: View {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(releases) { release in
                         NavigationLink {
-                            ExclusiveReleaseView(artist: group.label, title: release.title, tracks: release.tracks)
+                            ArtistExclusiveReleaseView(artist: group.label, title: release.title, tracks: release.tracks)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Artwork(url: release.tracks.first?.coverURL, cornerRadius: 10)
@@ -399,7 +399,7 @@ struct ExclusiveArtistView: View {
 }
 
 /// Un single ou un album d'un artiste qui n'a que des exclus.
-struct ExclusiveReleaseView: View {
+struct ArtistExclusiveReleaseView: View {
     let artist: String
     let title: String
     let tracks: [Track]

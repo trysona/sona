@@ -30,8 +30,9 @@ main() {
     done
     .venv/bin/pip install --quiet --upgrade -r requirements.txt
     # Site (web/) servi par Caddy sur trysona.fr : installé au premier déploiement
-    # (sudo sans mot de passe requis), puis simplement remis à jour.
-    if [ ! -d /var/www/trysona ] && sudo -n true 2>/dev/null; then
+    # (sudo sans mot de passe requis), puis simplement remis à jour. Relancé aussi tant
+    # qu'il manque à Caddy l'adresse courte de l'app TV.
+    if { [ ! -d /var/www/trysona ] || ! grep -qF "redir /tv.apk " /etc/caddy/Caddyfile 2>/dev/null; } && sudo -n true 2>/dev/null; then
         ./deploy/setup_site.sh || echo "Avertissement : installation du site échouée" >&2
     fi
     ./deploy/sync_site.sh || echo "Avertissement : mise à jour du site échouée" >&2

@@ -14,6 +14,18 @@
 set -euo pipefail
 
 SITE_DIR=/var/www/trysona
+# Adresse courte à taper sur la télé (application Downloader).
+TV_REDIR="redir /tv.apk https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk 302"
+
+# Vérifie la configuration et recharge Caddy ; si elle est refusée, remet la sauvegarde.
+reload_caddy() {
+    if ! sudo caddy validate --config "$1" --adapter caddyfile >/dev/null 2>&1; then
+        sudo cp "$1.avant-site" "$1"
+        echo "Configuration Caddy refusée : ancienne configuration remise." >&2
+        exit 1
+    fi
+    sudo systemctl reload caddy
+}
 
 main() {
     cd "$(dirname "$0")/.."
@@ -37,8 +49,7 @@ main() {
 trysona.fr, www.trysona.fr {
     root * $SITE_DIR
     encode zstd gzip
-    # Adresse courte à taper sur la télé (application Downloader).
-    redir /tv.apk https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk 302
+    $TV_REDIR
     try_files {path} {path}.html
     header {
         X-Content-Type-Options nosniff
@@ -56,12 +67,13 @@ trysona.fr, www.trysona.fr {
     file_server
 }
 CADDY
-        if ! sudo caddy validate --config "$file" --adapter caddyfile >/dev/null 2>&1; then
-            sudo cp "$file.avant-site" "$file"
-            echo "Configuration Caddy refusée : ancienne configuration remise." >&2
-            exit 1
-        fi
-        sudo systemctl reload caddy
+        reload_caddy "$file"
+    elif ! grep -qF "redir /tv.apk " "$file"; then
+        # Site installé avant l'adresse courte : on l'ajoute au bloc existant.
+        sudo cp "$file" "$file.avant-site"
+        sudo sed -i "\|^ *root \* $SITE_DIR\$|a\\    $TV_REDIR" "$file"
+        grep -qF "$TV_REDIR" "$file" || { echo "Bloc du site introuvable dans $file : ajoute « $TV_REDIR » à la main." >&2; exit 1; }
+        reload_caddy "$file"
     fi
 
     cat <<INFO
