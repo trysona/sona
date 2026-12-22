@@ -278,6 +278,26 @@ async def remove(storage: DiscordStorage, repo, cache_dir: Path, row: dict) -> N
 __all__ = ["StorageError"]
 
 
+# -- Exclus dans un album de plateforme -----------------------------------------
+
+def add_to_album(album: dict, rows: list[dict], as_track) -> None:
+    """Les exclus rangés dans cet album (même fiche artiste, même nom, avec un numéro) prennent leur place."""
+    title, tracks = _fold(album["title"]), album["tracks"]
+    present = {_fold(t["title"]) for t in tracks}
+    found = [r for r in rows if r["artist_source"] == album["source"] and r["artist_source_id"] == album["artist_source_id"]
+             and r.get("track_number") and not r.get("persona") and _fold(r.get("album")) == title and _fold(r["title"]) not in present]
+    if not found:
+        return
+    for row in sorted(found, key=lambda r: r["track_number"]):
+        tracks.insert(min(row["track_number"] - 1, len(tracks)), as_track(row))
+    # shortcut: la numérotation n'est refaite que sur un disque ; gérer les doubles albums quand il y en aura un.
+    if all((t.get("disc_number") or 1) == 1 for t in tracks):
+        for number, t in enumerate(tracks, 1):
+            t["track_number"] = number
+    album["track_count"] = len(tracks)
+    album["duration_seconds"] = sum(t.get("duration_seconds") or 0 for t in tracks)
+
+
 # -- Discographie d'un artiste à identités -------------------------------------
 
 def _fold(text: str | None) -> str:

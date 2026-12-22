@@ -170,13 +170,15 @@ async fn artist_name(s: &AppState, source: &str, id: &str) -> Option<Result<Stri
     }
 }
 
-async fn album(State(s): State<AppState>, Approved(c): Approved, Path((source, id)): Path<(String, String)>, req: Request) -> Result<Served<Album>, ApiError> {
+async fn album(State(s): State<AppState>, Approved(c): Approved, Path((source, id)): Path<(String, String)>, req: Request) -> Result<Served<Value>, ApiError> {
     let Some(found) = full_album(&s, &source, &id).await else { return Ok(Served::Python(proxy::fallback(State(s), req).await)) };
     let mut a = found?;
     // Pochette (et titres, pour un album annoncé) qui manquent : Apple Music.
     apple_motion::enrich_album(&mut a).await;
     repo::history_add(&s.db, c.user_id, &a.source, &a.source_id, &a.title, Some(&a.artist), a.cover_url.as_deref()).await.map_err(ApiError::internal)?;
-    Ok(Served::Here(Json(a.into())))
+    let mut out = serde_json::to_value(Album::from(a)).map_err(|e| ApiError::internal(e))?;
+    super::exclusives::add_to_album(&s, req.headers(), &mut out).await?;
+    Ok(Served::Here(Json(out)))
 }
 
 /// Pochette animée d'Apple Music (flux HLS muet) ; 404 s'il n'y en a pas.
