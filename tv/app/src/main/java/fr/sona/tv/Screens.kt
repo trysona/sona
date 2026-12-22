@@ -87,6 +87,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.graphics.lerp
 
 @Composable
 fun Root() {
@@ -97,11 +107,11 @@ fun Root() {
 private data class NavItem(val label: String, val icon: ImageVector, val route: Route)
 
 private val navItems = listOf(
-    NavItem("Accueil", Icons.Filled.Home, Route.Home),
-    NavItem("Recherche", Icons.Filled.Search, Route.Search),
-    NavItem("Bibliothèque", Icons.Filled.LibraryMusic, Route.Library),
-    NavItem("Appareils", Icons.Filled.Devices, Route.Devices),
-    NavItem("Réglages", Icons.Filled.Settings, Route.Settings),
+    NavItem("Écouter", Icons.Rounded.PlayCircle, Route.Home),
+    NavItem("Bibliothèque", Icons.Rounded.Layers, Route.Library),
+    NavItem("Rechercher", Icons.Rounded.Search, Route.Search),
+    NavItem("Appareils", Icons.Rounded.Devices, Route.Devices),
+    NavItem("Réglages", Icons.Rounded.Settings, Route.Settings),
 )
 
 @Composable
@@ -122,28 +132,27 @@ fun Shell() {
     Box(Modifier.fillMaxSize()) {
         // Marges de sécurité : certaines TV rognent les bords de l'image (surbalayage).
         // Le lecteur plein écran passe par-dessus : la télécommande ne doit pas s'échapper vers l'écran caché dessous.
-        Row(
-            Modifier.fillMaxSize().focusProperties { canFocus = !playerOpen }.padding(horizontal = 28.dp, vertical = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        // Comme sur le téléphone : le contenu, puis le mini-lecteur et la barre d'onglets en bas.
+        Column(
+            Modifier.fillMaxSize().focusProperties { canFocus = !playerOpen }.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Sidebar(stack.first())
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    AnimatedContent(
-                        targetState = route,
-                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(120)) },
-                        label = "route",
-                    ) { r -> RouteContent(r) }
-                }
-                MiniPlayer()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AnimatedContent(
+                    targetState = route,
+                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(120)) },
+                    label = "route",
+                ) { r -> RouteContent(r) }
             }
+            MiniPlayer(Modifier.padding(top = 6.dp).width(560.dp))
+            TabBar(stack.first(), Modifier.padding(top = 8.dp))
         }
         AnimatedVisibility(
             visible = playerOpen,
             enter = slideInVertically(tween(380)) { it } + fadeIn(tween(380)),
             exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(300)),
         ) { PlayerScreen() }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 160.dp))
     }
 }
 
@@ -162,77 +171,85 @@ private fun RouteContent(route: Route) {
     }
 }
 
+/**
+ * La barre de l'app Android (`Dock`, branche feat/android-native) : une pilule pleine, sombre, d'icônes où seul
+ * l'onglet actif montre son nom. À la télécommande, l'onglet sur lequel on est posé montre aussi le sien.
+ */
 @Composable
-private fun Sidebar(root: Route) {
+private fun TabBar(root: Route, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val devices by Hub.devices.collectAsState()
-    Column(
-        Modifier
-            .width(240.dp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(look.corner + 8.dp))
-            .background(look.surface)
-            .padding(horizontal = 14.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val pill = RoundedCornerShape(50)
+    val cover by Hub.coverColor.collectAsState()
+    Row(
+        modifier.background(Color(0xFF1E1E22), pill).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        SonaText("Sona", 36.sp, FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp, bottom = 20.dp), title = true)
         navItems.forEachIndexed { i, item ->
             val selected = item.route == root
+            var focused by remember { mutableStateOf(false) }
+            val named = selected || focused
+            val tint = if (!selected) look.secondary else if (look.id == ThemeId.Sona) Color.White else look.accent
+            val back = if (!selected) Color.Transparent else if (cover != null) coverTint(cover) else Color.White.copy(alpha = 0.12f)
             Row(
                 Modifier
                     .then(if (i == 0) Modifier.autoFocus() else Modifier)
-                    .fillMaxWidth()
-                    .pressable(RoundedCornerShape(look.corner), focusScale = 1.03f) { Nav.tab(item.route) }
-                    .clip(RoundedCornerShape(look.corner))
-                    .background(if (selected) look.surfaceStrong else Color.Transparent)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .onFocusChanged { focused = it.isFocused }
+                    .pressable(pill, focusScale = 1.08f) { Nav.tab(item.route) }
+                    .height(48.dp)
+                    .clip(pill)
+                    .background(back)
+                    .animateContentSize()
+                    .padding(horizontal = if (named) 18.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(item.icon, null, tint = if (selected) look.accent else look.secondary, modifier = Modifier.size(26.dp))
-                SonaText(item.label, 19.sp, if (selected) FontWeight.Bold else FontWeight.Medium, tone = if (selected) 0 else 1, maxLines = 1)
+                Icon(item.icon, if (named) null else item.label, tint = tint, modifier = Modifier.size(24.dp))
+                if (named) SonaText(item.label, 15.sp, FontWeight.SemiBold, color = tint, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             }
-        }
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(if (devices.isNotEmpty()) look.accent else look.tertiary))
-            SonaText(if (devices.isNotEmpty()) "Sona Connect · ${devices.size}" else "Hors ligne", 14.sp, tone = 1, maxLines = 1)
         }
     }
 }
 
+/** Fond de carte tiré de la pochette, en sourdine (le `Tint.container` de l'app Android). */
+private fun coverTint(cover: Int?): Color = lerp(cover?.let { Color(it) } ?: Color(0xFF202020), Color(0xFF1C1C1E), 0.55f)
+
 // ── Mini-lecteur ─────────────────────────────────────────────────────────────────────────
 
-/** Barre « en lecture » : un seul élément à la télécommande, OK ouvre le lecteur (les touches média font le reste). */
+/** Le mini-lecteur de l'app Android : carte teintée par la pochette (OK ouvre le lecteur), lecture et suivant à côté. */
 @Composable
-fun MiniPlayer() {
-    val look = LocalLook.current
+fun MiniPlayer(modifier: Modifier = Modifier) {
     val queue by Hub.queue.collectAsState()
     val index by Hub.index.collectAsState()
     val position by Hub.positionMs.collectAsState()
     val duration by Hub.durationMs.collectAsState()
     val playing by Hub.playing.collectAsState()
+    val cover by Hub.coverColor.collectAsState()
     val track = queue.getOrNull(index) ?: return
-    val corner = look.corner + 6.dp
-    Column(
-        Modifier
-            .padding(top = 8.dp, start = 4.dp, end = 4.dp, bottom = 4.dp)
-            .fillMaxWidth()
-            .pressable(RoundedCornerShape(corner), focusScale = 1.01f) { Nav.openPlayer() }
-            .glass(corner = corner, strong = true),
+    val card = RoundedCornerShape(30.dp)
+    Row(
+        modifier.height(66.dp).background(coverTint(cover), card).padding(start = 6.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Cover(track.coverUrl, Modifier.size(60.dp))
+        Row(
+            Modifier.weight(1f).pressable(RoundedCornerShape(26.dp), focusScale = 1.01f) { Nav.openPlayer() }.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Cover(track.coverUrl, Modifier.size(46.dp), round = true)
             Column(Modifier.weight(1f)) {
-                SonaText(track.title, 19.sp, FontWeight.SemiBold, maxLines = 1)
-                SonaText(track.artist, 16.sp, tone = 1, maxLines = 1)
+                SonaText(track.title, 15.sp, FontWeight.Medium, color = Color.White, maxLines = 1)
+                SonaText(track.artist, 13.sp, color = Color.White.copy(alpha = 0.65f), maxLines = 1)
+                val frac = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))) {
+                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color.White))
+                }
             }
-            SonaText("${formatTime(position)} / ${formatTime(duration)}", 15.sp, tone = 2)
-            Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = look.primary, modifier = Modifier.size(30.dp))
         }
-        val frac = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth().height(3.dp).background(look.separator)) {
-            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(look.accent))
+        val button = RoundedCornerShape(16.dp)
+        Box(
+            Modifier.pressable(button) { Hub.toggle() }.size(48.dp).clip(button).background(Color.White),
+            Alignment.Center,
+        ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture/pause", tint = Color.Black, modifier = Modifier.size(28.dp)) }
+        Box(Modifier.pressable(CircleShape) { Hub.next() }.size(44.dp), Alignment.Center) {
+            Icon(Icons.Rounded.FastForward, "Suivant", tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -251,8 +268,24 @@ fun HomeScreen() {
     val recent by load("recent") { Hub.api.history(20) }
     val session by Hub.session.collectAsState()
     val me = Hub.settings.deviceId
+    val update by Updater.state.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
         item { PageTitle(greeting(), "Ta musique, en clair.", Modifier.reveal(0)) }
+
+        (update as? UpdateState.Ready)?.let { u ->
+            item {
+                Row(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().glass().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SonaText("Sona ${u.versionName} est prête", 21.sp, FontWeight.Bold)
+                        SonaText("L'application se ferme le temps de l'installation.", 16.sp, tone = 1)
+                    }
+                    PillButton("Installer", { Updater.install() })
+                }
+            }
+        }
 
         val s = session
         if (s != null && s.deviceId != me && s.track != null) {

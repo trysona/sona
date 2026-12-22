@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Mises à jour : Sona installe elle-même ses nouvelles versions (sans rien demander à partir d'Android 12). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Une télévision n'a ni écran tactile, ni micro obligatoire : sans ces lignes, Android TV masquerait l'app. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -40,6 +43,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Réponse de l'installateur pendant une mise à jour. -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <service
             android:name=".PlaybackService"

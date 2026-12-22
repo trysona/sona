@@ -13,6 +13,10 @@ l'app Meta Quest (`quest/`), avec une interface refaite pour l'écran de télé 
 - **Lecteur** : pochette, paroles synchronisées, file d'attente, aléatoire, répéter, minuteur de sommeil.
 - **Sona Connect** : la télé se signale (`kind: tv`), reçoit les commandes, et peut piloter les autres
   appareils.
+- **Mises à jour automatiques** (`Updater.kt`) : la télé lit `version.json` dans la version « tv », télécharge
+  l'APK, vérifie son empreinte et l'installe (sans rien demander à partir d'Android 12, quand on a quitté Sona
+  et que rien ne joue ; sinon par la carte « Installer »).
+- **Barre du bas** : celle de l'app Android (branche `feat/android-native`), à la place d'une barre latérale.
 - **Thèmes exclusifs** : GTA VI et Archive s'allument seuls selon le titre en cours.
 
 ## Installer
@@ -32,7 +36,7 @@ publique par nature) : un APK plus récent se met à jour par-dessus. Il n'est p
 
 ## Limites actuelles
 
-- Pas de mise à jour automatique.
+- Pas d'onglets « Amis » ni « Stats », contrairement à l'app Android.
 - Interface en français seulement.
 - Pas de thème PNL.
 - « J'aime » n'est pas branché sur la télé.

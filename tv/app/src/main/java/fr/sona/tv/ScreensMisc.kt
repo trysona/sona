@@ -311,6 +311,7 @@ private fun SettingRow(label: String, value: String, hint: String? = null, onCli
 @Composable
 fun SettingsScreen() {
     val keepScreenOn by Hub.keepScreenOn.collectAsState()
+    val update by Updater.state.collectAsState()
     var name by remember { mutableStateOf(Hub.settings.deviceName) }
     var server by remember { mutableStateOf(Hub.settings.server) }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -333,6 +334,20 @@ fun SettingsScreen() {
             "Écran allumé pendant la lecture", if (keepScreenOn) "Activé" else "Désactivé",
             "Évite l'économiseur d'écran : les paroles restent à l'écran tant que la musique joue.",
         ) { Hub.setKeepScreenOn(!keepScreenOn) }
+
+        SectionHeader("Mises à jour")
+        SettingRow(
+            "Version installée : $version",
+            when (val u = update) {
+                is UpdateState.Ready -> "Installer ${u.versionName}"
+                is UpdateState.Downloading -> "Téléchargement ${u.percent} %"
+                UpdateState.Checking -> "Recherche…"
+                UpdateState.UpToDate -> "À jour"
+                is UpdateState.Failed -> "Réessayer"
+                UpdateState.Idle -> "Rechercher"
+            },
+            (update as? UpdateState.Failed)?.message ?: "Sona cherche et télécharge les nouvelles versions toute seule.",
+        ) { if (update is UpdateState.Ready) Updater.install() else Updater.checkNow() }
 
         SectionHeader("Compte")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

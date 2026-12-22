@@ -14,12 +14,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Hub.ensureService()
+        Updater.start(application)
         setContent {
             SonaTheme {
                 KeepScreenOn()
                 Root()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Updater.onShown()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Updater.onHidden()
     }
 
     /** Touches média de la télécommande (lecture/pause, suivant, précédent, avance/retour rapide), où que l'on soit dans l'app. */

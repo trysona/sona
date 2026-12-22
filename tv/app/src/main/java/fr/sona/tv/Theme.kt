@@ -51,7 +51,7 @@ fun themeFor(track: Track?): ThemeId = when {
     else -> ThemeId.Sona
 }
 
-/** Direction artistique de Sona : noir, blanc, gris par transparence — et l'accent rose du site. */
+/** Direction artistique de Sona : noir, blanc, gris par transparence. La seule couleur vient des pochettes. */
 @Immutable
 class Look(
     val id: ThemeId,
@@ -84,8 +84,8 @@ val SonaLook = Look(
     primary = Color.White,
     secondary = Color.White.copy(alpha = 0.60f),
     tertiary = Color.White.copy(alpha = 0.35f),
-    accent = Color(0xFFFA2D6C),
-    onAccent = Color.White,
+    accent = Color.White,
+    onAccent = Color.Black,
     corner = 14.dp,
     font = FontFamily.Default,
     uppercaseTitles = false,

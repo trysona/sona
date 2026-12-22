@@ -50,6 +50,10 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/Sona-TV.apk"
+          # Ce que l'application lit pour se mettre à jour (voir Updater.kt).
+          printf '{"versionCode":%d,"versionName":"1.0.%d","sha256":"%s"}\n' \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$(sha256sum dist/Sona-TV.apk | cut -d' ' -f1)" > dist/version.json
+          cat dist/version.json
           ls -la dist
 
       - name: Garder le fichier
@@ -75,4 +79,6 @@ jobs:
           else
             gh release edit tv --repo "$REPO" --notes "$NOTES"
           fi
+          # L'APK d'abord : version.json ne doit jamais annoncer une version pas encore là.
           gh release upload tv dist/Sona-TV.apk --repo "$REPO" --clobber
+          gh release upload tv dist/version.json --repo "$REPO" --clobber
