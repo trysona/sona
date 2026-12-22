@@ -20,16 +20,25 @@ android {
         versionName = "1.0.${System.getenv("BUILD_NUMBER") ?: "0"}"
     }
 
-    // Clé de débogage fixe (celle, publique, d'Android) : un APK de chaque
-    // build se met à jour par-dessus le précédent sans désinstaller. L'APK
-    // n'est pas destiné au Play Store, seulement à l'installation directe
-    // (Downloader, clé USB, ADB).
+    // Deux clés. Ce qui est publié est signé avec la clé privée de Sona, que seul le workflow reçoit
+    // (secrets du dépôt, voir tv/creer-cle.sh). Sans elle (build à la main, pull request), la clé de
+    // débogage publique d'Android : ces APK-là ne peuvent pas mettre à jour une version publiée.
+    val privateKey = System.getenv("TV_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         create("sona") {
             storeFile = file("sona-debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (privateKey != null) {
+            create("publication") {
+                storeFile = file(privateKey)
+                storeType = "pkcs12"
+                storePassword = System.getenv("TV_KEYSTORE_PASSWORD")
+                keyAlias = "sona-tv"
+                keyPassword = System.getenv("TV_KEYSTORE_PASSWORD")
+            }
         }
     }
 
@@ -39,7 +48,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("sona")
+            signingConfig = signingConfigs.findByName("publication") ?: signingConfigs.getByName("sona")
         }
     }
 

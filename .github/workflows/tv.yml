@@ -41,9 +41,24 @@ jobs:
         with:
           gradle-version: 8.11.1
 
+      # La clé privée ne sort des secrets que pour ce qui sera publié, jamais pour une pull request.
+      - name: Clé de signature
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        env:
+          TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$TV_KEYSTORE_BASE64" ] || [ -z "$TV_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Clé de signature absente : lance tv/creer-cle.sh, puis relance ce workflow. Rien n'est publié."
+            exit 1
+          fi
+          printf '%s' "$TV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sona-tv.p12"
+          echo "TV_KEYSTORE_FILE=$RUNNER_TEMP/sona-tv.p12" >> "$GITHUB_ENV"
+
       - name: Fabriquer l'APK
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          TV_KEYSTORE_PASSWORD: ${{ env.TV_KEYSTORE_FILE && secrets.TV_KEYSTORE_PASSWORD || '' }}
         run: gradle --no-daemon --stacktrace assembleRelease
 
       - name: Renommer l'APK
@@ -67,12 +82,21 @@ jobs:
       - name: Publier la version TV
         # Toujours la même version « tv », en préversion : elle ne prend
         # jamais la place de la dernière version iOS (« latest »).
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        # Aussi par « Run workflow » sur master : pour publier après avoir ajouté la clé.
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Dernier garde-fou : ne jamais publier un APK signé avec la clé de débogage.
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          certs="$("$signer" verify --print-certs dist/Sona-TV.apk)"
+          echo "$certs"
+          if ! echo "$certs" | grep -q "CN=Sona TV"; then
+            echo "::error::L'APK n'est pas signé avec la clé de Sona : rien n'est publié."
+            exit 1
+          fi
           NOTES="Sona pour Android TV 1.0.${{ github.run_number }} — à installer avec l'appli Downloader (adresse trysona.fr/tv.apk), une clé USB ou ADB (adb install -r Sona-TV.apk). Guide : trysona.fr/tv."
           if ! gh release view tv --repo "$REPO" >/dev/null 2>&1; then
             gh release create tv --repo "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sona pour Android TV" --notes "$NOTES"

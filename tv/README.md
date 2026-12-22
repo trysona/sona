@@ -31,8 +31,18 @@ L'APK est fabriqué par GitHub Actions (`.github/workflows/tv.yml`) : `Sona-TV.a
 adb install -r Sona-TV.apk
 ```
 
-Android 7.1 minimum. L'APK est signé avec la clé de débogage d'Android (`app/sona-debug.keystore`,
-publique par nature) : un APK plus récent se met à jour par-dessus. Il n'est pas destiné au Play Store.
+Android 7.1 minimum. L'application n'est pas destinée au Play Store.
+
+## Signature
+
+Les APK publiés sont signés avec une **clé privée** : Android n'installe par-dessus Sona qu'un APK signé
+avec elle. Elle se crée une fois, sur un ordinateur, avec `bash tv/creer-cle.sh` (Git Bash sous Windows),
+qui enregistre les secrets `TV_KEYSTORE_BASE64` et `TV_KEYSTORE_PASSWORD`. **Garde une sauvegarde** : sans
+cette clé, il faudrait désinstaller Sona de chaque télé. Tant que les secrets manquent, le workflow ne publie
+rien sur `master`.
+
+Un build à la main ou d'une pull request est signé avec la clé de débogage publique
+(`app/sona-debug.keystore`) : il ne remplace pas une version publiée sans la désinstaller d'abord.
 
 ## Limites actuelles
 
