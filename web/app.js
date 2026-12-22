@@ -1379,7 +1379,7 @@ const SPK_LOGO = "img/spk.png";
 // shortcut: tout artiste à identités s'appelle « FEMTO » et prend le sceau SPK (un seul existe) ; donner un nom et une image par artiste dès qu'un deuxième arrive.
 const ARCHIVE_NAME = "FEMTO";
 // shortcut: image de profil posée dans web/img, pas de champ serveur ; en ajouter un si d'autres artistes en veulent une.
-const ARTIST_IMAGE = { "exclusive:zecki": "img/zecki.jpg", "deezer:252768072": "img/saif.jpg", "deezer:270946182": "img/pato.jpg", "deezer:348116081": "img/chems.jpg", "exclusive:strano": "img/strano.jpg", "deezer:9197980": "img/damso.jpg", "deezer:162070292": "img/kerchak.jpg", "deezer:5542343": "img/ninho.jpg", "deezer:121672292": "img/werenoi.jpg", "exclusive:enk2": "img/enk2.jpg", "deezer:7668530": "img/ziak.jpg" };
+const ARTIST_IMAGE = { "exclusive:zecki": "img/zecki.jpg", "deezer:252768072": "img/saif.jpg", "deezer:270946182": "img/pato.jpg", "deezer:348116081": "img/chems.jpg", "exclusive:strano": "img/strano.jpg", "deezer:9197980": "img/damso.jpg", "deezer:162070292": "img/kerchak.jpg", "deezer:5542343": "img/ninho.jpg", "deezer:121672292": "img/werenoi.jpg", "exclusive:enk2": "img/enk2.jpg", "deezer:7668530": "img/ziak.jpg", "deezer:2957": "img/zed.jpg", "deezer:135429392": "img/blk140.jpg" };
 const ARTIST_NOTE = { "exclusive:zecki": "Exclu spécial Sona · Prod, écriture : tout fait en solo" };
 const artistImage = (g) => ARTIST_IMAGE[g.key] || g.tracks[0].cover_url;
 
