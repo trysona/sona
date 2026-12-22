@@ -11,10 +11,12 @@ struct ExclusiveTag: View {
     var compact = true
 
     var body: some View {
-        if track.isExclusive, let tag = track.tag {
+        if track.isExclusive, track.tag != nil || track.lossless == true {
             HStack(spacing: 4) {
-                pill(([tag.uppercased(), track.year].compactMap { $0 }).joined(separator: " · "),
-                     fill: Tone.surfaceStrong, text: Tone.primary)
+                if let tag = track.tag {
+                    pill(([tag.uppercased(), track.year].compactMap { $0 }).joined(separator: " · "),
+                         fill: Tone.surfaceStrong, text: Tone.primary)
+                }
                 if track.lossless == true {
                     pill("LOSSLESS", fill: Color(red: 1, green: 0.78, blue: 0.3).opacity(0.18),
                          text: Color(red: 0.94, green: 0.72, blue: 0.29))
@@ -251,7 +253,26 @@ struct ExclusiveArtistView: View {
         }
     }
 
+    /// Mêmes photos que le web (`ARTIST_IMAGE` dans web/app.js).
+    private static let photos = [
+        "exclusive:zecki": "https://trysona.fr/img/zecki.jpg", "exclusive:strano": "https://trysona.fr/img/strano.jpg",
+        "deezer:252768072": "https://trysona.fr/img/saif.jpg", "deezer:270946182": "https://trysona.fr/img/pato.jpg",
+        "deezer:348116081": "https://trysona.fr/img/chems.jpg",
+    ]
+
+    private var releases: [ReleaseSection] {
+        var order: [String] = []
+        for track in group.tracks {
+            if let album = track.album, !album.isEmpty, !order.contains(album) { order.append(album) }
+        }
+        return order.map { album in ReleaseSection(id: album, title: album, tracks: group.tracks.filter { $0.album == album }) }
+    }
+
     private var sections: [ReleaseSection] {
+        // Hors archives, comme une page d'artiste : une seule liste, les sorties sont plus bas.
+        if !group.isArchive {
+            return filtered.isEmpty ? [] : [ReleaseSection(id: "titres", title: "Titres", tracks: filtered)]
+        }
         var order: [String] = []
         var buckets: [String: [Track]] = [:]
         for track in filtered {
@@ -280,8 +301,19 @@ struct ExclusiveArtistView: View {
                                 Text("(archives)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
                             }
                         }
+                    } else {
+                        VStack(spacing: 12) {
+                            Artwork(url: Self.photos[group.id] ?? group.tracks.first?.coverURL, cornerRadius: 90, symbol: "person.fill")
+                                .frame(width: 180, height: 180)
+                            Text(group.label).font(Typo.largeTitle).foregroundStyle(Tone.primary)
+                            if group.id == "exclusive:zecki" {
+                                Text("Exclu spécial Sona · Prod, écriture : tout fait en solo")
+                                    .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).multilineTextAlignment(.center)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    Text("\(group.tracks.count) exclu\(group.tracks.count > 1 ? "s" : "")")
+                    Text("\(group.tracks.count) \(group.isArchive ? "exclu" : "titre")\(group.tracks.count > 1 ? "s" : "")")
                         .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
                     HStack(spacing: 12) {
                         PillButton(title: "Lecture", systemImage: "play.fill") {
@@ -291,7 +323,7 @@ struct ExclusiveArtistView: View {
                             player.playShuffled(group.tracks, name: group.label)
                         }
                     }
-                    if let source = group.source, let artistId = group.artistId {
+                    if let source = group.source, source != "exclusive", let artistId = group.artistId {
                         PillButton(title: "Voir la page", systemImage: "person.crop.circle", kind: .secondary) {
                             path.append(Route.artist(source: source, id: artistId))
                         }
@@ -325,6 +357,10 @@ struct ExclusiveArtistView: View {
                     }
                     .padding(.horizontal, 20)
                 }
+
+                if !group.isArchive && query.isEmpty && !releases.isEmpty {
+                    discography
+                }
             }
             .padding(.top, 8)
             .padding(.bottom, 24)
@@ -334,6 +370,70 @@ struct ExclusiveArtistView: View {
         .navigationTitle(group.isArchive ? "" : group.label)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Chercher un titre, un album…")
+    }
+
+    private var discography: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Discographie").font(Typo.headline).foregroundStyle(Tone.primary).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(releases) { release in
+                        NavigationLink {
+                            ExclusiveReleaseView(artist: group.label, title: release.title, tracks: release.tracks)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Artwork(url: release.tracks.first?.coverURL, cornerRadius: 10)
+                                    .frame(width: 150, height: 150)
+                                Text(release.title).font(Typo.rowSubtitle).foregroundStyle(Tone.primary).lineLimit(1)
+                                Text(release.tracks.count > 1 ? "Album" : "Single").font(Typo.caption).foregroundStyle(Tone.tertiary)
+                            }
+                            .frame(width: 150)
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+}
+
+/// Un single ou un album d'un artiste qui n'a que des exclus.
+struct ExclusiveReleaseView: View {
+    let artist: String
+    let title: String
+    let tracks: [Track]
+    @ObservedObject private var player = PlayerManager.shared
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                Artwork(url: tracks.first?.coverURL, cornerRadius: 14)
+                    .frame(width: 240, height: 240)
+                Text(title).font(Typo.largeTitle).foregroundStyle(Tone.primary).multilineTextAlignment(.center)
+                Text("\(tracks.count > 1 ? "Album" : "Single") · \(artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+                HStack(spacing: 12) {
+                    PillButton(title: "Lecture", systemImage: "play.fill") {
+                        if let first = tracks.first { player.play(first, context: tracks, name: title) }
+                    }
+                    PillButton(title: "Aléatoire", systemImage: "shuffle", kind: .secondary) {
+                        player.playShuffled(tracks, name: title)
+                    }
+                }
+                LazyVStack(spacing: 2) {
+                    ForEach(tracks) { track in
+                        TrackRow(track: track, isCurrent: player.current?.id == track.id, isPlaying: player.isPlaying) {
+                            player.play(track, context: tracks, name: title)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+        .pageBackground()
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

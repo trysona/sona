@@ -178,7 +178,8 @@ const goArtist = (t, id, name) => id ? `<span class="link" data-goartist="${esc(
 /** Source de la fiche artiste : celle du titre, sauf pour un exclu (sa source est « exclusive », sa fiche vient de Deezer…). */
 const artistSrc = (t) => t.artist_source || t.source;
 /** Pastille « Exclu · 2019 » / « Inédit · 2019 » des titres ajoutés à la main. */
-const tagHtml = (t) => t.tag ? ` <span class="tag-exclu">${esc(t.tag)}${t.year ? ` · ${esc(t.year)}` : ""}</span>${t.lossless ? ` <span class="tag-exclu tag-lossless" title="${esc(t.quality || "Sans perte")}">Lossless</span>` : ""}` : "";
+const tagHtml = (t) => (t.tag ? ` <span class="tag-exclu">${esc(t.tag)}${t.year ? ` · ${esc(t.year)}` : ""}</span>` : "")
+  + (t.exclusive && t.lossless ? ` <span class="tag-exclu tag-lossless" title="${esc(t.quality || "Sans perte")}">Lossless</span>` : "");
 /** « Favé (feat. RnBoi) », chaque nom cliquable. */
 const artistHtml = (t) => goArtist(t, t.artist_source_id, t.artist) + featHtml(t, true);
 /** Nom de l'album, cliquable quand on connaît son identifiant. */
@@ -959,7 +960,7 @@ async function route() {
     smart: () => viewSmart(parts[1]), mix: () => viewMix(parts[1]),
     friends: () => SonaSocial.viewFriends(), friend: () => viewFriend(parts[1]), blend: () => viewBlend(parts[1]),
     ideas: () => SonaBox.view(), idea: () => SonaBox.detail(parts[1]),
-    stats: viewStats, recent: viewRecent, radios: viewRadios, clips: () => ClipShow.view(), exclusives: () => viewExclusives(parts[1]), party: () => viewParty(parts[1]),
+    stats: viewStats, recent: viewRecent, radios: viewRadios, clips: () => ClipShow.view(), exclusives: () => viewExclusives(parts[1], parts[2]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
     ...(desktop?.cd ? { cd: viewCd } : {}),
@@ -1370,16 +1371,17 @@ const SPK_LOGO = "img/spk.png";
 const ARCHIVE_NAME = "FEMTO";
 // shortcut: image de profil posée dans web/img, pas de champ serveur ; en ajouter un si d'autres artistes en veulent une.
 const ARTIST_IMAGE = { "exclusive:zecki": "img/zecki.jpg", "deezer:252768072": "img/saif.jpg", "deezer:270946182": "img/pato.jpg", "deezer:348116081": "img/chems.jpg", "exclusive:strano": "img/strano.jpg" };
+const ARTIST_NOTE = { "exclusive:zecki": "Exclu spécial Sona · Prod, écriture : tout fait en solo" };
 const artistImage = (g) => ARTIST_IMAGE[g.key] || g.tracks[0].cover_url;
 
-async function viewExclusives(artistKey) {
+async function viewExclusives(artistKey, album) {
   $("#content").innerHTML = skeleton("Exclus");
   const [{ tracks }, status] = await Promise.all([api("/exclusives"), api("/exclusives/status").catch(() => ({}))]);
   const artists = exclusiveGroups(tracks);
   // La carte PNL est toujours là, même avant le premier titre.
   if (!artists.some((g) => g.pnl)) artists.push({ key: "pnl", pnl: true, name: "PNL", label: "PNL", tracks: [] });
   const sel = artistKey ? artists.find((g) => g.key === artistKey) : null;
-  if (sel) return sel.pnl ? viewPnl(sel) : viewExclusivesArtist(sel);
+  if (sel) return sel.pnl ? viewPnl(sel) : album ? viewExclusivesRelease(sel, album) : viewExclusivesArtist(sel);
   setTimeout(() => $("[data-excl-add]")?.addEventListener("click", () => exclusiveSheet()));
   const playAll = tracks.length ? register(tracks, "Exclus") : "";
   const ui = { q: "", sort: "az" };
@@ -1454,16 +1456,20 @@ function viewExclusivesArtist(g) {
     const host = $("#xd-list");
     if (!host) return;
     $("#xd-count").textContent = `${plural(list.length, "exclu")}`;
-    host.innerHTML = list.length ? sections(list).map((s) => {
+    const groups = g.archive ? sections(list) : [{ persona: "", album: "", tracks: list }];
+    host.innerHTML = list.length ? groups.map((s) => {
       const title = [s.persona, splitFeat(s.album).title].filter(Boolean).join(" · ") || "Titres";
-      return `<section class="pa-sec"><div class="pa-sec-h"><b>${esc(title)}</b><span>${plural(s.tracks.length, "titre")}</span></div>${trackTable(s.tracks, g.label, { showAlbum: false, numbers: false })}</section>`;
+      const table = trackTable(s.tracks, g.label, { showAlbum: false, numbers: !g.archive });
+      return g.archive
+        ? `<section class="pa-sec"><div class="pa-sec-h"><b>${esc(title)}</b><span>${plural(s.tracks.length, "titre")}</span></div>${table}</section>`
+        : `<section class="section"><div class="section-head"><h2>Titres</h2></div>${table}</section>`;
     }).join("") : `<p class="pa-empty">Aucun exclu ne correspond à « ${esc(q)} ».</p>`;
     bindPage(host);
   };
   setTimeout(() => { $("#xd-q")?.addEventListener("input", (e) => draw(e.target.value)); draw(""); });
   const all = register(g.tracks, g.label);
   const actions = `<div class="pa-actions"><button class="btn" data-play="${all}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${all}">${icons.shuffle} Aléatoire</button>
-    ${g.id ? `<a class="btn ghost" href="#/artist/${esc(g.source)}/${esc(g.id)}">Voir la page</a>` : ""}</div>`;
+    ${g.id && g.source !== "exclusive" ? `<a class="btn ghost" href="#/artist/${esc(g.source)}/${esc(g.id)}">Voir la page</a>` : ""}</div>`;
   const search = `<div class="xd-bar"><input class="field" id="xd-q" type="search" placeholder="Chercher un titre, un album…" autocomplete="off"><span class="pa-line" id="xd-count"></span></div>`;
   if (g.archive) {
     return page(`<div class="pa pa-release">
@@ -1474,10 +1480,29 @@ function viewExclusivesArtist(g) {
       ${search}<div id="xd-list"></div></div>`);
   }
   const minutes = g.tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0) / 60;
+  const releases = [...new Set(g.tracks.map((t) => t.album).filter(Boolean))].map((name) => {
+    const list = g.tracks.filter((t) => t.album === name);
+    return card({
+      href: `#/exclusives/${encodeURIComponent(g.key)}/${encodeURIComponent(name)}`, cover: list[0].cover_url, title: name,
+      subtitle: [list[0].year, list.length > 1 ? "Album" : "Single"].filter(Boolean).join(" · "), play: register(list, name),
+    });
+  });
   return page(hero({
-    cover: artistImage(g), kind: "Artiste", title: g.label,
+    cover: artistImage(g), kind: "Artiste", title: g.label, round: true, by: ARTIST_NOTE[g.key],
     info: [plural(g.tracks.length, "titre"), minutesLabel(minutes)].join(" · "), list: all,
-  }) + search + `<div id="xd-list"></div>`);
+  }) + (g.tracks.length > 5 ? search : `<span id="xd-count" hidden></span>`) + `<div id="xd-list"></div>` + shelf("Discographie", releases));
+}
+
+/** Un single ou un album d'un artiste qui n'a que des exclus. */
+function viewExclusivesRelease(g, album) {
+  const tracks = g.tracks.filter((t) => t.album === album);
+  if (!tracks.length) throw new Error("Cette sortie n'existe pas (ou plus).");
+  const minutes = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0) / 60;
+  return page(hero({
+    cover: tracks[0].cover_url, kind: tracks.length > 1 ? "Album" : "Single", title: album,
+    by: g.label, byHref: `#/exclusives/${encodeURIComponent(g.key)}`,
+    info: [tracks[0].year, plural(tracks.length, "titre"), minutesLabel(minutes)].filter(Boolean).join(" · "), list: register(tracks, album),
+  }) + trackTable(tracks, album, { showAlbum: false }));
 }
 
 /** Formulaire admin : ajoute un exclu (fichier, titre, artiste, année, type) ou modifie `existing`. */
