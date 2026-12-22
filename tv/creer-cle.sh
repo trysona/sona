@@ -32,7 +32,7 @@ if [ ! -f "$KEY" ]; then
     MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -newkey rsa:4096 -sha256 -days 10950 -nodes \
         -subj "/CN=Sona TV" -keyout "$tmp/cle.pem" -out "$tmp/certificat.pem" 2>/dev/null
     openssl pkcs12 -export -name sona-tv -inkey "$tmp/cle.pem" -in "$tmp/certificat.pem" \
-        -out "$KEY" -passout "file:$PASSFILE"
+        -out "$KEY" -passout stdin < "$PASSFILE"
     echo "Clé créée : $KEY"
 else
     [ -f "$PASSFILE" ] || { echo "La clé existe mais pas son mot de passe ($PASSFILE)." >&2; exit 1; }
