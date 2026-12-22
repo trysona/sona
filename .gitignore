@@ -29,3 +29,10 @@ rust/target/
 
 # Fichiers locaux du CLI Supabase
 supabase/.temp/
+
+# Android (quest/, tv/)
+local.properties
+# Clé privée de signature (tv/creer-cle.sh) : jamais dans le dépôt.
+*.p12
+.gradle/
+build/

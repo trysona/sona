@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>Installer Sona sur Android TV | Sona</title>
+<meta name="description" content="Le guide complet pour installer Sona sur Android TV, Google TV et Fire TV : avec Downloader, une clé USB ou ADB, puis se connecter avec son téléphone.">
+<meta property="og:title" content="Installer Sona sur Android TV">
+<meta property="og:description" content="Le guide pas à pas, pour Android TV, Google TV et Fire TV.">
+<meta property="og:image" content="https://trysona.fr/img/tv/connexion.webp">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-64.png" sizes="64x64">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<style>
+@font-face { font-family: "Bricolage"; font-weight: 500; font-display: swap; src: url("/fonts/Bricolage-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage"; font-weight: 700 800; font-display: swap; src: url("/fonts/Bricolage-ExtraBold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("/fonts/IBMPlexMono-500-latin.woff2") format("woff2"); }
+:root {
+  --bg: #0a0a0a; --panel: #131313; --fg: #f5f5f5; --mid: #b4b4b4; --dim: #8a8a8a; --line: #262626; --grey: #d2d1d8;
+  --font: "Bricolage", "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); scroll-behavior: smooth; }
+body { margin: 0; color: var(--fg); font: 500 18px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--fg); text-underline-offset: 3px; text-decoration-color: var(--dim); }
+a:hover { text-decoration-color: var(--fg); }
+:focus-visible { outline: 2px solid var(--grey); outline-offset: 3px; border-radius: 4px; }
+header, main, footer { max-width: 820px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 28px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -.04em; text-decoration: none; }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
+.langs { display: flex; gap: 4px; }
+.langs button { min-width: 48px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--mid); font: 500 14px/1 var(--mono); cursor: pointer; }
+.langs button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+main { padding-top: 56px; padding-bottom: 80px; }
+h1 { font-size: clamp(38px, 7vw, 68px); font-weight: 800; line-height: 1; letter-spacing: -.05em; margin: 0 0 18px; text-wrap: balance; }
+h2 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 800; line-height: 1.15; letter-spacing: -.035em; margin: 64px 0 16px; padding-top: 32px; border-top: 1px solid var(--line); }
+h3 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; margin: 30px 0 8px; }
+p { margin: 0 0 14px; color: var(--mid); text-wrap: pretty; }
+ul { margin: 0 0 14px; padding-left: 22px; color: var(--mid); }
+li { margin: 0 0 6px; }
+strong { color: var(--fg); font-weight: 700; }
+code { font: 500 .92em var(--mono); color: var(--fg); background: #1c1c1c; border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; border-radius: 8px; border: 1.5px solid var(--fg); background: var(--fg); color: var(--bg); font: 800 17px/1 var(--font); text-decoration: none; }
+.btn.line { background: none; color: var(--fg); border-color: var(--line); }
+.small { font-size: 15px; color: var(--dim); }
+.address { margin: 14px 0; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: center; font: 500 clamp(22px, 5vw, 34px)/1.3 var(--mono); overflow-wrap: anywhere; }
+ol.steps { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; }
+ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; margin: 0; padding: 16px 0; border-top: 1px solid var(--line); color: var(--mid); }
+ol.steps > li::before { content: counter(step); font: 500 15px/1.9 var(--mono); color: var(--grey); }
+pre { margin: 10px 0; padding: 14px 16px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font: 500 15px/1.7 var(--mono); overflow-x: auto; }
+figure { margin: 22px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; }
+figcaption { margin-top: 8px; font-size: 14px; color: var(--dim); }
+table { width: 100%; border-collapse: collapse; margin: 6px 0 18px; font-size: 16px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--fg); font-weight: 700; width: 42%; }
+td { color: var(--mid); }
+details { border-top: 1px solid var(--line); }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { padding: 16px 0; cursor: pointer; font-weight: 800; letter-spacing: -.02em; }
+details p { padding-bottom: 6px; }
+footer { display: flex; gap: 24px; flex-wrap: wrap; padding-top: 24px; padding-bottom: 48px; border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
+footer a { color: var(--mid); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/presentation"><img src="/icons/favicon.svg" alt="">Sona</a>
+  <div class="langs" role="group" aria-label="Langue / Language">
+    <button type="button" data-set="fr" aria-pressed="true">FR</button>
+    <button type="button" data-set="en" aria-pressed="false">EN</button>
+  </div>
+</header>
+
+<main data-lang="fr" lang="fr">
+  <h1>Installer Sona sur Android TV</h1>
+  <p>Ta musique sur la télé du salon : paroles en grand, pilotage à la télécommande, et le relais avec ton téléphone grâce à Sona Connect. Sona est gratuit et ne passe pas par le Play Store : tu l'installes avec le fichier ci-dessous.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk">Télécharger Sona-TV.apk</a>
+    <a class="btn line" href="#downloader">Voir les étapes</a>
+  </div>
+  <p class="small">Environ 15 Mo. Pour l'installer sur la télé, le plus simple est de le télécharger directement depuis la télé (méthode 1).</p>
+
+  <h2>Est-ce que ma télé est compatible ?</h2>
+  <ul>
+    <li><strong>Oui :</strong> Android TV et Google TV sous Android 7.1 ou plus (Chromecast avec Google TV, Google TV Streamer, Nvidia Shield, box Xiaomi, télés Sony, TCL ou Philips sous Google TV ou Android TV…).</li>
+    <li><strong>Oui :</strong> Amazon Fire TV et Fire TV Stick sous Fire OS 6 ou plus.</li>
+    <li><strong>Non :</strong> les télés Samsung (Tizen) et LG (webOS), l'Apple TV, les anciens Chromecast sans télécommande et les Fire TV sous Vega OS (comme le Fire TV Stick 4K Select).</li>
+  </ul>
+
+  <h2 id="downloader">Méthode 1 : avec Downloader (conseillée)</h2>
+  <p>Tout se fait sur la télé, avec la télécommande.</p>
+  <ol class="steps">
+    <li><div>Sur la télé, installe l'application gratuite <strong>Downloader</strong> (éditeur AFTVnews), depuis le Play Store de la télé ou l'Appstore Amazon sur Fire TV.</div></li>
+    <li><div><strong>Autorise Downloader à installer des applications.</strong>
+      <br><strong>Android TV et Google TV :</strong> Paramètres › Applications (ou Confidentialité) › Sécurité et restrictions › Sources inconnues › active Downloader. Les noms des menus changent un peu selon la marque.
+      <br><strong>Fire TV :</strong> Paramètres › Ma Fire TV › Options pour les développeurs › Installer des applications inconnues › active Downloader. Si « Options pour les développeurs » n'apparaît pas, va dans Paramètres › Ma Fire TV › À propos et appuie 7 fois sur le nom de l'appareil.</div></li>
+    <li><div>Ouvre Downloader, saisis cette adresse puis valide :
+      <div class="address">trysona.fr/tv.apk</div>
+      Si l'adresse courte ne répond pas, saisis l'adresse complète : <code>github.com/trysona/sona/releases/download/tv/Sona-TV.apk</code></div></li>
+    <li><div>À la fin du téléchargement, choisis <strong>Installer</strong>, puis <strong>Ouvrir</strong>. Downloader propose ensuite de supprimer le fichier : tu peux accepter pour libérer de la place.</div></li>
+    <li><div>Sona est maintenant dans les applications de la télé. Il reste à la connecter à ton compte (voir plus bas).</div></li>
+  </ol>
+
+  <h2>Méthode 2 : avec une clé USB</h2>
+  <ol class="steps">
+    <li><div>Sur un ordinateur, télécharge <a href="https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk">Sona-TV.apk</a> et copie-le sur une clé USB.</div></li>
+    <li><div>Branche la clé sur la télé ou la box.</div></li>
+    <li><div>Ouvre un gestionnaire de fichiers sur la télé (celui fourni par la marque, ou un gestionnaire gratuit du Play Store), et autorise-le à installer des applications, comme à l'étape 2 de la méthode 1.</div></li>
+    <li><div>Ouvre la clé, clique sur <strong>Sona-TV.apk</strong>, puis <strong>Installer</strong>.</div></li>
+  </ol>
+
+  <h2>Méthode 3 : depuis un ordinateur avec ADB</h2>
+  <p>Pour les personnes à l'aise avec une ligne de commande. La télé et l'ordinateur doivent être sur le même réseau.</p>
+  <ol class="steps">
+    <li><div>Sur la télé, active les options pour les développeurs : Paramètres › Système › À propos, puis appuie 7 fois sur « Build ». Active ensuite le <strong>débogage USB</strong> ou <strong>débogage réseau</strong> (sur Fire TV : « Débogage ADB »).</div></li>
+    <li><div>Note l'adresse IP de la télé (Paramètres › Réseau).</div></li>
+    <li><div>Sur l'ordinateur, installe les <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a> d'Android, puis lance, en remplaçant l'adresse :
+<pre>adb connect 192.168.1.42:5555
+adb install -r Sona-TV.apk</pre>
+      Accepte la demande de débogage qui s'affiche sur la télé. Sur certaines télés récentes, il faut d'abord associer l'ordinateur avec « Débogage sans fil » et <code>adb pair</code>.</div></li>
+  </ol>
+
+  <h2>Connecter la télé à ton compte</h2>
+  <p>Pas de mot de passe à taper à la télécommande.</p>
+  <ol class="steps">
+    <li><div>Ouvre Sona sur la télé : un <strong>QR code</strong> et un <strong>code</strong> s'affichent.</div></li>
+    <li><div>Sur ton téléphone ou sur le site, connecté à ton compte et <strong>sur le même Wi-Fi</strong>, une demande apparaît : vérifie que le code est le même, puis touche <strong>Autoriser</strong>.</div></li>
+    <li><div>Rien n'apparaît, ou tu n'es pas sur le même réseau ? Scanne le QR code avec l'appareil photo de ton téléphone, puis autorise.</div></li>
+  </ol>
+  <figure>
+    <img src="/img/tv/connexion.webp" width="1280" height="720" loading="lazy" alt="Écran de connexion de Sona sur la télé : les trois étapes, le code à vérifier et un QR code">
+    <figcaption>L'écran de connexion (rendu de l'application avec un code d'exemple).</figcaption>
+  </figure>
+
+  <h2>La télécommande</h2>
+  <table>
+    <tr><th>Flèches et OK</th><td>Se déplacer et choisir. L'élément sélectionné est entouré.</td></tr>
+    <tr><th>Retour</th><td>Fermer le lecteur, revenir à la page d'avant.</td></tr>
+    <tr><th>Lecture / Pause</th><td>Mettre en pause ou reprendre, depuis n'importe quelle page.</td></tr>
+    <tr><th>Suivant / Précédent</th><td>Changer de titre.</td></tr>
+    <tr><th>Avance / Retour rapide</th><td>Avancer ou reculer de 15 secondes.</td></tr>
+    <tr><th>Gauche / Droite sur la barre de lecture</th><td>Avancer ou reculer de 10 secondes.</td></tr>
+    <tr><th>Micro, dans la recherche</th><td>Dicter le nom d'un titre ou d'un artiste, si ta télé a la reconnaissance vocale.</td></tr>
+  </table>
+
+  <h2>Mettre à jour</h2>
+  <p>Sona se met à jour toute seule : elle cherche les nouvelles versions et les télécharge en arrière-plan, et tu restes connecté.</p>
+  <ul>
+    <li><strong>La première fois :</strong> quand la carte « Installer » apparaît sur l'accueil, choisis-la et autorise Sona à installer des applications.</li>
+    <li><strong>Android 12 et plus :</strong> ensuite, la mise à jour s'installe d'elle-même quand tu quittes Sona et que rien ne joue.</li>
+    <li><strong>Avant Android 12 (dont beaucoup de Fire TV) :</strong> choisis « Installer », puis confirme.</li>
+  </ul>
+  <p>Tu peux aussi vérifier dans Sona, Réglages › Mises à jour.</p>
+
+  <h2>Un problème ?</h2>
+  <details><summary>« Application non installée »</summary><p>Vérifie que la télé est sous Android 7.1 ou plus et qu'il reste de la place (Paramètres › Stockage). Si une ancienne version est installée, désinstalle-la puis recommence.</p></details>
+  <details><summary>Je ne trouve pas l'option « Sources inconnues »</summary><p>Lance quand même l'installation : Android affiche souvent un bouton « Paramètres » qui mène directement au bon réglage. Sinon, cherche « inconnues » dans la recherche des paramètres.</p></details>
+  <details><summary>Sona n'apparaît pas sur l'écran d'accueil</summary><p>Ouvre la liste de toutes les applications (ou Paramètres › Applications) : tu peux ensuite ajouter Sona à tes favoris sur l'accueil.</p></details>
+  <details><summary>La demande n'apparaît pas sur mon téléphone</summary><p>Elle n'est proposée qu'aux appareils connectés à ton compte et sur le même réseau que la télé. Scanne le QR code à la place. Si le code a expiré, la télé en affiche un nouveau.</p></details>
+  <details><summary>L'écran s'éteint ou passe en veille</summary><p>Dans Sona, Réglages › « Écran allumé pendant la lecture » doit être activé.</p></details>
+</main>
+
+<main data-lang="en" lang="en" hidden>
+  <h1>Install Sona on Android TV</h1>
+  <p>Your music on the living room TV: big lyrics, remote control, and handoff with your phone through Sona Connect. Sona is free and not on the Play Store: you install it from the file below. The app's interface is in French for now.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk">Download Sona-TV.apk</a>
+    <a class="btn line" href="#downloader-en">See the steps</a>
+  </div>
+  <p class="small">About 15 MB. The easiest way to install it is to download it straight from the TV (method 1).</p>
+
+  <h2>Is my TV compatible?</h2>
+  <ul>
+    <li><strong>Yes:</strong> Android TV and Google TV on Android 7.1 or later (Chromecast with Google TV, Google TV Streamer, Nvidia Shield, Xiaomi boxes, Sony, TCL or Philips TVs running Google TV or Android TV…).</li>
+    <li><strong>Yes:</strong> Amazon Fire TV and Fire TV Stick on Fire OS 6 or later.</li>
+    <li><strong>No:</strong> Samsung (Tizen) and LG (webOS) TVs, Apple TV, older Chromecasts without a remote, and Fire TV devices on Vega OS (such as the Fire TV Stick 4K Select).</li>
+  </ul>
+
+  <h2 id="downloader-en">Method 1: with Downloader (recommended)</h2>
+  <p>Everything happens on the TV, with the remote.</p>
+  <ol class="steps">
+    <li><div>On the TV, install the free <strong>Downloader</strong> app (by AFTVnews) from the TV's Play Store, or the Amazon Appstore on Fire TV.</div></li>
+    <li><div><strong>Allow Downloader to install apps.</strong>
+      <br><strong>Android TV and Google TV:</strong> Settings › Apps (or Privacy) › Security &amp; restrictions › Unknown sources › turn on Downloader. Menu names vary a little between brands.
+      <br><strong>Fire TV:</strong> Settings › My Fire TV › Developer options › Install unknown apps › turn on Downloader. If “Developer options” is missing, go to Settings › My Fire TV › About and press the device name 7 times.</div></li>
+    <li><div>Open Downloader, type this address and confirm:
+      <div class="address">trysona.fr/tv.apk</div>
+      If the short address does not answer, type the full one: <code>github.com/trysona/sona/releases/download/tv/Sona-TV.apk</code></div></li>
+    <li><div>When the download ends, choose <strong>Install</strong>, then <strong>Open</strong>. Downloader then offers to delete the file: you can accept to free up space.</div></li>
+    <li><div>Sona is now among the TV's apps. Next, connect it to your account (see below).</div></li>
+  </ol>
+
+  <h2>Method 2: with a USB stick</h2>
+  <ol class="steps">
+    <li><div>On a computer, download <a href="https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk">Sona-TV.apk</a> and copy it to a USB stick.</div></li>
+    <li><div>Plug the stick into the TV or box.</div></li>
+    <li><div>Open a file manager on the TV (the brand's own, or a free one from the Play Store) and allow it to install apps, as in step 2 of method 1.</div></li>
+    <li><div>Open the stick, select <strong>Sona-TV.apk</strong>, then <strong>Install</strong>.</div></li>
+  </ol>
+
+  <h2>Method 3: from a computer with ADB</h2>
+  <p>For people comfortable with a command line. The TV and computer must be on the same network.</p>
+  <ol class="steps">
+    <li><div>On the TV, enable developer options: Settings › System › About, then press “Build” 7 times. Then turn on <strong>USB debugging</strong> or <strong>network debugging</strong> (“ADB debugging” on Fire TV).</div></li>
+    <li><div>Note the TV's IP address (Settings › Network).</div></li>
+    <li><div>On the computer, install Android's <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a>, then run, replacing the address:
+<pre>adb connect 192.168.1.42:5555
+adb install -r Sona-TV.apk</pre>
+      Accept the debugging prompt on the TV. Some recent TVs first require pairing with “Wireless debugging” and <code>adb pair</code>.</div></li>
+  </ol>
+
+  <h2>Connect the TV to your account</h2>
+  <p>No password to type with the remote.</p>
+  <ol class="steps">
+    <li><div>Open Sona on the TV: a <strong>QR code</strong> and a <strong>code</strong> appear.</div></li>
+    <li><div>On your phone or on the website, signed in and <strong>on the same Wi-Fi</strong>, a request appears: check that the code matches, then tap <strong>Autoriser</strong> (Allow).</div></li>
+    <li><div>Nothing shows up, or you are on another network? Scan the QR code with your phone's camera, then allow.</div></li>
+  </ol>
+  <figure>
+    <img src="/img/tv/connexion.webp" width="1280" height="720" loading="lazy" alt="Sona sign-in screen on the TV: three steps, the code to check and a QR code">
+    <figcaption>The sign-in screen (a render of the app with a sample code).</figcaption>
+  </figure>
+
+  <h2>The remote</h2>
+  <table>
+    <tr><th>Arrows and OK</th><td>Move and select. The focused item is outlined.</td></tr>
+    <tr><th>Back</th><td>Close the player, return to the previous page.</td></tr>
+    <tr><th>Play / Pause</th><td>Pause or resume, from any page.</td></tr>
+    <tr><th>Next / Previous</th><td>Change track.</td></tr>
+    <tr><th>Fast forward / Rewind</th><td>Jump 15 seconds.</td></tr>
+    <tr><th>Left / Right on the progress bar</th><td>Jump 10 seconds.</td></tr>
+    <tr><th>Microphone, in search</th><td>Say a song or artist name, if your TV has speech recognition.</td></tr>
+  </table>
+
+  <h2>Updating</h2>
+  <p>Sona updates itself: it looks for new versions and downloads them in the background, and you stay signed in.</p>
+  <ul>
+    <li><strong>The first time:</strong> when the “Installer” (Install) card shows on the home screen, select it and allow Sona to install apps.</li>
+    <li><strong>Android 12 and later:</strong> after that, updates install by themselves when you leave Sona and nothing is playing.</li>
+    <li><strong>Before Android 12 (including many Fire TVs):</strong> select “Installer”, then confirm.</li>
+  </ul>
+  <p>You can also check in Sona, Réglages (Settings) › Mises à jour (Updates).</p>
+
+  <h2>Trouble?</h2>
+  <details><summary>“App not installed”</summary><p>Check that the TV runs Android 7.1 or later and has free space (Settings › Storage). If an older version is installed, uninstall it and try again.</p></details>
+  <details><summary>I cannot find “Unknown sources”</summary><p>Start the installation anyway: Android often shows a “Settings” button that leads straight to the right switch. Otherwise search “unknown” in the settings.</p></details>
+  <details><summary>Sona is not on the home screen</summary><p>Open the list of all apps (or Settings › Apps): you can then add Sona to your home favourites.</p></details>
+  <details><summary>No request appears on my phone</summary><p>It is only offered to devices signed in to your account and on the same network as the TV. Scan the QR code instead. If the code has expired, the TV shows a new one.</p></details>
+  <details><summary>The screen turns off or sleeps</summary><p>In Sona, Réglages (Settings) › “Écran allumé pendant la lecture” (keep screen on) must be enabled.</p></details>
+</main>
+
+<footer><a href="/presentation">Sona</a><a href="/mentions-legales">Mentions légales</a><a href="/conditions">Conditions</a><a href="/confidentialite">Confidentialité</a></footer>
+
+<script>
+// Français ou anglais : le choix fait sur la page de présentation, sinon la langue du navigateur.
+(() => {
+  const set = (code, remember) => {
+    document.querySelectorAll("main[data-lang]").forEach((m) => (m.hidden = m.dataset.lang !== code));
+    document.querySelectorAll("[data-set]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.set === code));
+    document.documentElement.lang = code;
+    document.title = (code === "fr" ? "Installer Sona sur Android TV" : "Install Sona on Android TV") + " | Sona";
+    if (remember) { try { localStorage.setItem("sona.lang", code); } catch { /* stockage bloqué */ } }
+  };
+  let saved = null;
+  try { saved = localStorage.getItem("sona.lang"); } catch { /* stockage bloqué */ }
+  const wanted = saved || (navigator.languages?.[0] || navigator.language || "fr").toLowerCase().split("-")[0];
+  set(wanted === "fr" ? "fr" : "en");
+  document.querySelectorAll("[data-set]").forEach((b) => (b.onclick = () => set(b.dataset.set, true)));
+})();
+</script>
+</body>
+</html>

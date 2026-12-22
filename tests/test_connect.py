@@ -111,6 +111,20 @@ def test_quest_headset_is_a_connect_device(client):
     assert [c["action"] for c in got["commands"]] == ["pause"]
 
 
+def test_android_tv_is_a_connect_device(client):
+    """Sona pour Android TV (tv/) se signale en `tv` : l'iPhone le voit, le pilote, et il reste dans « Appareils »."""
+    me = login(client, "alice")
+    sync(client, me, "iphone-123", "iPhone", "iphone", {"queue": [TRACK], "position": 3, "paused": False})
+    got = sync(client, me, "tv-abcdef123456", "Android TV · Salon", "tv")
+    screen = next(d for d in got["devices"] if d["id"] == "tv-abcdef123456")
+    assert screen["kind"] == "tv" and screen["is_me"]
+    response = client.post("/connect/command", headers=me,
+                           json={"device_id": "iphone-123", "target": "tv-abcdef123456", "action": "pause"})
+    assert response.status_code == 204
+    got = sync(client, me, "tv-abcdef123456", "Android TV · Salon", "tv")
+    assert [c["action"] for c in got["commands"]] == ["pause"]
+
+
 def test_unknown_device_kind_is_refused(client):
     me = login(client, "alice")
     response = client.post("/connect/sync", headers=me, json={"device_id": "toaster-1", "name": "Grille-pain", "kind": "toaster"})

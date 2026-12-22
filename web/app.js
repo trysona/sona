@@ -5907,7 +5907,7 @@ function setControl(id) {
 }
 
 /** Icône d'un appareil Sona Connect : téléphone, casque VR (Meta Quest) ou ordinateur. */
-const kindIcon = (kind) => (kind === "iphone" ? icons.phone : kind === "quest" ? icons.headset : icons.laptop);
+const kindIcon = (kind) => (kind === "iphone" ? icons.phone : kind === "quest" ? icons.headset : kind === "tv" ? icons.tv : icons.laptop);
 
 function localState() {
   if (!state.queue.length || state.index < 0) return null;

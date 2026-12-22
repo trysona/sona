@@ -168,7 +168,7 @@ fn dump(t: &Track) -> Value {
 async fn sync(State(s): State<AppState>, Approved(c): Approved, headers: HeaderMap, ApiJson(p): ApiJson<SyncIn>) -> Result<Json<Value>, ApiError> {
     text_len(at(&["device_id"]), &p.device_id, 6, 64)?;
     text_len(at(&["name"]), &p.name, 1, 60)?;
-    pattern(at(&["kind"]), &p.kind, &["iphone", "web", "desktop", "quest"])?;
+    pattern(at(&["kind"]), &p.kind, &["iphone", "web", "desktop", "quest", "tv"])?;
     float_range(at(&["wait"]), &p.wait, 0.0, Some(30.0))?;
     let mut state = None;
     if let Some(st) = &p.state {
@@ -202,9 +202,9 @@ async fn sync(State(s): State<AppState>, Approved(c): Approved, headers: HeaderM
         s.connect.bye(c.user_id, &p.device_id);
         return Ok(Json(json!({})));
     }
-    // Sona pour Windows et le casque Quest s'inscrivent tout seuls dans « Appareils » (sauf s'ils y ont été oubliés), une écriture chacun.
+    // Sona pour Windows, le casque Quest et la TV s'inscrivent tout seuls dans « Appareils » (sauf s'ils y ont été oubliés), une écriture chacun.
     let autosave = (c.user_id, p.device_id.clone(), p.name.clone());
-    if matches!(p.kind.as_str(), "desktop" | "quest") && !s.connect.autosaved.lock().unwrap().contains(&autosave) {
+    if matches!(p.kind.as_str(), "desktop" | "quest" | "tv") && !s.connect.autosaved.lock().unwrap().contains(&autosave) {
         repo::connect_autosave(&s.db, c.user_id, &p.device_id, &p.name, &p.kind).await.map_err(ApiError::internal)?;
         s.connect.autosaved.lock().unwrap().insert(autosave);
     }

@@ -39,7 +39,8 @@ class SyncIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     # `desktop` : Sona pour Windows (l'app d'ordinateur, voir desktop/).
     # `quest` : Sona pour Meta Quest (voir quest/).
-    kind: str = Field("web", pattern="^(iphone|web|desktop|quest)$")
+    # `tv` : Sona pour Android TV (voir tv/).
+    kind: str = Field("web", pattern="^(iphone|web|desktop|quest|tv)$")
     state: PlaybackIn | None = None
     # Lecture lancée à la main sur cet appareil : les autres se mettent en pause.
     claim: bool = False
@@ -78,11 +79,11 @@ async def sync(payload: SyncIn, request: Request, deps: ApiDeps = Depends(requir
     if payload.bye:
         connect.bye(deps.user_id, payload.device_id)
         return {}
-    # Sona pour Windows et le casque Quest s'inscrivent tout seuls dans « Appareils »
+    # Sona pour Windows, le casque Quest et la TV s'inscrivent tout seuls dans « Appareils »
     # (sauf s'ils y ont été oubliés) : rien à ajouter à la main pour les piloter du
     # téléphone. Une seule écriture en base par appareil, pas une à chaque relevé.
     autosave = (deps.user_id, payload.device_id, payload.name)
-    if payload.kind in ("desktop", "quest") and autosave not in connect.autosaved:
+    if payload.kind in ("desktop", "quest", "tv") and autosave not in connect.autosaved:
         await deps.repo.connect_autosave(deps.user_id, payload.device_id, payload.name, payload.kind)
         connect.autosaved.add(autosave)
     state = None

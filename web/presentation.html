@@ -364,9 +364,10 @@ html:lang(ja) h2, html:lang(zh) h2, html:lang(ko) h2, html:lang(ar) h2, html:lan
       <div class="os" data-os="windows"><b>Windows<em data-i18n="you">Ton système</em></b><span data-i18n="os_win_d">L'app complète : mini-lecteur, raccourcis clavier.</span><a class="btn" href="https://github.com/trysona/sona/releases/tag/windows" data-i18n="os_dl">Télécharger</a></div>
       <div class="os" data-os="ios"><b><span data-i18n="os_ios">iPhone et iPad</span><em data-i18n="you">Ton système</em></b><span data-i18n="os_ios_d">Ouvre cette page dans Safari, touche Partager, puis « Sur l'écran d'accueil ».</span><a class="btn" href="#installer" data-install data-i18n="os_inst">Installer</a></div>
       <div class="os" data-os="android"><b>Android<em data-i18n="you">Ton système</em></b><span data-i18n="os_and_d">Ouvre le fichier téléchargé et autorise l'installation.</span><a class="btn" href="https://github.com/trysona/sona/releases/download/android/Sona-android.apk" data-i18n="os_dl">Télécharger</a></div>
+      <div class="os" data-os="tv"><b>Android TV<em data-i18n="you">Ton système</em></b><span data-i18n="os_tv_d">Sur la télé : Android TV, Google TV et Fire TV, avec Downloader ou une clé USB.</span><a class="btn" href="/tv" data-tv data-i18n="os_inst">Installer</a></div>
       <div class="os" data-os="mac"><b>macOS<em data-i18n="you">Ton système</em></b><span data-i18n="os_prep">En préparation.</span><em class="soon" data-i18n="soon">Bientôt</em></div>
       <div class="os" data-os="linux"><b>Linux<em data-i18n="you">Ton système</em></b><span data-i18n="os_prep">En préparation.</span><em class="soon" data-i18n="soon">Bientôt</em></div>
-      <p class="more" data-i18n="more">Sona existe aussi sur Android TV, Meta Quest et Stream Deck, avec le même compte.</p>
+      <p class="more" data-i18n="more">Sona existe aussi sur Meta Quest et Stream Deck, avec le même compte.</p>
 </div></section>
 
 <section id="questions"><div class="wrap">
@@ -385,7 +386,7 @@ html:lang(ja) h2, html:lang(zh) h2, html:lang(ko) h2, html:lang(ar) h2, html:lan
 <footer><div class="wrap cols">
   <div><a class="brand" href="#contenu"><svg class="mark" aria-hidden="true"><use href="#s"/></svg>Sona</a><p class="made" data-i18n="made">Vibe codé avec Claude (IA)</p></div>
   <div><h3 data-i18n="f_discover">Découvrir</h3><a href="#v3" data-i18n="nav_v3">La v3</a><a href="#paroles" data-i18n="nav_lyrics">Paroles</a><a href="#sonadump">Sonadump</a><a href="#questions" data-i18n="nav_faq">Questions</a></div>
-  <div><h3 data-i18n="nav_dl">Télécharger</h3><a href="https://github.com/trysona/sona/releases/tag/windows">Windows</a><a href="https://github.com/trysona/sona/releases/download/android/Sona-android.apk">Android</a><a href="#installer" data-i18n="os_ios">iPhone et iPad</a></div>
+  <div><h3 data-i18n="nav_dl">Télécharger</h3><a href="https://github.com/trysona/sona/releases/tag/windows">Windows</a><a href="https://github.com/trysona/sona/releases/download/android/Sona-android.apk">Android</a><a href="https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk">Android TV (APK)</a><a href="/tv">Android TV (guide)</a><a href="#installer" data-i18n="os_ios">iPhone et iPad</a></div>
   <div><h3 data-i18n="f_legal">Informations</h3><a href="/mentions-legales" data-i18n="legal">Mentions légales</a><a href="/conditions" data-i18n="terms">Conditions</a><a href="/confidentialite" data-i18n="priv">Confidentialité</a></div>
 </div></footer>
 
@@ -395,7 +396,7 @@ html:lang(ja) h2, html:lang(zh) h2, html:lang(ko) h2, html:lang(ar) h2, html:lan
 <script>
 // Système détecté : met en avant la bonne plateforme et adapte le bouton principal.
 const ua = navigator.userAgent, plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-const os = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(plat) && navigator.maxTouchPoints > 1) ? "ios" : /Android/.test(ua) ? "android" : /Win/.test(plat + ua) ? "windows" : /Mac/.test(plat + ua) ? "mac" : /Linux|X11|CrOS/.test(plat + ua) ? "linux" : "";
+const os = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(plat) && navigator.maxTouchPoints > 1) ? "ios" : window.SonaInstall.detect(ua).os === "tv" ? "tv" : /Android/.test(ua) ? "android" : /Win/.test(plat + ua) ? "windows" : /Mac/.test(plat + ua) ? "mac" : /Linux|X11|CrOS/.test(plat + ua) ? "linux" : "";
 const names = { mac: "macOS", linux: "Linux" };
 const you = document.querySelector(`.os[data-os="${os}"]`);
 if (you) you.classList.add("you");
@@ -435,7 +436,7 @@ const dec = () => (["fr", "es", "de", "it", "pt", "nl"].includes(lang) ? "," : "
 
 function applyCta() {
   const url = "https://github.com/trysona/sona/releases/tag/windows";
-  const c = { windows: [L.cta_win, url], ios: [L.cta_ios, "#installer"], android: [L.cta_and, "https://github.com/trysona/sona/releases/download/android/Sona-android.apk"] }[os];
+  const c = { windows: [L.cta_win, url], ios: [L.cta_ios, "#installer"], android: [L.cta_and, "https://github.com/trysona/sona/releases/download/android/Sona-android.apk"], tv: [L.cta_tv, "https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk"] }[os];
   document.querySelectorAll("[data-cta]").forEach((a) => {
     a.removeAttribute("aria-disabled");
     if (c) { a.textContent = c[0]; a.href = c[1]; }

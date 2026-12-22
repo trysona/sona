@@ -23,6 +23,7 @@ Word-by-word lyrics, your own lossless files, listening together, and playback t
 | **Android** | Open [the site](https://trysona.fr/presentation) in Chrome, menu ⋮, **Install app** |
 | **iPhone / iPad** | Open [the site](https://trysona.fr/presentation) in Safari, **Share**, **Add to Home Screen** (a native `.ipa` for sideloading is in [Releases](https://github.com/trysona/sona/releases)) |
 | **Windows** | [Download the installer](https://github.com/trysona/sona/releases/tag/windows) |
+| **Android TV / Fire TV** | [Follow the guide](https://trysona.fr/tv): on the TV, type `trysona.fr/tv.apk` in the Downloader app |
 
 Open to everyone: create an account with e-mail, Google, Discord or GitHub (or a passkey), or try it without an account. Last.fm is optional. Nobody is friends with anyone by default. Setup for self-hosters: [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md).
 

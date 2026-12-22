@@ -37,6 +37,8 @@ main() {
 trysona.fr, www.trysona.fr {
     root * $SITE_DIR
     encode zstd gzip
+    # Adresse courte à taper sur la télé (application Downloader).
+    redir /tv.apk https://github.com/trysona/sona/releases/download/tv/Sona-TV.apk 302
     try_files {path} {path}.html
     header {
         X-Content-Type-Options nosniff
