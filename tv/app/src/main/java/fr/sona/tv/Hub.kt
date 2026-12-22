@@ -187,6 +187,9 @@ object Hub {
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
+    /** La position à l'instant (et non au dernier battement) : pour les paroles mot par mot. */
+    fun preciseMs(): Long = player?.takeIf { it.mediaItemCount > 0 }?.currentPosition ?: positionMs.value
+
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
@@ -338,7 +341,8 @@ object Hub {
         lyrics.value = null
         if (track == null) return
         lyricsJob = scope.launch {
-            lyrics.value = withContext(Dispatchers.IO) { runCatching { api.lyrics(track) }.getOrNull() }
+            // Rien de trouvé (ou pas de réseau) : on le dit, au lieu de laisser tourner le chargement.
+            lyrics.value = withContext(Dispatchers.IO) { runCatching { api.lyrics(track) }.getOrNull() } ?: LyricsOut()
         }
     }
 

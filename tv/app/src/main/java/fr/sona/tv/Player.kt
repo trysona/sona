@@ -1,6 +1,7 @@
 package fr.sona.tv
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,25 +40,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private enum class Pane(val label: String) { None(""), Lyrics("Paroles"), Queue("À suivre") }
 
 /** Le volet choisi est gardé d'une ouverture à l'autre. */
 private var lastPane = Pane.Lyrics
 
+/** Sans un appui pendant ce temps, les commandes s'effacent et la musique prend tout l'écran. */
+private const val IDLE_MS = 8_000L
+
+private val NAV_KEYS = setOf(
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+)
+
+/** La touche qui a réveillé les commandes : son relâchement ne doit rien activer. */
+private class Held(var key: Key? = null)
+
 /**
- * Le lecteur plein écran : pochette, titre, paroles ou file d'attente. À la télécommande : le focus arrive sur
- * lecture/pause, « haut » mène à la barre (gauche/droite = ±10 s), « Retour » referme.
+ * Le lecteur plein écran, immersif : la pochette en fond, les paroles mot par mot ou la pochette en grand. À la
+ * télécommande : le focus arrive sur lecture/pause, « haut » mène à la barre (gauche/droite = ±10 s), « Retour »
+ * referme. Au repos, les commandes s'effacent ; la première flèche (ou OK) les fait revenir sans rien changer.
  */
 @Composable
 fun PlayerScreen() {
@@ -67,11 +90,16 @@ fun PlayerScreen() {
     val coverColor by Hub.coverColor.collectAsState()
     val sleepEnd by Hub.sleepEndsAt.collectAsState()
     val liked by Hub.liked.collectAsState()
+    val playing by Hub.playing.collectAsState()
+    val lyrics by Hub.lyrics.collectAsState()
     val track = queue.getOrNull(index)
     var pane by remember { mutableStateOf(lastPane) }
     var focusQueue by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
     var sleep by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(true) }
+    var presses by remember { mutableIntStateOf(0) }
+    val held = remember { Held() }
 
     fun toggle(p: Pane) {
         pane = if (pane == p) Pane.None else p
@@ -79,27 +107,46 @@ fun PlayerScreen() {
         focusQueue = pane == Pane.Queue
     }
 
-    // Le fond prend la couleur de la pochette (Sona), l'or d'Archive, ou le coucher de soleil de Vice City.
-    val tint by animateColorAsState(coverColor?.let { Color(it) } ?: Color(0xFF1C1C24), tween(800), label = "tint")
-    val backdrop: Brush = when (look.id) {
-        ThemeId.Gta -> look.backgroundBrush ?: Brush.verticalGradient(listOf(look.background, look.background))
-        ThemeId.Archive -> Brush.verticalGradient(listOf(tint.copy(alpha = 0.40f), look.background))
-        ThemeId.Sona -> Brush.verticalGradient(listOf(tint, Color.Black))
+    // Les commandes restent quand on en a besoin : en pause, dans la file, une fenêtre ouverte, ou quand les
+    // paroles sans minutage se font défiler à la main.
+    val scrollingLyrics = pane == Pane.Lyrics && lyrics?.let { !it.synced && it.lines.isNotEmpty() } == true
+    val stay = !playing || pane == Pane.Queue || devices || sleep || scrollingLyrics
+    LaunchedEffect(presses, stay, pane) {
+        controls = true
+        if (!stay) {
+            delay(IDLE_MS)
+            controls = false
+        }
     }
+    val shown by animateFloatAsState(if (controls) 1f else 0f, tween(500), label = "controls")
+
+    val tint by animateColorAsState(coverColor?.let { Color(it) } ?: Color(0xFF1C1C24), tween(800), label = "tint")
     Box(
         Modifier
             .fillMaxSize()
-            .background(look.background)
-            .background(backdrop)
+            .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyUp) {
+                    if (e.key != held.key) return@onPreviewKeyEvent false
+                    held.key = null
+                    return@onPreviewKeyEvent true
+                }
+                if (e.key !in NAV_KEYS) return@onPreviewKeyEvent false
+                presses++
+                if (controls) return@onPreviewKeyEvent false
+                held.key = e.key
+                controls = true
+                true
+            }
             // La télécommande reste dans le lecteur tant qu'il est ouvert.
             .focusProperties { exit = { if (Nav.playerOpen.value) FocusRequester.Cancel else FocusRequester.Default } }
             .focusGroup(),
     ) {
+        Backdrop(track?.coverUrl, tint, Modifier.fillMaxSize())
         if (track == null) {
             EmptyState("Rien en lecture", "Retour pour choisir une musique.")
             return@Box
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp, bottom = 22.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 SonaText(
                     if (queueName.isNotBlank()) "EN LECTURE · ${queueName.uppercase()}" else "EN LECTURE",
@@ -109,56 +156,83 @@ fun PlayerScreen() {
                     SonaText("Ensuite : ${it.title} — ${it.artist}", 12.sp, tone = 2, maxLines = 1, modifier = Modifier.weight(1f), align = TextAlign.End)
                 }
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp)) {
                 if (pane == Pane.None) {
-                    val cover = (maxHeight - 16.dp).coerceIn(150.dp, 320.dp)
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Cover(track.coverUrl, Modifier.size(cover))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SonaText(track.title, 40.sp, FontWeight.ExtraBold, maxLines = 3, title = true)
-                            SonaText(track.artist, 22.sp, tone = 1, maxLines = 2)
-                            track.album?.let { SonaText(it, 16.sp, tone = 2, maxLines = 1) }
-                        }
+                    val art = (maxHeight - 100.dp).coerceIn(140.dp, 340.dp)
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        BigCover(track.coverUrl, art)
+                        Spacer(Modifier.height(20.dp))
+                        SonaText(track.title, 32.sp, FontWeight.ExtraBold, maxLines = 1, title = true, align = TextAlign.Center)
+                        SonaText(listOfNotNull(track.artist, track.album).joinToString(" · "), 18.sp, tone = 1, maxLines = 1, align = TextAlign.Center)
                     }
                 } else {
-                    val cover = (maxHeight - 96.dp).coerceIn(130.dp, 250.dp)
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                        Column(Modifier.width(cover).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                            Cover(track.coverUrl, Modifier.size(cover))
-                            Column {
-                                SonaText(track.title, 21.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
-                                SonaText(track.artist, 16.sp, tone = 1, maxLines = 1)
-                            }
+                    val art = (maxHeight - 110.dp).coerceIn(130.dp, 280.dp)
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
+                        Column(Modifier.width(art).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                            BigCover(track.coverUrl, art)
+                            Spacer(Modifier.height(18.dp))
+                            SonaText(track.title, 23.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
+                            SonaText(track.artist, 16.sp, tone = 1, maxLines = 1)
                         }
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (pane == Pane.Lyrics) LyricsView(Modifier.fillMaxSize(), 30.sp)
+                            if (pane == Pane.Lyrics) LyricsView(Modifier.fillMaxSize(), 36.sp)
                             else QueuePane(focusQueue)
                         }
                     }
                 }
             }
-            TvSeekBar()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(Pane.Lyrics.label, pane == Pane.Lyrics, { toggle(Pane.Lyrics) })
-                    Chip(Pane.Queue.label, pane == Pane.Queue, { toggle(Pane.Queue) })
-                }
-                TransportControls(playFocus = Modifier.autoFocus())
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                    val like = liked.contains(Hub.likeKey(track))
-                    TvIconButton(
-                        if (like) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        if (like) "Retirer des titres aimés" else "Ajouter aux titres aimés",
-                        { Hub.toggleLike(track) }, size = 52.dp, iconSize = 26.dp, tint = if (like) look.accent else look.secondary,
-                    )
-                    TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 52.dp, iconSize = 26.dp, tint = look.secondary)
-                    TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 52.dp, iconSize = 26.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
+            // Les commandes se replient sans disparaître de l'écran : le focus reste en place.
+            Column(Modifier.fillMaxWidth().collapse { shown }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TvSeekBar()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip(Pane.Lyrics.label, pane == Pane.Lyrics, { toggle(Pane.Lyrics) })
+                        Chip(Pane.Queue.label, pane == Pane.Queue, { toggle(Pane.Queue) })
+                    }
+                    TransportControls(playFocus = Modifier.autoFocus())
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                        val like = liked.contains(Hub.likeKey(track))
+                        TvIconButton(
+                            if (like) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            if (like) "Retirer des titres aimés" else "Ajouter aux titres aimés",
+                            { Hub.toggleLike(track) }, size = 52.dp, iconSize = 26.dp, tint = if (like) look.accent else look.secondary,
+                        )
+                        TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 52.dp, iconSize = 26.dp, tint = look.secondary)
+                        TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 52.dp, iconSize = 26.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
+                    }
                 }
             }
         }
+        // Commandes effacées : il reste un fil de progression tout en bas.
+        if (shown < 1f) ProgressThread(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - shown })
     }
     if (devices) DevicePicker { devices = false }
     if (sleep) SleepDialog { sleep = false }
+}
+
+@Composable
+private fun BigCover(url: String?, side: Dp) {
+    Cover(url, Modifier.size(side).shadow(28.dp, RoundedCornerShape(LocalLook.current.corner)))
+}
+
+@Composable
+private fun ProgressThread(modifier: Modifier) {
+    val look = LocalLook.current
+    val position by Hub.positionMs.collectAsState()
+    val duration by Hub.durationMs.collectAsState()
+    val done = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    Box(modifier.fillMaxWidth().height(4.dp).background(look.primary.copy(alpha = 0.16f))) {
+        Box(Modifier.fillMaxWidth(done).height(4.dp).background(look.accent.copy(alpha = 0.85f)))
+    }
+}
+
+/** Réduit la hauteur et estompe, selon `fraction` (1 : entier). */
+private fun Modifier.collapse(fraction: () -> Float) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val f = fraction()
+    layout(placeable.width, (placeable.height * f).roundToInt()) {
+        placeable.placeWithLayer(0, 0) { alpha = f }
+    }
 }
 
 @Composable
