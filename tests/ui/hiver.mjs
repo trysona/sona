@@ -50,6 +50,15 @@ assert.equal(await page.$$eval("canvas.v3-sonami", (all) => all.length), 1);
 await page.evaluate(() => { location.hash = "#/home"; });
 await page.waitForSelector("#content > canvas.v3-sonami.in-page", { timeout: 10000 });
 assert.equal(await page.$$eval("canvas.v3-sonami", (all) => all.length), 1);
+
+// Le fond des albums apparaît toujours, mais ne dérive plus.
+assert.deepEqual(await page.evaluate(() => { const d = document.createElement("div"); d.className = "v3-back"; document.querySelector(".app").append(d); const s = getComputedStyle(d).animationPlayState; d.remove(); return s; }), "running, paused");
+
+// PC à la peine : la neige s'arrête d'elle-même, l'accueil garde son décor et Sonami.
+await page.evaluate(() => { const vrai = requestAnimationFrame; window.requestAnimationFrame = (f) => setTimeout(() => vrai(f), 40); });
+await page.waitForFunction(() => hiver.niveau === 2 && document.querySelector("canvas.hv-neige").hidden, null, { timeout: 40000 });
+assert.ok(await page.$(".v3-hero .hv-decor"));
+assert.equal(await page.$eval("canvas.v3-sonami", (c) => c.hidden), false);
 assert.deepEqual(errors, []);
 
 await browser.close();
