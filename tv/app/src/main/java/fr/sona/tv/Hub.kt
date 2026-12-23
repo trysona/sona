@@ -79,6 +79,7 @@ object Hub {
 
     private var player: ExoPlayer? = null
     private var lyricsJob: Job? = null
+    private var featsJob: Job? = null
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
     private var coverJob: Job? = null
@@ -140,6 +141,7 @@ object Hub {
                 if (p.mediaItemCount > 0) index.value = p.currentMediaItemIndex
                 loadLyrics()
                 loadCoverColor()
+                loadFeats()
                 kick.trySend(Unit)
             }
 
@@ -219,7 +221,7 @@ object Hub {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val meta = MediaMetadata.Builder()
             .setTitle(t.title)
-            .setArtist(t.artist)
+            .setArtist(t.artistLine)
             .setAlbumTitle(t.album)
             .setArtworkUri(t.coverUrl?.let { Uri.parse(it) })
             .build()
@@ -343,6 +345,27 @@ object Hub {
         lyricsJob = scope.launch {
             // Rien de trouvé (ou pas de réseau) : on le dit, au lieu de laisser tourner le chargement.
             lyrics.value = withContext(Dispatchers.IO) { runCatching { api.lyrics(track) }.getOrNull() } ?: LyricsOut()
+        }
+    }
+
+    // ── Artistes invités ─────────────────────────────────────────────────────
+
+    /** Va chercher les invités du titre en cours, puis met à jour la file et la notification (écran verrouillé). */
+    private fun loadFeats() {
+        featsJob?.cancel()
+        val track = current ?: return
+        if (track.artists.isNotEmpty() || track.source !in setOf("deezer", "spotify")) return
+        featsJob = scope.launch {
+            val artists = withContext(Dispatchers.IO) { runCatching { api.credits(track).artists }.getOrNull() }
+            if (artists.isNullOrEmpty()) return@launch
+            val at = index.value
+            val p = player ?: return@launch
+            // La file a pu changer entre-temps.
+            if (queue.value.getOrNull(at) != track || at >= p.mediaItemCount) return@launch
+            val full = track.copy(artists = artists)
+            queue.value = queue.value.toMutableList().also { it[at] = full }
+            // Même adresse, seule la fiche change : la lecture continue sans coupure.
+            if (full.artistLine != track.artistLine) p.replaceMediaItem(at, mediaItem(full))
         }
     }
 

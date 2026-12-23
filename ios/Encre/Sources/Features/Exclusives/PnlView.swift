@@ -64,9 +64,7 @@ struct PnlView: View {
     private var albums: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
             ForEach(Pnl.releases) { release in
-                NavigationLink {
-                    AlbumDetailView(source: "deezer", id: release.id, path: $path)
-                } label: {
+                Button { path.append(Route.album(source: "deezer", id: release.id)) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Artwork(url: Pnl.cover(release.hash, size: 500), cornerRadius: 22)
                             .aspectRatio(1, contentMode: .fit)

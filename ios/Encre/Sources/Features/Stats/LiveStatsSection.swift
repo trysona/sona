@@ -6,6 +6,7 @@ import SwiftUI
 /// l'état de Last.fm, et les dernières écoutes enregistrées.
 struct LiveStatsSection: View {
     @EnvironmentObject private var player: PlayerManager
+    @ObservedObject private var artistsCache = TrackArtistsCache.shared
     @ObservedObject private var scrobbler = Scrobbler.shared
     @State private var live: LiveStats?
     @State private var pulse = false
@@ -93,8 +94,8 @@ struct LiveStatsSection: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(track.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                    ScrobbleGauge(progress: player.scrobbleProgress, counted: player.didScrobble)
+                    Text(artistsCache.line(for: track)).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    LiveScrobbleGauge(clock: player.clock, counted: player.didScrobble)
                 }
             }
             .animation(Motion.smooth, value: player.didScrobble)
@@ -199,4 +200,12 @@ struct ScrobbleGauge: View {
             .contentTransition(.numericText())
         }
     }
+}
+
+/// La jauge d'écoute suit l'horloge du lecteur, sans redessiner la page Stats autour d'elle.
+private struct LiveScrobbleGauge: View {
+    @ObservedObject var clock: PlaybackClock
+    let counted: Bool
+
+    var body: some View { ScrobbleGauge(progress: clock.scrobbleProgress, counted: counted) }
 }

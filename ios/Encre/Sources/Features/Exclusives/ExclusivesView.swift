@@ -79,14 +79,56 @@ struct ExclusiveArtistGroup: Identifiable, Hashable {
     }
 }
 
+extension ExclusiveArtistGroup {
+    /// Sa page. Un artiste d'une plateforme (archives comprises) a sa vraie page, celle qu'on ouvre aussi depuis un
+    /// titre ; les autres n'existent que dans les exclus et ont la leur.
+    var route: Route {
+        if !isPnl, let source, let artistId { return .artist(source: source, id: artistId) }
+        return .exclusiveArtist(key: id)
+    }
+
+    /// Ses singles et albums, dans l'ordre des titres.
+    var releases: [(title: String, tracks: [Track])] {
+        var order: [String] = []
+        var buckets: [String: [Track]] = [:]
+        for track in tracks {
+            guard let album = track.album, !album.isEmpty else { continue }
+            if buckets[album] == nil { order.append(album) }
+            buckets[album, default: []].append(track)
+        }
+        return order.map { ($0, buckets[$0] ?? []) }
+    }
+}
+
+/// Les exclus déjà lus, rangés une fois pour toutes : la page Exclus, celle d'un artiste et celle d'une sortie
+/// s'ouvrent sans tout redemander ni tout retrier.
+@MainActor
+final class ExclusivesStore: ObservableObject {
+    static let shared = ExclusivesStore()
+
+    @Published private(set) var groups: [ExclusiveArtistGroup] = []
+    private(set) var tracks: [Track] = []
+
+    func load() async throws {
+        let fresh = try await APIClient.shared.exclusives()
+        guard fresh != tracks else { return }
+        tracks = fresh
+        groups = ExclusiveArtistGroup.groups(from: fresh)
+    }
+
+    /// Le groupe de cette clé, ou celui qui porte cet artiste (« exclusive:zecki » rangé ailleurs, PNL par exemple).
+    func group(_ key: String) -> ExclusiveArtistGroup? {
+        groups.first { $0.id == key } ?? groups.first { group in
+            group.tracks.contains { track in track.artistSourceId.map { "\(track.artistRouteSource):\($0)" } == key }
+        }
+    }
+}
+
 // MARK: - Page Exclus
 
 struct ExclusivesView: View {
     @Binding var path: NavigationPath
-    // Pas d'@EnvironmentObject : cette page s'ouvre aussi depuis les Réglages (une feuille),
-    // où l'environnement du lecteur manque et fait planter l'app.
-    @ObservedObject private var player = PlayerManager.shared
-    @State private var tracks: [Track] = []
+    @ObservedObject private var store = ExclusivesStore.shared
     @State private var status: ExclusiveStatusDTO?
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -94,11 +136,13 @@ struct ExclusivesView: View {
     @State private var query = ""
     @State private var sortByCount = false
 
+    private var tracks: [Track] { store.tracks }
+
     private var artists: [ExclusiveArtistGroup] {
         let needle = query.trimmingCharacters(in: .whitespaces).folded
-        let shown = ExclusiveArtistGroup.groups(from: tracks).filter {
+        let shown = store.groups.filter {
             needle.isEmpty || $0.name.folded.contains(needle) || $0.label.folded.contains(needle)
-                || ($0.isPnl && $0.tracks.contains { $0.artist.folded.contains(needle) })
+                || (($0.isPnl || $0.isArchive) && $0.tracks.contains { $0.artist.folded.contains(needle) })
         }
         return shown.sorted {
             if sortByCount, $0.tracks.count != $1.tracks.count { return $0.tracks.count > $1.tracks.count }
@@ -107,6 +151,7 @@ struct ExclusivesView: View {
     }
 
     var body: some View {
+        let artists = self.artists
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 Text("Des titres inédits, introuvables ailleurs : choisis un artiste pour voir ses exclus.")
@@ -116,7 +161,7 @@ struct ExclusivesView: View {
 
                 HStack(spacing: 12) {
                     PillButton(title: "Tout lire", systemImage: "play.fill") {
-                        if let first = tracks.first { player.play(first, context: tracks, name: "Exclus") }
+                        if let first = tracks.first { PlayerManager.shared.play(first, context: tracks, name: "Exclus") }
                     }
                     .disabled(tracks.isEmpty)
                     if status?.canAdd == true {
@@ -158,16 +203,8 @@ struct ExclusivesView: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                             ForEach(artists) { group in
-                                NavigationLink {
-                                    if group.isPnl {
-                                        PnlView(group: group, path: $path)
-                                    } else {
-                                        ExclusiveArtistView(group: group, path: $path)
-                                    }
-                                } label: {
-                                    card(group)
-                                }
-                                .buttonStyle(.pressable)
+                                Button { path.append(group.route) } label: { card(group) }
+                                    .buttonStyle(.pressable)
                             }
                         }
                         .padding(.horizontal, 20)
@@ -204,6 +241,7 @@ struct ExclusivesView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .zoomSource(group.route)
             VStack(alignment: .leading, spacing: 1) {
                 Text(group.label).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
                 if group.isArchive {
@@ -219,9 +257,8 @@ struct ExclusivesView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            async let list = APIClient.shared.exclusives()
             async let state = APIClient.shared.exclusivesStatus()
-            tracks = try await list
+            try await store.load()
             status = try? await state
             errorMessage = nil
         } catch {
@@ -231,6 +268,40 @@ struct ExclusivesView: View {
 }
 
 // MARK: - Exclus d'un artiste
+
+/// La page d'un artiste qui n'existe que dans les exclus, ouverte par sa clé : depuis la page Exclus, un titre, le lecteur…
+struct ExclusiveArtistPage: View {
+    let key: String
+    @Binding var path: NavigationPath
+    @ObservedObject private var store = ExclusivesStore.shared
+    @State private var errorMessage: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Group {
+            if let group = store.group(key) {
+                if group.isPnl {
+                    PnlView(group: group, path: $path)
+                } else {
+                    ExclusiveArtistView(group: group, path: $path)
+                }
+            } else if loaded {
+                EmptyState(
+                    systemImage: "sparkles", title: "Page indisponible",
+                    message: errorMessage ?? "Cet artiste n'a pas d'exclu (ou plus)."
+                )
+                .frame(maxHeight: .infinity)
+                .pageBackground()
+            } else {
+                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity).pageBackground()
+            }
+        }
+        .task {
+            do { try await store.load() } catch { errorMessage = error.localizedDescription }
+            loaded = true
+        }
+    }
+}
 
 /// Les exclus d'un artiste, triés (identité, album, numéro) et filtrables.
 struct ExclusiveArtistView: View {
@@ -264,14 +335,6 @@ struct ExclusiveArtistView: View {
         "deezer:2957": "https://trysona.fr/img/zed.jpg", "deezer:135429392": "https://trysona.fr/img/blk140.jpg",
     ]
 
-    private var releases: [ReleaseSection] {
-        var order: [String] = []
-        for track in group.tracks {
-            if let album = track.album, !album.isEmpty, !order.contains(album) { order.append(album) }
-        }
-        return order.map { album in ReleaseSection(id: album, title: album, tracks: group.tracks.filter { $0.album == album }) }
-    }
-
     private var sections: [ReleaseSection] {
         // Hors archives, comme une page d'artiste : une seule liste, les sorties sont plus bas.
         if !group.isArchive {
@@ -293,6 +356,8 @@ struct ExclusiveArtistView: View {
     }
 
     var body: some View {
+        let sections = self.sections
+        let releases = group.isArchive || !query.isEmpty ? [] : group.releases
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -327,11 +392,6 @@ struct ExclusiveArtistView: View {
                             player.playShuffled(group.tracks, name: group.label)
                         }
                     }
-                    if let source = group.source, source != "exclusive", let artistId = group.artistId {
-                        PillButton(title: "Voir la page", systemImage: "person.crop.circle", kind: .secondary) {
-                            path.append(Route.artist(source: source, id: artistId))
-                        }
-                    }
                 }
                 .padding(.horizontal, 20)
 
@@ -362,9 +422,7 @@ struct ExclusiveArtistView: View {
                     .padding(.horizontal, 20)
                 }
 
-                if !group.isArchive && query.isEmpty && !releases.isEmpty {
-                    discography
-                }
+                if !releases.isEmpty { discography(releases) }
             }
             .padding(.top, 8)
             .padding(.bottom, 24)
@@ -376,15 +434,13 @@ struct ExclusiveArtistView: View {
         .searchable(text: $query, prompt: "Chercher un titre, un album…")
     }
 
-    private var discography: some View {
+    private func discography(_ releases: [(title: String, tracks: [Track])]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Discographie").font(Typo.headline).foregroundStyle(Tone.primary).padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(releases) { release in
-                        NavigationLink {
-                            ArtistExclusiveReleaseView(artist: group.label, title: release.title, tracks: release.tracks)
-                        } label: {
+                    ForEach(releases, id: \.title) { release in
+                        Button { path.append(Route.exclusiveRelease(key: group.id, album: release.title)) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Artwork(url: release.tracks.first?.coverURL, cornerRadius: 10)
                                     .frame(width: 150, height: 150)
@@ -404,12 +460,16 @@ struct ExclusiveArtistView: View {
 
 /// Un single ou un album d'un artiste qui n'a que des exclus.
 struct ArtistExclusiveReleaseView: View {
-    let artist: String
-    let title: String
-    let tracks: [Track]
+    let key: String
+    let album: String
+    @ObservedObject private var store = ExclusivesStore.shared
     @ObservedObject private var player = PlayerManager.shared
 
     var body: some View {
+        let group = store.group(key)
+        let artist = group?.label ?? ""
+        let title = album
+        let tracks = group?.tracks.filter { $0.album == album } ?? []
         ScrollView {
             LazyVStack(spacing: 14) {
                 Artwork(url: tracks.first?.coverURL, cornerRadius: 14)
@@ -438,6 +498,7 @@ struct ArtistExclusiveReleaseView: View {
         .scrollIndicators(.hidden)
         .pageBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .task { try? await store.load() }
     }
 }
 

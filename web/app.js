@@ -1395,12 +1395,14 @@ async function viewExclusives(artistKey, album) {
   // La carte PNL est toujours là, même avant le premier titre.
   if (!artists.some((g) => g.pnl)) artists.push({ key: "pnl", pnl: true, name: "PNL", label: "PNL", tracks: [] });
   const sel = artistKey ? artists.find((g) => g.key === artistKey) : null;
+  // Une archive (FEMTO) a une seule page : la vraie, avec ses identités et ses sorties.
+  if (sel?.archive && sel.id && !album) return viewPersonaArtist(sel.source, sel.id, { source: sel.source, source_id: sel.id, name: ARCHIVE_NAME });
   if (sel) return sel.pnl ? viewPnl(sel) : album ? viewExclusivesRelease(sel, album) : viewExclusivesArtist(sel);
   setTimeout(() => $("[data-excl-add]")?.addEventListener("click", () => exclusiveSheet()));
   const playAll = tracks.length ? register(tracks, "Exclus") : "";
   const ui = { q: "", sort: "az" };
   // Artiste d'une plateforme (Saïf, Pato, Chems…) : sa vraie page, où ses exclus sont en haut ; les autres ont leur fiche d'exclus.
-  const hrefOf = (g) => (g.source === "deezer" && !g.archive ? `#/artist/deezer/${g.id}` : `#/exclusives/${encodeURIComponent(g.key)}`);
+  const hrefOf = (g) => (!g.pnl && g.id && (g.source === "deezer" || g.archive) ? `#/artist/${esc(g.source)}/${esc(g.id)}` : `#/exclusives/${encodeURIComponent(g.key)}`);
   const cardHtml = (g) => `<a class="xa ${g.archive ? "xa-archive" : g.pnl ? "xa-pnl" : ""}" href="${hrefOf(g)}">
       <div class="xa-pic"><img src="${esc(g.pnl ? pnlCover(PNL_ART, 500) : g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
       <div class="xa-name">${esc(g.label)}${g.archive ? `<small>(archives)</small>` : ""}</div>
@@ -2180,8 +2182,10 @@ const two = (n) => String(n).padStart(2, "0");
 /** Page d'un artiste à identités, dans l'esprit d'une archive : sobre, en mono, des filets fins et un seul accent.
  * On choisit l'identité à écouter (FEMTOGO, baby hayabusa, reggie petrucci…), puis ses sorties. Seule la fiche
  * de cet artiste est faite ainsi. */
-async function viewPersonaArtist(source, id, artist, personas) {
+async function viewPersonaArtist(source, id, artist) {
   const disco = await api(`/artists/${encodeURIComponent(source)}/${encodeURIComponent(id)}/discography`);
+  const personas = disco.personas;
+  if (!personas.length) throw new Error("Cette archive est vide pour l'instant.");
   const shared = sharedIndex(disco);
   const key = personaKey(source, id);
   let current = personas.includes(store.get(key)) ? store.get(key) : personas[0];
@@ -2217,7 +2221,14 @@ async function viewPersonaArtist(source, id, artist, personas) {
           ${others.map((o) => `<button class="pa-jump" data-persona="${esc(o.persona)}">${esc(o.persona)}<span> · ${esc(splitFeat(o.release.album).title)}</span></button>`).join("")}</div>`;
       }).join("")}</div></section>`;
   };
+  /** Recherche dans toute l'archive, toutes identités confondues. */
+  const found = (q) => {
+    const list = disco.releases.flatMap((r) => r.tracks).filter((t) => fold(`${t.title} ${t.album || ""} ${t.artist}`).includes(fold(q)));
+    return list.length ? trackTable(list, artist.name, { numbers: false }) : `<p class="pa-empty">Rien dans l'archive pour « ${esc(q)} ».</p>`;
+  };
+  let query = "";
   const body = () => {
+    if (query) return found(query);
     const rs = releasesOf(current);
     if (!rs.length) return `<p class="pa-empty">Aucune sortie de ${esc(current)} pour l'instant.</p>`;
     return section("Albums", rs.filter((r) => r.kind === "album" || !KIND_LABEL[r.kind]))
@@ -2241,7 +2252,8 @@ async function viewPersonaArtist(source, id, artist, personas) {
       $$("[data-play], [data-shuffle]", $("#pa-actions")).forEach((b) => { if (b.dataset.play !== undefined) b.dataset.play = list; if (b.dataset.shuffle !== undefined) b.dataset.shuffle = list; });
       bindPage(bodyEl);
     };
-    const choose = (name) => { if (name && name !== current && personas.includes(name)) { current = name; draw(true); $(`[data-persona="${CSS.escape(name)}"]`, $("#pa-tabs"))?.focus(); } };
+    $("#pa-q").addEventListener("input", (e) => { query = e.target.value.trim(); draw(false); });
+    const choose = (name) => { if (name && (name !== current || query) && personas.includes(name)) { current = name; query = $("#pa-q").value = ""; draw(true); $(`[data-persona="${CSS.escape(name)}"]`, $("#pa-tabs"))?.focus(); } };
     $("#pa-tabs").onclick = (e) => choose(e.target.closest("[data-persona]")?.dataset.persona);
     $("#pa-tabs").onkeydown = (e) => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -2254,7 +2266,7 @@ async function viewPersonaArtist(source, id, artist, personas) {
 
   const first = tracksOf(current);
   return page(`<div class="pa" id="pa">
-    <div class="pa-crumb"><span>Archive</span><i>/</i><b>${esc(artist.name)}</b></div>
+    <div class="pa-crumb"><a href="#/exclusives">Exclus</a><i>/</i><b>${esc(artist.name)}</b></div>
     <header class="pa-box pa-rel-head"><img class="pa-logo" src="${SPK_LOGO}" alt=""><div class="pa-rel-text">
       <div class="pa-label">${esc(label())}</div>
       <h1 class="pa-name">${esc(artist.name)}</h1>
@@ -2266,6 +2278,7 @@ async function viewPersonaArtist(source, id, artist, personas) {
       </div>
     </div></header>
     <nav class="pa-tabs" id="pa-tabs" role="tablist" aria-label="Identité à écouter">${tabs()}</nav>
+    <div class="xd-bar"><input class="field" id="pa-q" type="search" placeholder="Chercher un titre, un album…" autocomplete="off"></div>
     <div id="persona-body">${body()}</div></div>`);
 }
 
@@ -2308,6 +2321,7 @@ async function viewExclusiveProfile(id) {
   const { tracks } = await api("/exclusives");
   const g = exclusiveGroups(tracks).find((x) => x.tracks.some((t) => t.artist_source === "exclusive" && t.artist_source_id === id));
   if (!g) throw new Error("Cet artiste n'a pas d'exclu (ou plus).");
+  if (g.archive) return viewPersonaArtist("exclusive", id, { source: "exclusive", source_id: id, name: ARCHIVE_NAME });
   return g.pnl ? viewPnl(g) : viewExclusivesArtist(g);
 }
 
@@ -2318,7 +2332,7 @@ async function viewArtist(source, id) {
   // Artiste à identités (ex. FEMTOGO) : une archive. Sa page est sa discographie, bâtie sur ses fichiers,
   // sans rien demander à Deezer (ni photo, ni titres, ni albums, ni artistes proches).
   const pers = await api(`${base}/personas`).catch(() => ({ personas: [] }));
-  if (pers.personas?.length) return viewPersonaArtist(source, id, { source, source_id: id, name: ARCHIVE_NAME }, pers.personas);
+  if (pers.personas?.length) return viewPersonaArtist(source, id, { source, source_id: id, name: ARCHIVE_NAME });
   const [artist, top, albums, related] = await Promise.all([
     api(base), api(`${base}/top-tracks`).catch(() => []),
     api(`${base}/albums`).catch(() => ({ albums: [], singles: [] })), api(`${base}/related`).catch(() => []),
@@ -3131,12 +3145,7 @@ function playAt(index, { position = 0 } = {}) {
   }
   remotePlay();
   reportNowPlaying(t, position);
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.title, artist: artistsText(t), album: t.album || "",
-      artwork: t.cover_url ? [{ src: big(t.cover_url, 512), sizes: "512x512", type: "image/jpeg" }] : [],
-    });
-  }
+  setMediaMeta(t);
   document.title = `${t.title} · ${artistsText(t)}`;
   renderTopbar();
   renderNowPlaying();
@@ -4757,6 +4766,16 @@ async function loadCredits(t, full = false) {
   return creditsCache.get(key);
 }
 
+/** Écran verrouillé et centre de contrôle : titre, artiste avec ses invités, pochette. Une fiche neuve à chaque fois :
+    changer seulement `artist` dans l'ancienne ne met pas à jour l'écran verrouillé de l'iPhone. */
+function setMediaMeta(t) {
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: t.title, artist: artistsText(t), album: t.album || "",
+    artwork: t.cover_url ? [{ src: big(t.cover_url, 512), sizes: "512x512", type: "image/jpeg" }] : [],
+  });
+}
+
 /** Les résultats de recherche ne donnent que l'artiste principal : à chaque lecture, on va chercher les invités. */
 async function loadFeats(t) {
   if (t.artists?.length || !["deezer", "spotify"].includes(t.source)) return;
@@ -4766,7 +4785,7 @@ async function loadFeats(t) {
   if (!sameTrack(t, state.queue[state.index]) || !featuredOf(t).length) return;
   renderTopbar();
   if (state.npOpen) renderNowPlaying();
-  if ("mediaSession" in navigator && navigator.mediaSession.metadata) navigator.mediaSession.metadata.artist = artistsText(t);
+  setMediaMeta(t);
   document.title = `${t.title} · ${artistsText(t)}`;
 }
 
@@ -5863,13 +5882,11 @@ function restoreResume() {
   audio.preload = "metadata";
   audio.src = streamUrl(t);
   if (saved.position > 1) audio.addEventListener("loadedmetadata", () => { audio.currentTime = saved.position; }, { once: true });
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || "",
-      artwork: t.cover_url ? [{ src: big(t.cover_url, 512), sizes: "512x512", type: "image/jpeg" }] : [] });
-  }
+  setMediaMeta(t);
   renderTopbar();
   if (state.drawer) renderDrawer(); // ouvert avant la reprise, il disait « Rien en lecture »
   loadLyrics(t);
+  loadFeats(t);
 }
 
 // ── Casque débranché : pause (Sona pour Windows) ─────────────────────────

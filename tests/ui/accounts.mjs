@@ -652,6 +652,33 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
   await t.close();
 }
 
+// ── Exclus : une archive (FEMTO) ouvre sa vraie page, et l'écran verrouillé dit les invités ──
+
+{
+  const track = (id, title, persona, album) => ({ source: "exclusive", source_id: id, title, artist: persona, persona, album, year: "2023", duration_seconds: 120, cover_url: "/img/spk.png",
+    artist_source: "deezer", artist_source_id: "169773547", tag: "Exclu", exclusive: true, versions: 1, artists: [{ name: persona, role: "main" }, { name: "Reggie", role: "featured" }] });
+  const one = track("a", "Siegfried", "FEMTOGO", "One Man Army"), two = track("b", "Geiser", "baby hayabusa", "Faded");
+  const release = (t) => ({ persona: t.persona, album: t.album, kind: "single", order: 1, year: "2023", track_count: 1, duration_seconds: 120, cover_url: t.cover_url, tracks: [t] });
+  const personas = ["FEMTOGO", "baby hayabusa"], base = "/artists/deezer/169773547";
+  const t = await open({ mock: signedIn(), search: "", hash: "#/exclusives", music: { "/exclusives": { tracks: [one, two] }, "/exclusives/status": { enabled: true, can_add: false },
+    [`${base}/personas`]: { personas }, [`${base}/discography`]: { personas, releases: [release(one), release(two)] } } });
+  await t.page.click(".xa-archive");
+  await t.page.waitForSelector("#pa-tabs");
+  ok("archive : la carte ouvre la vraie page de l'artiste", (await t.page.evaluate(() => location.hash)) === "#/artist/deezer/169773547" && (await t.page.locator(".pa-tab").count()) === 2);
+  ok("archive : les sorties de l'identité choisie", /One Man Army/.test(await text(t.page, "#persona-body")));
+  await t.page.fill("#pa-q", "geiser");
+  await wait(t.page, 150); // les lignes ne sont dessinées qu'à l'image suivante
+  ok("archive : la recherche couvre toutes les identités", /Geiser/.test(await text(t.page, "#persona-body")) && !/One Man Army/.test(await text(t.page, "#persona-body")));
+  await t.page.click('.pa-tab[data-persona="baby hayabusa"]');
+  ok("archive : choisir une identité vide la recherche", (await t.page.inputValue("#pa-q")) === "" && /Faded/.test(await text(t.page, "#persona-body")));
+  await t.page.evaluate(() => { location.hash = `#/exclusives/${encodeURIComponent("deezer:169773547")}`; });
+  await wait(t.page, 400);
+  ok("archive : l'ancienne adresse mène à la même page", (await t.page.locator("#pa-tabs").count()) === 1);
+  const shown = await t.page.evaluate((x) => { setMediaMeta(x); return navigator.mediaSession.metadata.artist; }, one);
+  ok("écran verrouillé : les invités suivent l'artiste", shown === "FEMTOGO (feat. Reggie)", shown);
+  await t.close();
+}
+
 // App Windows (faux pont) : la fenêtre « Sona X est là » et l'écran du lecteur de CD.
 {
   const t = await open({ mock: signedIn(), search: "", music: { "/me/public-link": { __status: 401, __json: { detail: "non" } } } });

@@ -4,6 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.text.Normalizer
 
 val SonaJson = Json {
     ignoreUnknownKeys = true
@@ -29,7 +32,26 @@ data class Track(
     val artists: List<JsonObject> = emptyList(),
     val released: Boolean = true,
     @SerialName("release_date") val releaseDate: String? = null,
-)
+) {
+    /** « Favé (feat. RnBoi) » : l'artiste et ses invités, sauf ceux déjà lisibles dans son nom ou dans le titre. */
+    val artistLine: String
+        get() {
+            val seen = plainWords("$artist $title")
+            val guests = artists.mapNotNull { runCatching { it["name"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+                .filter { it.isNotBlank() && plainWords(it) !in seen }
+            return if (guests.isEmpty()) artist else "$artist (feat. ${guests.joinToString(", ")})"
+        }
+}
+
+/** Texte sans accents ni ponctuation, mots séparés par des espaces : comparer des noms d'artistes. */
+private fun plainWords(text: String): String {
+    val plain = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "").lowercase()
+    return " " + plain.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() + " "
+}
+
+/** Crédits d'un titre : seuls les artistes servent ici. */
+@Serializable
+data class TrackCredits(val artists: List<JsonObject> = emptyList())
 
 @Serializable
 data class SearchResponse(val tracks: List<Track> = emptyList())

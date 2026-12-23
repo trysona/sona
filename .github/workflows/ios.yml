@@ -102,12 +102,13 @@ jobs:
         # AltStore, qui re-signent eux-mêmes avec un identifiant Apple lors de
         # l'installation — inutile (et impossible sans compte payant) de
         # signer quoi que ce soit côté CI.
+        # `Release` : en `Debug`, Swift n'optimise rien et toute l'interface rame sur l'iPhone.
         run: |
           set -o pipefail
           xcodebuild build \
             -project Encre.xcodeproj \
             -scheme Encre \
-            -configuration Debug \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -125,7 +126,7 @@ jobs:
         # ouvre ce zip directement.
         run: |
           set -e
-          cd build/Build/Products/Debug-iphoneos
+          cd build/Build/Products/Release-iphoneos
           mkdir Payload
           cp -r Encre.app Payload/
           zip -qr Sona.ipa Payload

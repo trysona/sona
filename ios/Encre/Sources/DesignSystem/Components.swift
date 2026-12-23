@@ -25,11 +25,13 @@ struct TrackRow: View {
     @ObservedObject private var remote = RemoteFlag.shared
     private var current: Bool { remote.isRemote ? remote.trackId == track.id : isCurrent }
     private var animating: Bool { remote.isRemote ? !remote.paused : isPlaying }
-    @State private var showsCredits = false
-    @State private var sharing = false
-    @State private var showsQuality = false
-    @State private var showsDiagnostic = false
-    @State private var editor: ExclusiveEditorRequest?
+    /// Les feuilles du menu : une seule à la fois, donc un seul modificateur par ligne (il y en avait cinq, sur
+    /// chaque ligne de chaque liste).
+    private enum Panel: String, Identifiable {
+        case credits, share, quality, diagnostic, editor
+        var id: String { rawValue }
+    }
+    @State private var panel: Panel?
     @State private var confirmsDelete = false
 
     var body: some View {
@@ -89,11 +91,15 @@ struct TrackRow: View {
         .buttonStyle(.pressable(scale: 0.98))
         // Pas encore sorti : estompé et sans effet (ni lecture, ni menu).
         .opacity(track.isReleased ? 1 : 0.4)
-        .sheet(isPresented: $showsCredits) { CreditsView(track: track) }
-        .sheet(isPresented: $sharing) { SonaShareSheet(target: .track(track)) }
-        .sheet(isPresented: $showsQuality) { ExclusiveQualitySheet(track: track) }
-        .sheet(isPresented: $showsDiagnostic) { DiagnoseSheet(track: track) }
-        .sheet(item: $editor) { request in ExclusiveEditorView(existing: request.existing) {} }
+        .sheet(item: $panel) { panel in
+            switch panel {
+            case .credits: CreditsView(track: track)
+            case .share: SonaShareSheet(target: .track(track))
+            case .quality: ExclusiveQualitySheet(track: track)
+            case .diagnostic: DiagnoseSheet(track: track)
+            case .editor: ExclusiveEditorView(existing: track) {}
+            }
+        }
         .confirmationDialog("Supprimer « \(track.title) » ? Le fichier sera aussi effacé de Discord.", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) {
                 Task { try? await APIClient.shared.deleteExclusive(id: track.sourceId) }
@@ -134,11 +140,11 @@ struct TrackRow: View {
                 }
             }
             if track.isExclusive {
-                Button { showsQuality = true } label: {
+                Button { panel = .quality } label: {
                     Label("Qualité" + (track.quality.map { " · \($0)" } ?? ""), systemImage: "waveform")
                 }
                 if AuthManager.shared.account?.isAdmin == true {
-                    Button { editor = ExclusiveEditorRequest(existing: track) } label: {
+                    Button { panel = .editor } label: {
                         Label("Modifier l'exclu", systemImage: "pencil")
                     }
                     Button(role: .destructive) { confirmsDelete = true } label: {
@@ -147,10 +153,10 @@ struct TrackRow: View {
                 }
             }
             if !track.isExclusive, AuthManager.shared.account?.managesPlayback == true {
-                Button { showsDiagnostic = true } label: { Label("Diagnostic de lecture", systemImage: "waveform.path.ecg") }
+                Button { panel = .diagnostic } label: { Label("Diagnostic de lecture", systemImage: "waveform.path.ecg") }
             }
-            Button { showsCredits = true } label: { Label("Crédits du titre", systemImage: "list.bullet.rectangle") }
-            Button { sharing = true } label: { Label("Partager…", systemImage: "link") }
+            Button { panel = .credits } label: { Label("Crédits du titre", systemImage: "list.bullet.rectangle") }
+            Button { panel = .share } label: { Label("Partager…", systemImage: "link") }
             if let onOpenArtist {
                 Button(action: onOpenArtist) { Label("Voir l'artiste", systemImage: "person.crop.circle") }
             }

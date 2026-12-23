@@ -298,6 +298,20 @@ mod album_tests {
     use super::*;
 
     #[test]
+    fn personas_found_on_tracks_complete_the_list() {
+        let row = |id: &str, persona: Option<&str>, order: i64| Exclusive {
+            id: id.into(), title: id.into(), artist: "FEMTOGO".into(), artist_source: None, artist_source_id: None, year: None,
+            kind: "exclu".into(), duration_seconds: None, mime: String::new(), filename: String::new(), size: 0, chunks: String::new(),
+            codec: None, lossless: 0, bitrate: None, sample_rate: None, bit_depth: None, cover_chunks: None, cover_mime: None,
+            persona: persona.map(Into::into), album: None, album_kind: None, track_number: None, release_order: Some(order),
+        };
+        let rows = [row("a", Some("baby hayabusa"), 5), row("b", Some("FEMTOGO"), 3), row("c", None, 1), row("d", Some("femtogo"), 9)];
+        assert_eq!(known_personas(vec![], &rows), ["FEMTOGO", "baby hayabusa"]);
+        assert_eq!(known_personas(vec!["Baby Hayabusa".into()], &rows), ["Baby Hayabusa", "FEMTOGO"]);
+        assert!(known_personas(vec![], &rows[2..3]).is_empty());
+    }
+
+    #[test]
     fn an_exclusive_takes_its_number_in_the_album() {
         let mut album = json!({"tracks": [{"title": "Un", "duration_seconds": 10}, {"title": "Trois", "duration_seconds": 30}]});
         place(&mut album, vec![(2, false, json!({"title": "Deux", "duration_seconds": 20}))]);
@@ -344,7 +358,9 @@ async fn artist_exclusives(
 }
 
 async fn personas(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>) -> Result<Json<Value>, ApiError> {
-    Ok(Json(json!({ "personas": repo::persona_list(&s.db, &source, &source_id).await.map_err(internal)? })))
+    let listed = repo::persona_list(&s.db, &source, &source_id).await.map_err(internal)?;
+    let rows = repo::exclusive_list(&s.db, Some((&source, &source_id, ""))).await.map_err(internal)?;
+    Ok(Json(json!({ "personas": known_personas(listed, &rows) })))
 }
 
 #[derive(Deserialize)]
@@ -381,6 +397,22 @@ fn fold(text: &str) -> String {
     text.to_lowercase().nfkd().filter(|c| c.is_alphanumeric() && !is_combining_mark(*c)).collect()
 }
 
+/// Les identités de la page : celles rangées par l'admin, puis celles que seuls des titres portent (dans l'ordre des
+/// sorties). Sans ça, un artiste dont la liste est vide ou incomplète n'avait pas sa page, ou des titres y manquaient.
+fn known_personas(mut listed: Vec<String>, rows: &[Exclusive]) -> Vec<String> {
+    let mut seen: HashSet<String> = listed.iter().map(|n| fold(n)).collect();
+    let mut extra: Vec<(i64, &String)> = rows.iter().filter_map(|r| Some((r.release_order.unwrap_or(0), r.persona.as_ref().filter(|p| !p.trim().is_empty())?))).collect();
+    extra.sort();
+    for (_, name) in extra {
+        if seen.insert(fold(name)) {
+            listed.push(name.clone());
+        }
+    }
+    listed
+}
+
+/// Range les titres par identité et par sortie. Un titre sans identité va à celle qui porte le nom de son artiste, à
+/// défaut à la première ; un titre sans album est un single à son nom, après les autres sorties.
 fn build_releases(personas: &[String], tracks: Vec<ExclusiveTrack>, rows: &[Exclusive]) -> Vec<Value> {
     let order: HashMap<String, usize> = personas.iter().enumerate().map(|(i, n)| (fold(n), i)).collect();
     let by_id: HashMap<&str, &Exclusive> = rows.iter().map(|r| (r.id.as_str(), r)).collect();
@@ -388,8 +420,16 @@ fn build_releases(personas: &[String], tracks: Vec<ExclusiveTrack>, rows: &[Excl
     let mut groups: HashMap<(String, String), Vec<ExclusiveTrack>> = HashMap::new();
     for t in tracks {
         let Some(row) = by_id.get(t.source_id.as_str()) else { continue };
-        let (Some(persona), Some(album)) = (row.persona.clone().filter(|p| !p.is_empty()), row.album.clone().filter(|a| !a.is_empty())) else { continue };
-        let key = (persona, album);
+        let named = |name: &str| order.get(&fold(name)).map(|i| personas[*i].clone());
+        let persona = match row.persona.as_deref().filter(|p| !p.is_empty()) {
+            // Le nom tel qu'il est dans la liste : « Femtogo » et « FEMTOGO » sont la même identité.
+            Some(p) => named(p).unwrap_or_else(|| p.to_owned()),
+            None => match named(&row.artist).or_else(|| personas.first().cloned()) {
+                Some(p) => p,
+                None => continue,
+            },
+        };
+        let key = (persona, row.album.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| row.title.clone()));
         if !groups.contains_key(&key) {
             keys.push(key.clone());
         }
@@ -405,13 +445,14 @@ fn build_releases(personas: &[String], tracks: Vec<ExclusiveTrack>, rows: &[Excl
         let cover = unique.iter().find(|t| by_id.get(t.source_id.as_str()).is_some_and(|r| r.cover_chunks.as_deref().is_some_and(|c| !c.is_empty()))).unwrap_or(&unique[0]).cover_url.clone();
         let kind = first.album_kind.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| if unique.len() == 1 { "single" } else { "album" }.into());
         let release_order = first.release_order.unwrap_or(0);
+        let last = if first.album.as_deref().unwrap_or_default().is_empty() { i64::MAX } else { release_order };
         let year = unique.iter().find_map(|t| t.year.clone().filter(|y| !y.is_empty()));
         let duration: i64 = unique.iter().map(|t| t.duration_seconds.unwrap_or(0)).sum();
         let count = unique.len();
         let (persona, album) = key;
         let rank = order.get(&fold(&persona)).copied().unwrap_or(999);
         let folded_album = fold(&album);
-        releases.push((rank, release_order, folded_album, json!({
+        releases.push((rank, last, folded_album, json!({
             "persona": persona, "album": album, "kind": kind, "order": release_order, "year": year,
             "track_count": count, "duration_seconds": duration, "cover_url": cover, "tracks": unique,
         })));
@@ -421,8 +462,9 @@ fn build_releases(personas: &[String], tracks: Vec<ExclusiveTrack>, rows: &[Excl
 }
 
 async fn discography(State(s): State<AppState>, _: Approved, headers: HeaderMap, Path((source, source_id)): Path<(String, String)>) -> Result<Json<Value>, ApiError> {
-    let personas = repo::persona_list(&s.db, &source, &source_id).await.map_err(internal)?;
+    let listed = repo::persona_list(&s.db, &source, &source_id).await.map_err(internal)?;
     let rows = repo::exclusive_list(&s.db, Some((&source, &source_id, ""))).await.map_err(internal)?;
+    let personas = known_personas(listed, &rows);
     let tracks = tracks(&s, &request_base(&headers), &rows).await?;
     Ok(Json(json!({ "personas": personas, "releases": build_releases(&personas, tracks, &rows) })))
 }

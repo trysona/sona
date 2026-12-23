@@ -96,21 +96,30 @@ struct MiniPlayerView: View {
             .frame(maxHeight: .infinity)
             .overlay(alignment: .bottom) {
                 if !player.onStation {
-                GeometryReader { proxy in
-                    Capsule()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: proxy.size.width * player.progress, height: 2)
-                        .animation(.linear(duration: 0.5), value: player.progress)
-                }
-                .frame(height: 2)
-                .padding(.horizontal, 22)
-                .padding(.bottom, 3)
+                MiniProgressBar(clock: player.clock)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 3)
                 }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onExpand)
             .animation(Motion.snappy, value: track.id)
         }
+    }
+}
+
+/// La fine barre du bas, seule à suivre l'horloge : le reste du mini-lecteur ne se redessine pas avec elle.
+private struct MiniProgressBar: View {
+    @ObservedObject var clock: PlaybackClock
+
+    var body: some View {
+        // Étirée plutôt que redimensionnée : rien à remettre en page à chaque battement.
+        Rectangle()
+            .fill(Color.white.opacity(0.85))
+            .scaleEffect(x: min(1, max(0, clock.time.progress)), y: 1, anchor: .leading)
+            .animation(.linear(duration: 0.5), value: clock.time.progress)
+            .frame(height: 2)
+            .clipShape(Capsule())
     }
 }
 

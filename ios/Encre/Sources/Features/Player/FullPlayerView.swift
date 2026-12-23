@@ -38,6 +38,8 @@ struct FullPlayerView: View {
     @State private var controlsHidden = false
     @State private var activity = 0
     @State private var scrubbing = false
+    /// Téléphone couché : la disposition horizontale couvre tout, celle du dessous n'a plus rien à dessiner.
+    @State private var lyingDown = false
     @AppStorage(Look.immersiveKey) private var immersive = true
     /// Musique sur un autre appareil (PC…) : le lecteur devient sa télécommande.
     @ObservedObject private var remote = RemoteFlag.shared
@@ -81,7 +83,7 @@ struct FullPlayerView: View {
             paused: !player.isPlaying,
             buffering: player.isLoading,
             position: { player.exactPositionSeconds },
-            duration: player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0),
+            duration: { player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0) },
             toggle: { player.togglePlayPause() },
             next: { player.next() },
             previous: { player.previous() },
@@ -119,7 +121,7 @@ struct FullPlayerView: View {
                 // Thème archive : un aplat noir bleuté, sans fond vivant.
                 ArchiveColor.canvas.ignoresSafeArea().transition(.opacity)
             } else {
-                LivingBackground(colors: palette, animated: player.isPlaying, reactive: true, tempo: player.current?.bpm)
+                LivingBackground(colors: palette, animated: player.isPlaying && !lyingDown, reactive: true, tempo: player.current?.bpm)
                     .id(palette)
                     .transition(.opacity)
             }
@@ -127,7 +129,7 @@ struct FullPlayerView: View {
             // Mode immersif : la pochette prend toute la largeur, sous la barre
             // d'état, et se fond dans le fond vivant (comme Musique).
             ZStack {
-                if immersive, panel == .artwork, let track = player.current {
+                if immersive, panel == .artwork, !lyingDown, let track = player.current {
                     ImmersiveArtwork(url: track.coverURL, playing: player.isPlaying, tempo: track.bpm, videoURL: motionURL)
                         .id(track.id)
                         .transition(.opacity)
@@ -136,7 +138,9 @@ struct FullPlayerView: View {
             .animation(Motion.smooth, value: player.current?.id)
             .allowsHitTesting(false)
 
-            if let track = player.current {
+            if lyingDown {
+                Color.clear
+            } else if let track = player.current {
                 VStack(spacing: 0) {
                     topBar
                     Group {
@@ -144,7 +148,9 @@ struct FullPlayerView: View {
                         case .artwork:
                             artworkPanel(track)
                                 .overlay(alignment: .bottomLeading) {
-                                    MomentsOverlay(player: player, moments: moments).padding(.bottom, 8)
+                                    if !moments.isEmpty {
+                                        MomentsOverlay(clock: player.clock, moments: moments).padding(.bottom, 8)
+                                    }
                                 }
                         case .lyrics:
                             compactPanel(track) {
@@ -172,6 +178,7 @@ struct FullPlayerView: View {
             }
         }
         .animation(.easeInOut(duration: 0.9), value: palette)
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { lyingDown = $0 }
         // Téléphone couché : la disposition horizontale recouvre l'écran vertical.
         .overlay {
             GeometryReader { geo in
@@ -327,9 +334,8 @@ struct FullPlayerView: View {
         }
     }
 
-    /// Menu « ⋯ » isolé dans sa propre vue, comparée par valeur : le lecteur
-    /// se redessine deux fois par seconde (progression), et un menu ouvert
-    /// reconstruit à chaque fois scintillait.
+    /// Menu « ⋯ » isolé dans sa propre vue, comparée par valeur : un menu
+    /// ouvert, reconstruit quand le lecteur se redessine, scintillait.
     private var actionsMenu: some View {
         PlayerActionsMenu(
             track: player.current,
@@ -610,10 +616,7 @@ struct FullPlayerView: View {
                 // En direct, pas de position à choisir ni de temps restant : l'horloge est celle du serveur.
                 LiveBadge().frame(height: 42)
             } else {
-                PlayerScrubber(
-                    progress: player.progress,
-                    duration: player.durationSeconds > 0 ? player.durationSeconds : Double(track.durationSeconds ?? 0)
-                ) { fraction in
+                ClockScrubber(clock: player.clock, fallbackDuration: Double(track.durationSeconds ?? 0)) { fraction in
                     player.seek(toFraction: fraction)
                 } onScrub: { active in
                     scrubbing = active
@@ -811,6 +814,22 @@ private struct LiveBadge: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("En direct")
+    }
+}
+
+/// La barre du lecteur branchée sur l'horloge : elle seule se redessine à chaque battement, pas tout le lecteur.
+private struct ClockScrubber: View {
+    @ObservedObject var clock: PlaybackClock
+    let fallbackDuration: Double
+    var onSeek: (Double) -> Void
+    var onScrub: (Bool) -> Void
+
+    var body: some View {
+        PlayerScrubber(
+            progress: clock.time.progress,
+            duration: clock.time.duration > 0 ? clock.time.duration : fallbackDuration,
+            onSeek: onSeek, onScrub: onScrub
+        )
     }
 }
 

@@ -20,7 +20,7 @@ enum PartyActivity {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = PartyActivityAttributes.ContentState(
             title: party.track?.title,
-            artist: party.track?.artist,
+            artist: party.track.map { TrackArtistsCache.shared.line(for: $0) },
             listeners: party.members.count,
             paused: party.paused,
             startedAt: party.paused ? nil : Date().addingTimeInterval(-party.position),
@@ -30,7 +30,7 @@ enum PartyActivity {
         if let activity, activity.attributes.code == party.code {
             // Sans changement visible, pas de mise à jour (le début du titre
             // bouge de quelques dixièmes à chaque relecture).
-            if let lastState, lastState.title == content.title, lastState.paused == content.paused,
+            if let lastState, lastState.title == content.title, lastState.artist == content.artist, lastState.paused == content.paused,
                lastState.listeners == content.listeners, lastState.lastReaction == content.lastReaction,
                abs((lastState.startedAt ?? .distantPast).timeIntervalSince(content.startedAt ?? .distantPast)) < 3 {
                 return

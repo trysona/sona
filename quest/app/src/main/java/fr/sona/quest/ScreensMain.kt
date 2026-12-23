@@ -234,7 +234,7 @@ fun MiniPlayer() {
             Cover(track.coverUrl, Modifier.size(54.dp))
             Column(Modifier.weight(1f)) {
                 SonaText(track.title, 16.sp, FontWeight.SemiBold, maxLines = 1)
-                SonaText(track.artist, 14.sp, tone = 1, maxLines = 1)
+                SonaText(track.artistLine, 14.sp, tone = 1, maxLines = 1)
             }
             TransportControls(compact = true)
         }

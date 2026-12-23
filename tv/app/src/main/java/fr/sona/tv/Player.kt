@@ -153,7 +153,7 @@ fun PlayerScreen() {
                     12.sp, FontWeight.Bold, tone = 1, maxLines = 1, modifier = Modifier.weight(1f),
                 )
                 queue.getOrNull(index + 1)?.let {
-                    SonaText("Ensuite : ${it.title} — ${it.artist}", 12.sp, tone = 2, maxLines = 1, modifier = Modifier.weight(1f), align = TextAlign.End)
+                    SonaText("Ensuite : ${it.title} — ${it.artistLine}", 12.sp, tone = 2, maxLines = 1, modifier = Modifier.weight(1f), align = TextAlign.End)
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp)) {
@@ -163,7 +163,7 @@ fun PlayerScreen() {
                         BigCover(track.coverUrl, art)
                         Spacer(Modifier.height(20.dp))
                         SonaText(track.title, 32.sp, FontWeight.ExtraBold, maxLines = 1, title = true, align = TextAlign.Center)
-                        SonaText(listOfNotNull(track.artist, track.album).joinToString(" · "), 18.sp, tone = 1, maxLines = 1, align = TextAlign.Center)
+                        SonaText(listOfNotNull(track.artistLine, track.album).joinToString(" · "), 18.sp, tone = 1, maxLines = 1, align = TextAlign.Center)
                     }
                 } else {
                     val art = (maxHeight - 110.dp).coerceIn(130.dp, 280.dp)
@@ -172,7 +172,7 @@ fun PlayerScreen() {
                             BigCover(track.coverUrl, art)
                             Spacer(Modifier.height(18.dp))
                             SonaText(track.title, 23.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
-                            SonaText(track.artist, 16.sp, tone = 1, maxLines = 1)
+                            SonaText(track.artistLine, 16.sp, tone = 1, maxLines = 1)
                         }
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (pane == Pane.Lyrics) LyricsView(Modifier.fillMaxSize(), 36.sp)

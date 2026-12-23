@@ -124,6 +124,8 @@ struct PnlBackdrop: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .blur(radius: 70, opaque: true)
                 .saturation(1.25)
+                // Calculé une fois puis gardé en image : un flou plein écran, refait à chaque défilement, est ruineux.
+                .drawingGroup()
                 .opacity(0.34)
                 stars
             }

@@ -246,11 +246,11 @@ struct SoundSettingsSheet: View {
 /// Les réactions de tes amis (et les tiennes) apparaissent au moment précis
 /// du titre où elles ont été postées.
 struct MomentsOverlay: View {
-    @ObservedObject var player: PlayerManager
+    @ObservedObject var clock: PlaybackClock
     let moments: [TrackMoment]
 
     var body: some View {
-        let position = player.positionSeconds
+        let position = clock.time.position
         let visible = moments.filter { position >= $0.position && position - $0.position < 4 }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(visible) { moment in

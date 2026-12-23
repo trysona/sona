@@ -33,7 +33,10 @@ struct ArtistPage: View {
     var body: some View {
         Group {
             if let personas {
-                if personas.isEmpty {
+                if personas.isEmpty && source == "exclusive" {
+                    // Artiste qui n'existe que dans les exclus : rien à demander à une plateforme.
+                    ExclusiveArtistPage(key: "exclusive:\(id)", path: $path)
+                } else if personas.isEmpty {
                     ArtistDetailView(source: source, id: id, path: $path)
                 } else {
                     PersonaArtistView(source: source, id: id, personas: personas, path: $path)
@@ -64,6 +67,23 @@ struct PersonaArtistView: View {
     @State private var discography: ExclusiveDiscography?
     @State private var errorMessage: String?
     @State private var current = ""
+    @State private var query = ""
+
+    /// Les identités de la page : celles de la discographie dès qu'elle est là (le serveur y ajoute celles que seuls
+    /// des titres portent), sinon celles reçues à l'ouverture.
+    private var names: [String] {
+        if let found = discography?.personas, !found.isEmpty { return found }
+        return personas
+    }
+
+    /// Recherche dans toute l'archive, toutes identités confondues.
+    private var found: [Track] {
+        let needle = query.trimmingCharacters(in: .whitespaces).folded
+        guard !needle.isEmpty else { return [] }
+        return (discography?.releases ?? []).flatMap(\.tracks).filter {
+            "\($0.title) \($0.album ?? "") \($0.artist)".folded.contains(needle)
+        }
+    }
 
     private var defaultsKey: String { "sona.persona.\(source):\(id)" }
     private var releases: [ExclusiveRelease] { (discography?.releases ?? []).filter { $0.persona == current } }
@@ -74,7 +94,9 @@ struct PersonaArtistView: View {
             VStack(alignment: .leading, spacing: 26) {
                 header.reveal(0)
                 tabs.reveal(1)
-                if let discography {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    results
+                } else if let discography {
                     if releases.isEmpty {
                         Text("Aucune sortie de \(current) pour l'instant.")
                             .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).padding(.horizontal, 20)
@@ -95,10 +117,29 @@ struct PersonaArtistView: View {
         .scrollIndicators(.hidden)
         .pageBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "Chercher un titre, un album…")
         .task {
             let saved = UserDefaults.standard.string(forKey: defaultsKey)
             current = personas.contains(saved ?? "") ? (saved ?? "") : (personas.first ?? "")
             await load()
+        }
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let list = found
+        if list.isEmpty {
+            Text("Rien dans l'archive pour « \(query) ».")
+                .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).padding(.horizontal, 20)
+        } else {
+            LazyVStack(spacing: 2) {
+                ForEach(list) { track in
+                    TrackRow(track: track, isCurrent: player.current?.id == track.id, isPlaying: player.isPlaying) {
+                        player.play(track, context: list, name: archiveArtistName)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
         }
     }
 
@@ -108,7 +149,7 @@ struct PersonaArtistView: View {
             HStack(alignment: .top, spacing: 16) {
                 SPKSeal(size: 92)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ARTISTE · \(personas.count) IDENTITÉ\(personas.count > 1 ? "S" : "") · \(count) SORTIE\(count > 1 ? "S" : "")")
+                    Text("ARTISTE · \(names.count) IDENTITÉ\(names.count > 1 ? "S" : "") · \(count) SORTIE\(count > 1 ? "S" : "")")
                         .font(Typo.caption).tracking(0.6).foregroundStyle(Tone.tertiary)
                     Text(archiveArtistName).font(Typo.largeTitle).foregroundStyle(Tone.primary).themeTitle(size: 32)
                     Text("(archives)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
@@ -143,7 +184,7 @@ struct PersonaArtistView: View {
     private var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(personas, id: \.self) { name in
+                ForEach(names, id: \.self) { name in
                     let mine = (discography?.releases ?? []).filter { $0.persona == name }
                     Button {
                         withAnimation(Motion.smooth) { current = name }

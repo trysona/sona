@@ -248,9 +248,10 @@ final class ConnectManager: ObservableObject {
                 if let index { freshDevices[index].playing = !expected.value }
             }
         }
-        devices = freshDevices
-        session = fresh
-        activeDeviceId = response.activeDeviceId
+        // Annoncé seulement si ça a changé : un relevé identique redessinait tout ce qui observe Sona Connect.
+        if devices != freshDevices { devices = freshDevices }
+        if session != fresh { session = fresh }
+        if activeDeviceId != response.activeDeviceId { activeDeviceId = response.activeDeviceId }
         if loginRequest == nil,
            let ask = response.loginRequests?.first(where: { !answeredLoginCodes.contains($0.userCode) }) {
             loginRequest = ask

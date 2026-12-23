@@ -71,6 +71,7 @@ final class CarMode: ObservableObject {
 /// L'écran voiture : la pochette, le titre en gros, et des boutons géants.
 struct CarModeView: View {
     @ObservedObject private var player = PlayerManager.shared
+    @ObservedObject private var artistsCache = TrackArtistsCache.shared
     @Environment(\.dismiss) private var dismiss
     @State private var liked = false
 
@@ -94,7 +95,7 @@ struct CarModeView: View {
                         .frame(width: min(geo.size.width * 0.5, 220), height: min(geo.size.width * 0.5, 220))
                         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
                     Text(track.title).font(.system(size: 30, weight: .heavy)).lineLimit(2).multilineTextAlignment(.center)
-                    Text(track.artist).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Text(artistsCache.line(for: track)).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 } else {
                     Text("Rien en lecture").font(.system(size: 28, weight: .bold)).foregroundStyle(.white.opacity(0.7))
                 }

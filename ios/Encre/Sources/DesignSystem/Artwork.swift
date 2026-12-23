@@ -1,4 +1,3 @@
-import CoreImage
 import SwiftUI
 import ImageIO
 import UIKit
@@ -20,8 +19,9 @@ struct Artwork: View {
             ZStack {
                 placeholder(size: proxy.size)
                 if let url {
-                    CachedImage(url: url, side: max(proxy.size.width, proxy.size.height))
-                        .grayscale(archive.on ? 1 : 0)
+                    let image = CachedImage(url: url, side: max(proxy.size.width, proxy.size.height))
+                    // Le filtre seulement dans le thème archive : même nul, il coûte un rendu à part par pochette.
+                    if archive.on { image.grayscale(1) } else { image }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -90,38 +90,32 @@ enum SharpArtwork {
 /// fiches : quatre moyennes par quart d'image (les coins d'un dégradé
 /// maillé) plutôt qu'une seule moyenne grisâtre. Assombries et saturées
 /// juste ce qu'il faut pour que le texte blanc reste lisible dessus.
+///
+/// Lues sur la vignette déjà en mémoire et hors du fil principal : calculées sur l'image entière,
+/// à l'écran, elles faisaient sauter des images à chaque changement de titre.
 @MainActor
 enum ArtworkPalette {
     private static var cache: [String: [Color]] = [:]
-    private static let context = CIContext(options: [.workingColorSpace: NSNull()])
+    private static var meshCache: [String: [Color]] = [:]
 
     static let fallback: [Color] = [
         Color(hex: 0x1C1C22), Color(hex: 0x121216), Color(hex: 0x0C0C10), Color(hex: 0x18181D),
     ]
 
-    static func colors(for urlString: String?) async -> [Color] {
-        guard let urlString, let url = URL(string: urlString) else { return fallback }
-        if let cached = cache[urlString] { return cached }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data), let ciImage = CIImage(image: image)
-        else { return fallback }
+    private typealias HSB = (hue: Double, saturation: Double, brightness: Double)
 
-        let extent = ciImage.extent
-        let half = CGSize(width: extent.width / 2, height: extent.height / 2)
-        // Core Image a l'origine en bas à gauche : l'ordre ci-dessous donne
-        // haut-gauche, haut-droite, bas-gauche, bas-droite à l'écran.
-        let regions = [
-            CGRect(x: extent.minX, y: extent.minY + half.height, width: half.width, height: half.height),
-            CGRect(x: extent.minX + half.width, y: extent.minY + half.height, width: half.width, height: half.height),
-            CGRect(x: extent.minX, y: extent.minY, width: half.width, height: half.height),
-            CGRect(x: extent.minX + half.width, y: extent.minY, width: half.width, height: half.height),
-        ]
-        let colors = regions.map { average(of: ciImage, in: $0) }
+    static func colors(for urlString: String?) async -> [Color] {
+        guard let urlString else { return fallback }
+        if let cached = cache[urlString] { return cached }
+        guard let cells = await readCells(of: urlString, grid: 2) else { return fallback }
+        // Plafond de luminosité : une pochette blanche donnerait sinon un fond
+        // blanc sous un texte blanc.
+        let colors = cells.map {
+            Color(hue: $0.hue, saturation: min(1, $0.saturation * 1.15), brightness: min($0.brightness, 0.62))
+        }
         cache[urlString] = colors
         return colors
     }
-
-    private static var meshCache: [String: [Color]] = [:]
 
     /// 16 couleurs (grille 4 × 4, ligne par ligne depuis le haut à gauche)
     /// pour le fond vivant du lecteur : la composition de la pochette est
@@ -129,26 +123,9 @@ enum ArtworkPalette {
     /// moyennes. Chaque case est un peu rapprochée de la couleur la plus
     /// vive de l'image, pour un fond lumineux plutôt que boueux.
     static func meshColors(for urlString: String?) async -> [Color] {
-        guard let urlString, let url = URL(string: urlString) else { return fallback }
+        guard let urlString else { return fallback }
         if let cached = meshCache[urlString] { return cached }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data), let ciImage = CIImage(image: image)
-        else { return fallback }
-
-        let extent = ciImage.extent
-        let cell = CGSize(width: extent.width / 4, height: extent.height / 4)
-        var cells: [(hue: Double, saturation: Double, brightness: Double)] = []
-        for row in 0..<4 {
-            for column in 0..<4 {
-                // Core Image a l'origine en bas à gauche : la ligne 0 est en haut.
-                let rect = CGRect(
-                    x: extent.minX + CGFloat(column) * cell.width,
-                    y: extent.minY + CGFloat(3 - row) * cell.height,
-                    width: cell.width, height: cell.height
-                )
-                cells.append(hsb(of: ciImage, in: rect))
-            }
-        }
+        guard let cells = await readCells(of: urlString, grid: 4) else { return fallback }
         let vivid = cells.max { $0.saturation * $0.brightness < $1.saturation * $1.brightness }
         let colors = cells.map { cell -> Color in
             var saturation = min(1, cell.saturation * 1.2)
@@ -164,38 +141,46 @@ enum ArtworkPalette {
         return colors
     }
 
-    private static func hsb(of image: CIImage, in rect: CGRect) -> (hue: Double, saturation: Double, brightness: Double) {
-        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
-            kCIInputImageKey: image, kCIInputExtentKey: CIVector(cgRect: rect),
-        ]), let output = filter.outputImage else { return (0, 0, 0.1) }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        context.render(
-            output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-            format: .RGBA8, colorSpace: nil
-        )
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        _ = UIColor(
-            red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1
-        ).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        return (Double(hue), Double(saturation), Double(brightness))
+    private static func readCells(of urlString: String, grid: Int) async -> [HSB]? {
+        guard let image = await ImageStore.load(urlString, 160) else { return nil }
+        return await Task.detached(priority: .userInitiated) { averages(of: image, grid: grid) }.value
     }
 
-    private static func average(of image: CIImage, in rect: CGRect) -> Color {
-        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
-            kCIInputImageKey: image, kCIInputExtentKey: CIVector(cgRect: rect),
-        ]), let output = filter.outputImage else { return fallback[0] }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        context.render(
-            output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-            format: .RGBA8, colorSpace: nil
-        )
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        _ = UIColor(
-            red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1
-        ).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        // Plafond de luminosité : une pochette blanche donnerait sinon un fond
-        // blanc sous un texte blanc.
-        return Color(hue: Double(hue), saturation: Double(min(1, saturation * 1.15)), brightness: Double(min(brightness, 0.62)))
+    /// Couleur moyenne de chaque case d'une grille `grid` × `grid`, ligne par ligne depuis le haut à gauche.
+    private nonisolated static func averages(of image: UIImage, grid: Int) -> [HSB]? {
+        let side = 64
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let cgImage = image.cgImage, let context = CGContext(
+                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        let cell = side / grid
+        var result: [HSB] = []
+        for row in 0..<grid {
+            for column in 0..<grid {
+                var red = 0, green = 0, blue = 0
+                for y in (row * cell)..<((row + 1) * cell) {
+                    for x in (column * cell)..<((column + 1) * cell) {
+                        let at = (y * side + x) * 4
+                        red += Int(pixels[at])
+                        green += Int(pixels[at + 1])
+                        blue += Int(pixels[at + 2])
+                    }
+                }
+                let total = CGFloat(cell * cell * 255)
+                var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+                _ = UIColor(red: CGFloat(red) / total, green: CGFloat(green) / total, blue: CGFloat(blue) / total, alpha: 1)
+                    .getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+                result.append((Double(hue), Double(saturation), Double(brightness)))
+            }
+        }
+        return result
     }
 }
 
@@ -207,8 +192,8 @@ enum ArtworkPalette {
 /// audio quand il les mesure (« Fond qui bat au son »), sinon une respiration douce sur le tempo du titre.
 ///
 /// Sobre : immobile avec « Réduire les animations », arrêté hors écran et
-/// quand l'app passe en arrière-plan, 60 images/s au plus (20 en mode
-/// économie d'énergie, sans réaction au son).
+/// quand l'app passe en arrière-plan. La dérive est lente : 20 images/s suffisent,
+/// 30 quand il bat au son (15 en mode économie d'énergie, sans réaction au son).
 struct LivingBackground: View {
     /// 16 couleurs (grille 4 × 4, voir `ArtworkPalette.meshColors`) ou 4
     /// (les coins, mélangés en diagonale).
@@ -226,7 +211,7 @@ struct LivingBackground: View {
         let running = animated && !reduceMotion && scenePhase == .active
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         let beats = reactive && !lowPower
-        TimelineView(.animation(minimumInterval: lowPower ? 1 / 20 : (beats ? 1 / 60 : 1 / 30), paused: !running)) { timeline in
+        TimelineView(.animation(minimumInterval: lowPower ? 1 / 15 : (beats ? 1 / 30 : 1 / 20), paused: !running)) { timeline in
             // Immobile (« Réduire les animations ») : toujours la même image.
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             let energy = running && beats ? pulse.energy(at: t, tempo: tempo) : 0
@@ -350,18 +335,27 @@ private struct CachedImage: View {
     let side: CGFloat
     @State private var image: UIImage?
 
+    /// L'adresse de `image` : une vue réutilisée pour un autre titre ne montre pas l'ancienne pochette.
+    @State private var loadedURL: String?
+
     var body: some View {
+        // Déjà en mémoire : montrée tout de suite, sans passer par le vide puis un fondu en défilant.
+        let shown = (loadedURL == url ? image : nil) ?? ImageStore.cached(url, ImageStore.bucket(side))
         ZStack {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+            if let shown {
+                Image(uiImage: shown).resizable().scaledToFill().transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: image != nil)
         .task(id: url) {
             let pixels = ImageStore.bucket(side)
-            if let known = ImageStore.cached(url, pixels) { image = known; return }
-            image = nil
-            image = await ImageStore.load(url, pixels)
+            let known = ImageStore.cached(url, pixels)
+            let found: UIImage?
+            if let known { found = known } else { found = await ImageStore.load(url, pixels) }
+            guard !Task.isCancelled else { return }
+            withAnimation(known == nil ? Animation.easeOut(duration: 0.25) : nil) {
+                image = found
+                loadedURL = url
+            }
         }
     }
 }

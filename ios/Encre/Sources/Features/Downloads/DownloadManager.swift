@@ -25,7 +25,9 @@ final class DownloadManager: ObservableObject {
     }
 
     /// Titres téléchargés, du plus récent au plus ancien.
-    @Published private(set) var items: [Item] = []
+    @Published private(set) var items: [Item] = [] { didSet { ids = Set(items.map(\.id)) } }
+    /// Leurs identifiants : chaque ligne de titre demande si elle est téléchargée, sans relire toute la liste.
+    private var ids: Set<String> = []
     @Published private(set) var queue: [Track] = []
     @Published private(set) var activeId: String?
     @Published private(set) var failures: [String: String] = [:]
@@ -78,6 +80,7 @@ final class DownloadManager: ObservableObject {
            let saved = try? JSONDecoder().decode([Item].self, from: data) {
             // Un fichier supprimé par iOS (stockage saturé) n'est plus listé.
             items = saved.filter { FileManager.default.fileExists(atPath: directory.appendingPathComponent($0.fileName).path) }
+            ids = Set(items.map(\.id))  // `didSet` ne passe pas pendant `init`
         }
         if let data = try? Data(contentsOf: queueURL),
            let saved = try? JSONDecoder().decode([Track].self, from: data) {
@@ -89,11 +92,11 @@ final class DownloadManager: ObservableObject {
     // MARK: - Lecture
 
     func isDownloaded(_ track: Track) -> Bool {
-        items.contains { $0.id == track.id }
+        ids.contains(track.id)
     }
 
     func localURL(for track: Track) -> URL? {
-        guard let item = items.first(where: { $0.id == track.id }) else { return nil }
+        guard isDownloaded(track), let item = items.first(where: { $0.id == track.id }) else { return nil }
         let url = directory.appendingPathComponent(item.fileName)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }

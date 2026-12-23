@@ -92,7 +92,8 @@ async def artist_exclusives(
 @router.get("/artists/{source}/{source_id}/personas")
 async def artist_personas(source: str, source_id: str, deps: ApiDeps = Depends(require_token)) -> dict:
     """Les identités d'un artiste (vide : sa page est la page habituelle)."""
-    return {"personas": await deps.repo.persona_list(source, source_id)}
+    listed = await deps.repo.persona_list(source, source_id)
+    return {"personas": exclusives.known_personas(listed, await deps.repo.exclusive_list(source, source_id, ""))}
 
 
 class PersonasBody(BaseModel):
@@ -117,8 +118,8 @@ async def artist_discography(
     request: Request, source: str, source_id: str, deps: ApiDeps = Depends(require_token)
 ) -> dict:
     """La discographie d'un artiste à identités : ses sorties (albums et singles), par identité."""
-    personas = await deps.repo.persona_list(source, source_id)
     rows = await deps.repo.exclusive_list(source, source_id, "")
+    personas = exclusives.known_personas(await deps.repo.persona_list(source, source_id), rows)
     tracks = await _tracks(request, deps, rows)
     return {"personas": personas, "releases": exclusives.build_releases(personas, tracks, rows)}
 
