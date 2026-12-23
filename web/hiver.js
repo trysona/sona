@@ -194,7 +194,13 @@ function hiverNeige() {
     if (typeof look !== "undefined" && look.game) { c.hidden = true; return setTimeout(() => requestAnimationFrame(image), 500); }
     requestAnimationFrame(image);
     const titre = $(".v3-hero .v3-title");
-    if (titre && !titre.dataset.hv) { titre.dataset.hv = "1"; titre.textContent = "Joyeux Noël."; }
+    if (titre && !titre.dataset.hv) {
+      titre.dataset.hv = "1";
+      titre.textContent = "Joyeux Noël.";
+      // le titre garde au moins la largeur des boutons, pour que Sonami ne vienne pas devant dans une petite fenêtre
+      const bouton = $(".v3-hero .v3-actions")?.lastElementChild;
+      if (bouton) titre.style.minWidth = `${Math.round(bouton.getBoundingClientRect().right - titre.getBoundingClientRect().left)}px`;
+    }
     if (now - avant < 30) return; // 30 images par seconde suffisent à des pixels
     const dt = Math.min(0.1, (now - avant) / 1000), t = now / 1000;
     avant = now;
