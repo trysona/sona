@@ -53,17 +53,23 @@ function bonnetAvance(b, dt, tete, R, { coup = false, glisse = 0 } = {}) {
         const d = Math.atan2(p[1] - avant[1], p[0] - avant[0]) + 0.42, f = BONNET.raideur[k];
         q[0] += (p[0] + Math.cos(d) * L - q[0]) * f; q[1] += (p[1] + Math.sin(d) * L - q[1]) * f;
       }
-      const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1e-4, e = (l - L) / l, part = k === 2 ? 1 : k === c.length - 1 ? 0.4 : 0.5;
+      const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.sqrt(dx * dx + dy * dy) || 1e-4, e = (l - L) / l, part = k === 2 ? 1 : k === c.length - 1 ? 0.4 : 0.5;
       q[0] -= dx * e * part; q[1] -= dy * e * part;
       if (k > 2) { p[0] += dx * e * (1 - part); p[1] += dy * e * (1 - part); }
       if (k > 2) { // il cogne sur la tête, il ne la traverse pas
-        const hx = q[0] - cx, hy = q[1] - cy, t = Math.hypot(hx, hy) || 1e-4, bord = R * (k === c.length - 1 ? 1.26 : 1.12);
+        const hx = q[0] - cx, hy = q[1] - cy, t = Math.sqrt(hx * hx + hy * hy) || 1e-4, bord = R * (k === c.length - 1 ? 1.26 : 1.12);
         if (t < bord) { q[0] = cx + (hx / t) * bord; q[1] = cy + (hy / t) * bord; }
       }
     }
   }
   b.tete = [...tete];
   b.vite = vite;
+}
+
+/** La tête change de repère (de la page à la fenêtre) : le bonnet suit d'un bloc, sans élan. */
+function bonnetDeplace(b, dx, dy) {
+  if (b.tete) b.tete = [b.tete[0] + dx, b.tete[1] + dy];
+  for (const m of b.chaine || []) { m.p = [m.p[0] + dx, m.p[1] + dy]; m.o = [m.o[0] + dx, m.o[1] + dy]; }
 }
 
 /** Dessine le bonnet dans une image RGBA, avec la trame de Sonami. (cx, cy) : centre de la tête, R : son rayon. */
@@ -82,24 +88,36 @@ function bonnetDessine(b, data, width, height, cx, cy, R) {
   const bout = N[N.length - 1], pompon = [[bout[0], bout[1], R * 0.3]];
   const tous = [...tissu, ...bord, ...pompon], borne = (a, s) => s * Math.max(...tous.map((o) => s * o[a] + o[2] * 1.2));
   const x0 = Math.max(0, Math.floor(borne(0, -1))), x1 = Math.min(width, Math.ceil(borne(0, 1))), y0 = Math.max(0, Math.floor(borne(1, -1))), y1 = Math.min(height, Math.ceil(borne(1, 1)));
-  const relief = (liste, x, y, poil = 0) => {
-    let best = null;
-    for (const o of liste) { const ex = x - o[0], ey = y - o[1], r = o[2] * (1 + poil), z2 = r * r - ex * ex - ey * ey; if (z2 > 0 && (!best || z2 > best.z2)) best = { z2, nx: ex / r, ny: ey / r, nz: Math.sqrt(z2) / r, t: o[3] }; }
-    return best;
+  // Appelé pour chaque pixel : ni objet ni tableau créé, le résultat reste dans `vu`.
+  const plat = (liste) => { const f = new Float64Array(liste.length * 4); liste.forEach((o, i) => f.set([o[0], o[1], o[2], o[3] ?? 0], i * 4)); return f; };
+  const fTissu = plat(tissu), fBord = plat(bord), fPompon = plat(pompon), vu = { nx: 0, ny: 0, nz: 0, t: 0 };
+  const relief = (f, x, y, poil = 0, debut = 0) => {
+    let best = 0, at = -1;
+    for (let i = debut * 4; i < f.length; i += 4) {
+      const ex = x - f[i], ey = y - f[i + 1], r = f[i + 2] * (1 + poil), z2 = r * r - ex * ex - ey * ey;
+      if (z2 > best) { best = z2; at = i; }
+    }
+    if (at < 0) return false;
+    const r = f[at + 2] * (1 + poil);
+    vu.nx = (x - f[at]) / r; vu.ny = (y - f[at + 1]) / r; vu.nz = Math.sqrt(best) / r; vu.t = f[at + 3];
+    return true;
   };
   const peindre = (x, y, palette, v) => { const c = hiverTrame(palette, x, y, v), at = (y * width + x) * 4; data[at] = c[0]; data[at + 1] = c[1]; data[at + 2] = c[2]; data[at + 3] = 255; };
   const grain = (x, y) => (hiverHasard(x * 7.3 + y * 57.7) - 0.5) * 0.24;
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const mx = x + 0.5, my = y + 0.5;
-    const f = relief(pompon, mx, my, 0.8 * grain(x - Math.round(bout[0]), y - Math.round(bout[1]))) || relief(bord, mx, my, grain(x - Math.round(cx), y - Math.round(hy)));
-    if (f) { peindre(x, y, HIVER.fourrure, 0.5 + 0.5 * (-0.45 * f.nx - 0.72 * f.ny + 0.35 * f.nz) + 0.9 * grain(x - Math.round(cx), y - Math.round(hy))); continue; }
+    const poil = grain(x - Math.round(cx), y - Math.round(hy));
+    if (relief(fPompon, mx, my, 0.8 * grain(x - Math.round(bout[0]), y - Math.round(bout[1]))) || relief(fBord, mx, my, poil)) {
+      peindre(x, y, HIVER.fourrure, 0.5 + 0.5 * (-0.45 * vu.nx - 0.72 * vu.ny + 0.35 * vu.nz) + 0.9 * poil);
+      continue;
+    }
     // sous le bord, c'est la tête : le tissu s'arrête là (sauf la pointe, qui peut pendre sur le côté)
     const lx = (mx - cx) * cos + (my - hy) * sin, ly = (my - hy) * cos - (mx - cx) * sin;
     if (ly > -0.72 * R && Math.abs(lx) < 0.95 * R) continue;
-    const s = relief(ly > -0.72 * R ? tissu.slice(16) : tissu, mx, my);
-    if (!s) continue;
-    const jour = Math.max(0, -0.52 * s.nx - 0.5 * s.ny + 0.68 * s.nz), ombre = relief(bord, mx, my + R * 0.2) ? 0.24 : 0;
-    peindre(x, y, HIVER.rouge, 0.12 + 0.72 * jour + 0.09 * Math.sin(s.t * 26 + s.nx * 2.4) - ombre + 0.45 * jour ** 14);
+    if (!relief(fTissu, mx, my, 0, ly > -0.72 * R ? 16 : 0)) continue;
+    const { nx, ny, nz, t } = vu;
+    const jour = Math.max(0, -0.52 * nx - 0.5 * ny + 0.68 * nz), ombre = relief(fBord, mx, my + R * 0.2) ? 0.24 : 0;
+    peindre(x, y, HIVER.rouge, 0.12 + 0.72 * jour + 0.09 * Math.sin(t * 26 + nx * 2.4) - ombre + 0.45 * jour ** 14);
   }
 }
 
@@ -136,49 +154,74 @@ function hiverCorniche() {
 function hiverDecor(hero, temps) {
   let c = hero.querySelector(".hv-decor");
   if (!c) { c = document.createElement("canvas"); c.className = "hv-decor"; c.setAttribute("aria-hidden", "true"); hero.append(c); }
-  const contenu = hero.closest("#content, .content") || document.body, cadre = contenu.getBoundingClientRect(), box = hero.getBoundingClientRect();
-  const l = Math.ceil(cadre.width / HIVER_PIXEL), h = Math.ceil((box.height + 76) / HIVER_PIXEL);
-  if (l < 10 || h < 10) return;
-  if (c.width !== l || c.height !== h) {
-    c.width = l; c.height = h;
-    Object.assign(c.style, { left: `${cadre.left - box.left}px`, top: "-40px", width: `${l * HIVER_PIXEL}px`, height: `${h * HIVER_PIXEL}px` });
-    c.fond = null;
+  if (!c.fond || temps - c.mesure > 0.5) {
+    c.mesure = temps;
+    const contenu = hero.closest("#content, .content") || document.body, cadre = contenu.getBoundingClientRect(), box = hero.getBoundingClientRect();
+    const l = Math.ceil(cadre.width / HIVER_PIXEL), h = Math.ceil((box.height + 76) / HIVER_PIXEL);
+    if (l < 10 || h < 10) return;
+    if (c.width !== l || c.height !== h) {
+      c.width = l; c.height = h;
+      Object.assign(c.style, { left: `${cadre.left - box.left}px`, top: "-40px", width: `${l * HIVER_PIXEL}px`, height: `${h * HIVER_PIXEL}px` });
+      c.fond = null;
+    }
+    const g = c.getContext("2d");
+    if (!c.fond) {
+      const im = g.createImageData(l, h), d = im.data, lampes = [], grand = h > 58;
+      const NUIT = [[9, 13, 24], [16, 23, 40], [26, 36, 60], [40, 54, 86], [66, 84, 122], [118, 138, 178]], ARBRE = [[8, 16, 22], [12, 28, 32], [18, 44, 44], [28, 64, 58], [70, 104, 110], [176, 198, 222]];
+      const mettre = (x, y, col) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= l || y >= h) return; const i = (y * l + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; };
+      const trame = (x, y) => (SONAMI_BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+      const loin = (x) => h * 0.7 - (x / l) * h * 0.14 + 3 * Math.sin(x * 0.05) + 2 * Math.sin(x * 0.021 + 2), pres = (x) => h * 0.86 - (x / l) * h * 0.1 + 2.4 * Math.sin(x * 0.034 + 4) + 1.2 * Math.sin(x * 0.09);
+      for (let i = 0; i < l * 0.35; i++) mettre(hiverHasard(i) * l, hiverHasard(i + 500) * h * 0.55, NUIT[2 + Math.floor(hiverHasard(i + 90) * 3.5)]);
+      if (grand) { const lx = l * 0.93, ly = h * 0.3, lr = 8;
+      for (let y = -lr; y <= lr; y++) for (let x = -lr; x <= lr; x++) if (x * x + y * y < lr * lr && (x + 4) ** 2 + (y + 2) ** 2 > 42) mettre(lx + x, ly + y, hiverTrame(HIVER.neige, x + 64, y + 64, 0.86)); }
+      const sapin = (x0, base, t, vif) => {
+        for (let y = 0; y < t; y++) { const p = y / t, etage = (p * 4) % 1, w = t * 0.4 * (0.12 + 0.62 * p + 0.3 * etage * p); for (let x = -Math.round(w); x <= w; x++) mettre(x0 + x, base - t + y, hiverTrame(ARBRE, x0 + x + 256, y, (etage < 0.26 && x < w * 0.5 ? 0.8 : 0.36) * vif - (x / (w + 1)) * 0.18)); }
+        for (let y = 0; y < 2; y++) for (let x = -1; x <= 1; x++) mettre(x0 + x, base + y, [40, 26, 24]);
+      };
+      const decorer = (x0, base, t) => { for (let n = 0; n < t * 0.7; n++) { const p = 0.2 + 0.75 * hiverHasard(n + x0), w = t * 0.28 * p; lampes.push([Math.round(x0 + (hiverHasard(n * 3 + x0) * 2 - 1) * w), Math.round(base - t + p * t), n % 4]); } };
+      const sol = (f, a, b) => { for (let x = 0; x < l; x++) for (let y = Math.round(f(x)); y < h; y++) { const p = (y - f(x)) / (h - f(x)); if ((h - y) / (h * 0.13) < trame(x, y)) continue; mettre(x, y, hiverTrame(NUIT, x, y, a - (a - b) * Math.min(1, p * 2.2) + (y - f(x) < 1.5 ? 0.16 : 0))); } };
+      sol(loin, 0.42, 0.16);
+      for (let x = 6; x < l; x += 9 + hiverHasard(x) * 16) { if (x > l * 0.34 || hiverHasard(x + 3) > 0.6) sapin(Math.round(x), Math.round(loin(x)) + 2, 9 + Math.round(hiverHasard(x + 1) * 8 * (0.4 + x / l)), 0.62); }
+      // la maison, sa fenêtre allumée (pas dans les en-têtes étroits du site : les boutons sont devant)
+      const boutons = hero.querySelector(".v3-actions")?.lastElementChild?.getBoundingClientRect().right ?? 0;
+      const mx = Math.round(Math.max(l * 0.56, (boutons - cadre.left) / HIVER_PIXEL + 16)), my = Math.round(pres(mx)) + 2;
+      if (grand) for (let y = 0; y < 13; y++) for (let x = -10; x <= 10; x++) mettre(mx + x, my - y, hiverTrame(NUIT, mx + x, my - y, 0.12 + (x < 0 ? 0.1 : 0)));
+      if (grand) for (let y = 0; y < 9; y++) for (let x = -13 + y; x <= 13 - y; x++) mettre(mx + x, my - 13 - y, hiverTrame(HIVER.neige, mx + x, y + 40, 0.72 - x * 0.012));
+      if (grand) for (const fx of [-6, 3]) for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) mettre(mx + fx + x, my - 9 + y, x === 2 || y === 2 ? [120, 66, 24] : [255, 200, 96]);
+      sol(pres, 0.8, 0.22);
+      for (const [p, t] of grand ? [[(mx + 24) / l, 22], [0.8, 32], [0.985, 26]] : [[0.985, 20]]) { const x = Math.round(l * p), b = Math.round(pres(x)) + 2; sapin(x, b, Math.min(t, Math.round(h * 0.45)), 1); decorer(x, b, Math.min(t, Math.round(h * 0.45))); }
+      c.fond = im; c.lampes = lampes; c.maison = grand ? [mx + 6, my - 20] : null;
+      c.style.opacity = grand ? 1 : 0.6;
+      g.putImageData(im, 0, 0);
+      // seule la partie qui bouge (lampes, fumée) est redessinée ensuite
+      const xs = lampes.map((p) => p[0]), ys = lampes.map((p) => p[1]);
+      if (c.maison) { xs.push(c.maison[0] - 3, c.maison[0] + 11); ys.push(c.maison[1] - 17, c.maison[1] + 4); }
+      const x0 = Math.max(0, Math.min(...xs) - 2), y0 = Math.max(0, Math.min(...ys) - 2);
+      c.vif = [x0, y0, Math.min(l, Math.max(...xs) + 3) - x0, Math.min(h, Math.max(...ys) + 3) - y0];
+    }
   }
   const g = c.getContext("2d");
-  if (!c.fond) {
-    const im = g.createImageData(l, h), d = im.data, lampes = [], grand = h > 58;
-    const NUIT = [[9, 13, 24], [16, 23, 40], [26, 36, 60], [40, 54, 86], [66, 84, 122], [118, 138, 178]], ARBRE = [[8, 16, 22], [12, 28, 32], [18, 44, 44], [28, 64, 58], [70, 104, 110], [176, 198, 222]];
-    const mettre = (x, y, col) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= l || y >= h) return; const i = (y * l + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; };
-    const trame = (x, y) => (SONAMI_BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-    const loin = (x) => h * 0.7 - (x / l) * h * 0.14 + 3 * Math.sin(x * 0.05) + 2 * Math.sin(x * 0.021 + 2), pres = (x) => h * 0.86 - (x / l) * h * 0.1 + 2.4 * Math.sin(x * 0.034 + 4) + 1.2 * Math.sin(x * 0.09);
-    for (let i = 0; i < l * 0.35; i++) mettre(hiverHasard(i) * l, hiverHasard(i + 500) * h * 0.55, NUIT[2 + Math.floor(hiverHasard(i + 90) * 3.5)]);
-    if (grand) { const lx = l * 0.93, ly = h * 0.3, lr = 8;
-    for (let y = -lr; y <= lr; y++) for (let x = -lr; x <= lr; x++) if (x * x + y * y < lr * lr && (x + 4) ** 2 + (y + 2) ** 2 > 42) mettre(lx + x, ly + y, hiverTrame(HIVER.neige, x + 64, y + 64, 0.86)); }
-    const sapin = (x0, base, t, vif) => {
-      for (let y = 0; y < t; y++) { const p = y / t, etage = (p * 4) % 1, w = t * 0.4 * (0.12 + 0.62 * p + 0.3 * etage * p); for (let x = -Math.round(w); x <= w; x++) mettre(x0 + x, base - t + y, hiverTrame(ARBRE, x0 + x + 256, y, (etage < 0.26 && x < w * 0.5 ? 0.8 : 0.36) * vif - (x / (w + 1)) * 0.18)); }
-      for (let y = 0; y < 2; y++) for (let x = -1; x <= 1; x++) mettre(x0 + x, base + y, [40, 26, 24]);
-    };
-    const decorer = (x0, base, t) => { for (let n = 0; n < t * 0.7; n++) { const p = 0.2 + 0.75 * hiverHasard(n + x0), w = t * 0.28 * p; lampes.push([Math.round(x0 + (hiverHasard(n * 3 + x0) * 2 - 1) * w), Math.round(base - t + p * t), n % 4]); } };
-    const sol = (f, a, b) => { for (let x = 0; x < l; x++) for (let y = Math.round(f(x)); y < h; y++) { const p = (y - f(x)) / (h - f(x)); if ((h - y) / (h * 0.13) < trame(x, y)) continue; mettre(x, y, hiverTrame(NUIT, x, y, a - (a - b) * Math.min(1, p * 2.2) + (y - f(x) < 1.5 ? 0.16 : 0))); } };
-    sol(loin, 0.42, 0.16);
-    for (let x = 6; x < l; x += 9 + hiverHasard(x) * 16) { if (x > l * 0.34 || hiverHasard(x + 3) > 0.6) sapin(Math.round(x), Math.round(loin(x)) + 2, 9 + Math.round(hiverHasard(x + 1) * 8 * (0.4 + x / l)), 0.62); }
-    // la maison, sa fenêtre allumée (pas dans les en-têtes étroits du site : les boutons sont devant)
-    const boutons = hero.querySelector(".v3-actions")?.lastElementChild?.getBoundingClientRect().right ?? 0;
-    const mx = Math.round(Math.max(l * 0.56, (boutons - cadre.left) / HIVER_PIXEL + 16)), my = Math.round(pres(mx)) + 2;
-    if (grand) for (let y = 0; y < 13; y++) for (let x = -10; x <= 10; x++) mettre(mx + x, my - y, hiverTrame(NUIT, mx + x, my - y, 0.12 + (x < 0 ? 0.1 : 0)));
-    if (grand) for (let y = 0; y < 9; y++) for (let x = -13 + y; x <= 13 - y; x++) mettre(mx + x, my - 13 - y, hiverTrame(HIVER.neige, mx + x, y + 40, 0.72 - x * 0.012));
-    if (grand) for (const fx of [-6, 3]) for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) mettre(mx + fx + x, my - 9 + y, x === 2 || y === 2 ? [120, 66, 24] : [255, 200, 96]);
-    sol(pres, 0.8, 0.22);
-    for (const [p, t] of grand ? [[(mx + 24) / l, 22], [0.8, 32], [0.985, 26]] : [[0.985, 20]]) { const x = Math.round(l * p), b = Math.round(pres(x)) + 2; sapin(x, b, Math.min(t, Math.round(h * 0.45)), 1); decorer(x, b, Math.min(t, Math.round(h * 0.45))); }
-    c.fond = im; c.lampes = lampes; c.maison = grand ? [mx + 6, my - 20] : null;
-    c.style.opacity = grand ? 1 : 0.6;
-  }
-  g.putImageData(c.fond, 0, 0);
+  g.putImageData(c.fond, 0, 0, ...c.vif);
   const tic = Math.floor(temps * 1.6), fort = temps - hiver.battu < 0.14;
   for (const [x, y, n] of c.lampes) { if (!fort && (n + tic) % 4 === 0) continue; g.fillStyle = LAMPES[n]; g.fillRect(x, y, 1, 1); if (fort || (n + tic) % 4 === 2) { g.globalAlpha = 0.28; g.fillRect(x - 1, y - 1, 3, 3); g.globalAlpha = 1; } }
   g.fillStyle = "#66748f"; // la fumée
   if (c.maison) for (let i = 0; i < 7; i++) { const a = (temps * 0.35 + i / 7) % 1; g.globalAlpha = 0.6 * (1 - a); const s = 1 + Math.round(a * 2); g.fillRect(Math.round(c.maison[0] + Math.sin(a * 5 + i) * 2 + a * 5), Math.round(c.maison[1] - a * 16), s, s); }
   g.globalAlpha = 1;
+}
+
+const HIVER_TAS = 7;
+/** Le tas de neige posé sur le lecteur, en une seule image : les bosses s'affaissent, la souris creuse. */
+function hiverTas(g, bande, tas, l, de, a, sx, creuse) {
+  if (bande?.width !== l) bande = g.createImageData(l, HIVER_TAS);
+  const d = bande.data;
+  d.fill(0);
+  for (let x = de; x < a; x++) {
+    tas[x] += ((tas[Math.max(0, x - 1)] + tas[Math.min(l - 1, x + 1)]) / 2 - tas[x]) * 0.15;
+    if (creuse && Math.abs(x - sx) < 5) tas[x] *= 0.41;
+    const k = Math.min(HIVER_TAS, Math.round(tas[x] * Math.min(1, (x - de + 1) / 5, (a - x) / 5)));
+    for (let y = 0; y < k; y++) { const c = hiverTrame(HIVER.neige, x, y, 0.98 - 0.13 * y), at = ((HIVER_TAS - k + y) * l + x) * 4; d[at] = c[0]; d[at + 1] = c[1]; d[at + 2] = c[2]; d[at + 3] = 255; }
+  }
+  return bande;
 }
 
 /** La neige : elle tombe devant toute l'app, la souris la bouscule, et elle s'entasse sur le lecteur. */
@@ -187,12 +230,13 @@ function hiverNeige() {
   c.className = "hv-neige";
   c.setAttribute("aria-hidden", "true");
   const doux = matchMedia("(prefers-reduced-motion: reduce)");
-  let flocons = [], tas = [], bas = null, de = 0, a = 0, avant = 0, regarde = 0, peint = 0;
+  let flocons = [], tas = [], bande = null, tasse = 0, bas = null, de = 0, a = 0, avant = 0, regarde = 0, peint = 0;
   const neuf = (y) => { const p = Math.random() ** 1.5; return { x: Math.random() * c.width, y, v: 7 + 17 * p, p, f: Math.random() * 6.28, vx: 0, vy: 0 }; };
   const image = (now) => {
-    if (!hiver.en) { c.remove(); $$(".hv-decor").forEach((e) => e.remove()); hiver.neige = null; return; }
+    if (!hiver.en) { c.remove(); $$(".hv-decor").forEach((e) => e.remove()); hiver.neige = null; sonamiClock.fps = 60; return; }
     if (typeof look !== "undefined" && look.game) { c.hidden = true; return setTimeout(() => requestAnimationFrame(image), 500); }
     requestAnimationFrame(image);
+    if (document.body.classList.contains("np-open")) { c.hidden = true; return; } // le lecteur plein écran cache tout
     const titre = $(".v3-hero .v3-title");
     if (titre && !titre.dataset.hv) {
       titre.dataset.hv = "1";
@@ -201,7 +245,7 @@ function hiverNeige() {
       const bouton = $(".v3-hero .v3-actions")?.lastElementChild;
       if (bouton) titre.style.minWidth = `${Math.round(bouton.getBoundingClientRect().right - titre.getBoundingClientRect().left)}px`;
     }
-    if (now - avant < 30) return; // 30 images par seconde suffisent à des pixels
+    if (!sonamiDue(now)) return; // 30 images par seconde suffisent à des pixels, en même temps que Sonami
     const dt = Math.min(0.1, (now - avant) / 1000), t = now / 1000;
     avant = now;
     const app = $(".app");
@@ -216,21 +260,26 @@ function hiverNeige() {
       flocons = Array.from({ length: n }, () => neuf(Math.random() * h));
       tas = new Float32Array(l).fill(0);
       regarde = 0;
+      tasse = 0;
     }
     if (now > regarde) { // le lecteur est en bas dans l'app Windows : la neige se pose dessus
       regarde = now + 500;
       const b = $(".topbar")?.getBoundingClientRect(), y = b && b.width > innerWidth * 0.6 && b.top > innerHeight / 2 ? Math.round(b.top / HIVER_PIXEL) : null;
       if (y != null) { const rond = Math.min(24, parseFloat(getComputedStyle($(".topbar")).borderTopLeftRadius) || 0) * 0.7; de = Math.ceil((b.left + rond) / HIVER_PIXEL); a = Math.floor((b.right - rond) / HIVER_PIXEL); }
-      if (y !== bas) { bas = y; for (let x = 0; x < l; x++) tas[x] = 1.6 + Math.sin(x * 0.05) + 0.8 * Math.sin(x * 0.17 + 1); }
+      if (y !== bas) { bas = y; tasse = 0; for (let x = 0; x < l; x++) tas[x] = 1.6 + Math.sin(x * 0.05) + 0.8 * Math.sin(x * 0.17 + 1); }
     }
     const hero = $(".v3-hero, .home-head");
-    if (hero && (now > peint || t - hiver.battu < 0.2) && hero.getBoundingClientRect().bottom > 0) { peint = now + 120; hiverDecor(hero, t); }
+    if (hero && (now > peint || t - hiver.battu < 0.2) && hero.getBoundingClientRect().bottom > 0) { peint = now + 150; hiverDecor(hero, t); }
     g.clearRect(0, 0, l, h);
     const s = hiver.souris, sx = s.x / HIVER_PIXEL, sy = s.y / HIVER_PIXEL, vent = 2.5 + 2.5 * Math.sin(t * 0.21);
     s.vx *= Math.exp(-8 * dt); s.vy *= Math.exp(-8 * dt);
+    if (bas != null && a > de) { // le tas, préparé quelques fois par seconde ; les flocons passent devant
+      if (now > tasse) { tasse = now + 130; bande = hiverTas(g, bande, tas, l, de, a, sx, sy > bas - 6 && sy < bas + 2); }
+      g.putImageData(bande, 0, bas - HIVER_TAS);
+    }
     flocons.forEach((f, i) => {
       if (!doux.matches) {
-        const dx = f.x - sx, dy = f.y - sy, d = Math.hypot(dx, dy);
+        const dx = f.x - sx, dy = f.y - sy, d = Math.sqrt(dx * dx + dy * dy);
         if (d < 13) { const k = (1 - d / 13) * dt; f.vx += (s.vx * 5 + dx * 26) * k; f.vy += (s.vy * 5 + dy * 26) * k; }
         f.vx *= Math.exp(-2.2 * dt); f.vy *= Math.exp(-2.2 * dt);
         f.x += (vent * (0.4 + f.p) + Math.sin(t * 1.1 + f.f) * 2.4 + f.vx) * dt;
@@ -246,12 +295,6 @@ function hiverNeige() {
       g.fillRect(Math.round(f.x), Math.round(f.y), c2, c2);
     });
     g.globalAlpha = 1;
-    if (bas != null) for (let x = de; x < a; x++) {
-      tas[x] += ((tas[Math.max(0, x - 1)] + tas[Math.min(l - 1, x + 1)]) / 2 - tas[x]) * 0.04; // les bosses s'affaissent
-      if (s.y / HIVER_PIXEL > bas - 6 && s.y / HIVER_PIXEL < bas + 2 && Math.abs(x - sx) < 5) tas[x] *= 0.8; // la souris creuse
-      const k = Math.round(tas[x] * Math.min(1, (x - de + 1) / 5, (a - x) / 5));
-      for (let y = 0; y < k; y++) { g.fillStyle = `rgb(${hiverTrame(HIVER.neige, x, y, 0.98 - 0.13 * y)})`; g.fillRect(x, bas - k + y, 1, 1); }
-    }
   };
   requestAnimationFrame(image);
   return c;
@@ -261,12 +304,19 @@ function hiverNeige() {
   const dessiner = sonamiRender, compter = sonamiKicks;
   // eslint-disable-next-line no-global-assign
   sonamiKicks = (now) => { const n = compter(now); if (n) { hiver.kicks += n; hiver.battu = now / 1000; } return n; };
-  let b = null, quand = 0, rayon = 0, chute = null, prochain = 0;
+  let b = null, quand = 0, rayon = 0, chute = null, prochain = 0, repere = null;
+  const calmeVoulu = matchMedia("(prefers-reduced-motion: reduce)");
   // eslint-disable-next-line no-global-assign
   sonamiRender = (sim, data, width, height) => {
     if (!hiver.en) return dessiner(sim, data, width, height);
     const now = performance.now(), dt = Math.min(0.05, (now - quand) / 1000) || 0.016, t = now / 1000, [x, y] = sim.balls[0].p;
     quand = now;
+    if (repere && repere !== sim.moved) {
+      const dx = sim.moved[0] - repere[0], dy = sim.moved[1] - repere[1];
+      if (b) bonnetDeplace(b, dx, dy);
+      if (chute) chute.p = [chute.p[0] + dx, chute.p[1] + dy];
+    }
+    repere = sim.moved;
     // le rayon du corps, lissé : seulement les billes restées collées à la tête
     const mesure = Math.sqrt(sim.balls.reduce((n, o, i) => n + (Math.hypot(o.p[0] - x, o.p[1] - y) < 6 ? Math.max(0, sim.radius(i)) ** 2 : 0), 0));
     rayon += (mesure - rayon) * (rayon ? 1 - Math.exp(-9 * dt) : 1);
@@ -277,7 +327,7 @@ function hiverNeige() {
     hiver.kicks = 0;
     if (mis > 0.5) {
       if (!b || chute) { b = bonnetNeuf(); b.tete = [x, y + bas]; b.haut = 1.5 * R; chute = null; prochain = t + 6; } // il lui tombe dessus
-      const s = hiver.souris, mx = s.x / SONAMI_PIXEL, my = s.y / SONAMI_PIXEL, calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const s = hiver.souris, mx = s.x / SONAMI_PIXEL + sim.origin[0], my = s.y / SONAMI_PIXEL + sim.origin[1], calme = calmeVoulu.matches;
       if (Math.hypot(mx - x, my - (y + bas - 1.6 * R)) < 1.5 * R && now - s.quand < 60) { // un coup de souris
         b.tour += Math.max(-3, Math.min(3, s.vx * 0.05)); b.vh += Math.min(9, Math.abs(s.vy) * 0.12 + Math.abs(s.vx) * 0.05);
       }
@@ -302,6 +352,7 @@ function hiverVeille() {
   document.documentElement.classList.toggle("hiver", en);
   if (!en) return;
   if (!$("#hv-style")) { const s = document.createElement("style"); s.id = "hv-style"; s.textContent = `html.hiver { --hv-neige: ${hiverCorniche()}; }${HIVER_STYLE}`; document.head.append(s); }
+  sonamiClock.fps = 30;
   hiver.neige = hiverNeige();
 }
 addEventListener("mousemove", (e) => {

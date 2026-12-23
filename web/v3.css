@@ -85,6 +85,8 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop .drawer { bottom: var(--bar-h); }
 
   canvas.v3-sonami { position: fixed; z-index: 29; top: 0; left: 0; image-rendering: pixelated; pointer-events: none; }
+  /* Sur l'accueil, elle est dans la page et défile avec elle. */
+  canvas.v3-sonami.in-page { position: absolute; z-index: 5; }
   canvas.v3-sonami[hidden] { display: none; }
 }
 
