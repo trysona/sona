@@ -26,7 +26,9 @@ from app.services.discord_storage import CHUNK_SIZE, Chunk, DiscordStorage, Stor
 logger = logging.getLogger(__name__)
 
 SOURCE = "exclusive"
-KINDS = {"exclu": "Exclu", "inedit": "Inédit"}
+# « titre » : un titre normal d'un album de plateforme, sans étiquette et absent des listes d'exclus.
+ALBUM_TRACK = "titre"
+KINDS = {"exclu": "Exclu", "inedit": "Inédit", ALBUM_TRACK: None}
 # Artistes qui sortent leurs propres sons ici : ni tag « Exclu » ni année sur leurs titres.
 SELF_RELEASED = {("exclusive", "zecki")}
 AUDIO_TYPES = {suffix: media for suffix, media in local_library.MEDIA_TYPES.items()}
@@ -35,7 +37,7 @@ MAX_COVER_BYTES = 8 * 1024 * 1024
 _locks: dict[str, asyncio.Lock] = {}
 
 
-def tag_label(kind: str) -> str:
+def tag_label(kind: str) -> str | None:
     return KINDS.get(kind, KINDS["exclu"])
 
 
@@ -281,15 +283,26 @@ __all__ = ["StorageError"]
 # -- Exclus dans un album de plateforme -----------------------------------------
 
 def add_to_album(album: dict, rows: list[dict], as_track) -> None:
-    """Les exclus rangés dans cet album (même fiche artiste, même nom, avec un numéro) prennent leur place."""
+    """Les exclus rangés dans cet album (même fiche artiste, même nom, avec un numéro) prennent leur place.
+    Un « titre d'album » remplace celui de la plateforme s'il y est déjà ; un exclu, lui, s'efface."""
     title, tracks = _fold(album["title"]), album["tracks"]
     present = {_fold(t["title"]) for t in tracks}
     found = [r for r in rows if r["artist_source"] == album["source"] and r["artist_source_id"] == album["artist_source_id"]
-             and r.get("track_number") and r["track_number"] <= len(tracks) + 1 and not r.get("persona") and _fold(r.get("album")) == title and _fold(r["title"]) not in present]
+             and r.get("track_number") and r["track_number"] <= len(tracks) + 1 and not r.get("persona") and _fold(r.get("album")) == title
+             and (r.get("kind") == ALBUM_TRACK or _fold(r["title"]) not in present)]
     if not found:
         return
     for row in sorted(found, key=lambda r: r["track_number"]):
-        tracks.insert(min(row["track_number"] - 1, len(tracks)), as_track(row))
+        track = as_track(row)
+        if row.get("kind") == ALBUM_TRACK:
+            if not row.get("cover_chunks"):
+                track["cover_url"] = album.get("cover_url")
+            at = next((i for i, t in enumerate(tracks) if _fold(t["title"]) == _fold(row["title"])), None)
+            if at is not None:
+                track.update({k: tracks[at][k] for k in ("artists", "disc_number", "track_number") if k in tracks[at]})
+                tracks[at] = track
+                continue
+        tracks.insert(min(row["track_number"] - 1, len(tracks)), track)
     # shortcut: la numérotation n'est refaite que sur un disque ; gérer les doubles albums quand il y en aura un.
     if all((t.get("disc_number") or 1) == 1 for t in tracks):
         for number, t in enumerate(tracks, 1):

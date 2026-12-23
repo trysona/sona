@@ -100,6 +100,8 @@ struct Track: Codable, Identifiable, Hashable {
     /// Source de la fiche artiste : celle du titre, sauf pour un exclu.
     var artistRouteSource: String { artistSource ?? source }
     var isExclusive: Bool { exclusive == true || source == "exclusive" }
+    /// « Titre d'album » ajouté à la main : un titre normal, sans aucune pastille.
+    var isAlbumTrack: Bool { isExclusive && tag == nil && artistSource != "exclusive" }
     var isReleased: Bool { released ?? true }
 
     var durationLabel: String {

@@ -50,6 +50,11 @@ async def _tracks(request: Request, deps: ApiDeps, rows: list[dict]) -> list[dic
     return [track_for(request, r, extras.get(r["id"])) for r in rows]
 
 
+def _listed(rows: list[dict]) -> list[dict]:
+    """Un « titre d'album » ne se montre que dans son album, jamais parmi les exclus."""
+    return [r for r in rows if r["kind"] != exclusives.ALBUM_TRACK]
+
+
 async def _track(request: Request, deps: ApiDeps, exclusive_id: str) -> dict:
     row = await _row(deps, exclusive_id)
     return track_for(request, row, (await deps.repo.exclusive_versions(exclusive_id)).get(exclusive_id))
@@ -70,7 +75,7 @@ async def exclusives_status(deps: ApiDeps = Depends(require_token)) -> dict:
 
 @router.get("/exclusives")
 async def list_exclusives(request: Request, deps: ApiDeps = Depends(require_token)) -> dict:
-    return {"tracks": await _tracks(request, deps, await deps.repo.exclusive_list())}
+    return {"tracks": await _tracks(request, deps, _listed(await deps.repo.exclusive_list()))}
 
 
 @router.get("/artists/{source}/{source_id}/exclusives")
@@ -81,7 +86,7 @@ async def artist_exclusives(
     name: str = Query("", description="Nom de l'artiste : rattache aussi les exclus saisis sans fiche"),
     deps: ApiDeps = Depends(require_token),
 ) -> dict:
-    return {"tracks": await _tracks(request, deps, await deps.repo.exclusive_list(source, source_id, name))}
+    return {"tracks": await _tracks(request, deps, _listed(await deps.repo.exclusive_list(source, source_id, name)))}
 
 
 @router.get("/artists/{source}/{source_id}/personas")
@@ -282,7 +287,7 @@ async def edit_exclusive(
     if "year" in fields:
         fields["year"] = exclusives.clean_year(fields["year"])
     if fields.get("kind") not in (None, *exclusives.KINDS):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type inconnu (exclu ou inedit).")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type inconnu (exclu, inedit ou titre).")
     for key in ("title", "artist"):
         if key in fields and not (fields[key] or "").strip():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Titre et artiste ne peuvent pas être vides.")

@@ -1258,11 +1258,11 @@ extension APIClient {
     /// `release` nil : la place de l'exclu dans une discographie ne bouge pas ; sinon elle est remplacée
     /// (champs vides = le titre sort de sa sortie).
     func updateExclusive(
-        id: String, title: String, artist: String, artistSource: String?, artistSourceId: String?, year: String, kind: String,
+        id: String, title: String, artist: String, artistSource: String?, artistSourceId: String?, year: String, kind: String?,
         release: ExclusiveReleaseInfo? = nil
     ) async throws {
         struct Body: Encodable {
-            let title: String, artist: String, year: String, kind: String
+            let title: String, artist: String, year: String, kind: String?
             let artistSource: String?, artistSourceId: String?
             let release: ExclusiveReleaseInfo?
             enum CodingKeys: String, CodingKey {
@@ -1278,7 +1278,7 @@ extension APIClient {
                 try c.encode(title, forKey: .title)
                 try c.encode(artist, forKey: .artist)
                 try c.encode(year, forKey: .year)
-                try c.encode(kind, forKey: .kind)
+                try c.encodeIfPresent(kind, forKey: .kind)
                 // Absents quand l'éditeur n'a pas de fiche choisie : le lien existant reste.
                 try c.encodeIfPresent(artistSource, forKey: .artistSource)
                 try c.encodeIfPresent(artistSourceId, forKey: .artistSourceId)

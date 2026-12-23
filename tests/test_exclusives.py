@@ -381,3 +381,27 @@ def test_an_exclusive_takes_its_number_in_the_album():
     exclusives.add_to_album(album, [row, *others], lambda r: {"title": r["title"], "duration_seconds": 20})
     assert [(t["title"], t["track_number"]) for t in album["tracks"]] == [("Un", 1), ("Deux", 2), ("Trois", 3)]
     assert album["track_count"] == 3 and album["duration_seconds"] == 60
+
+
+def test_an_album_track_replaces_the_one_of_the_platform():
+    from app.services import exclusives
+
+    album = {"source": "deezer", "artist_source_id": "7", "title": "34", "cover_url": "/album",
+             "tracks": [{"title": "Un", "duration_seconds": 10},
+                        {"title": "J’ai pas le droit", "source": "deezer", "artists": ["a"], "duration_seconds": 30}]}
+    row = {"artist_source": "deezer", "artist_source_id": "7", "album": "34", "title": "J'ai pas le droit", "track_number": 2,
+           "kind": "titre", "cover_chunks": None}
+    exclusives.add_to_album(album, [row], lambda r: {"title": r["title"], "source": "exclusive", "artists": [], "cover_url": "/neutre", "duration_seconds": 20})
+    assert [(t["title"], t["track_number"]) for t in album["tracks"]] == [("Un", 1), ("J'ai pas le droit", 2)]
+    mine = album["tracks"][1]
+    assert mine["source"] == "exclusive" and mine["artists"] == ["a"] and mine["cover_url"] == "/album"
+    assert album["track_count"] == 2 and album["duration_seconds"] == 30
+
+
+def test_an_album_track_has_no_tag_and_stays_out_of_the_lists(client):
+    track = _add(client, kind="titre").json()
+    assert track["tag"] is None
+    assert track["source_id"] not in [t["source_id"] for t in client.get("/exclusives", headers=AUTH).json()["tracks"]]
+    url = f"/artists/{track['artist_source']}/{track['artist_source_id']}/exclusives"
+    assert client.get(url, headers=AUTH).json()["tracks"] == []
+    assert client.patch(f"/exclusives/{track['source_id']}", json={"kind": "exclu"}, headers=AUTH).json()["tag"] == "Exclu"

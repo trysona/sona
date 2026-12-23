@@ -178,8 +178,9 @@ const goArtist = (t, id, name) => id ? `<span class="link" data-goartist="${esc(
 /** Source de la fiche artiste : celle du titre, sauf pour un exclu (sa source est « exclusive », sa fiche vient de Deezer…). */
 const artistSrc = (t) => t.artist_source || t.source;
 /** Pastille « Exclu · 2019 » / « Inédit · 2019 » des titres ajoutés à la main. */
+const isAlbumTrack = (t) => !!t.exclusive && !t.tag && t.artist_source !== "exclusive"; // « titre d'album » : aucune pastille
 const tagHtml = (t) => (t.tag ? ` <span class="tag-exclu">${esc(t.tag)}${t.year ? ` · ${esc(t.year)}` : ""}</span>` : "")
-  + (t.exclusive && t.lossless ? ` <span class="tag-exclu tag-lossless" title="${esc(t.quality || "Sans perte")}">Lossless</span>` : "");
+  + (t.exclusive && t.lossless && !isAlbumTrack(t) ? ` <span class="tag-exclu tag-lossless" title="${esc(t.quality || "Sans perte")}">Lossless</span>` : "");
 /** « Favé (feat. RnBoi) », chaque nom cliquable. */
 const artistHtml = (t) => goArtist(t, t.artist_source_id, t.artist) + featHtml(t, true);
 /** Nom de l'album, cliquable quand on connaît son identifiant. */
@@ -1122,7 +1123,7 @@ function trackTable(tracks, name, { numbers = true, showAlbum = true, ctx = null
       <img ${art(t, 120)} alt="" loading="lazy">
       <span style="min-width:0"><div class="ti">${mark(sf.title)}${tagHtml(t)}</div>
         <div class="ar">${t.artist_source_id ? `<span class="link" data-artist="${esc(artistSrc(t))}/${esc(t.artist_source_id)}">${mark(t.artist)}</span>` : mark(t.artist)}${featHtml(t, true)}${sf.feat ? ` <span class="feat">(feat. ${esc(sf.feat)})</span>` : ""}</div></span>
-      <span class="al">${t.exclusive ? esc(t.year || "") : showAlbum && t.album ? (t.album_source_id ? `<span class="link" data-album="${esc(t.source)}/${esc(t.album_source_id)}">${esc(t.album)}</span>` : esc(t.album)) : ""}</span>
+      <span class="al">${t.exclusive ? esc((!isAlbumTrack(t) && t.year) || "") : showAlbum && t.album ? (t.album_source_id ? `<span class="link" data-album="${esc(t.source)}/${esc(t.album_source_id)}">${esc(t.album)}</span>` : esc(t.album)) : ""}</span>
       <span class="d">${offlineHas(t) ? `<span class="dl-mark" title="Disponible hors ligne">${icons.download}</span>` : ""}${t.duration_seconds ? fmt(t.duration_seconds) : ""}</span>
       <span class="acts">
         <button data-act="next" title="Lire ensuite">${icons.nextUp}</button>
@@ -1528,7 +1529,11 @@ function exclusiveSheet(existing = null) {
       <p class="muted" id="ex-linked"></p>
       <div class="excl-row">
         <label class="excl-label">Année<input class="field" id="ex-year" inputmode="numeric" maxlength="4" value="${esc(existing?.year || new Date().getFullYear())}"></label>
-        <label class="excl-label">Type<select class="field" id="ex-kind"><option value="exclu">Exclu</option><option value="inedit" ${existing?.tag === "Inédit" ? "selected" : ""}>Inédit (jamais sorti)</option></select></label>
+        <label class="excl-label">Type<select class="field" id="ex-kind"><option value="exclu">Exclu</option><option value="inedit" ${existing?.tag === "Inédit" ? "selected" : ""}>Inédit (jamais sorti)</option><option value="titre" ${existing && isAlbumTrack(existing) ? "selected" : ""}>Titre d'album (sans étiquette)</option></select></label>
+      </div>
+      <div class="excl-row">
+        <label class="excl-label">Album (nom exact)<input class="field" id="ex-album" value="${esc(existing?.album || "")}" autocomplete="off"></label>
+        <label class="excl-label">N° de piste<input class="field" id="ex-number" inputmode="numeric" maxlength="3" value="${esc(existing?.track_number || "")}"></label>
       </div>
       <label class="excl-label">Pochette (facultatif)<input class="field" type="file" id="ex-cover" accept="image/jpeg,image/png,image/webp"></label>
       ${existing ? `<div class="excl-versions"><div class="excl-label">Qualités disponibles</div><div id="ex-versions"><p class="muted">Chargement…</p></div>
@@ -1537,6 +1542,8 @@ function exclusiveSheet(existing = null) {
     </div>`, { cls: "excl-sheet" });
   const linked = () => { $("#ex-linked", wrap).textContent = pick.id ? "Rattaché à la fiche de l'artiste : l'exclu s'affichera sur sa page." : "Choisis l'artiste dans la liste pour l'afficher sur sa page."; };
   linked();
+  const place = () => ({ kind: $("#ex-kind", wrap).value, album: $("#ex-album", wrap).value.trim(), track_number: parseInt($("#ex-number", wrap).value, 10) || null });
+  const before = place();
   let timer;
   $("#ex-artist", wrap).oninput = (e) => {
     pick.source = pick.id = null;
@@ -1587,15 +1594,21 @@ function exclusiveSheet(existing = null) {
     const cover = $("#ex-cover", wrap).files[0];
     if (!title || !artist) return toast("Titre et artiste obligatoires");
     if (!existing && !file) return toast("Choisis un fichier audio");
+    const now = place();
+    if (now.kind === "titre" && !(pick.id && now.album && now.track_number)) return toast("Un titre d'album demande l'artiste (choisi dans la liste), l'album et le numéro de piste");
     btn.disabled = true;
     btn.textContent = existing ? "Enregistrement…" : "Envoi vers Drivecord…";
     try {
-      const fields = { title, artist, year: $("#ex-year", wrap).value.trim(), kind: $("#ex-kind", wrap).value };
+      const fields = { title, artist, year: $("#ex-year", wrap).value.trim() };
       let id = existing?.source_id;
       if (existing) {
-        await api(`/exclusives/${id}`, { method: "PATCH", body: JSON.stringify({ ...fields, artist_source: pick.source, artist_source_id: pick.id }) });
+        // Type, album et numéro : seulement s'ils ont changé (un titre venu d'une playlist ne les porte pas tous).
+        const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v || null]));
+        await api(`/exclusives/${id}`, { method: "PATCH", body: JSON.stringify({ ...fields, ...changed, artist_source: pick.source, artist_source_id: pick.id }) });
       } else {
-        const q = new URLSearchParams({ ...fields, filename: file.name });
+        const q = new URLSearchParams({ ...fields, kind: now.kind, filename: file.name });
+        if (now.album) q.set("album", now.album);
+        if (now.track_number) q.set("track_number", now.track_number);
         if (pick.id) { q.set("artist_source", pick.source); q.set("artist_source_id", pick.id); }
         const made = await api(`/exclusives?${q}`, { method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
         id = made.source_id;

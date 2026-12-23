@@ -37,7 +37,9 @@ pub fn routes() -> Router<AppState> {
         .merge(super::exclusives_write::routes())
 }
 
-pub(super) const KINDS: [(&str, &str); 2] = [("exclu", "Exclu"), ("inedit", "Inédit")];
+/// Un titre normal d'un album de plateforme : sans étiquette, absent des listes d'exclus.
+const ALBUM_TRACK: &str = "titre";
+pub(super) const KINDS: [(&str, &str); 3] = [("exclu", "Exclu"), ("inedit", "Inédit"), (ALBUM_TRACK, "")];
 pub(super) const MAIN: &str = "main";
 
 /// Artistes qui sortent leurs propres sons ici : ni tag « Exclu » ni année (`SELF_RELEASED` en Python).
@@ -187,7 +189,7 @@ pub(super) fn track(base: &str, row: &Exclusive, extras: &[ExclusiveVersion]) ->
         cover_url: cover_url(base, row),
         artist_source: row.artist_source.clone(),
         artist_source_id: row.artist_source_id.clone(),
-        tag: (!self_released(row)).then(|| KINDS.iter().find(|(k, _)| *k == row.kind).map_or(KINDS[0].1, |(_, t)| t)),
+        tag: (!self_released(row)).then(|| KINDS.iter().find(|(k, _)| *k == row.kind).map_or(KINDS[0].1, |(_, t)| t)).filter(|t| !t.is_empty()),
         persona: row.persona.clone(),
         track_number: row.track_number,
         exclusive: true,
@@ -233,6 +235,7 @@ pub(super) async fn one_track(s: &AppState, base: &str, id: &str) -> Result<Excl
 // ── Exclus dans un album de plateforme ───────────────────────────────────────
 
 /// Les exclus rangés dans cet album (même fiche artiste, même nom, avec un numéro) prennent leur place.
+/// Un « titre d'album » remplace celui de la plateforme s'il y est déjà ; un exclu, lui, s'efface.
 pub(super) async fn add_to_album(s: &AppState, headers: &HeaderMap, album: &mut Value) -> Result<(), ApiError> {
     let text = |k: &str| album[k].as_str().map(str::to_string);
     let (Some(source), Some(artist), Some(title)) = (text("source"), text("artist_source_id"), text("title")) else { return Ok(()) };
@@ -244,7 +247,7 @@ pub(super) async fn add_to_album(s: &AppState, headers: &HeaderMap, album: &mut 
             && r.track_number.is_some_and(|n| n <= present.len() as i64 + 1)
             && r.persona.as_deref().unwrap_or("").is_empty()
             && r.album.as_deref().is_some_and(|a| fold(a) == title)
-            && !present.contains(&fold(&r.title))
+            && (r.kind == ALBUM_TRACK || !present.contains(&fold(&r.title)))
     });
     if rows.is_empty() {
         return Ok(());
@@ -252,15 +255,30 @@ pub(super) async fn add_to_album(s: &AppState, headers: &HeaderMap, album: &mut 
     rows.sort_by_key(|r| r.track_number);
     let mut added = Vec::new();
     for (row, t) in rows.iter().zip(tracks(s, &request_base(headers), &rows).await?) {
-        added.push((row.track_number.unwrap_or(1), serde_json::to_value(t).map_err(|e| ApiError::internal(e))?));
+        let mut t = serde_json::to_value(t).map_err(|e| ApiError::internal(e))?;
+        let normal = row.kind == ALBUM_TRACK;
+        if normal && row.cover_chunks.as_deref().unwrap_or("").is_empty() {
+            t["cover_url"] = album["cover_url"].clone();
+        }
+        added.push((row.track_number.unwrap_or(1), normal, t));
     }
     place(album, added);
     Ok(())
 }
 
-fn place(album: &mut Value, added: Vec<(i64, Value)>) {
+fn place(album: &mut Value, added: Vec<(i64, bool, Value)>) {
     let Some(list) = album["tracks"].as_array_mut() else { return };
-    for (number, t) in added {
+    for (number, normal, mut t) in added {
+        let same = |o: &Value| fold(o["title"].as_str().unwrap_or("")) == fold(t["title"].as_str().unwrap_or(""));
+        if let Some(at) = list.iter().position(same).filter(|_| normal) {
+            for key in ["artists", "disc_number", "track_number"] {
+                if let Some(v) = list[at].get(key) {
+                    t[key] = v.clone();
+                }
+            }
+            list[at] = t;
+            continue;
+        }
         list.insert((number.max(1) as usize - 1).min(list.len()), t);
     }
     // shortcut: la numérotation n'est refaite que sur un disque ; gérer les doubles albums quand il y en aura un.
@@ -282,10 +300,20 @@ mod album_tests {
     #[test]
     fn an_exclusive_takes_its_number_in_the_album() {
         let mut album = json!({"tracks": [{"title": "Un", "duration_seconds": 10}, {"title": "Trois", "duration_seconds": 30}]});
-        place(&mut album, vec![(2, json!({"title": "Deux", "duration_seconds": 20}))]);
+        place(&mut album, vec![(2, false, json!({"title": "Deux", "duration_seconds": 20}))]);
         let got: Vec<_> = album["tracks"].as_array().unwrap().iter().map(|t| (t["title"].as_str().unwrap(), t["track_number"].as_i64().unwrap())).collect();
         assert_eq!(got, [("Un", 1), ("Deux", 2), ("Trois", 3)]);
         assert_eq!((album["track_count"].as_i64(), album["duration_seconds"].as_i64()), (Some(3), Some(60)));
+    }
+
+    #[test]
+    fn an_album_track_replaces_the_one_of_the_platform() {
+        let mut album = json!({"tracks": [{"title": "Un", "duration_seconds": 10}, {"title": "J’ai deux", "source": "deezer", "artists": ["a"], "duration_seconds": 30}]});
+        place(&mut album, vec![(1, true, json!({"title": "J'ai Deux", "source": "exclusive", "artists": [], "duration_seconds": 20}))]);
+        let list = album["tracks"].as_array().unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!((list[1]["source"].as_str(), list[1]["track_number"].as_i64(), &list[1]["artists"]), (Some("exclusive"), Some(2), &json!(["a"])));
+        assert_eq!(album["duration_seconds"].as_i64(), Some(30));
     }
 }
 
@@ -297,7 +325,8 @@ async fn status(State(s): State<AppState>, Approved(c): Approved) -> Json<Value>
 }
 
 async fn list(State(s): State<AppState>, _: Approved, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
-    let rows = repo::exclusive_list(&s.db, None).await.map_err(internal)?;
+    let mut rows = repo::exclusive_list(&s.db, None).await.map_err(internal)?;
+    rows.retain(|r| r.kind != ALBUM_TRACK);
     Ok(Json(json!({ "tracks": tracks(&s, &request_base(&headers), &rows).await? })))
 }
 
@@ -309,7 +338,8 @@ async fn artist_exclusives(
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
     let name = q.get("name").map_or("", String::as_str);
-    let rows = repo::exclusive_list(&s.db, Some((&source, &source_id, name))).await.map_err(internal)?;
+    let mut rows = repo::exclusive_list(&s.db, Some((&source, &source_id, name))).await.map_err(internal)?;
+    rows.retain(|r| r.kind != ALBUM_TRACK);
     Ok(Json(json!({ "tracks": tracks(&s, &request_base(&headers), &rows).await? })))
 }
 
@@ -460,7 +490,7 @@ async fn edit(State(s): State<AppState>, _: Admin, headers: HeaderMap, Path(id):
     repo::exclusive_get(&s.db, &id).await.map_err(internal)?.ok_or_else(not_found)?;
     if let Some(Some(k)) = &body.kind {
         if !KINDS.iter().any(|(known, _)| known == k) {
-            return Err(ApiError::new(StatusCode::BAD_REQUEST, "Type inconnu (exclu ou inedit)."));
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, "Type inconnu (exclu, inedit ou titre)."));
         }
     }
     for v in [&body.title, &body.artist].into_iter().flatten() {

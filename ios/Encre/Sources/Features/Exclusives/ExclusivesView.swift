@@ -11,7 +11,7 @@ struct ExclusiveTag: View {
     var compact = true
 
     var body: some View {
-        if track.isExclusive, track.tag != nil || track.lossless == true {
+        if track.isExclusive, !track.isAlbumTrack, track.tag != nil || track.lossless == true {
             HStack(spacing: 4) {
                 if let tag = track.tag {
                     pill(([tag.uppercased(), track.year].compactMap { $0 }).joined(separator: " · "),
@@ -521,6 +521,7 @@ struct ExclusiveEditorView: View {
     @State private var artistSourceId: String?
     @State private var year = String(Calendar.current.component(.year, from: Date()))
     @State private var kind = "exclu"
+    @State private var initialKind = "exclu"
     @State private var persona = ""
     @State private var album = ""
     @State private var albumKind = "album"
@@ -582,6 +583,7 @@ struct ExclusiveEditorView: View {
                     Picker("Type", selection: $kind) {
                         Text("Exclu").tag("exclu")
                         Text("Inédit (jamais sorti)").tag("inedit")
+                        Text("Titre d'album (sans étiquette)").tag("titre")
                     }
                     PhotosPicker(selection: $coverItem, matching: .images) {
                         Label(coverData == nil ? "Pochette (facultatif)" : "Pochette choisie ✓", systemImage: "photo")
@@ -657,9 +659,10 @@ struct ExclusiveEditorView: View {
                 artistSource = existing.artistSource
                 artistSourceId = existing.artistSourceId
                 year = existing.year ?? year
-                kind = existing.tag == "Inédit" ? "inedit" : "exclu"
+                kind = existing.isAlbumTrack ? "titre" : existing.tag == "Inédit" ? "inedit" : "exclu"
+                initialKind = kind
                 persona = existing.persona ?? ""
-                album = existing.persona == nil ? "" : (existing.album ?? "")
+                album = existing.persona == nil && !existing.isAlbumTrack ? "" : (existing.album ?? "")
                 trackNumber = existing.trackNumber.map(String.init) ?? ""
                 initialRelease = currentRelease
                 await loadVersions(existing)
@@ -723,6 +726,10 @@ struct ExclusiveEditorView: View {
         let trimmedArtist = artist.trimmingCharacters(in: .whitespaces)
         guard !trimmedTitle.isEmpty, !trimmedArtist.isEmpty else { errorMessage = "Titre et artiste obligatoires."; return }
         if existing == nil && audioFile == nil { errorMessage = "Choisis un fichier audio."; return }
+        if kind == "titre", artistSourceId == nil || currentRelease.album.isEmpty || currentRelease.trackNumber == nil {
+            errorMessage = "Un titre d'album demande l'artiste (choisi dans la liste), l'album et le numéro de piste."
+            return
+        }
         isWorking = true
         errorMessage = nil
         Task {
@@ -733,7 +740,7 @@ struct ExclusiveEditorView: View {
                     progressText = "Enregistrement…"
                     try await APIClient.shared.updateExclusive(
                         id: existing.sourceId, title: trimmedTitle, artist: trimmedArtist,
-                        artistSource: artistSource, artistSourceId: artistSourceId, year: year, kind: kind,
+                        artistSource: artistSource, artistSourceId: artistSourceId, year: year, kind: kind == initialKind ? nil : kind,
                         release: currentRelease == initialRelease ? nil : currentRelease
                     )
                 } else if let audioFile {

@@ -424,7 +424,8 @@ CREATE INDEX IF NOT EXISTS idx_local_tracks_album ON local_tracks (artist, album
 -- (services/exclusives.py). Le fichier audio vit sur Discord (webhook,
 -- services/discord_storage.py) : `chunks` = JSON des morceaux de ~9,5 Mio.
 -- L'artiste est rattaché à sa fiche (artist_source + artist_source_id) pour
--- que le titre apparaisse sur sa page ; `kind` = 'exclu' ou 'inedit'.
+-- que le titre apparaisse sur sa page ; `kind` = 'exclu', 'inedit' ou
+-- 'titre' (titre normal d'un album de plateforme, absent des listes d'exclus).
 CREATE TABLE IF NOT EXISTS exclusives (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
