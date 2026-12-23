@@ -58,7 +58,7 @@ struct StatsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { RecentPlaysView() } label: { Image(systemName: "clock.arrow.circlepath") }
+                NavigationLink(value: Route.recentPlays) { Image(systemName: "clock.arrow.circlepath") }
             }
             ToolbarItem(placement: .topBarLeading) {
                 Button { showingMap = true } label: { Image(systemName: "map") }

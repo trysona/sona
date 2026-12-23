@@ -46,7 +46,7 @@ private fun Panel() {
                 Cover(track.coverUrl, Modifier.size(76.dp))
                 Column(Modifier.weight(1f)) {
                     SonaText(track.title, 21.sp, FontWeight.ExtraBold, maxLines = 1, title = true)
-                    SonaText(track.artist, 15.sp, tone = 1, maxLines = 1)
+                    SonaText(track.artistLine, 15.sp, tone = 1, maxLines = 1)
                 }
             }
             LyricsView(Modifier.weight(1f).fillMaxWidth(), fontSize = 26.sp)

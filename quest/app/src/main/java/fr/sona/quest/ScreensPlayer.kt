@@ -117,7 +117,7 @@ fun PlayerScreen() {
 private fun TitleBlock(track: Track) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SonaText(track.title, 30.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
-        SonaText(track.artist, 19.sp, tone = 1, maxLines = 1)
+        SonaText(track.artistLine, 19.sp, tone = 1, maxLines = 1)
     }
 }
 

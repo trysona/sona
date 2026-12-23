@@ -331,6 +331,7 @@ extension Track {
     /// Les invités à montrer : ceux qui ne sont pas déjà dans le nom de l'artiste ni dans le titre.
     func featuredArtists(extra: [TrackArtist]? = nil) -> [TrackArtist] {
         let all = (artists?.isEmpty == false ? artists : extra) ?? []
+        guard !all.isEmpty else { return [] }
         let seen = " " + Track.words("\(artist) \(title)") + " "
         return all.filter { a in
             let w = Track.words(a.name)

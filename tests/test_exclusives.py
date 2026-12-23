@@ -284,7 +284,7 @@ def test_discography_groups_by_persona_then_release_with_tracks_in_order(client)
     _release_track(client, "BLACKHAWK", "FEMTOGO", "One Man Army", 2, 3)
     _release_track(client, "SCOPOLAMINE", "FEMTOGO", "BRAVO-6", 3, 1)  # piste 3 puis piste 1 : tri par numéro
     _release_track(client, "VENTABLACK", "FEMTOGO", "BRAVO-6", 1, 1)
-    # Un exclu sans identité (ancien format) n'est dans aucune sortie.
+    # Un exclu sans identité ni album (ancien format) : un single à son nom, chez l'identité de son artiste, en dernier.
     client.post("/exclusives", params={"title": "Perdu", "artist": "FEMTOGO", "artist_source": "deezer",
                                        "artist_source_id": "169773547", "filename": "x.mp3"},
                 content=AUDIO, headers={**AUTH, "Content-Type": "audio/mpeg"})
@@ -294,12 +294,26 @@ def test_discography_groups_by_persona_then_release_with_tracks_in_order(client)
         ("FEMTOGO", "BRAVO-6", "album", 2),
         ("FEMTOGO", "Sely - Novitchok", "single", 1),
         ("FEMTOGO", "One Man Army", "album", 2),
+        ("FEMTOGO", "Perdu", "single", 1),
         ("baby hayabusa", "Faded Flower Story", "single", 1),
     ]
     bravo = got["releases"][0]
     assert [t["title"] for t in bravo["tracks"]] == ["VENTABLACK", "SCOPOLAMINE"]
     assert bravo["tracks"][0]["artist"] == "FEMTOGO" and bravo["tracks"][0]["album"] == "BRAVO-6"
     assert bravo["tracks"][0]["artist_source_id"] == "169773547"
+
+
+def test_the_archive_page_exists_even_without_a_list_of_personas(client):
+    """Liste vide ou incomplète : les identités portées par les titres suffisent à faire la page."""
+    _release_track(client, "GEISER", "baby hayabusa", "Faded Flower Story", 1, 5)
+    _release_track(client, "SIEGFRIED", "FEMTOGO", "One Man Army", 1, 3)
+    url = "/artists/deezer/169773547"
+    assert client.get(f"{url}/personas", headers=AUTH).json()["personas"] == ["FEMTOGO", "baby hayabusa"]
+    _set_personas(client, ["Baby Hayabusa"])
+    got = client.get(f"{url}/discography", headers=AUTH).json()
+    assert got["personas"] == ["Baby Hayabusa", "FEMTOGO"]
+    # La même casse que dans la liste : la page range par égalité stricte.
+    assert [r["persona"] for r in got["releases"]] == ["Baby Hayabusa", "FEMTOGO"]
 
 
 def test_release_cover_is_the_first_real_cover(client):

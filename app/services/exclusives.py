@@ -320,21 +320,39 @@ def _fold(text: str | None) -> str:
     return "".join(ch for ch in decomposed if ch.isalnum() and not unicodedata.combining(ch))
 
 
+def known_personas(listed: list[str], rows: list[dict]) -> list[str]:
+    """Les identités de la page : celles rangées par l'admin, puis celles que seuls des titres portent (dans
+    l'ordre des sorties). Sans ça, un artiste dont la liste est vide ou incomplète n'avait pas sa page."""
+    names, seen = list(listed), {_fold(n) for n in listed}
+    extra = sorted((r.get("release_order") or 0, r["persona"]) for r in rows if (r.get("persona") or "").strip())
+    for _, name in extra:
+        if _fold(name) not in seen:
+            seen.add(_fold(name))
+            names.append(name)
+    return names
+
+
 def build_releases(personas: list[str], tracks: list[dict], rows: list[dict]) -> list[dict]:
     """Les sorties (albums et singles) d'un artiste à identités, dans l'ordre de la page :
     identité par identité (dans l'ordre donné), puis dans l'ordre des dossiers, chaque piste
     à sa place. Un titre n'apparaît qu'une fois par sortie. La pochette d'une sortie est la
-    première pochette réelle de ses pistes (sinon la vignette neutre de la première)."""
+    première pochette réelle de ses pistes (sinon la vignette neutre de la première). Un titre
+    sans identité va à celle qui porte le nom de son artiste, à défaut à la première ; un titre
+    sans album est un single à son nom, après les autres sorties."""
     order = {_fold(name): i for i, name in enumerate(personas)}
     has_cover = {r["id"]: bool(r.get("cover_chunks")) for r in rows}
     by_id = {r["id"]: r for r in rows}
     groups: dict[tuple[str, str], list[dict]] = {}
     for track in tracks:
         row = by_id.get(track["source_id"])
-        persona = (row or {}).get("persona")
-        if not row or not persona or not row.get("album"):
-            continue  # un exclu sans identité ni album n'appartient à aucune sortie
-        groups.setdefault((persona, row["album"]), []).append(track)
+        if not row:
+            continue
+        # Le nom tel qu'il est dans la liste : « Femtogo » et « FEMTOGO » sont la même identité.
+        at = order.get(_fold(row.get("persona") or row.get("artist")))
+        persona = personas[at] if at is not None else row.get("persona") or next(iter(personas), None)
+        if not persona:
+            continue
+        groups.setdefault((persona, row.get("album") or row["title"]), []).append(track)
     releases = []
     for (persona, album), items in groups.items():
         items.sort(key=lambda t: (t.get("track_number") or 10_000, _fold(t["title"])))
@@ -355,5 +373,7 @@ def build_releases(personas: list[str], tracks: list[dict], rows: list[dict]) ->
             "track_count": len(unique), "duration_seconds": sum(t.get("duration_seconds") or 0 for t in unique),
             "cover_url": cover, "tracks": unique,
         })
-    releases.sort(key=lambda r: (order.get(_fold(r["persona"]), 999), r["order"], _fold(r["album"])))
+    loose = {(r["persona"], r["album"]) for r in releases if not by_id[r["tracks"][0]["source_id"]].get("album")}
+    releases.sort(key=lambda r: (order.get(_fold(r["persona"]), 999), (r["persona"], r["album"]) in loose,
+                                 r["order"], _fold(r["album"])))
     return releases

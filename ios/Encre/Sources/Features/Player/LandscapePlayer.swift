@@ -33,7 +33,7 @@ struct LandscapeSource {
     var buffering = false
     /// Position et durée dans le temps affiché (celui du clip quand il joue sur l'appareil).
     var position: () -> Double
-    var duration: Double
+    var duration: () -> Double
     var toggle: () -> Void
     var next: () -> Void
     var previous: () -> Void
@@ -119,7 +119,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.track.title).font(.system(size: 19, weight: .bold)).lineLimit(1)
-                Text(source.track.artist).font(.system(size: 15)).foregroundStyle(Tone.secondary).lineLimit(1)
+                Text(TrackArtistsCache.shared.line(for: source.track)).font(.system(size: 15)).foregroundStyle(Tone.secondary).lineLimit(1)
             }
             .foregroundStyle(Tone.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,7 +141,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
 
     private var scrubber: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-            let duration = source.duration
+            let duration = source.duration()
             let position = min(source.position(), duration > 0 ? duration : .infinity)
             PlayerScrubber(progress: duration > 0 ? position / duration : 0, duration: duration) { fraction in
                 source.seek(fraction * duration)
@@ -207,7 +207,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(source.track.title).font(.system(size: 17, weight: .bold)).lineLimit(1)
-                            Text(source.track.artist).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                            Text(TrackArtistsCache.shared.line(for: source.track)).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                         }
                         .shadow(radius: 8)
                         Spacer()

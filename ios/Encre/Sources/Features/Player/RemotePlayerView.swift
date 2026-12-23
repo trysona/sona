@@ -46,7 +46,7 @@ struct RemotePlayerView: View {
             paused: now.paused,
             buffering: device.buffering == true,
             position: { connect.now(on: device).position },
-            duration: duration,
+            duration: { duration },
             toggle: { connect.remote("toggle") },
             next: { connect.remote("next") },
             previous: { connect.remote("previous") },

@@ -94,6 +94,10 @@ class Api(private val settings: Settings) {
     private suspend inline fun <reified T> get(path: String, query: Map<String, String> = emptyMap()): T =
         SonaJson.decodeFromString(call(request(path, query).build()))
 
+    /** Artistes et invités d'un titre (les résultats de recherche ne donnent que l'artiste principal). */
+    suspend fun credits(track: Track): TrackCredits =
+        get("/tracks/${track.source}/${track.sourceId}/credits", mapOf("details" to "false"))
+
     suspend fun searchArtists(q: String): List<Artist> = get("/search/artists", mapOf("q" to q, "limit" to "12"))
     suspend fun searchAlbums(q: String): List<Album> = get("/search/albums", mapOf("q" to q, "limit" to "12"))
 

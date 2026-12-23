@@ -13,6 +13,22 @@ enum StationError: LocalizedError {
     }
 }
 
+/// Le temps qui passe (barre, minutes, jauge d'écoute), à part du lecteur : il change deux fois par seconde. Publié
+/// par `PlayerManager`, il redessinait à chaque fois tous les écrans qui observent le lecteur (accueil, listes,
+/// barre d'onglets…). Seules les petites vues qui montrent le temps observent cette horloge.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    struct Time: Equatable {
+        var position: Double = 0
+        var duration: Double = 0
+        var progress: Double = 0  // 0...1
+    }
+
+    @Published fileprivate(set) var time = Time()
+    /// Part de l'écoute déjà faite avant qu'elle compte (0...1).
+    @Published fileprivate(set) var scrobbleProgress: Double = 0
+}
+
 /// Lecture audio : encapsule `AVPlayer`, pointé sur `/stream/{source}/{id}`
 /// de l'API Sona (téléchargement + vérification côté serveur, servi avec
 /// support `Range` — voir `APIClient.streamRequest`). Garde aussi le
@@ -26,11 +42,22 @@ final class PlayerManager: ObservableObject {
     @Published private(set) var current: Track?
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
-    @Published private(set) var progress: Double = 0 // 0...1
-    @Published private(set) var positionSeconds: Double = 0
+    /// Position, durée et avancée : lisibles ici à tout moment, mais seule l'horloge les publie (voir `PlaybackClock`).
+    let clock = PlaybackClock()
+    private(set) var progress: Double { // 0...1
+        get { clock.time.progress }
+        set { if clock.time.progress != newValue { clock.time.progress = newValue } }
+    }
+    private(set) var positionSeconds: Double {
+        get { clock.time.position }
+        set { if clock.time.position != newValue { clock.time.position = newValue } }
+    }
     /// Durée réelle du fichier en cours (0 tant qu'elle n'est pas connue) :
     /// plus juste que celle du catalogue, parfois arrondie ou absente.
-    @Published private(set) var durationSeconds: Double = 0
+    private(set) var durationSeconds: Double {
+        get { clock.time.duration }
+        set { if clock.time.duration != newValue { clock.time.duration = newValue } }
+    }
 
     /// Durée de référence du morceau en cours. Celle du catalogue d'abord :
     /// pendant la lecture directe, le serveur relaie le flux YouTube tel
@@ -811,7 +838,10 @@ final class PlayerManager: ObservableObject {
     private var animatedTask: Task<Void, Never>?
     /// Avancée vers le seuil où l'écoute compte (moitié du titre ou 4 min),
     /// de 0 à 1, et écoute déjà comptée : affichées en direct dans Stats.
-    @Published private(set) var scrobbleProgress: Double = 0
+    private(set) var scrobbleProgress: Double {
+        get { clock.scrobbleProgress }
+        set { if clock.scrobbleProgress != newValue { clock.scrobbleProgress = newValue } }
+    }
     @Published private(set) var didScrobble = false
     /// « En train d'écouter » annoncé aux amis pour le titre en cours.
     private var presenceShared = false
@@ -1348,9 +1378,10 @@ final class PlayerManager: ObservableObject {
                     if delta > 0 && delta <= 1.5 { self.listenedSeconds += delta }
                 }
                 self.lastTick = time.seconds
-                self.positionSeconds = time.seconds
-                self.durationSeconds = duration
-                self.progress = min(1, time.seconds / duration)
+                // D'un coup : une seule annonce par battement.
+                self.clock.time = PlaybackClock.Time(
+                    position: time.seconds, duration: duration, progress: min(1, time.seconds / duration)
+                )
                 // Écoute comptée dès la moitié du titre (ou 4 min), comme
                 // Last.fm : elle apparaît sur le profil pendant qu'on
                 // écoute encore, pas seulement au titre suivant.
@@ -1374,7 +1405,8 @@ final class PlayerManager: ObservableObject {
                     self.nextPrepared = true
                     self.prepareNext()
                 }
-                self.updateNowPlayingElapsedTime()
+                // iOS fait avancer la barre tout seul : on ne la recale que de temps en temps, pas à chaque battement.
+                if abs(Date().timeIntervalSince(self.lastElapsedSync)) > 5 { self.updateNowPlayingElapsedTime() }
                 self.saveSession()
             }
         }
@@ -2183,7 +2215,8 @@ final class PlayerManager: ObservableObject {
         guard !RemoteNowPlaying.shared.isActive else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artist,
+            // « Ziak (feat. Gazo) » : les invités aussi, dès qu'on les connaît.
+            MPMediaItemPropertyArtist: TrackArtistsCache.shared.line(for: track),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: positionSeconds,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
@@ -2224,18 +2257,33 @@ final class PlayerManager: ObservableObject {
         }
     }
 
+    private var lastElapsedSync = Date.distantPast
+
     private func updateNowPlayingElapsedTime() {
         guard !RemoteNowPlaying.shared.isActive else { return }
+        lastElapsedSync = Date()
         guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = positionSeconds
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
+    /// Les invités du titre (« feat. ») : la recherche ne donne que l'artiste principal. Demandés ici et non par une vue,
+    /// pour que l'écran verrouillé les montre même quand l'app n'est pas ouverte.
+    private func fetchFeaturedArtists(for track: Track) {
+        guard TrackArtistsCache.shared.needsLoading(track) else { return }
+        Task { [weak self] in
+            await TrackArtistsCache.shared.load(track)
+            guard let self, self.current?.id == track.id, !TrackArtistsCache.shared.featured(for: track).isEmpty else { return }
+            self.updateNowPlayingInfo(for: track)
+        }
+    }
+
     /// Récupère la pochette pour l'écran verrouillé : purement cosmétique, un
     /// échec (pas de réseau, pas de pochette) laisse juste l'info sans
     /// artwork plutôt que de bloquer l'affichage des contrôles.
     private func fetchArtwork(for track: Track) {
+        fetchFeaturedArtists(for: track)
         fetchAnimatedArtwork(for: track)
         nowPlayingArtwork = nil
         guard let urlString = track.coverURL else { return }

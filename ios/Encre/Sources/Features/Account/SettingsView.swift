@@ -53,7 +53,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink { ExclusivesView(path: .constant(NavigationPath())) } label: {
+                    // Dans l'onglet Écouter, pas dans cette feuille : elle n'a pas les pages artiste et album, et
+                    // « Voir la page » n'y menait nulle part.
+                    Button { AppRouter.shared.pendingURL = URL(string: "encre://exclusives") } label: {
                         Label("Exclus", systemImage: "sparkles")
                     }
                 }

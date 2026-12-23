@@ -287,7 +287,7 @@ fun TrackItem(
         if (showCover) Cover(track.coverUrl, Modifier.size(56.dp))
         Column(Modifier.weight(1f)) {
             SonaText(track.title, 16.sp, FontWeight.Medium, maxLines = 1)
-            SonaText(listOfNotNull(track.artist, track.album).joinToString(" · "), 14.sp, tone = 1, maxLines = 1)
+            SonaText(listOfNotNull(track.artistLine, track.album).joinToString(" · "), 14.sp, tone = 1, maxLines = 1)
         }
         if (current && showCover) NowBars(playing)
         track.durationSeconds?.let { SonaText(formatTime(it * 1000L), 14.sp, tone = 2) }

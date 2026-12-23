@@ -68,6 +68,8 @@ struct LyricsView: View {
     }
     @State private var state: LoadState = .loading
     @State private var freeScroll = false
+    /// La ligne chantée (`nil` avant la première).
+    @State private var activeLine: Int?
     // Traduction en français (sur l'iPhone, hors ligne une fois la langue
     // téléchargée) des paroles dans une autre langue.
     @State private var translations: [String: String] = [:]
@@ -126,6 +128,13 @@ struct LyricsView: View {
         .onDisappear { options.synced = false }
     }
 
+    /// Légère avance : la ligne s'allume quand elle est chantée, pas un
+    /// demi-temps après (l'horloge ne bat que 2 fois/s).
+    private static func line(in lines: [Lyrics.Line], at position: Double, offset: Double) -> Int? {
+        let now = position + 0.25 + LyricsTiming.latency + offset
+        return lines.lastIndex { ($0.time ?? 0) <= now }
+    }
+
     /// Marge du lecteur plein écran (voir `FullPlayerView`).
     private static let sideInset: CGFloat = 26
     /// Marge au-dessus de la première ligne et sous la dernière.
@@ -135,10 +144,7 @@ struct LyricsView: View {
     private func synced(_ lyrics: Lyrics) -> some View {
         let lines = lyrics.lines
         let offset = options.offset
-        // Légère avance : la ligne s'allume quand elle est chantée, pas un
-        // demi-temps après (le lecteur ne publie sa position que 2 fois/s).
-        let position = player.positionSeconds + 0.25 + LyricsTiming.latency + offset
-        let active = lines.lastIndex(where: { ($0.time ?? 0) <= position })
+        let active = activeLine
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 // L'horloge ne tourne que pendant la vague d'un changement de ligne.
@@ -223,7 +229,14 @@ struct LyricsView: View {
                 }
             }
             .animation(Motion.snappy, value: freeScroll)
+            // La ligne chantée, relue à chaque battement de l'horloge : la page ne se redessine que si elle change.
+            .onReceive(player.clock.$time) { time in
+                let line = Self.line(in: lines, at: time.position, offset: options.offset)
+                if line != activeLine { activeLine = line }
+            }
             .onAppear {
+                let active = Self.line(in: lines, at: player.positionSeconds, offset: offset)
+                activeLine = active
                 if let active { proxy.scrollTo(active, anchor: UnitPoint(x: 0.5, y: 0.35)) }
             }
             .onChange(of: active) { old, new in

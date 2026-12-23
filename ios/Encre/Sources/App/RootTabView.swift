@@ -13,7 +13,10 @@ enum AppTab: Hashable {
 /// et lecteur plein écran qui *grandit* depuis le mini-lecteur (transition
 /// zoom système, fermeture interactive en glissant vers le bas).
 struct RootTabView: View {
-    @StateObject private var player = PlayerManager.shared
+    /// Pas observé : la racine porte les cinq onglets, elle ne se redessine pas à chaque pause ou changement de file.
+    private let player = PlayerManager.shared
+    /// Un titre est chargé (le mini-lecteur s'affiche).
+    @State private var hasTrack = PlayerManager.shared.current != nil
     @ObservedObject private var remote = RemoteFlag.shared
     @ObservedObject private var gta = GtaTheme.shared
     @ObservedObject private var archive = ArchiveTheme.shared
@@ -36,7 +39,6 @@ struct RootTabView: View {
     @State private var recap: RecapLaunch?
     @State private var showingRecognize = false
     @ObservedObject private var carMode = CarMode.shared
-    @ObservedObject private var connect = ConnectManager.shared
     @Namespace private var zoomNamespace
     @Namespace private var playerNamespace
 
@@ -60,7 +62,7 @@ struct RootTabView: View {
                 Label("Rechercher", systemImage: "magnifyingglass")
             }
         }
-        .tabViewBottomAccessory(isEnabled: player.current != nil || remote.isRemote) {
+        .tabViewBottomAccessory(isEnabled: hasTrack || remote.isRemote) {
             Group {
                 if remote.isRemote {
                     // Musique sur un autre appareil : mini-télécommande.
@@ -72,6 +74,7 @@ struct RootTabView: View {
             .matchedTransitionSource(id: "player", in: playerNamespace)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onReceive(player.$current.map { $0 != nil }.removeDuplicates()) { hasTrack = $0 }
         .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : .white)
         .fontDesign(archive.on && !gta.on ? .monospaced : nil)
         .environmentObject(player)
@@ -118,20 +121,7 @@ struct RootTabView: View {
         .sheet(isPresented: $showingRecognize) {
             RecognizeView()
         }
-        // Un casque (Meta Quest), une TV… sur le même réseau demande l'accès : un appui suffit.
-        .alert(
-            "\(connect.loginRequest?.name ?? "Un appareil") veut se connecter",
-            isPresented: Binding(
-                get: { connect.loginRequest != nil },
-                set: { if !$0 { connect.dismissLoginRequest() } }
-            ),
-            presenting: connect.loginRequest
-        ) { ask in
-            Button("Autoriser") { Task { await connect.answerLoginRequest(ask, approve: true) } }
-            Button("Refuser", role: .cancel) { Task { await connect.answerLoginRequest(ask, approve: false) } }
-        } message: { ask in
-            Text("Le code affiché sur son écran doit être \(ask.userCode). Si tu ne reconnais pas l'appareil, refuse.")
-        }
+        .modifier(DeviceLoginAlert())
         .onOpenURL { url in open(url) }
         // Raccourcis Siri qui ouvrent l'app (défi du jour, récap…).
         .onReceive(AppRouter.shared.$pendingURL.compactMap { $0 }.receive(on: DispatchQueue.main)) { url in
@@ -245,6 +235,9 @@ struct RootTabView: View {
             if let token = query.first(where: { $0.name == "token" })?.value {
                 Task { await openShare(token) }
             }
+        case "exclusives":
+            selectedTab = .home
+            homePath.append(Route.exclusives)
         case "player":
             if player.current != nil || remote.isRemote { showingPlayer = true }
         default:
@@ -303,6 +296,12 @@ struct RootTabView: View {
                             SmartPlaylistView(id: id, title: title)
                         case .exclusives:
                             ExclusivesView(path: path)
+                        case .exclusiveArtist(let key):
+                            ExclusiveArtistPage(key: key, path: path)
+                        case .exclusiveRelease(let key, let album):
+                            ArtistExclusiveReleaseView(key: key, album: album)
+                        case .recentPlays:
+                            RecentPlaysView()
                         case .release(let source, let id, let persona, let album):
                             ExclusiveReleaseView(source: source, id: id, persona: persona, album: album, path: path)
                         case .clips:
@@ -315,5 +314,28 @@ struct RootTabView: View {
                 }
         }
         .environment(\.zoomNamespace, zoomNamespace)
+    }
+}
+
+/// Un casque (Meta Quest), une TV… sur le même réseau demande l'accès : un appui suffit. À part, pour que les relevés
+/// de Sona Connect ne redessinent pas toute l'app.
+private struct DeviceLoginAlert: ViewModifier {
+    @ObservedObject private var connect = ConnectManager.shared
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "\(connect.loginRequest?.name ?? "Un appareil") veut se connecter",
+                isPresented: Binding(
+                    get: { connect.loginRequest != nil },
+                    set: { if !$0 { connect.dismissLoginRequest() } }
+                ),
+                presenting: connect.loginRequest
+            ) { ask in
+                Button("Autoriser") { Task { await connect.answerLoginRequest(ask, approve: true) } }
+                Button("Refuser", role: .cancel) { Task { await connect.answerLoginRequest(ask, approve: false) } }
+            } message: { ask in
+                Text("Le code affiché sur son écran doit être \(ask.userCode). Si tu ne reconnais pas l'appareil, refuse.")
+            }
     }
 }

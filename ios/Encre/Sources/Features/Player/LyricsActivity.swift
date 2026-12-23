@@ -41,7 +41,9 @@ final class LyricsActivity {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.trackChanged() }
             .store(in: &cancellables)
-        player.$positionSeconds
+        player.clock.$time
+            .map { Int($0.position * 2) }
+            .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
@@ -106,7 +108,7 @@ final class LyricsActivity {
         let duration = player.durationSeconds > 0 ? player.durationSeconds : track.durationSeconds.map(Double.init)
         let state = LyricsActivityAttributes.ContentState(
             title: track.title,
-            artist: track.artist,
+            artist: TrackArtistsCache.shared.line(for: track),
             line: line,
             nextLine: nextLine,
             paused: !player.isPlaying,

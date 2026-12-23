@@ -21,6 +21,12 @@ enum Route: Hashable {
     case smart(id: String, title: String)
     /// Titres inédits ajoutés à la main.
     case exclusives
+    /// La page d'un artiste qui n'existe que dans les exclus (clé de `ExclusiveArtistGroup`, « pnl » pour PNL).
+    case exclusiveArtist(key: String)
+    /// Un de ses singles ou albums.
+    case exclusiveRelease(key: String, album: String)
+    /// Journal des écoutes.
+    case recentPlays
     /// Sortie (album, EP, single) d'un artiste à identités.
     case release(source: String, id: String, persona: String, album: String)
     /// Une rubrique de la bibliothèque (playlists, artistes, albums, morceaux).

@@ -29,6 +29,8 @@ final class RemoteNowPlaying {
     private var ignoreVolumeUntil = Date.distantPast
     private var volumeTask: Task<Void, Never>?
     private var artworkURL: String?
+    /// Titre dont on a déjà demandé les invités (« feat. »).
+    private var featsAsked: String?
     private var artwork: MPMediaItemArtwork?
     private var cancellables = Set<AnyCancellable>()
     private(set) var isActive = false
@@ -146,7 +148,7 @@ final class RemoteNowPlaying {
         }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: "\(track.artist) · sur \(device.name)",
+            MPMediaItemPropertyArtist: "\(TrackArtistsCache.shared.line(for: track)) · sur \(device.name)",
             MPNowPlayingInfoPropertyElapsedPlaybackTime: now.position,
             MPNowPlayingInfoPropertyPlaybackRate: now.paused ? 0.0 : 1.0,
         ]
@@ -155,6 +157,13 @@ final class RemoteNowPlaying {
         if track.coverURL == artworkURL, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         if track.coverURL != artworkURL { loadArtwork(track.coverURL) }
+        if track.id != featsAsked, TrackArtistsCache.shared.needsLoading(track) {
+            featsAsked = track.id
+            Task {
+                await TrackArtistsCache.shared.load(track)
+                if !TrackArtistsCache.shared.featured(for: track).isEmpty { update() }
+            }
+        }
     }
 
     private func loadArtwork(_ urlString: String?) {

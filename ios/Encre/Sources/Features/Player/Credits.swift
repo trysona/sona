@@ -7,15 +7,26 @@ final class TrackArtistsCache: ObservableObject {
     static let shared = TrackArtistsCache()
 
     @Published private(set) var byId: [String: [TrackArtist]] = [:]
-    private var requested: Set<String> = []
+    /// Demandes en cours : le mini-lecteur, le lecteur et l'écran verrouillé attendent la même réponse.
+    private var inflight: [String: Task<[TrackArtist]?, Never>] = [:]
+
+    /// La fiche ne porte pas ses artistes, et on ne les a pas encore demandés.
+    func needsLoading(_ track: Track) -> Bool {
+        track.artists?.isEmpty != false && ["deezer", "spotify"].contains(track.source) && byId[track.id] == nil
+    }
 
     func load(_ track: Track) async {
-        guard track.artists?.isEmpty != false,
-              ["deezer", "spotify"].contains(track.source),
-              requested.insert(track.id).inserted else { return }
-        if let credits = try? await APIClient.shared.credits(for: track, details: false), !credits.artists.isEmpty {
-            byId[track.id] = credits.artists
+        guard needsLoading(track) else { return }
+        if let running = inflight[track.id] {
+            _ = await running.value
+            return
         }
+        let task = Task<[TrackArtist]?, Never> { try? await APIClient.shared.credits(for: track, details: false).artists }
+        inflight[track.id] = task
+        let found = await task.value
+        inflight[track.id] = nil
+        // Échec réseau : rien n'est gardé, on redemandera. Liste vide : gardée, il n'y a pas d'invité.
+        if let found { byId[track.id] = found }
     }
 
     func featured(for track: Track) -> [TrackArtist] {
