@@ -29,9 +29,9 @@
   .mh-title { max-width: 40vw; }
   /* Racine d'un onglet : pas de bouton retour, le titre se cale à la hauteur des boutons. */
   .app:not(:has(.mh-back)) .content { padding-top: calc(var(--safe-top) + 10px); }
-  .app:not(:has(.mh-back)) .page > :is(.page-title, .home-head):first-child { padding-right: 104px; }
+  .app:not(:has(.mh-back)) :is(.page > :is(.page-title, .home-head):first-child, .friends-head, .sbx-head, .room-head) { padding-right: 104px; }
   .page .page-title { font-size: 28px; line-height: 1.2; margin-bottom: 12px; }
-  .page .page-sub { margin-bottom: 14px; }
+  .page .page-sub { margin-bottom: 14px; font-size: 14.5px; }
   .page .search-hero input { height: 46px; }
   /* Le halo d'une fiche va jusqu'aux bords de l'écran, derrière les onglets. */
   :root .hero-glow, :root .profile-head .hero-glow { left: calc(-1 * (var(--page-x) + var(--main-x))); right: calc(-1 * (var(--page-x) + var(--safe-right))); }
@@ -39,7 +39,7 @@
   .section-head { margin-bottom: 8px; }
   .ptr { left: calc(50% + var(--main-x) / 2); top: calc(var(--safe-top) + 10px); }
 
-  .shelf, .track-grid { margin-right: calc(-1 * (16px + var(--safe-right))); padding-right: calc(16px + var(--safe-right)); }
+  .shelf, .track-grid { margin-right: calc(-1 * (var(--page-x) + var(--safe-right))); padding-right: calc(var(--page-x) + var(--safe-right)); }
   .shelf { grid-auto-columns: 148px; }
   .shelf.large { grid-auto-columns: 250px; }
   .shelf.round { grid-auto-columns: 112px; }
@@ -82,6 +82,8 @@
   .more-sheet .sb-title { break-after: avoid; }
   .confirm-sheet .sheet-title { margin: 6px 0 16px; }
   .confirm-sheet .pill-row { flex-direction: row; }
+  .confirm-sheet .pill-row .btn { flex: 1; width: auto; }
+  .sheet-wrap.lyr-share .lyr-card { width: 170px; }
 
   /* ── Lecteur ── Les commandes ne bougent pas quand on ouvre les paroles ou la file : seule la moitié gauche change. */
   .np-m {
@@ -105,10 +107,10 @@
   .np-m .np-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
   .np-m .np-mini-head { grid-template-columns: 52px minmax(0, 1fr) auto auto; }
   .np-m .np-mini-head img { width: 52px; height: 52px; border-radius: 10px; }
-  .np.mobile .np-m .np-meta .t { font-size: 22px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .np.mobile .np-m .np-meta .t { font-size: 22px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .np-m .np-progress { grid-area: temps; }
   .np-m .np-times { margin-top: 6px; }
-  .np.mobile .np-m .np-transport { grid-area: boutons; margin: 4px 0 8px; }
+  .np.mobile .np-m .np-transport { grid-area: boutons; margin: 4px 0 8px; gap: 0; }
   .np.mobile .np-m .np-transport .tbtn { width: 48px; height: 48px; font-size: 28px; }
   .np.mobile .np-m .np-transport .tbtn.small { width: 40px; height: 40px; font-size: 19px; }
   .np.mobile .np-m .np-transport .tbtn.big { width: 60px; height: 60px; font-size: 32px; }
@@ -165,4 +167,27 @@
   .np.mobile.np-idle .np-subs { bottom: 7%; }
   .np.mobile .np-subs b { font-size: clamp(18px, 2.6vw, 24px); }
   .np.mobile .np-subs i { font-size: 14px; }
+
+  /* Clavier ouvert (Android réduit la page) : la place va à ce qu'on écrit. */
+  @media (max-height: 260px) {
+    .mp, .tabbar button span { display: none; }
+    body.has-mini .content { padding-bottom: calc(var(--edge) + 8px); }
+  }
+
+  /* ── Sonadump ── La mise en page des grands écrans (texte à gauche, image à droite), sans clavier et plus serrée. */
+  .sd-bars { top: calc(var(--safe-top) + 10px); left: max(20px, var(--safe-left)); right: max(20px, var(--safe-right)); }
+  .sd-close { top: calc(var(--safe-top) + 20px); right: max(14px, var(--safe-right)); }
+  .sd-sound { top: calc(var(--safe-top) + 22px); left: max(20px, var(--safe-left)); }
+  .sd-keys { display: none; }
+  .sd-screen { padding: calc(var(--safe-top) + 66px) max(28px, var(--safe-right)) calc(var(--safe-bottom) + 16px) max(28px, var(--safe-left)); }
+  .sd-screen:has(> .sd-side) { row-gap: 10px; }
+  .sd-lead { font-size: 17px; }
+  .sd-screen:has(> .sd-side) > .sd-marquee { bottom: 14px; }
+  .sd-at-intro .sd-title.sd-giant { font-size: min(11cqw, 19cqh); }
+  .sd-at-share .sd-actions { justify-content: flex-start; }
+  .sd-tracks { gap: 6px; }
+  .sd-tracks li, .sd-tracks li:first-child { padding-block: 0; min-height: min(48px, 13cqh); font-size: 14px; line-height: 1.2; }
+  .sd-screen.sd-at-months { grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); column-gap: 20px; }
+  .sd-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+  .sd-months li { padding: 5px 12px; font-size: 12px; }
 }

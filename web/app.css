@@ -1779,6 +1779,7 @@ input[type="range"].slider::-webkit-slider-thumb { background: var(--accent); }
   .section { margin-top: var(--s-7); }
   .section-head { margin-bottom: var(--s-4); }
   /* À redire ici : les largeurs « bureau » plus haut dans le fichier écraseraient celles du téléphone. */
+  .shelf, .track-grid { margin-inline: calc(-1 * var(--page-x)); padding-inline: var(--page-x); scroll-padding: 0 var(--page-x); }
   .shelf { gap: var(--s-4); grid-auto-columns: 44%; }
   .shelf.large { grid-auto-columns: 82%; }
   .shelf.round { grid-auto-columns: 31%; }
@@ -2334,7 +2335,7 @@ mark { background: transparent; color: var(--accent); font-weight: inherit; bord
 .chip.recent .x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--text-3); }
 .chip.recent .x:hover { background: var(--fill-strong); color: var(--text); }
 
-.search-filters { margin: 14px 0 6px; }
+.search-filters { margin-block: 14px 6px; }
 .chip small { opacity: .6; margin-left: 4px; font-size: 11.5px; }
 .more-row { display: flex; justify-content: center; margin: 14px 0 6px; }
 .section-head .link-btn { margin-left: auto; }

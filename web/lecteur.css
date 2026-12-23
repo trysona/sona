@@ -10,9 +10,9 @@
 .np.np-idle * { cursor: none; }
 
 /* Téléphone : même chose pour les éléments de la colonne (le haut du lecteur n'a pas de barre). */
-.np.mobile .np-grab, .np.mobile .np-from, .np.mobile .np-meta, .np.mobile .np-progress, .np.mobile .np-transport,
+.np.mobile .np-grab, .np.mobile .np-from, .np.mobile .np-mini-head, .np.mobile .np-meta, .np.mobile .np-progress, .np.mobile .np-transport, .np.mobile .lyr-tools,
 .np.mobile .np-volume, .np.mobile .np-sing, .np.mobile .np-bottom { transition: opacity .6s var(--ease); }
-.np.mobile.np-idle .np-grab, .np.mobile.np-idle .np-from, .np.mobile.np-idle .np-meta, .np.mobile.np-idle .np-progress,
+.np.mobile.np-idle .np-grab, .np.mobile.np-idle .np-from, .np.mobile.np-idle .np-mini-head, .np.mobile.np-idle .lyr-tools, .np.mobile.np-idle .np-meta, .np.mobile.np-idle .np-progress,
 .np.mobile.np-idle .np-transport, .np.mobile.np-idle .np-volume, .np.mobile.np-idle .np-sing, .np.mobile.np-idle .np-bottom { opacity: 0; pointer-events: none; }
 
 /* Boutons de la fenêtre (app Windows) : hors du lecteur, ils s'effacent avec lui. */

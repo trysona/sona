@@ -44,6 +44,7 @@
 
 /* Menus d'actions : texte large, séparés par un simple filet, icône à droite. */
 .menu-item { grid-template-columns: 1fr auto; padding: 13px 2px; font-size: 17.5px; font-weight: 600; letter-spacing: -.01em; }
+.menu-item:has(> .mi-thumb) { grid-template-columns: auto 1fr auto; }
 .menu-item .mi-icon { order: 3; font-size: 20px; color: var(--text-3); }
 .menu-item .mi-text { order: 1; }
 .menu-item .mi-check { order: 2; }

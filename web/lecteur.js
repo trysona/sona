@@ -82,7 +82,7 @@ const npCinema = (() => {
     if (immersive) {
       enterFs();
       if (audio.paused) toast("Mode immersif : l'interface se masquera à la lecture");
-      else if (!store.get("sona.immersiveHint")) { store.set("sona.immersiveHint", "1"); toast("Mode immersif · bouge la souris ou appuie sur H pour revenir"); }
+      else if (!store.get("sona.immersiveHint")) { store.set("sona.immersiveHint", "1"); toast(isMobile() ? "Mode immersif · touche l'écran pour revenir" : "Mode immersif · bouge la souris ou appuie sur H pour revenir"); }
       arm();
       if (applies()) hide();
       quietUntil = performance.now() + 120;

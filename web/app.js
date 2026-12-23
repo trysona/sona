@@ -939,8 +939,9 @@ async function route() {
   const parts = (hash.replace(/^#\//, "") || "home").split("/").map(decodeURIComponent);
   const content = $("#content");
   if (!content) return;
-  pageCleanup?.();
+  const cleanup = pageCleanup;
   pageCleanup = null;
+  try { cleanup?.(); } catch (e) { console.warn("page quittée :", e); }   // ne doit jamais empêcher d'ouvrir la page suivante
   // Comme dans l'app : ouvrir une fiche ferme le lecteur plein écran.
   if (state.npOpen) closeNowPlaying();
   $$(".sheet-wrap").forEach((w) => w.close?.());
@@ -6673,7 +6674,7 @@ function bindDevicesPage() {
   if (!root) return;
   updateDevicesProgress();
   const timer = setInterval(updateDevicesProgress, 500);
-  onLeave(() => { clearInterval(timer); $("video", devFollow.el)?.pause(); });
+  onLeave(() => { clearInterval(timer); if (devFollow.el) $("video", devFollow.el)?.pause(); });
   root.onclick = async (e) => {
     const el = (sel) => e.target.closest(sel);
     if (el("[data-dev-save]")) {

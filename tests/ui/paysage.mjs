@@ -70,6 +70,36 @@ for (const [width, height] of [[852, 393], [932, 430], [740, 360], [667, 320]]) 
   await ctx.close();
 }
 
+// Debout comme couché : quitter « Appareils » (sans avoir piloté d'appareil) ouvre bien la page suivante.
+for (const viewport of [{ width: 390, height: 844 }, { width: 852, height: 393 }]) {
+  const { ctx, page } = await open(viewport);
+  await page.evaluate(() => { location.hash = "#/devices"; });
+  await page.waitForSelector("#devices-root");
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { location.hash = "#/search"; });
+  check(await page.waitForSelector(".search-hero", { timeout: 3000 }).then(() => true, () => false), `${viewport.width}×${viewport.height} : on peut quitter la page Appareils`);
+  await ctx.close();
+}
+
+// Pages dont l'en-tête porte des boutons : rien ne passe sous « Appareils » et « Réglages », en haut à droite.
+for (const viewport of [{ width: 852, height: 393 }, { width: 667, height: 320 }]) {
+  const { ctx, page } = await open(viewport);
+  for (const [hash, head] of [["#/home", ".home-head"], ["#/friends", ".friends-head"], ["#/party", ".page-title"]]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await page.waitForSelector(`#content ${head}`);
+    await page.waitForTimeout(150);
+    const under = await page.evaluate(() => {
+      const tops = [...document.querySelectorAll(".mh-btn")].map((b) => b.getBoundingClientRect());
+      return [...document.querySelectorAll("#content :is(button, a, input)")].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width && tops.some((t) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top);
+      }).map((e) => e.textContent.trim());
+    });
+    check(!under.length, `${viewport.width}×${viewport.height} ${hash} : rien sous les boutons du haut (${under.join(", ")})`);
+  }
+  await ctx.close();
+}
+
 await browser.close();
 closeServer();
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
