@@ -99,6 +99,17 @@ function sonamiSim(start) {
   return {
     balls,
     radius,
+    /** Où est le coin de la fenêtre dans le repère de Sonami, et de combien ce repère a déjà sauté (pour le bonnet). */
+    origin: [0, 0],
+    moved: [0, 0],
+    returning: () => s.returning,
+    /** Change de repère (page ↔ fenêtre) : tout glisse d'un bloc, sans élan. */
+    shift(dx, dy) {
+      for (const b of balls) { b.p[0] += dx; b.p[1] += dy; }
+      s.waypoint = [s.waypoint[0] + dx, s.waypoint[1] + dy];
+      home = { ...home, x: home.x + dx, y: home.y + dy };
+      this.moved = [this.moved[0] + dx, this.moved[1] + dy];
+    },
     arrived: (dock) => s.docked && Math.hypot(balls[0].p[0] - dock[0], balls[0].p[1] - dock[1]) < 2 && s.scale < 0.51,
     /** `input` : { home, roam, dock, playing, calm, kicks }. */
     step(dt, input) {
@@ -125,11 +136,12 @@ function sonamiRender(sim, data, width, height) {
     Math.min(limit, Math.ceil(Math.max(...balls.map((b) => b[axis])) + margin)),
   ];
   const [x0, x1] = bound(0, width), [y0, y1] = bound(1, height);
+  const flat = new Float64Array(balls.flat()), size = flat.length;
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       let f = 0, fx = 0, fy = 0;
-      for (const [bx, by, r2] of balls) {
-        const dx = x + 0.5 - bx, dy = y + 0.5 - by, d = dx * dx + dy * dy + 0.5, q = r2 / d;
+      for (let i = 0; i < size; i += 3) {
+        const dx = x + 0.5 - flat[i], dy = y + 0.5 - flat[i + 1], d = dx * dx + dy * dy + 0.5, q = flat[i + 2] / d;
         f += q;
         fx -= 2 * q * dx / d;
         fy -= 2 * q * dy / d;
@@ -255,25 +267,49 @@ function sonamiKicks(now) {
 
 let sonamiCanvas = null;
 
-/** Une seule Sonami pour toute l'application, posée dans la fenêtre (sous le menu, au-dessus de la page). */
+/** Le rythme des dessins, le même pour Sonami et la neige : la fenêtre n'est recomposée qu'une fois pour les deux.
+ *  60 images par seconde au plus, même sur un écran 144 ou 240 Hz ; 30 à Noël (hiver.js). */
+const sonamiClock = { fps: 60, last: 0, now: -1, due: false };
+function sonamiDue(now) {
+  if (now === sonamiClock.now) return sonamiClock.due;
+  sonamiClock.now = now;
+  sonamiClock.due = now - sonamiClock.last >= 1000 / sonamiClock.fps - 4;
+  if (sonamiClock.due) sonamiClock.last = now;
+  return sonamiClock.due;
+}
+
+/** Une seule Sonami pour toute l'application. Sur l'accueil, son dessin est posé dans la page : il défile avec elle, sans
+ *  calcul, et reste en haut près du titre. Ailleurs, il est posé dans la fenêtre (sous le menu, au-dessus de la page). */
 function sonamiStart() {
   const app = $(".app");
-  if (!app || sonamiCanvas?.isConnected) return;
+  if (!app) return;
+  if (sonamiCanvas?.sonamiApp === app) return; // sa boucle tourne déjà, et la remet en place si la page a été refaite
   const canvas = (sonamiCanvas = document.createElement("canvas"));
   canvas.className = "v3-sonami";
   canvas.setAttribute("aria-hidden", "true");
+  canvas.sonamiApp = app;
   app.append(canvas);
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let sim, image, area, held, last = performance.now();
+  let sim, image, area, bottom = 0, held, last = performance.now();
+  let hero = null, since = 0, measured = -1e9, arrived = 0, inPage = false, corner = [0, 0];
   const hold = (link) => {
     if (held === link) return;
     held?.classList.remove("holds");
     link?.classList.add("holds");
     held = link;
   };
+  /** La place libre près du titre, dans le repère de la page : elle ne dépend pas du défilement. */
+  const measure = (content) => {
+    const view = content.getBoundingClientRect(), box = hero.getBoundingClientRect(), title = $(".v3-title", hero).getBoundingClientRect();
+    const left = Math.max(title.right, box.left + 340) + 16, x = -view.left, y = content.scrollTop - view.top;
+    corner = [x, -view.top];
+    const free = { x: (left + x) / SONAMI_PIXEL, y: (box.top - 30 + y) / SONAMI_PIXEL, w: (box.right - left) / SONAMI_PIXEL, h: (box.height + 38) / SONAMI_PIXEL };
+    if (free.w > 12) { area = sonamiZones(free); bottom = free.y + free.h; }
+  };
+  const moved = (zone, x, y) => ({ ...zone, x: zone.x + x, y: zone.y + y });
   const frame = (now) => {
-    if (!canvas.isConnected) return hold(null);
+    if (!app.isConnected) { if (sonamiCanvas === canvas) sonamiCanvas = null; canvas.remove(); return hold(null); }
     // Mode jeu : plus aucun calcul ni dessin, on repasse voir deux fois par seconde.
     if (look.game) {
       canvas.hidden = true;
@@ -281,20 +317,43 @@ function sonamiStart() {
       return setTimeout(() => requestAnimationFrame(frame), 500);
     }
     requestAnimationFrame(frame);
+    if (!sonamiDue(now)) return;
     const dt = (now - last) / 1000;
     last = now;
-    const hero = $(".v3-hero");
+    const content = $("#content"), found = content && $(".v3-hero", content);
+    if (found !== hero) { hero = found; since = now; measured = -1e9; }
     const link = hero ? null : $("#sb .sb-scroll .sb-link.active:has(.sb-ico)");
-    if (hero) {
-      const box = hero.getBoundingClientRect(), title = $(".v3-title", hero).getBoundingClientRect();
-      const left = Math.max(title.right, box.left + 340) + 16;
-      const free = { x: left / SONAMI_PIXEL, y: (box.top - 30) / SONAMI_PIXEL, w: (box.right - left) / SONAMI_PIXEL, h: (box.height + 38) / SONAMI_PIXEL };
-      if (free.w > 12) area = sonamiZones(free);
-    }
+    // La page bouge en arrivant ; ensuite, quelques mesures par seconde suffisent.
+    if (hero && (now - since < 1000 || now - measured > 300)) { measured = now; measure(content); }
     const shown = !!area && !!(hero || link) && !isMobile() && !document.body.classList.contains("np-open");
     canvas.hidden = !shown;
     if (!shown) return hold(null);
-    const width = Math.ceil(innerWidth / SONAMI_PIXEL), height = Math.ceil(innerHeight / SONAMI_PIXEL);
+    sim ||= sonamiSim(area);
+    // Dans la page dès qu'elle est à sa place ; dans la fenêtre pour voler vers le menu et en revenir.
+    const wanted = !!hero && !sim.returning();
+    const scroll = hero ? content.scrollTop : 0;
+    if (wanted !== inPage) {
+      // Partie de très bas, elle repart de juste au-dessus de la fenêtre.
+      if (inPage) sim.shift(-sim.origin[0], -Math.min(sim.origin[1], sim.balls[0].p[1] + 20));
+      else if (sim.placed) sim.shift(corner[0] / SONAMI_PIXEL, (corner[1] + scroll) / SONAMI_PIXEL);
+      inPage = wanted;
+    }
+    sim.placed = true;
+    const parent = inPage ? content : app;
+    if (canvas.parentNode !== parent) parent.append(canvas);
+    canvas.classList.toggle("in-page", inPage);
+    const ox = corner[0] / SONAMI_PIXEL, oy = (corner[1] + scroll) / SONAMI_PIXEL;
+    sim.origin = inPage ? [ox, oy] : [0, 0];
+    // Accueil défilé : elle est restée en haut, hors de vue. Rien à calculer.
+    if (inPage && oy > bottom + 4) return hold(null);
+    const icon = link?.querySelector(".sb-ico").getBoundingClientRect();
+    const dock = icon ? [(icon.left + icon.width / 2) / SONAMI_PIXEL, (icon.top + icon.height / 2) / SONAMI_PIXEL] : null;
+    const resting = !!dock && sim.arrived(dock);
+    arrived = resting ? arrived || now : 0;
+    // Le dessin ne couvre que ce qu'il faut : le haut de la page, ou le coin du menu une fois rangée.
+    let width = Math.ceil(innerWidth / SONAMI_PIXEL), height = Math.ceil(innerHeight / SONAMI_PIXEL);
+    if (inPage) { width = Math.floor(content.clientWidth / SONAMI_PIXEL); height = Math.min(height, Math.ceil(bottom) + 6); }
+    else if (resting && now - arrived > 2500) { width = Math.min(width, Math.ceil(dock[0]) + 8); height = Math.min(height, Math.ceil(dock[1]) + 8); }
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -302,13 +361,11 @@ function sonamiStart() {
       canvas.style.height = `${height * SONAMI_PIXEL}px`;
       image = ctx.createImageData(width, height);
     }
-    const icon = link?.querySelector(".sb-ico").getBoundingClientRect();
-    const dock = icon ? [(icon.left + icon.width / 2) / SONAMI_PIXEL, (icon.top + icon.height / 2) / SONAMI_PIXEL] : null;
-    sim ||= sonamiSim(area);
     const playing = !audio.paused;
     const kicks = playing ? sonamiKicks(now) : 0;
-    sim.step(dt, { ...area, dock, playing, calm: calm.matches, kicks });
-    hold(dock && sim.arrived(dock) ? link : null);
+    const zone = inPage || !hero ? area : { home: moved(area.home, -ox, -oy), roam: moved(area.roam, -ox, -oy) };
+    sim.step(dt, { ...zone, dock, playing, calm: calm.matches, kicks });
+    hold(resting ? link : null);
     sonamiRender(sim, image.data, width, height);
     ctx.putImageData(image, 0, 0);
   };
