@@ -7,7 +7,7 @@ function parseMessage(message) {
   const items = [];
   for (const line of rest) {
     const text = line.trim();
-    if (!text || /^(co-authored-by|signed-off-by):/i.test(text) || text.startsWith("🤖")) continue;
+    if (!text || /^(co-authored-by|signed-off-by|claude-session):/i.test(text) || text.startsWith("🤖")) continue;
     const bullet = line.match(/^[-*•]\s+(.*)$/);
     if (bullet) items.push(bullet[1].trim());
     else if (/^\s/.test(line) && items.length) items[items.length - 1] += ` ${text}`;

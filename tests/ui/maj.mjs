@@ -36,7 +36,7 @@ assert.deepEqual(parseMessage(message), {
   changelog: ["iPhone : les playlists importées se mettent à jour à l'ouverture de l'app ; rien n'est vidé.", "Apple Music : la pochette carrée.", "Spotify : import du fichier CSV."],
 });
 // Un titre seul (pull request, fusion sans détail) : pas de puces.
-assert.deepEqual(parseMessage("Réglages (#165)\n\nCo-Authored-By: Claude <x@y.z>"), { notes: "Réglages (#165)", changelog: [] });
+assert.deepEqual(parseMessage("Réglages (#165)\n\nCo-Authored-By: Claude <x@y.z>\nClaude-Session: https://exemple.fr/x"), { notes: "Réglages (#165)", changelog: [] });
 assert.deepEqual(parseMessage(undefined), { notes: "", changelog: [] });
 // Jamais plus de 12 puces de 240 caractères.
 const long = parseMessage(`T\n\n${Array.from({ length: 20 }, (_, i) => `- ${"x".repeat(300)}${i}`).join("\n")}`);
