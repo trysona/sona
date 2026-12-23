@@ -294,7 +294,7 @@ html .sheet .user-who .sheet-title { margin: 0; }
 .admin { max-width: 820px; }
 .page.compact .admin .set-group { max-width: none; }
 .admin.set-body select.field, .admin-sheet select.field { max-width: none; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) {
   .admin-tabs { flex-wrap: wrap; }
   html.desktop .admin-sheet .sheet { width: min(520px, 92vw); padding: 12px 22px 22px; }
   html.desktop .admin-sheet .sheet-title { margin-inline: 0; }
@@ -313,7 +313,7 @@ form[data-note] { display: flex; gap: 8px; margin: 8px 0 14px; }
 form[data-note] .field { margin: 0; flex: 1; }
 .audit small { display: block; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .set-row .field.small { max-width: 150px; }
   .admin-filters .field { flex-basis: 100%; }
 }
@@ -342,7 +342,7 @@ form[data-note] .field { margin: 0; flex: 1; }
 
 .page.compact .empty { padding: 56px 20px; border-radius: 22px; background: var(--fill); max-width: 760px; margin-top: 8px; }
 .guest-banner { max-width: 760px; }
-@media (max-width: 760px) { .page.compact .page-title { font-size: 34px; } }
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) { .page.compact .page-title { font-size: 34px; } }
 
 /* Bienvenue : lignes compactes, titres de groupe alignés sur leur contenu. */
 .auth .ob-group { border-radius: 18px; }

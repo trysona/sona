@@ -264,6 +264,7 @@ def create_app() -> FastAPI:
     web_files["sonadump.css"] = ("sonadump.css", "text/css")
     web_files["accueil.css"] = ("accueil.css", "text/css")
     web_files["communaute.css"] = ("communaute.css", "text/css")
+    web_files["paysage.css"] = ("paysage.css", "text/css")
     web_files["clips.css"] = ("clips.css", "text/css")
     web_files["lecteur.css"] = ("lecteur.css", "text/css")
     web_files["paroles.css"] = ("paroles.css", "text/css")

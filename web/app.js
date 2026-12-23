@@ -187,7 +187,10 @@ const artistHtml = (t) => goArtist(t, t.artist_source_id, t.artist) + featHtml(t
 const albumHtml = (t) => t.album_source_id
   ? `<span class="link" data-goalbum="${esc(t.source)}/${esc(t.album_source_id)}">${esc(t.album)}</span>` : esc(t.album);
 const artistsText = (t) => t.artist + (featuredOf(t).length ? ` (feat. ${featuredOf(t).map((a) => a.name).join(", ")})` : "");
-const isMobile = () => matchMedia("(max-width: 760px)").matches;
+/** Un téléphone, debout ou couché (couché, il est plus large que 760 px mais bas et tactile). Même condition que les
+    `@media` « téléphone » des feuilles de style ; la disposition couchée est dans paysage.css. */
+const phoneScreen = matchMedia("(max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse)");
+const isMobile = () => phoneScreen.matches;
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const haptic = () => { try { navigator.vibrate?.(8); } catch {} };
@@ -795,7 +798,7 @@ function markNav() { Sidebar.mark(); }
 // retour du haut remonte la pile.
 
 window.addEventListener("hashchange", () => token && account && route());
-matchMedia("(max-width: 760px)").addEventListener?.("change", () => { if (account) { renderTopbar(); renderNowPlaying(); route(); } });
+phoneScreen.addEventListener?.("change", () => { if (account) { renderTopbar(); renderNowPlaying(); route(); } });
 
 const nav = { tab: "home", stacks: {}, titles: {}, scroll: {}, current: null };
 let pageCleanup = null;

@@ -43,7 +43,6 @@ const Sidebar = (() => {
 
   const root = () => document.getElementById("sb");
   const h = (s) => esc(s);
-  const mq = matchMedia("(min-width: 761px)");
 
   const s = { hover: false, focus: false, timer: null, counts: { friendRequests: 0, invites: 0, unread: 0 } };
 
@@ -133,7 +132,7 @@ const Sidebar = (() => {
     clearTimeout(tipTimer);
     tipTimer = setTimeout(() => {
       const el = root();
-      if (!el || el.dataset.open === "true" || !mq.matches) return;
+      if (!el || el.dataset.open === "true" || isMobile()) return;
       tip ||= Object.assign(document.createElement("div"), { className: "sb-tip", role: "tooltip" });
       const key = link.dataset.key ? `<kbd>${alt} ${link.dataset.key}</kbd>` : "";
       tip.innerHTML = `<span>${h(link.dataset.tip || "")}</span>${key}`;
@@ -269,7 +268,7 @@ const Sidebar = (() => {
     const el = document.getElementById("sb-liquid");
     const bump = document.getElementById("sb-bridge");
     const glow = document.getElementById("sb-glow");
-    if (!sb || !el || !bump || !glow || !mq.matches) return;
+    if (!sb || !el || !bump || !glow || isMobile()) return;
     const link = sb.querySelector(".sb-link.active:not(.sb-toggle), .sb-profile.active");
     const box = sb.getBoundingClientRect();
     let r = link?.getBoundingClientRect();
@@ -425,7 +424,7 @@ const Sidebar = (() => {
   // ── Clavier : Ctrl/Cmd + B, Alt + 1…7 ────────────────────────────────────
 
   document.addEventListener("keydown", (e) => {
-    if (!root() || !mq.matches) return;
+    if (!root() || isMobile()) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") { e.preventDefault(); toggle(); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-7]$/.test(e.code)) {
       const n = Number(e.code.slice(5));
@@ -442,7 +441,8 @@ const Sidebar = (() => {
     hideTip();
     placeLiquid(false);
   });
-  mq.addEventListener?.("change", () => { if (root()) applyMode(); });
+  // phoneScreen vient d'app.js, chargé après ce fichier.
+  addEventListener("DOMContentLoaded", () => phoneScreen.addEventListener?.("change", () => { if (root()) applyMode(); }));
 
   return { html, mount, mark, placeLiquid, renderLists, renderCd, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
 })();

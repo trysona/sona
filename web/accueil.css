@@ -68,5 +68,5 @@
 @media (min-width: 1000px) { .v3-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .v3-recents { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1500px) { .v3-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .v3-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .v3-recents { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) { .v3-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .v3-recents { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .v3-art { transition: none; } .v3-mix:hover .v3-art { transform: none; } .v3-mix:hover .v3-art img { filter: none; } .v3-mix:hover .v3-art::after { display: none; } }
