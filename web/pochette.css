@@ -31,7 +31,7 @@
 .sheet { border-radius: 32px; }
 .sheet-title { font-size: 28px; font-weight: 700; letter-spacing: -.035em; line-height: 1.08; margin: 8px 0 12px; }
 .sheet .muted { font-size: 15px; color: var(--text-2); }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .sheet { border-radius: 32px 32px 0 0; }
 }
 
@@ -44,6 +44,7 @@
 
 /* Menus d'actions : texte large, séparés par un simple filet, icône à droite. */
 .menu-item { grid-template-columns: 1fr auto; padding: 13px 2px; font-size: 17.5px; font-weight: 600; letter-spacing: -.01em; }
+.menu-item:has(> .mi-thumb) { grid-template-columns: auto 1fr auto; }
 .menu-item .mi-icon { order: 3; font-size: 20px; color: var(--text-3); }
 .menu-item .mi-text { order: 1; }
 .menu-item .mi-check { order: 2; }
@@ -91,8 +92,8 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 .set-body select.field { max-width: 52%; }
 .set-body .look-preview { max-width: none; }
 
-@media (max-width: 1000px) and (min-width: 761px) { .set-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; } }
-@media (max-width: 760px) {
+@media (max-width: 1000px) and (min-width: 761px) and (min-height: 501px), (max-width: 1000px) and (min-width: 761px) and (pointer: fine) { .set-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .set-layout { display: block; }
   .set-layout:not(.hub) .set-nav, .set-layout.hub .set-body { display: none; }
   .set-nav { position: static; }
@@ -162,14 +163,14 @@ html .page .set-body > h2.page-title { font-size: 30px; line-height: 1.15; lette
 
 /* Fenêtre étroite (navigateur) : la barre de lecture débordait et coupait le volume. Le curseur laisse
    sa place au bouton, qui ouvre la feuille « Volume ». */
-@media (min-width: 761px) and (max-width: 1099px) {
+@media (min-width: 761px) and (min-height: 501px) and (max-width: 1099px), (min-width: 1081px) and (max-width: 1099px), (min-width: 761px) and (pointer: fine) and (max-width: 1099px) {
   html:not(.desktop) .topbar { width: calc(100vw - var(--sidebar-w) - 32px); grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 0 14px; }
   html:not(.desktop) .topbar .volume { width: auto; }
   html:not(.desktop) .topbar .volume .slider { display: none; }
 }
 
 /* Téléphone : le halo d'une fiche s'arrêtait en rectangle (à 4 px des bords, fondu vers une autre teinte que le fond). */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   :root .hero-glow, :root .profile-head .hero-glow { top: -96px; left: calc(-1 * var(--page-x)); right: calc(-1 * var(--page-x)); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
   :root .hero-glow::after { display: none; }
 }
@@ -212,7 +213,7 @@ html body .devices-pop.popped { animation: roll-down .3s cubic-bezier(.2, .9, .3
 html body .devices-pop.popped.from-below { animation-name: roll-up; }
 html body .devices-pop.popped.closing { animation: roll-down-out .2s cubic-bezier(.5, 0, .9, .4) both; pointer-events: none; }
 html body .devices-pop.popped.from-below.closing { animation-name: roll-up-out; }
-@media (max-width: 760px) { html body .devices-pop.as-sheet.closing { animation: dp-down .22s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; } }
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) { html body .devices-pop.as-sheet.closing { animation: dp-down .22s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; } }
 
 /* Tiroir « Paroles / À suivre » */
 html.desktop.drawer-open .drawer { animation: drawer-in .28s cubic-bezier(.2, .9, .3, 1) both; }

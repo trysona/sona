@@ -1,0 +1,193 @@
+/* ═══ Téléphone couché (PWA et navigateur) ════════════════════════════════════════════════════════════════
+   Un téléphone tourné garde l'interface du téléphone (voir `phoneScreen` dans app.js) ; ce fichier la range en
+   largeur : onglets en colonne à gauche, mini-lecteur en bas, lecteur en deux moitiés (l'image, les paroles ou la
+   file à gauche ; les commandes à droite, toujours sous le pouce) et clip en plein écran.
+   Que du CSS : tourner le téléphone ne recharge ni la page ni le lecteur.
+   `min-width: 560px` : en portrait, un clavier ouvert peut rendre l'écran plus large que haut. */
+
+@media (min-width: 560px) and (max-width: 1080px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  :root {
+    --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px);
+    --head-h: 52px; --mini-h: 52px; --rail-w: 62px; --edge: max(10px, calc(var(--safe-bottom) - 8px));
+    --rail-x: max(10px, calc(var(--safe-left) - 6px)); --main-x: calc(var(--rail-x) + var(--rail-w));
+    --tab-h: 0px; --tab-gap: var(--edge);
+  }
+
+  /* ── Onglets : une colonne de verre à gauche ── */
+  .tabbar { grid-template-columns: 1fr; grid-auto-rows: 1fr; left: var(--rail-x); right: auto; top: calc(var(--safe-top) + 10px); bottom: var(--edge); width: var(--rail-w); height: auto; padding: 5px; border-radius: 24px; }
+  .tabbar button { position: relative; min-height: 0; border-radius: 19px; font-size: 8.5px; }
+  .tabbar button .icon { font-size: 22px; }
+  .tabbar button span { max-width: 100%; overflow: hidden; white-space: nowrap; letter-spacing: -.03em; }
+  .tabbar button:is([aria-current="page"], .active) { background: var(--accent-soft); }
+  body.np-open .tabbar { transform: translateX(-30px); }
+
+  /* ── Page ── */
+  .content { padding-left: var(--main-x); padding-right: 0; padding-bottom: calc(var(--edge) + 16px); }
+  body.has-mini .content { padding-bottom: calc(var(--edge) + var(--mini-h) + 20px); }
+  .page { padding: 4px calc(var(--page-x) + var(--safe-right)) 16px var(--page-x); }
+  .mhead { left: var(--main-x); padding: var(--safe-top) calc(10px + var(--safe-right)) 0 14px; }
+  .mh-title { max-width: 40vw; }
+  /* Racine d'un onglet : pas de bouton retour, le titre se cale à la hauteur des boutons. */
+  .app:not(:has(.mh-back)) .content { padding-top: calc(var(--safe-top) + 10px); }
+  .app:not(:has(.mh-back)) :is(.page > :is(.page-title, .home-head):first-child, .friends-head, .sbx-head, .room-head) { padding-right: 104px; }
+  .page .page-title { font-size: 28px; line-height: 1.2; margin-bottom: 12px; }
+  .page .page-sub { margin-bottom: 14px; font-size: 14.5px; }
+  .page .search-hero input { height: 46px; }
+  /* Le halo d'une fiche va jusqu'aux bords de l'écran, derrière les onglets. */
+  :root .hero-glow, :root .profile-head .hero-glow { left: calc(-1 * (var(--page-x) + var(--main-x))); right: calc(-1 * (var(--page-x) + var(--safe-right))); }
+  .section { margin-top: 26px; }
+  .section-head { margin-bottom: 8px; }
+  .ptr { left: calc(50% + var(--main-x) / 2); top: calc(var(--safe-top) + 10px); }
+
+  .shelf, .track-grid { margin-right: calc(-1 * (var(--page-x) + var(--safe-right))); padding-right: calc(var(--page-x) + var(--safe-right)); }
+  .shelf { grid-auto-columns: 148px; }
+  .shelf.large { grid-auto-columns: 250px; }
+  .shelf.round { grid-auto-columns: 112px; }
+  .shelf.clips { grid-auto-columns: 220px; }
+  .track-grid { grid-auto-columns: min(330px, 78%); }
+  .feature { aspect-ratio: 1.6; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 18px 16px; }
+  .home-hero { aspect-ratio: 2.6; max-height: 220px; }
+  .clip-hero { aspect-ratio: 2.4; }
+  .stat-grid { grid-template-columns: repeat(4, 1fr); }
+  .badges { grid-template-columns: repeat(4, 1fr); }
+  .empty { padding: 28px 16px; }
+
+  /* Album, artiste, playlist : la pochette à gauche, le texte et les boutons à droite. */
+  .hero { grid-template-columns: 156px minmax(0, 1fr); justify-items: start; align-items: center; text-align: left; gap: 22px; padding: 0 0 14px; }
+  .hero-art { width: 156px; height: 156px; }
+  .hero h1 { font-size: 26px; margin: 2px 0; -webkit-line-clamp: 2; }
+  .hero .by { font-size: 16px; }
+  .hero .info { margin-top: 4px; }
+  .hero .actions { justify-content: flex-start; margin-top: 12px; gap: 8px; }
+  .hero .actions .btn { height: 40px; font-size: 15px; }
+  .hero .actions .btn.icon-only { width: 40px; font-size: 18px; }
+  .hero .actions .btn:not(.icon-only) { flex: none; padding: 0 15px; }
+
+  /* ── Mini-lecteur : au bas de la page, à droite des onglets ── */
+  .mp { left: calc(var(--main-x) + 10px); right: max(10px, calc(var(--safe-right) - 6px)); bottom: var(--edge); }
+  .mp-inner { grid-template-columns: 38px 1fr 44px 44px; border-radius: 20px; }
+  .mp-inner > img { width: 38px; height: 38px; border-radius: 10px; }
+  .mp-meta { margin-top: -5px; line-height: 1.25; }
+  .mp-progress { bottom: 4px; }
+  .toast, body.has-mini .toast { bottom: calc(var(--edge) + var(--mini-h) + 12px); }
+  .focus-pill { bottom: calc(var(--edge) + var(--mini-h) + 12px); right: calc(14px + var(--safe-right)); }
+
+  /* ── Feuilles : centrées, à la largeur d'une main, presque toute la hauteur ── */
+  .sheet, .devices-pop.as-sheet { left: 0 !important; right: 0 !important; margin-inline: auto; width: min(560px, calc(100vw - var(--safe-left) - var(--safe-right) - 24px)); max-height: calc(100dvh - 14px); }
+  .sheet-wrap.tall .sheet { height: calc(100dvh - 14px); }
+  .devices-pop.as-sheet { overflow-y: auto; }
+  .more-sheet { columns: 2; column-gap: 20px; }
+  .more-sheet > * { break-inside: avoid; }
+  .more-sheet .sb-title { break-after: avoid; }
+  .confirm-sheet .sheet-title { margin: 6px 0 16px; }
+  .confirm-sheet .pill-row { flex-direction: row; }
+  .confirm-sheet .pill-row .btn { flex: 1; width: auto; }
+  .sheet-wrap.lyr-share .lyr-card { width: 170px; }
+
+  /* ── Lecteur ── Les commandes ne bougent pas quand on ouvre les paroles ou la file : seule la moitié gauche change. */
+  .np-m {
+    display: grid; gap: 0 clamp(20px, 3.4vw, 36px);
+    grid-template-columns: min(calc(100dvh - var(--safe-top) - var(--safe-bottom) - 28px), 44vw) minmax(0, 1fr);
+    grid-template-rows: 40px minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "scene haut" "scene titre" "scene temps" "scene boutons" "scene bas";
+    padding: calc(var(--safe-top) + 14px) max(20px, var(--safe-right)) calc(var(--safe-bottom) + 14px) max(20px, var(--safe-left));
+  }
+  .np-m:is(.view-lyrics, .view-queue) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .np-m .np-stage { grid-area: scene; }
+  .np-m .np-stage .np-art { border-radius: 20px; }
+
+  /* Fermer : un chevron, à droite de « Lecture depuis ». */
+  .np-m .np-grab { grid-area: haut; justify-self: end; z-index: 2; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, .12); }
+  .np-m .np-grab span { width: 11px; height: 11px; margin-top: -5px; border-radius: 1px; background: none; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  .np-m .np-from { grid-area: haut; align-self: center; margin: 0; padding: 0 52px 0 0; min-width: 0; text-align: left; font-size: 10px; }
+  .np-m .np-from b { max-width: 100%; margin: 1px 0 0; font-size: 13px; }
+
+  .np-m :is(.np-meta, .np-mini-head) { grid-area: titre; align-self: center; min-width: 0; }
+  .np-m .np-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+  .np-m .np-mini-head { grid-template-columns: 52px minmax(0, 1fr) auto auto; }
+  .np-m .np-mini-head img { width: 52px; height: 52px; border-radius: 10px; }
+  .np.mobile .np-m .np-meta .t { font-size: 22px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .np-m .np-progress { grid-area: temps; }
+  .np-m .np-times { margin-top: 6px; }
+  .np.mobile .np-m .np-transport { grid-area: boutons; margin: 4px 0 8px; gap: 0; }
+  .np.mobile .np-m .np-transport .tbtn { width: 48px; height: 48px; font-size: 28px; }
+  .np.mobile .np-m .np-transport .tbtn.small { width: 40px; height: 40px; font-size: 19px; }
+  .np.mobile .np-m .np-transport .tbtn.big { width: 60px; height: 60px; font-size: 32px; }
+  .np.mobile .np-m .np-bottom { grid-area: bas; margin: 0; padding: 4px; }
+  .np.mobile .np-m .np-bottom .tbtn { height: 40px; font-size: 20px; }
+  .np-m .np-volume { display: none; }   /* les boutons du téléphone suffisent, la place manque */
+
+  /* Karaoké : le réglage se pose au bas de la scène. */
+  .np.mobile .np-m .np-sing { grid-area: scene; align-self: end; z-index: 3; padding: 12px 14px; border-radius: 20px; background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+
+  .np-m .np-panel .lyrics { padding: 26% 12px 40%; }
+  .np-m .np-panel .lyrics p { font-size: 25px; }
+  .np-m .np-panel .lyrics.plain p { font-size: 19px; }
+  .np-m .np-panel .q-head h3 { font-size: 22px; }
+
+  /* Écran très bas (Safari avec sa barre, petits téléphones) : l'essentiel d'abord. */
+  @media (max-height: 340px) {
+    .np-m { grid-template-rows: 34px minmax(0, 1fr) auto auto auto; }
+    .np-m .np-from span, .np-m .np-meta .np-chip { display: none; }
+    .np.mobile .np-m .np-transport { margin: 0 0 4px; }
+    .np.mobile .np-m .np-transport .tbtn.big { width: 52px; height: 52px; font-size: 28px; }
+    .np.mobile .np-m .np-meta .t { font-size: 19px; -webkit-line-clamp: 1; }
+  }
+
+  /* ── Clip : l'image prend tout l'écran, les commandes se posent dessus et s'effacent seules (npCinema) ── */
+  .np.mobile.np-clip-on .np-m {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr) auto auto; column-gap: 16px;
+    grid-template-areas: "haut haut haut" ". . ." "titre boutons actions" "temps temps temps";
+  }
+  .np.mobile.np-clip-on .np-stage { position: absolute; inset: 0; z-index: 0; }
+  .np.mobile.np-clip-on .np-m > :not(.np-stage) { position: relative; z-index: 2; }
+  .np.mobile.np-clip-on .np-clip { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+  .np.mobile.np-clip-on .np-stage .np-art { width: 34cqh; height: 34cqh; margin-bottom: 9cqh; }
+  .np.mobile.np-clip-on .np-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; transition: opacity .6s var(--ease); background: linear-gradient(to bottom, rgba(0, 0, 0, .6), transparent 32%, transparent 46%, rgba(0, 0, 0, .82)); }
+  .np.mobile.np-clip-on.np-idle .np-stage::after { opacity: 0; }
+  .np.mobile .np-clip-note { bottom: auto; top: calc(var(--safe-top) + 62px); }
+  .np.mobile.np-clip-on .np-from { padding-right: 300px; }
+  .np.mobile.np-clip-on .np-m .np-bottom { grid-area: haut; justify-self: end; margin-right: 50px; height: 40px; padding: 3px; background: rgba(255, 255, 255, .14); }
+  .np.mobile.np-clip-on .np-m .np-bottom .tbtn { width: 44px; height: 34px; font-size: 18px; }
+  .np.mobile.np-clip-on .np-m .np-meta { display: contents; }
+  .np.mobile.np-clip-on .np-meta > div { grid-area: titre; align-self: center; z-index: 2; }
+  .np.mobile.np-clip-on .np-m .np-meta .t { font-size: 18px; -webkit-line-clamp: 1; }
+  .np.mobile.np-clip-on .np-meta .a { font-size: 14px; }
+  .np.mobile.np-clip-on .np-meta > div > :not(.t, .a) { display: none; }
+  .np.mobile.np-clip-on .np-meta > .tbtn { grid-area: actions; align-self: center; justify-self: end; z-index: 2; transition: opacity .6s var(--ease); }
+  .np.mobile.np-clip-on .np-meta > .tbtn[data-np="like"] { margin-right: 52px; }
+  .np.mobile.np-clip-on .np-m .np-transport { margin: 0 0 6px; gap: 6px; }
+  /* `.np-meta` n'a plus de boîte ici : ce sont ses enfants qui s'effacent. */
+  .np.mobile.np-clip-on.np-idle .np-meta > * { opacity: 0; pointer-events: none; }
+  .np.mobile.np-clip-on .np-meta > div { transition: opacity .6s var(--ease); }
+  .np.mobile.np-clip-on .np-m .np-sing { grid-area: 2 / 1 / 3 / -1; justify-self: center; width: min(460px, 100%); }
+
+  .np.mobile .np-subs { bottom: calc(var(--safe-bottom) + 142px); width: 78%; }
+  .np.mobile.np-idle .np-subs { bottom: 7%; }
+  .np.mobile .np-subs b { font-size: clamp(18px, 2.6vw, 24px); }
+  .np.mobile .np-subs i { font-size: 14px; }
+
+  /* Clavier ouvert (Android réduit la page) : la place va à ce qu'on écrit. */
+  @media (max-height: 260px) {
+    .mp, .tabbar button span { display: none; }
+    body.has-mini .content { padding-bottom: calc(var(--edge) + 8px); }
+  }
+
+  /* ── Sonadump ── La mise en page des grands écrans (texte à gauche, image à droite), sans clavier et plus serrée. */
+  .sd-bars { top: calc(var(--safe-top) + 10px); left: max(20px, var(--safe-left)); right: max(20px, var(--safe-right)); }
+  .sd-close { top: calc(var(--safe-top) + 20px); right: max(14px, var(--safe-right)); }
+  .sd-sound { top: calc(var(--safe-top) + 22px); left: max(20px, var(--safe-left)); }
+  .sd-keys { display: none; }
+  .sd-screen { padding: calc(var(--safe-top) + 66px) max(28px, var(--safe-right)) calc(var(--safe-bottom) + 16px) max(28px, var(--safe-left)); }
+  .sd-screen:has(> .sd-side) { row-gap: 10px; }
+  .sd-lead { font-size: 17px; }
+  .sd-screen:has(> .sd-side) > .sd-marquee { bottom: 14px; }
+  .sd-at-intro .sd-title.sd-giant { font-size: min(11cqw, 19cqh); }
+  .sd-at-share .sd-actions { justify-content: flex-start; }
+  .sd-tracks { gap: 6px; }
+  .sd-tracks li, .sd-tracks li:first-child { padding-block: 0; min-height: min(48px, 13cqh); font-size: 14px; line-height: 1.2; }
+  .sd-screen.sd-at-months { grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); column-gap: 20px; }
+  .sd-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+  .sd-months li { padding: 5px 12px; font-size: 12px; }
+}

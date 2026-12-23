@@ -167,8 +167,8 @@
 .sd-chart { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: stretch; }
 .sd-keys, .sd-wide-only { display: none; }
 
-/* Grand écran (app Windows, navigateur large) : le texte à gauche, l'image à droite, le clavier en bas. */
-@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+/* Grand écran (app Windows, navigateur large) et téléphone couché (retouches dans paysage.css) : le texte à gauche, l'image à droite, le clavier en bas. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4), (min-width: 560px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   .sd-stage { width: min(100%, 1240px); }
   .sd-bars { top: 44px; left: 48px; right: 48px; }
   .sd-close { top: 62px; right: 44px; }
@@ -203,7 +203,7 @@
 .news-body { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
 
 /* Le changelog : le mot en très grand, la semaine dessous, puis des rubriques numérotées qui montent une à une. */
-@media (min-width: 761px) { .sheet-wrap.chg-sheet .sheet { width: min(760px, 94vw); } }
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) { .sheet-wrap.chg-sheet .sheet { width: min(760px, 94vw); } }
 .chg-head { padding: 14px 4px 18px; border-bottom: 1px solid var(--hairline); }
 .chg-kicker { margin: 0; font-size: clamp(40px, 8vw, 76px); line-height: .92; font-weight: 800; letter-spacing: -.035em; text-transform: uppercase; }
 .sheet .chg-head .sheet-title { margin: 12px 0 0; font-size: 15px; font-weight: 600; color: var(--text-2); }

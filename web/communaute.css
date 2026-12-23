@@ -43,7 +43,7 @@
 @keyframes st-burst { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(.4); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-58px) scale(1); } }
 
 /* ── Sonavis ── */
-@media (min-width: 761px) { .sv-sheet .sheet { width: min(520px, 94vw); } }
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) { .sv-sheet .sheet { width: min(520px, 94vw); } }
 .sv-head { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
 .sv-head img { width: 72px; height: 72px; border-radius: 14px; object-fit: cover; flex: none; background: var(--fill-strong); }
 .sv-head > div { min-width: 0; }
@@ -156,7 +156,7 @@
 .sbx-who input:checked + span { border-color: var(--text); background: var(--fill-strong); }
 .sbx-cats input:focus-visible + span, .sbx-who input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .stars.big { font-size: 40px; }
   .sv-summary { gap: 14px; padding: 14px; }
   .sbx-who { grid-template-columns: 1fr; }

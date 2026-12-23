@@ -19,7 +19,7 @@
 
 .sb-spacer { display: none; }
 
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) {
   :root { --sidebar-w: calc(var(--sb-rail) + var(--sb-gap)); }
   html[data-menu="ouvert"] { --sidebar-w: calc(var(--sb-open) + var(--sb-gap)); }
   .app { grid-template-columns: var(--sidebar-w) 1fr; }
@@ -108,7 +108,7 @@
 
 /* Playlists : fermé, leurs pochettes tiennent dans la colonne des icônes ; les noms n'apparaissent qu'ouvert. */
 .sb-pl { display: none; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) {
   .sb-pl { display: block; }
   .sb-empty { opacity: 0; transition: opacity 90ms; }
   .sb[data-open="true"] .sb-empty { opacity: 1; transition: opacity 150ms 100ms; }
@@ -141,7 +141,7 @@
 .sb-tip kbd { font: 600 11px/1 var(--font, system-ui); color: var(--text-2); background: rgba(255, 255, 255, 0.08); padding: 3px 6px; border-radius: 6px; }
 
 /* ── Mobile : pas de menu latéral, barre du bas + « Plus » ──────────────── */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .sb { display: none; }
   .tabbar button { min-height: 48px; }
   .tabbar button[aria-current="page"], .tabbar button.active { color: var(--accent); }
@@ -168,7 +168,7 @@
 
 /* Rail : la pastille d'une page ne dépasse pas la zone de 48 px (sinon elle serait coupée net au bord de la carte).
    Même courbe et même délai que la carte : elle s'élargit avec elle. */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) {
   .sb-link, .sb-profile {
     clip-path: inset(0 calc(100% - 48px) 0 0 round 16px);
     transition: background 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease), clip-path var(--sb-dur) var(--sb-ease) 70ms;
@@ -187,7 +187,7 @@
    du menu, ni sur la carte). Quand on change de page, tout glisse en s'étirant (un bord part avant l'autre), puis le
    trait s'épaissit un instant et la lueur gonfle (voir sidebar.js). */
 .sb-liquid, .sb-bridge, .sb-glow { display: none; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1081px), (min-width: 761px) and (pointer: fine) {
   .sb-liquid { display: block; position: absolute; left: 12px; top: 0; bottom: 0; width: calc(var(--sb-rail) - 24px); opacity: 0; pointer-events: none;
     transition: top 260ms var(--sb-ease), bottom 260ms var(--sb-ease), width var(--sb-dur) var(--sb-ease) 70ms, opacity 150ms; }
   .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 24px); transition-delay: 0ms, 0ms, 0ms, 0ms; }

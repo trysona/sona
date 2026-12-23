@@ -291,7 +291,7 @@ function sonamiStart() {
       const free = { x: left / SONAMI_PIXEL, y: (box.top - 30) / SONAMI_PIXEL, w: (box.right - left) / SONAMI_PIXEL, h: (box.height + 38) / SONAMI_PIXEL };
       if (free.w > 12) area = sonamiZones(free);
     }
-    const shown = !!area && !!(hero || link) && innerWidth > 760 && !document.body.classList.contains("np-open");
+    const shown = !!area && !!(hero || link) && !isMobile() && !document.body.classList.contains("np-open");
     canvas.hidden = !shown;
     if (!shown) return hold(null);
     const width = Math.ceil(innerWidth / SONAMI_PIXEL), height = Math.ceil(innerHeight / SONAMI_PIXEL);

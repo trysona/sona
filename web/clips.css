@@ -243,7 +243,7 @@
 .clip-mark svg { width: 14px; height: 14px; }
 
 @media (max-width: 1100px) { .shelf.clips { grid-auto-columns: calc((100% - 2 * 18px) / 3); } }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse) {
   .shelf.clips { grid-auto-columns: 72%; }
   .clip-hero { aspect-ratio: 4 / 3; }
   .clip-slide > span { left: 16px; right: 16px; bottom: 16px; }
