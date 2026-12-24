@@ -22,15 +22,16 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
 
 @media (min-width: 761px) {
   /* ── Menu : une colonne plate, la page active sur un carré gris ── */
-  html.desktop .sb { top: 0; bottom: var(--bar-h); left: 0; padding: 12px 19px; background: transparent; border-radius: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0); }
+  html.desktop .sb { top: 0; bottom: var(--bar-h); left: 0; padding: 12px 16px; background: transparent; border-radius: 0; clip-path: inset(0 calc(var(--sb-open) - var(--sb-rail)) 0 0); }
   html.desktop .sb-face { inset: 0; border-radius: 0; background: transparent; clip-path: none; }
   html.desktop .sb[data-open="true"] { clip-path: inset(0); }
-  html.desktop .sb-scroll { margin: 0 -19px; padding-left: 19px; padding-right: 19px; }
-  html.desktop .sb-link, html.desktop .sb-profile { height: 46px; margin-bottom: 1px; border-radius: 12px; clip-path: inset(0 calc(100% - 46px) 0 0 round 12px); }
-  html.desktop .sb[data-open="true"] :is(.sb-link, .sb-profile) { clip-path: inset(0 round 12px); }
-  html.desktop .sb-ico { width: 46px; height: 46px; }
-  html.desktop .sb-ico .icon { width: 21px; height: 21px; }
-  html.desktop .sb .sb-link { color: #7a7a7a; }
+  html.desktop .sb-scroll { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+  html.desktop .sb-link, html.desktop .sb-profile { height: 52px; margin-bottom: 1px; border-radius: 14px; clip-path: inset(0 calc(100% - 52px) 0 0 round 14px); }
+  html.desktop .sb[data-open="true"] :is(.sb-link, .sb-profile) { clip-path: inset(0 round 14px); }
+  html.desktop .sb-ico { width: 52px; height: 52px; }
+  html.desktop .sb-logo { padding-left: 9px; }
+  html.desktop .sb-ico .icon { width: 30px; height: 30px; }
+  html.desktop .sb .sb-link { color: #a6a6a6; }
   html.desktop .sb .sb-link:hover { color: var(--text); background: var(--fill); }
   html.desktop .sb .sb-link.active { background: var(--fill-strong); color: var(--text); }
   html.desktop .sb[data-liquid="on"] .sb-link.active, html.desktop .sb[data-liquid="on"] .sb-link.active:hover { background: transparent; color: var(--text); }
@@ -53,7 +54,7 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
   html.desktop:not([data-menu="ouvert"]) .app:has(.sb[data-open="true"])::after { visibility: visible; opacity: 1; clip-path: inset(0 -80px 0 0); }
   /* Sections : un trait quand le menu est replié, leur nom quand il est ouvert. Hauteur fixe : rien ne bouge. */
   html.desktop .sb-title { height: 26px; padding: 0 12px 5px; }
-  html.desktop .sb-title::after { left: 10px; bottom: 12px; width: 26px; background: var(--hairline); }
+  html.desktop .sb-title::after { left: 13px; bottom: 12px; width: 26px; background: var(--hairline); }
   html.desktop .content { margin-left: 0; }
   html.desktop .page { padding: 40px 48px calc(var(--bar-h) + 40px) 24px; max-width: 1600px; }
 
@@ -99,17 +100,16 @@ html.desktop .wctl button { width: 36px; height: 28px; border-radius: 6px; backg
 /* ══ Mouvement et finitions ═══════════════════════════════════════════════ */
 
 @media (min-width: 761px) {
-  /* La page active : un carré gris qui glisse d'une entrée à l'autre (en s'étirant, voir sidebar.js), marqué d'un trait blanc. */
-  html.desktop .sb-liquid { left: 19px; width: 46px; }
-  html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 38px); }
-  html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 12px; }
-  html.desktop .sb-liquid i::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--text); }
+  /* La page active : un carré gris qui glisse d'une entrée à l'autre (en s'étirant, voir sidebar.js). */
+  html.desktop .sb-liquid { left: 16px; width: 52px; }
+  html.desktop .sb[data-open="true"] .sb-liquid { width: calc(var(--sb-open) - 32px); }
+  html.desktop .sb-liquid i { background: var(--fill-strong); border-radius: 14px; }
   html.desktop .sb:has(.holds) .sb-liquid { opacity: 0 !important; }
   /* Au survol, rien ne se déplace dans le menu : seul le clic enfonce un peu l'icône. */
   html.desktop .sb-ico .icon { transition: transform 0.2s; }
   html.desktop .sb .sb-link:active .sb-ico .icon { transform: scale(0.88); }
   /* Playlists en noir et blanc, comme les mixes : la couleur revient au survol et sur celle qu'on regarde. */
-  html.desktop .sb-pl .thumb { border-radius: 6px; filter: grayscale(1); transition: filter 0.25s; }
+  html.desktop .sb-pl .thumb { border-radius: 12px; }
   html.desktop .sb-pl .sb-link:is(:hover, .active) .thumb { filter: none; }
 
   /* Lecteur : la barre s'épaissit sous la souris et montre sa poignée. */
@@ -380,15 +380,16 @@ html.desktop[data-game="on"] .topbar::before { display: none !important; }
   html.desktop .sheet .menu:has(hr) { gap: 2px; }
   html.desktop .sheet .menu:has(hr) .menu-item { padding-block: 4px; }
   html.desktop .sheet .menu:has(hr) .mi-icon { width: 34px; height: 34px; }
-  html.desktop .sb .sb-link { margin-bottom: 6px; }
+  html.desktop .sb .sb-link { margin-bottom: 4px; }
 }
 
 /* Fenêtre basse (taille minimale de 620 px, portable au zoom 150 %) : le menu se resserre, sinon Amis
    et Sessions passent sous le bas sans que rien ne le montre (sa barre de défilement est masquée). */
 @media (min-width: 761px) and (max-height: 770px) {
-  html.desktop .sb :is(.sb-link, .sb-profile) { height: 38px; margin-bottom: 1px; }
-  html.desktop .sb .sb-ico { height: 38px; }
-  html.desktop .sb .sb-link.holds .sb-ico::before { inset: 3px 7px; }
+  html.desktop .sb :is(.sb-link, .sb-profile) { height: 46px; margin-bottom: 1px; }
+  html.desktop .sb .sb-ico { height: 46px; }
+  html.desktop .sb .sb-ico .icon { width: 27px; height: 27px; }
+  html.desktop .sb .sb-link.holds .sb-ico::before { inset: 4px 7px; }
   html.desktop .sb .sb-title { height: 18px; padding-bottom: 2px; }
   html.desktop .sb .sb-title::after { bottom: 8px; }
 }

@@ -17,14 +17,22 @@ const Sidebar = (() => {
   const mod = mac ? "⌘" : "Ctrl";
   const alt = mac ? "⌥" : "Alt";
 
+  /** Icônes de la barre : trait arrondi et remplissage translucide (`.t`), plus dense sur la page ouverte. */
+  const art = (body) => `<svg class="icon duo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const HOUSE = art('<path class="t" d="M10 3.700a3.300 3.300 0 0 1 4 0l5 3.900a3.300 3.300 0 0 1 1.250 2.600v6.300a4 4 0 0 1-4 4h-8.500a4 4 0 0 1-4-4v-6.300A3.300 3.300 0 0 1 5 7.600z"/><path d="M8.700 13.200v2.300M12 11.200v6.300M15.300 13.200v2.300"/>');
+  const LENS = art('<circle class="t" cx="10.800" cy="10.800" r="7.300"/><path d="M18.700 18.700l2 2M7.600 10.800a3.200 3.200 0 0 1 3.200-3.200"/>');
+  const STACK = art('<rect class="t" x="3.500" y="9.300" width="17" height="11.200" rx="3.600"/><path d="M5.800 6.300h12.400M8.300 3.300h7.400"/>');
+  const GRID = art('<rect class="t" x="3.500" y="3.500" width="7" height="7" rx="2.300"/><rect class="t" x="3.500" y="13.500" width="7" height="7" rx="2.300"/><rect class="t" x="13.500" y="13.500" width="7" height="7" rx="2.300"/><path d="M17 3.800v6.400M13.800 7h6.400"/>');
+  const SWITCHES = art('<rect class="t" x="2.900" y="3.900" width="18.200" height="7" rx="3.500"/><rect class="t" x="2.900" y="13.300" width="18.200" height="7" rx="3.500"/><circle class="k" cx="17.300" cy="7.400" r="1.500"/><circle class="k" cx="6.700" cy="16.800" r="1.500"/>');
+
   /** Entrées principales. `key` : Alt + chiffre (1 à 7). */
   const MAIN = [
     ["Découvrir", [
-      { id: "home", label: "Écouter", icon: "listen", key: 1 },
-      { id: "search", label: "Rechercher", icon: "search", key: 2 },
+      { id: "home", label: "Écouter", icon: "listen", art: HOUSE, key: 1 },
+      { id: "search", label: "Rechercher", icon: "search", art: LENS, key: 2 },
     ]],
     ["Ma musique", [
-      { id: "library", label: "Bibliothèque", icon: "library", key: 4 },
+      { id: "library", label: "Bibliothèque", icon: "library", art: STACK, key: 4 },
       // Une entrée fixe : la section « Playlists » est cachée quand le menu est replié.
       { id: "playlist/favoris", label: "Titres favoris", icon: "heartFill" },
     ]],
@@ -38,7 +46,7 @@ const Sidebar = (() => {
     { id: "party", label: "Sessions", icon: "headphones", key: 7, badge: "invites" },
     { id: "ideas", label: "SonaBox", icon: "bulb" },
   ];
-  const SETTINGS = { id: "settings", label: "Réglages", icon: "gear" };
+  const SETTINGS = { id: "settings", label: "Réglages", icon: "gear", art: SWITCHES };
   const FAV = "playlist/favoris";
   /** L'entrée de l'équipe porte le nom du panneau de chacun ; rien pour les autres. */
   const staff = () => account?.is_team ? [{ id: "admin", label: account.is_admin ? "Administration" : account.is_staff ? "Modération" : "Communauté", icon: "lock" }] : [];
@@ -159,8 +167,10 @@ const Sidebar = (() => {
   function linkHtml(it) {
     const href = it.href || `#/${it.id}`;
     return `<a class="sb-link" href="${href}" data-nav="${it.id}" data-tip="${h(it.label)}" ${it.key ? `data-key="${it.key}"` : ""}>
-      <span class="sb-ico">${icons[it.icon]}${it.badge ? badgeHtml(it.badge) : ""}</span><span class="sb-label">${h(it.label)}</span></a>`;
+      <span class="sb-ico">${it.art || icons[it.icon]}${it.badge ? badgeHtml(it.badge) : ""}</span><span class="sb-label">${h(it.label)}</span></a>`;
   }
+
+  const entries = () => MAIN.flatMap(([, items], i) => [...items, ...(i === 1 && state.cd?.present ? [CD] : [])]);
 
   /** Sections du menu (panneau et tiroir mobile), avec les entrées qui vont et viennent. */
   function groups(cls = "") {
@@ -191,17 +201,21 @@ const Sidebar = (() => {
     <nav class="sb" id="sb" aria-label="Navigation principale" data-open="false">
       <div class="sb-face" aria-hidden="true"></div>
       <div class="sb-liquid" id="sb-liquid" aria-hidden="true"><i></i></div>
-      <div class="sb-top"><a class="sb-logo" href="#/home" aria-label="Sona, accueil"><span class="sb-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg><span class="sb-word" aria-hidden="true">ona</span></span></a></div>
-      <button class="sb-link sb-toggle" id="sb-toggle" type="button" aria-expanded="false" aria-controls="sb-scroll" data-tip="Menu" data-key="" style="margin-top:6px">
-        <span class="sb-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h3.5V6zm5.500 0v12H19V6z"/></svg></span><span class="sb-label">Réduire le menu</span></button>
+      <div class="sb-top"><a class="sb-logo" href="#/home" aria-label="Sona, accueil"><span class="sb-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sona-mark"/></svg><span class="sb-word" aria-hidden="true">ona</span></span></a>
+        <button class="sb-toggle" id="sb-toggle" type="button" aria-expanded="false" aria-controls="sb-scroll" data-tip="Menu" data-key="">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h3.5V6zm5.500 0v12H19V6z"/></svg><span class="sb-label" hidden>Réduire le menu</span></button></div>
       <div class="sb-scroll" id="sb-scroll">
-        ${groups("sb-group")}
+        <div class="sb-group" role="group" aria-label="Menu">
+          ${entries().filter((it) => it.id !== FAV).map(linkHtml).join("")}
+          <button class="sb-link" id="sb-more" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Plus"><span class="sb-ico">${GRID}<span class="sb-badge dot" data-badge="secondary" hidden></span></span><span class="sb-label">Plus</span></button>
+          ${linkHtml(SETTINGS)}
+        </div>
+        <hr class="sb-sep">
+        <div class="sb-group" role="group" aria-label="Favoris">${linkHtml(entries().find((it) => it.id === FAV))}</div>
         <div class="sb-group sb-pins" id="sb-pins" role="group" aria-label="Épinglés">${pinsHtml()}</div>
-        <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
+        <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
       </div>
       <div class="sb-foot">
-        <button class="sb-link" id="sb-more" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Plus"><span class="sb-ico">${icons.more}<span class="sb-badge dot" data-badge="secondary" hidden></span></span><span class="sb-label">Plus</span></button>
-        ${linkHtml(SETTINGS)}
         ${profileHtml()}
       </div>
     </nav>
@@ -239,7 +253,9 @@ const Sidebar = (() => {
     // Les réglages n'appartiennent à aucune rubrique : rien d'allumé, plutôt que la page précédente.
     const aside = /^(appearance|devices|status|health|sound|iphone)(\/|$)/.test(hash);
     // Page rangée dans « Plus » : c'est le bouton « Plus » qui s'allume.
-    const inMore = [...SECONDARY, { id: "admin" }, { id: "exclusives" }, { id: "devices" }, { id: "recent" }].some((it) => hash === it.id || hash.startsWith(`${it.id}/`));
+    const inside = (path) => [...SECONDARY.map((it) => it.id), "admin", "exclusives", "devices", "recent"].some((id) => path === id || path.startsWith(`${id}/`));
+    const listed = links.some((a) => matches(a, hash) && a.closest("#sb"));
+    const inMore = !listed && (inside(hash) || (!aside && inside(nav?.tab || "")));
     const current = links.some((a) => matches(a, hash)) ? hash : aside || inMore ? "" : nav?.tab || "home";
     links.forEach((a) => {
       const on = matches(a, current);
@@ -420,8 +436,8 @@ const Sidebar = (() => {
     const height = panel.offsetHeight, y = Math.round(from.top), bh = button.offsetHeight;
     const left = Math.round(edge + 10);
     panel.style.left = `${left}px`;
-    // Le raccord arrive sur le bord droit de la carte, jamais dans un coin arrondi.
-    panel.style.top = `${Math.round(Math.max(12, Math.min(y + bh + 20 - height, innerHeight - height - 12)))}px`;
+    // La carte part de la hauteur du bouton ; le raccord arrive sur son bord droit, jamais dans un coin arrondi.
+    panel.style.top = `${Math.round(Math.max(12, Math.min(y - 24, innerHeight - height - 12)))}px`;
     const x = Math.round(button.getBoundingClientRect().left);
     const link = Object.assign(document.createElement("div"), { className: "plus-link" });
     Object.assign(link.style, { left: `${x}px`, top: `${y}px` });

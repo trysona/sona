@@ -68,10 +68,11 @@ const openReviews = async (page) => {
   const t = await open();
   await t.page.waitForSelector("#sbx-home:not([hidden]) .sbx-card");
   ok("accueil : le bloc SonaBox montre des idées", (await t.page.locator("#sbx-home .sbx-card").count()) === 3);
-  ok("menu : entrée SonaBox", (await t.page.locator('#sb a[href="#/ideas"]').count()) >= 1);
   await t.page.locator("#sbx-home").scrollIntoViewIfNeeded();
   await t.shot("accueil");
-  await t.page.click('#sb a[href="#/ideas"]');
+  await t.page.click("#sb-more");
+  ok("menu « Plus » : entrée SonaBox", (await t.page.locator(".plus button", { hasText: "SonaBox" }).count()) === 1);
+  await t.page.locator(".plus button", { hasText: "SonaBox" }).click();
   await t.page.waitForSelector(".sbx-filters");
   const body = await t.page.locator("#content").innerText();
   ok("liste : statut, anonyme, réponse de l'équipe", /Prévue/.test(body) && /Anonyme/.test(body) && /l'équipe a répondu/.test(body), body.slice(0, 300));

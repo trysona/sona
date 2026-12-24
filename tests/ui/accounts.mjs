@@ -317,9 +317,9 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
   await t.page.waitForSelector("#sb");
   ok("grand écran : ouvert par défaut", (await openState(t.page)) === "true" && (await t.page.getAttribute("html", "data-menu")) === "ouvert");
   const n = await links(t.page).count();
-  ok("9 entrées principales (Admin absent pour un utilisateur)", n === 9 && (await t.page.locator('#sb [data-nav="admin"]').count()) === 0, String(n));
-  const sections = await t.page.locator("#sb .sb-title span").allInnerTexts();
-  ok("sections Découvrir, Ma musique, Social", ["découvrir", "ma musique", "social"].every((s) => sections.map((x) => x.toLowerCase()).includes(s)), sections.join(","));
+  ok("4 entrées dans le menu (les autres sont dans « Plus »)", n === 4 && (await t.page.locator('#sb [data-nav="admin"]').count()) === 0, String(n));
+  const order = await t.page.evaluate(() => [...document.querySelectorAll("#sb .sb-scroll > .sb-group:first-child .sb-link")].map((e) => e.dataset.nav || e.id));
+  ok("ordre : Écouter, Rechercher, Bibliothèque, Plus, Réglages", order.join() === "home,search,library,sb-more,settings", order.join());
   ok("aria : nav nommée, bascule aria-expanded, page courante", (await t.page.getAttribute("#sb", "aria-label")) === "Navigation principale" && (await t.page.getAttribute("#sb-toggle", "aria-expanded")) === "true" && (await t.page.locator('#sb [aria-current="page"]').count()) === 1);
   const geo = await t.page.evaluate(() => [...document.querySelectorAll("#sb a.sb-link[data-nav]")].filter((a) => !a.dataset.nav.startsWith("playlist")).map((a) => { const r = a.getBoundingClientRect(); const i = a.querySelector(".sb-ico").getBoundingClientRect(); return { h: r.height, iw: i.width, ih: i.height }; }));
   ok("zones cliquables ≥ 48 px, icônes dans 48 × 48", geo.every((g) => g.h >= 44 && g.iw >= 48 && g.ih >= 48), JSON.stringify(geo[0]));
@@ -438,11 +438,31 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
 {
   const t = await open({ mock: signedIn({ profile: { id: "m1", username: "modo", role: "moderator", status: "active", onboarding_completed: true, force_username_change: false, force_avatar_change: false, friend_code: "x", created_at: "2026-01-01T00:00:00Z" } }) });
   await t.page.waitForSelector("#sb");
-  ok("modérateur : entrée Modération visible", (await t.page.locator('#sb [data-nav="admin"]').count()) === 1 && (await links(t.page).count()) === 10);
   await t.page.evaluate(() => document.dispatchEvent(new CustomEvent("sona:notifications", { detail: { unread: 4, list: [], friendRequests: 3, invites: 1 } })));
-  const badge = await t.page.locator('#sb [data-nav="friends"] .sb-badge').innerText();
-  ok("pastille : compteur de demandes d'amis", badge === "3" && /3 nouveaux/.test(await t.page.getAttribute('#sb [data-nav="friends"]', "aria-label")), badge);
-  ok("pastille : invitations de session", (await t.page.locator('#sb [data-nav="party"] .sb-badge').innerText()) === "1");
+  ok("« Plus » : un point signale les demandes et les invitations", (await t.page.locator("#sb-more .sb-badge.dot").isVisible()) && /4 nouveaux/.test(await t.page.getAttribute("#sb-more", "aria-label")));
+  await t.page.click("#sb-more");
+  await t.page.waitForSelector(".plus-wrap.open");
+  await wait(t.page, 450);
+  const row = (name) => t.page.locator(".plus button", { hasText: name });
+  ok("« Plus » : Modération réservée à l'équipe", (await row("Modération").count()) === 1);
+  ok("« Plus » : nombre de demandes d'amis et d'invitations", (await row("Amis").locator("em").innerText()) === "3" && (await row("Sessions").locator("em").innerText()) === "1");
+  const plus = await t.page.evaluate(() => { const b = document.getElementById("sb-more").getBoundingClientRect(), p = document.querySelector(".plus-wrap .sheet").getBoundingClientRect(), l = document.querySelector(".plus-link svg").getBoundingClientRect(); return { b: b.right, y: b.top + b.height / 2, l: p.left, t: p.top, bas: p.bottom, h: innerHeight, l0: l.left, l1: l.right, open: document.getElementById("sb-more").getAttribute("aria-expanded") }; });
+  ok("« Plus » : la carte sort à droite du bouton, reliée à lui", plus.open === "true" && plus.l > plus.b && plus.l0 < plus.b && plus.l1 >= plus.l && plus.y > plus.t + 20 && plus.y < plus.bas - 20 && plus.bas <= plus.h, JSON.stringify(plus));
+  await t.page.keyboard.press("Escape");
+  await wait(t.page, 450);
+  ok("« Plus » : Échap referme", (await t.page.locator(".plus-wrap").count()) === 0 && (await t.page.getAttribute("#sb-more", "aria-expanded")) === "false");
+  await t.page.click("#sb-more");
+  await row("Radios").click();
+  await wait(t.page, 700);
+  ok("« Plus » : mène à la page et reste allumé", (await t.page.evaluate(() => location.hash)).startsWith("#/radios") && (await t.page.locator("#sb-more.active").count()) === 1);
+  await t.close();
+}
+{
+  const t = await open({ mock: signedIn() });
+  await t.page.waitForSelector("#sb-more");
+  await t.page.click("#sb-more");
+  await t.page.waitForSelector(".plus-wrap.open");
+  ok("« Plus » : pas d'entrée d'équipe pour un utilisateur", (await t.page.locator(".plus button").count()) > 8 && (await t.page.locator(".plus button", { hasText: /Modération|Administration|Communauté/ }).count()) === 0);
   await t.close();
 }
 
@@ -477,7 +497,7 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
   await t.page.click(".tabbar [data-more]");
   await t.page.waitForSelector(".more-sheet");
   const more = await text(t.page, ".more-sheet");
-  ok("mobile : « Plus » donne le contenu du panneau", /Stats/.test(more) && /Sessions/.test(more) && /social/i.test(more) && /playlists/i.test(more) && /Réglages/.test(more));
+  ok("mobile : « Plus » donne le contenu du panneau", /Stats/.test(more) && /Sessions/.test(more) && /Amis/.test(more) && /SonaBox/.test(more) && /playlists/i.test(more) && /Réglages/.test(more));
   await t.page.screenshot({ path: "/tmp/claude-0/mobile-more.png" });
   await t.close();
 }

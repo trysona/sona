@@ -90,7 +90,7 @@
 .sb-link.active:hover { background: var(--accent); color: var(--on-accent, #0a0a0b); }
 
 .sb-ico { position: relative; display: grid; place-items: center; width: 48px; height: 48px; flex: none; font-size: 24px; }
-.sb-ico .icon { width: 24px; height: 24px; }
+.sb-ico .icon { width: 28px; height: 28px; }
 .sb-label {
   flex: 1; min-width: 0; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   opacity: 0; transform: translateX(-4px); pointer-events: none;
@@ -113,7 +113,7 @@
   .sb-empty { opacity: 0; transition: opacity 90ms; }
   .sb[data-open="true"] .sb-empty { opacity: 1; transition: opacity 150ms 100ms; }
 }
-.sb-pl .sb-link { height: 44px; margin-bottom: 2px; }
+.sb-pl .sb-link { height: 48px; margin-bottom: 4px; }
 .sb-pl .thumb { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; background: var(--fill); margin: 0 8px 0 8px; flex: none; }
 .sb-pl .sb-label { padding-left: 0; }
 .sb-empty { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--text-3); }
@@ -265,3 +265,31 @@ html body .plus-wrap .sheet-body { padding: 0; }
 #sb-more > * { z-index: 1; }
 #sb-more .sb-label { position: relative; }
 @media (prefers-reduced-motion: reduce) { html body .sheet-wrap.plus-wrap .sheet, .plus-link { transition: none; } }
+
+/* ── Tuiles : favoris, épingles et playlists à la taille des icônes, avatar carré ── */
+.sb { --tile: 44px; }
+html.desktop .sb { --tile: 48px; }
+.sb .sb-pl .thumb { width: var(--tile); height: var(--tile); margin: 0 2px; border-radius: 12px; }
+.sb .sb-label, .sb-name { padding-left: 8px; }
+.sb-link[data-nav="playlist/favoris"]:not(.holds) .sb-ico::before { content: ""; position: absolute; z-index: -1; inset: 2px; border-radius: 12px; background: linear-gradient(145deg, #46464c, #1d1d21); }
+.sb-link[data-nav="playlist/favoris"] .sb-ico { isolation: isolate; }
+.sb .sb-link[data-nav="playlist/favoris"]:not(.holds) .sb-ico { color: #fff; }
+.sb-link[data-nav="playlist/favoris"] .sb-ico .icon { width: 25px; height: 25px; }
+.sb-profile .avatar { width: var(--tile); height: var(--tile); border-radius: 12px; font-size: 18px; }
+@media (min-width: 761px) and (max-height: 770px) { html.desktop .sb { --tile: 42px; } html.desktop .sb .sb-pl .thumb { margin-left: 5px; } }
+
+/* ── Disposition : logo, menu, un trait, puis favoris et épingles ; l'avatar seul en bas ── */
+.sb-scroll { padding-top: 8px; }
+.sb-sep { width: 32px; height: 1px; margin: 8px 0 12px 8px; border: 0; flex: none; background: rgba(255, 255, 255, 0.14); }
+html.desktop .sb-sep { margin-left: 10px; }
+.sb-pins .sb-title { display: none; }
+/* « Réduire / Garder ouvert » : en haut à droite, visible seulement quand le menu est ouvert. */
+.sb-toggle { position: absolute !important; right: 0; top: 4px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--text-3); opacity: 0; transition: opacity 90ms, color 150ms, background 150ms; }
+.sb-toggle svg { width: 22px; height: 22px; }
+.sb[data-open="true"] .sb-toggle { opacity: 1; transition: opacity 150ms 100ms, color 150ms, background 150ms; }
+.sb-toggle:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+
+.duo .t { fill: currentColor; fill-opacity: 0.16; transition: fill-opacity 200ms; }
+.duo .k { fill: currentColor; stroke: none; r: 1.9px; }
+.sb-link:hover .duo .t { fill-opacity: 0.26; }
+.sb-link.active .duo .t, #sb-more[aria-expanded="true"] .duo .t { fill-opacity: 0.34; }

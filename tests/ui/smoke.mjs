@@ -95,14 +95,14 @@ await page.mouse.move(900, 300, { steps: 5 });
 await page.waitForSelector('#sb[data-open="false"]');
 await page.mouse.move(40, 300, { steps: 5 });
 await page.waitForSelector('#sb[data-open="true"]');
-await page.click("#sb a[data-nav='radios']");
+await page.click("#sb a[data-nav='library']");
 await page.waitForTimeout(500);
 if (await page.$eval("#sb", (e) => e.dataset.open) !== "true") throw new Error("le menu s'est replié sous la souris");
 await page.mouse.move(900, 300, { steps: 5 });
 await page.waitForSelector('#sb[data-open="false"]');
 await page.waitForFunction(() => getComputedStyle(document.querySelector("#sb-bridge")).opacity === "1" && getComputedStyle(document.querySelector("#sb-bridge")).visibility === "visible", null, { timeout: 1500 });
 await page.evaluate(() => { location.hash = "#/album/deezer/99"; });
-await page.waitForSelector("#sb a.active[data-nav='radios']", { timeout: 4000 });
+await page.waitForSelector("#sb a.active[data-nav='library']", { timeout: 4000 });
 out("menu: reste ouvert au clic, rubrique gardée sur une fiche: true");
 // 1 quater. radios : squelette puis cover dessinée et animée quand elle est à l'écran
 await page.evaluate(() => { location.hash = "#/radios"; });
@@ -181,7 +181,7 @@ await page.goto(`http://localhost:${port}/web/#/library/playlists`);
 await page.waitForSelector('#content a.card[href="#/playlist/favoris"]');
 const fav = await page.evaluate(() => [
   document.querySelector('#content a.card[href="#/playlist/favoris"]').previousElementSibling === null,
-  !!document.querySelector('#sb .sb-group[aria-label="Ma musique"] a[href="#/playlist/favoris"]'),
+  !!document.querySelector('#sb .sb-group[aria-label="Favoris"] a[href="#/playlist/favoris"]'),
   [...document.querySelectorAll(".lib-tabs a")].map((a) => a.textContent).join(),
 ]);
 if (fav.join("|") !== "true|true|Playlists,Albums,Artistes,Mes fichiers,Téléchargés") throw new Error(`favoris : ${fav.join("|")}`);
