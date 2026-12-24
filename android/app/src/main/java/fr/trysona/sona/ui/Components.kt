@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Person
@@ -50,6 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +64,7 @@ import fr.trysona.sona.net.ApiError
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
 import fr.trysona.sona.player.DownloadManager
+import fr.trysona.sona.player.Likes
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,7 +132,7 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
                 Artwork(track.coverUrl, 56.dp)
                 Column(Modifier.padding(start = 14.dp)) {
                     Text(track.title, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artistLine, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             HorizontalDivider(color = Tone.separator)
@@ -136,19 +141,60 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
                     Icon(icon, null, tint = color)
                     Text(label, style = Typo.body, color = color, modifier = Modifier.padding(start = 18.dp))
                 }
-            item(Icons.AutoMirrored.Rounded.PlaylistPlay, "Lire ensuite") { PlayerManager.playNext(listOf(track)) }
-            item(Icons.AutoMirrored.Rounded.QueueMusic, "Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)) }
+            item(Icons.AutoMirrored.Rounded.PlaylistPlay, "Lire ensuite") { PlayerManager.playNext(listOf(track)); PlayerManager.say("Lu juste après") }
+            item(Icons.AutoMirrored.Rounded.QueueMusic, "Ajouter à la file d'attente") { PlayerManager.playLater(listOf(track)); PlayerManager.say("Ajouté à la file") }
             item(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist") { addToList = true }
             if (DownloadManager.isDownloaded(track)) item(Icons.Rounded.DownloadDone, "Supprimer le téléchargement") { DownloadManager.remove(track) }
             else item(Icons.Rounded.Download, "Télécharger") { DownloadManager.enqueue(listOf(track)) }
-            item(Icons.Rounded.FavoriteBorder, "Ajouter à ma bibliothèque") { scope.launch { runCatching { SonaApi.addToLibrary("track", track.source, track.sourceId) } } }
+            val liked = track.id in Likes.ids.collectAsStateCompat().value
+            androidx.compose.runtime.LaunchedEffect(Unit) { Likes.refresh() }
+            item(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Retirer de ma bibliothèque" else "Ajouter à ma bibliothèque") { Likes.toggle(track) }
             item(Icons.Rounded.Share, "Partager") { createAndShare(scope, context, "track", track.source, track.sourceId) }
             extras.forEach { item(it.icon, it.label, action = it.action) }
             if (onArtist != null && track.artistSourceId != null) item(Icons.Rounded.Person, "Voir l'artiste") { onArtist(track) }
-            if (onAlbum != null && track.albumSourceId != null) item(Icons.Rounded.Album, "Voir l'album") { onAlbum(track) }
+            if (onAlbum != null && track.albumSourceId != null && track.source != "exclusive") item(Icons.Rounded.Album, "Voir l'album") { onAlbum(track) }
             if (onRemove != null) item(Icons.Rounded.Delete, "Retirer", Tone.danger, onRemove)
         }
     }
+}
+
+/** Glisser une ligne vers la gauche : « Lire ensuite ». Elle suit le doigt, accroche passé le seuil, puis revient. */
+@Composable
+private fun SwipeToNext(track: Track, enabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val haptic by androidx.compose.runtime.rememberUpdatedState(rememberHaptic())
+    val x = remember { androidx.compose.animation.core.Animatable(0f) }
+    var pulling by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 84.dp.toPx() }
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.15f else 0.85f, Motion.bouncy(), label = "swipe")
+    fun back() { pulling = false; armed = false; scope.launch { x.animateTo(0f, Motion.snappy()) } }
+    Box(
+        modifier.fillMaxWidth().pointerInput(track.id, enabled) {
+            if (enabled) detectHorizontalDragGestures(
+                onDragStart = { pulling = true },
+                onDragEnd = { if (armed) { PlayerManager.playNext(listOf(track)); PlayerManager.say("Lu juste après") }; back() },
+                onDragCancel = ::back,
+            ) { _, d ->
+                // Passé le seuil, la ligne résiste.
+                val to = (x.value + if (x.value < -limit && d < 0) d / 4 else d).coerceAtMost(0f)
+                scope.launch { x.snapTo(to) }
+                if ((to <= -limit) != armed) { armed = !armed; haptic() }
+            }
+        },
+    ) {
+        if (pulling || x.value < 0f) Box(Modifier.matchParentSize().background(if (armed) Color.White.copy(alpha = 0.22f) else Tone.surface).padding(end = 28.dp), Alignment.CenterEnd) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, Modifier.size(28.dp).graphicsLayer { scaleX = grow; scaleY = grow }, tint = Color.White)
+        }
+        Box(Modifier.graphicsLayer { translationX = x.value }) { content() }
+    }
+}
+
+/** Le haut d'une page est le plus probable : le serveur cherche déjà son adresse. */
+@Composable
+fun AnnounceTop(tracks: List<Track>) = androidx.compose.runtime.LaunchedEffect(tracks.firstOrNull()?.id) {
+    kotlinx.coroutines.delay(700)
+    fr.trysona.sona.player.Ahead.announce(tracks.take(2))
 }
 
 @Composable
@@ -161,8 +207,8 @@ fun TrackRow(
     val enabled = track.isReleased
     val accent = LocalThemeMode.current.accent()
     TrackMenu(track, onArtist, onAlbum, onRemove) { open ->
-        Row(
-            modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = open).padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+        SwipeToNext(track, enabled, modifier) { Row(
+            Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = open).padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (number != null) Box(Modifier.width(30.dp)) {
@@ -178,14 +224,14 @@ fun TrackRow(
             Column(Modifier.weight(1f)) {
                 Text(track.title, style = Typo.rowTitle, color = if (!enabled) Tone.tertiary else if (playing) accent else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.tag).joinToString(" · "),
+                    listOfNotNull(track.artistLine.takeIf { it.isNotBlank() }, track.tag).joinToString(" · "),
                     style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (DownloadManager.isDownloaded(track)) Icon(Icons.Rounded.DownloadDone, "Téléchargé", Modifier.padding(start = 8.dp).size(14.dp), tint = Tone.tertiary)
             Text(track.durationLabel, style = Typo.rowSubtitle.copy(fontFeatureSettings = "tnum"), color = Tone.tertiary, modifier = Modifier.padding(start = 8.dp))
             IconButton(open) { Icon(Icons.Rounded.MoreVert, "Plus d'actions", tint = Tone.tertiary) }
-        }
+        } }
     }
 }
 

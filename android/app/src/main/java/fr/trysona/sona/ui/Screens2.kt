@@ -271,6 +271,7 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
     val scope = rememberCoroutineScope()
     Loaded(state) { p ->
         val tracks = p.tracks
+        AnnounceTop(tracks)
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -294,20 +295,25 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
     }
 }
 
+/** Enregistre et dit ce qu'il en est : l'ajout continue même si la feuille est déjà refermée. */
+private fun savePlaylist(name: String, onDismiss: () -> Unit, action: suspend () -> Unit) {
+    onDismiss()
+    kotlinx.coroutines.MainScope().launch { runCatching { action() }.onSuccess { PlayerManager.say("Ajouté à « $name »") }.onFailure { PlayerManager.say(it.message ?: "Impossible pour le moment.") } }
+}
+
 /** « Ajouter à une playlist » : choix d'une playlist modifiable ou création d'une nouvelle. */
 @Composable
 fun AddToPlaylistDialog(tracks: List<Track>, onDismiss: () -> Unit) {
     val state by load(Unit) { SonaApi.playlists() }
-    val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
-    if (creating) { NameDialog("Nouvelle playlist", "", onDismiss) { name -> scope.launch { runCatching { SonaApi.createPlaylist(name, tracks) } } }; return }
+    if (creating) { NameDialog("Nouvelle playlist", "", onDismiss) { name -> savePlaylist(name, onDismiss) { SonaApi.createPlaylist(name, tracks) } }; return }
     AlertDialog(onDismissRequest = onDismiss, containerColor = Color(0xFF1C1C1E), title = { Text("Ajouter à une playlist", color = Color.White) },
         text = {
             Loaded(state) { list ->
                 LazyColumn(Modifier.height(320.dp)) {
                     item { TextButton({ creating = true }) { Text("+ Nouvelle playlist") } }
                     items(list.filter { it.editable && !it.importing }) { p ->
-                        Text(p.name, color = Color.White, modifier = Modifier.fillMaxWidth().clickable { scope.launch { runCatching { SonaApi.addToPlaylist(p.id, tracks) } }; onDismiss() }.padding(vertical = 12.dp))
+                        Text(p.name, color = Color.White, modifier = Modifier.fillMaxWidth().clickable { savePlaylist(p.name, onDismiss) { SonaApi.addToPlaylist(p.id, tracks) } }.padding(vertical = 12.dp))
                     }
                 }
             }

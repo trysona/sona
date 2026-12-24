@@ -10,7 +10,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.sp
-import fr.trysona.sona.net.exclusives
+import fr.trysona.sona.net.ExclusiveStore
 import fr.trysona.sona.net.playlists
 import fr.trysona.sona.net.releases
 import fr.trysona.sona.net.upcomingReleases
@@ -68,7 +68,7 @@ fun HomeScreen(nav: Nav) {
     val recent by load(Unit) { runCatching { SonaApi.recentPlays(30) }.getOrDefault(emptyList()) }
     val mixes by load(Unit) { runCatching { SonaApi.mixes() }.getOrDefault(emptyList()) }
     val radios by load(Unit) { runCatching { SonaApi.radioGroups() }.getOrDefault(emptyList()) }
-    val exclusives by load(Unit) { runCatching { SonaApi.exclusives() }.getOrDefault(emptyList()) }
+    val exclusives by load(Unit) { runCatching { ExclusiveStore.all() }.getOrDefault(emptyList()) }
     val releases by load(Unit) { runCatching { SonaApi.releases() }.getOrDefault(emptyList()) }
     val soon by load(Unit) { runCatching { SonaApi.upcomingReleases() }.getOrDefault(emptyList()) }
     val playlists by load(Unit) { runCatching { SonaApi.playlists() }.getOrDefault(emptyList()) }
@@ -86,6 +86,7 @@ fun HomeScreen(nav: Nav) {
             }
         }
         if (recent == Load.Loading) item { Skeleton(Modifier.height(480.dp)) }
+        if (tracks.isNotEmpty()) item("ahead") { AnnounceTop(tracks) }
         tracks.firstOrNull()?.let { t -> item("hero") { Box(Modifier.reveal(0)) { HeroCard(t) { PlayerManager.play(tracks, 0, "Écoutés récemment") } } } }
         if (list(mixes).isNotEmpty()) section("picks", "Faits pour toi", 0) {
             Carousel {
@@ -96,7 +97,7 @@ fun HomeScreen(nav: Nav) {
             section("recent", "Écouté récemment", 1) { Carousel { itemsIndexed(tracks.drop(1).take(14)) { i, t -> OverlayCard(t.title, t.coverUrl) { PlayerManager.play(tracks, i + 1, "Écoutés récemment") } } } }
         }
         list(exclusives).takeIf { it.isNotEmpty() }?.let { l ->
-            section("exclus", "Exclus", 1) { Carousel { itemsIndexed(l.take(15)) { i, t -> Tile(t.title, t.artist, t.coverUrl, width = 150.dp) { PlayerManager.play(l, i, "Exclus") } } } }
+            section("exclus", "Exclus", 1) { Carousel { itemsIndexed(l.take(15)) { i, t -> Tile(t.title, t.artistLine, t.coverUrl, width = 150.dp) { PlayerManager.play(l, i, "Exclus") } } } }
             item("allExclus") { LinkButton("Tout voir", { nav.open("exclusives") }, Modifier.padding(horizontal = 8.dp)) }
         }
         list(soon).takeIf { it.isNotEmpty() }?.let { l ->
@@ -175,7 +176,7 @@ private fun HeroCard(track: Track, onPlay: () -> Unit) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
                 Text("REPRENDRE", style = Typo.caption.copy(letterSpacing = 1.5.sp), color = Color.White.copy(alpha = 0.6f))
                 Text(track.title, style = Typo.largeTitle, fontFamily = DisplayFamily, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = Typo.body, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artistLine, style = Typo.body, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(56.dp).background(Color.White, CircleShape), Alignment.Center) {
                 PlayPauseIcon(playingIt, 32.dp, Color.Black)
@@ -215,7 +216,7 @@ private fun SongPill(track: Track, onClick: () -> Unit) {
         Artwork(track.coverUrl, 42.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(track.title, style = Typo.rowSubtitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = Typo.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artistLine, style = Typo.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(track.durationLabel, style = Typo.caption.copy(fontFeatureSettings = "tnum"), color = Tone.tertiary)
     }

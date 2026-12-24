@@ -87,6 +87,8 @@ sealed interface Dest {
     data class Page(val name: String) : Dest
     data class Album(val source: String, val id: String, val playlist: Boolean) : Dest
     data class Artist(val source: String, val id: String) : Dest
+    data class ExclusiveArtist(val key: String) : Dest
+    data class ExclusiveAlbum(val release: fr.trysona.sona.net.ExclusiveRelease) : Dest
 }
 
 /** Coquille de l'appli : cinq onglets (une pile de navigation chacun), mini-lecteur au-dessus de la barre, lecteur plein écran. */
@@ -100,7 +102,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val nav = Nav(
         album = { s, i -> stack += Dest.Album(s, i, false) },
         playlist = { s, i -> stack += Dest.Album(s, i, true) },
-        artist = { s, i -> stack += Dest.Artist(s, i) },
+        // Un artiste qui n'existe que dans les exclus a sa page à lui.
+        artist = { s, i -> stack += if (s == "exclusive") Dest.ExclusiveArtist("exclusive:$i") else Dest.Artist(s, i) },
+        exclusive = { stack += Dest.ExclusiveArtist(it) },
+        release = { stack += Dest.ExclusiveAlbum(it) },
         userPlaylist = { stack += Dest.UserPlaylist(it) },
         friend = { stack += Dest.Friend(it) },
         settings = { stack += Dest.Settings },
@@ -154,11 +159,13 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 CompositionLocalProvider(LocalPageScope provides this) {
                 val key = d?.zoomKey()
                 // Les affiches (artiste, album) montent sous la barre d'état.
-                val top = if (d is Dest.Artist || d is Dest.Album) 0.dp else padding.calculateTopPadding()
+                val top = if (d is Dest.Artist || d is Dest.Album || d is Dest.ExclusiveArtist || d is Dest.ExclusiveAlbum) 0.dp else padding.calculateTopPadding()
                 Box((if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()).padding(top = top)) {
                 when (d) {
                     is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
                     is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
+                    is Dest.ExclusiveArtist -> ExclusiveArtistScreen(d.key, nav)
+                    is Dest.ExclusiveAlbum -> ExclusiveAlbumScreen(d.release, nav)
                     is Dest.UserPlaylist -> UserPlaylistScreen(d.id, nav)
                     is Dest.Friend -> FriendScreen(d.id, nav)
                     Dest.Settings -> SettingsScreen(nav)
@@ -209,10 +216,12 @@ fun MainShell(startOnLibrary: Boolean = false) {
 fun PageTitleBar(title: String, nav: Nav) = BackHeader(title, nav.back)
 
 /** Vignette et fiche partagent cette clé : la première grandit jusqu'à devenir la seconde. */
-private fun Dest.zoomKey(): String? = when (this) {
+internal fun Dest.zoomKey(): String? = when (this) {
     is Dest.Album -> "${if (playlist) "playlist" else "album"}:$source:$id"
     is Dest.Artist -> "artist:$source:$id"
     is Dest.UserPlaylist -> "mine:$id"
+    is Dest.ExclusiveArtist -> "exclu:$key"
+    is Dest.ExclusiveAlbum -> "release:${release.artist}:${release.title}"
     else -> null
 }
 

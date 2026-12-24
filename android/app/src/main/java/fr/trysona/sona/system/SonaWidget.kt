@@ -34,7 +34,7 @@ class SonaWidget : AppWidgetProvider() {
             val s = PlayerManager.state.value
             val views = RemoteViews(context.packageName, R.layout.widget_player)
             views.setTextViewText(R.id.w_title, s.current?.title ?: "Sona")
-            views.setTextViewText(R.id.w_artist, s.current?.artist ?: "Rien en lecture")
+            views.setTextViewText(R.id.w_artist, s.current?.artistLine ?: "Rien en lecture")
             views.setImageViewResource(R.id.w_play, if (s.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
             views.setOnClickPendingIntent(R.id.w_play, action(context, "fr.trysona.sona.W_PLAY"))
             views.setOnClickPendingIntent(R.id.w_next, action(context, "fr.trysona.sona.W_NEXT"))

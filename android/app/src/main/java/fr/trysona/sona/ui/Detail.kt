@@ -85,6 +85,7 @@ import coil3.compose.AsyncImage
 import fr.trysona.sona.net.Album
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.artistExclusives
+import fr.trysona.sona.net.personas
 import fr.trysona.sona.player.DownloadManager
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
@@ -93,7 +94,7 @@ import kotlinx.coroutines.launch
 
 /** Image plein cadre sous la barre d'état : zoom lent, parallaxe au défilement, fondu dans la page. */
 @Composable
-private fun Poster(url: String?, list: LazyListState, modifier: Modifier, solid: Float, content: @Composable BoxScope.() -> Unit) {
+internal fun Poster(url: String?, list: LazyListState, modifier: Modifier, solid: Float, content: @Composable BoxScope.() -> Unit) {
     val breathe = if (reduceMotion()) 1f else rememberInfiniteTransition(label = "poster")
         .animateFloat(1f, 1.08f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom").value
     Box(modifier.fillMaxWidth()) {
@@ -120,7 +121,7 @@ private fun LazyListState.scrolled(): Float = if (firstVisibleItemIndex == 0) fi
 
 /** Barre du haut posée sur l'affiche : le titre n'apparaît qu'une fois le grand nom parti. */
 @Composable
-private fun TopBar(title: String, list: LazyListState, appearsAt: Dp, back: () -> Unit, actions: @Composable () -> Unit) {
+internal fun TopBar(title: String, list: LazyListState, appearsAt: Dp, back: () -> Unit, actions: @Composable () -> Unit) {
     val start = with(LocalDensity.current) { appearsAt.toPx() }
     val fade = with(LocalDensity.current) { 60.dp.toPx() }
     fun k() = ((list.scrolled() - start) / fade).coerceIn(0f, 1f)
@@ -174,6 +175,8 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
     val related by load(source to id) { runCatching { SonaApi.relatedArtists(source, id) }.getOrDefault(emptyList()) }
     val bio by load(source to id) { runCatching { SonaApi.artistBio(source, id) }.getOrNull() }
     val motion by load(source to id) { runCatching { SonaApi.artistMotion(source, id) }.getOrNull() }
+    // Un artiste à identités (FEMTO…) s'ouvre sur ses archives ; les autres, sur leur page habituelle.
+    val identities by load(source to id) { runCatching { SonaApi.personas(source, id) }.getOrDefault(emptyList()) }
     val scope = rememberCoroutineScope()
     var following by remember { mutableStateOf(false) }
     var allTracks by rememberSaveable { mutableStateOf(false) }
@@ -181,9 +184,13 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val links = LocalUriHandler.current
+    val names = (identities as? Load.Done)?.value
+    if (names == null) { Skeleton(Modifier.statusBarsPadding().padding(top = 60.dp)); return }
+    if (names.isNotEmpty()) { ArchiveScreen(source, id, names, nav); return }
     Loaded(artist) { a ->
         val exclusives by load(a.id) { runCatching { SonaApi.artistExclusives(source, id, a.name) }.getOrDefault(emptyList()) }
         val tracks = (top as? Load.Done)?.value.orEmpty()
+        AnnounceTop(tracks)
         val al = (albums as? Load.Done)?.value
         val about = (bio as? Load.Done)?.value?.takeIf { it.text.isNotBlank() }
         val brand = (motion as? Load.Done)?.value
@@ -302,6 +309,7 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
     val list = rememberLazyListState()
     val context = LocalContext.current
     Loaded(state) { album ->
+        AnnounceTop(album.tracks)
         val tint = lerp(rememberCoverColor(album.coverUrl), Color.Black, 0.35f)
         val tintEnd = with(LocalDensity.current) { 900.dp.toPx() }
         val count = "${album.tracks.size} titre${if (album.tracks.size > 1) "s" else ""}"

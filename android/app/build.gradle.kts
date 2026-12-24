@@ -18,8 +18,8 @@ android {
         applicationId = "fr.trysona.sona"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Adresse du serveur par défaut (modifiable depuis les réglages).
         buildConfigField("String", "API_URL", "\"https://141-253-108-13.sslip.io\"")
     }

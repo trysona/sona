@@ -66,10 +66,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import fr.trysona.sona.net.Album
 import fr.trysona.sona.net.Artist
+import fr.trysona.sona.net.ExclusiveGroups
+import fr.trysona.sona.net.ExclusiveRelease
+import fr.trysona.sona.net.ExclusiveStore
 import fr.trysona.sona.net.LibraryItem
 import fr.trysona.sona.net.SearchResponse
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.player.Ahead
+import fr.trysona.sona.player.Likes
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,6 +84,8 @@ class Nav(
     val album: (source: String, id: String) -> Unit,
     val playlist: (source: String, id: String) -> Unit,
     val artist: (source: String, id: String) -> Unit,
+    val exclusive: (key: String) -> Unit,
+    val release: (ExclusiveRelease) -> Unit,
     val userPlaylist: (Int) -> Unit,
     val friend: (Int) -> Unit,
     val settings: () -> Unit,
@@ -87,7 +94,7 @@ class Nav(
     val back: () -> Unit,
 ) {
     fun artist(t: Track) { t.artistSourceId?.let { artist(t.artistRouteSource, it) } }
-    fun album(t: Track) { t.albumSourceId?.let { album(t.source, it) } }
+    fun album(t: Track) { t.albumSourceId?.takeIf { t.source != "exclusive" }?.let { album(t.source, it) } }
 }
 
 /** Un titre lancé depuis une liste joue seul, puis la radio du titre prend le relais (la « file perso » d'iOS). */
@@ -107,13 +114,14 @@ fun SearchScreen(nav: Nav) {
     var total by remember { mutableStateOf(0) }
     var artists by remember { mutableStateOf(emptyList<Artist>()) }
     var albums by remember { mutableStateOf(emptyList<Album>()) }
+    var exclusives by remember { mutableStateOf(emptyList<Track>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val radios by load(Unit) { SonaApi.radioGroups() }
 
     fun run(text: String) {
         val q = text.trim(); if (q.isEmpty()) return
-        submitted = q; suggestions = emptyList(); busy = true; error = null
+        submitted = q; suggestions = emptyList(); busy = true; error = null; exclusives = emptyList()
         scope.launch {
             try {
                 // Lien Deezer / Spotify / Apple Music / YouTube collé : on l'ouvre directement.
@@ -127,8 +135,11 @@ fun SearchScreen(nav: Nav) {
                     }
                     busy = false; return@launch
                 }
+                // Les exclus ne sont sur aucune plateforme : on les cherche à part, sans faire attendre le reste.
+                scope.launch { runCatching { ExclusiveGroups.search(ExclusiveStore.all(), q) }.getOrNull()?.let { if (submitted == q) exclusives = it } }
                 val res = SonaApi.search(q)
                 tracks.clear(); tracks += res.tracks; queryId = res.queryId; total = res.total
+                Ahead.announce(res.tracks.take(2))
                 artists = runCatching { SonaApi.searchArtists(q) }.getOrDefault(emptyList())
                 albums = runCatching { SonaApi.searchAlbums(q) }.getOrDefault(emptyList())
             } catch (e: Exception) { error = e.message } finally { busy = false }
@@ -191,6 +202,10 @@ fun SearchScreen(nav: Nav) {
                         if (albums.isNotEmpty()) item { SectionTitle("Albums") }
                         items(if (filter == "Tout") albums.take(4) else albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
                     }
+                    if ((filter == "Tout" || filter == "Titres") && exclusives.isNotEmpty()) {
+                        item { SectionTitle("Exclus") }
+                        itemsIndexed(if (filter == "Tout") exclusives.take(5) else exclusives) { i, t -> TrackRow(t, { PlayerManager.play(exclusives, i, "Exclus") }, onArtist = nav::artist) }
+                    }
                     if (filter == "Tout" || filter == "Titres") {
                         if (tracks.isNotEmpty()) item { SectionTitle("Titres") }
                         itemsIndexed(tracks) { i, t ->
@@ -243,7 +258,7 @@ fun LibraryScreen(nav: Nav) {
                     }
                     items(p.items, key = { it.id }) { it ->
                         Box(Modifier.animateItem().reveal(p.items.indexOf(it))) {
-                        fun remove() { scope.launch { runCatching { SonaApi.removeFromLibrary(it.kind, it.source, it.sourceId) }; refresh++ } }
+                        fun remove() { scope.launch { runCatching { SonaApi.removeFromLibrary(it.kind, it.source, it.sourceId) }.onSuccess { _ -> if (it.kind == "track") Likes.removed("${it.source}:${it.sourceId}") }; refresh++ } }
                         when (it.kind) {
                             "track" -> it.track?.let { t -> TrackRow(t, { playFromList(t, tracks, "Ta bibliothèque") }, onArtist = nav::artist, onAlbum = nav::album, onRemove = ::remove) }
                             "artist" -> CardRow(it.title, null, it.coverUrl, circle = true, zoomKey = "artist:${it.source}:${it.sourceId}") { nav.artist(it.source, it.sourceId) }

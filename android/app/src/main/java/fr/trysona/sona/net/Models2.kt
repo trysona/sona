@@ -41,6 +41,14 @@ data class Track(
     val id: String get() = "$source:$sourceId"
     val artistRouteSource: String get() = artistSource ?: source
     val isReleased: Boolean get() = released ?: true
+
+    /** « Favé (feat. RnBoi) » : l'artiste et ses invités, sauf ceux déjà lisibles dans son nom ou dans le titre. */
+    val artistLine: String
+        get() {
+            val seen = " ${words("$artist $title")} "
+            val guests = artists.orEmpty().map { it.name }.filter { it.isNotBlank() && " ${words(it)} " !in seen }
+            return if (guests.isEmpty()) artist else "$artist (feat. ${guests.joinToString(", ")})"
+        }
     val durationLabel: String get() = durationSeconds?.let { "%d:%02d".format(it / 60, it % 60) } ?: "--:--"
 }
 

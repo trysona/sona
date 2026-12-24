@@ -21,6 +21,7 @@ import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.net.credits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +75,9 @@ object PlayerManager {
     private var played = mutableListOf<String>()
     private var originalUpNext: List<Track>? = null
     private var sleepJob: Job? = null
+    private var failures = 0
+    /** Titre déjà relancé après une coupure de réseau. */
+    private var retried: String? = null
 
     // Écoute en cours, pour l'enregistrer quand elle se termine.
     private var listenTrack: Track? = null
@@ -97,7 +101,8 @@ object PlayerManager {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 1_500, 3_000).build())
+            // Le son part dès une demi-seconde d'avance ; la suite se charge bien plus vite qu'on ne l'écoute.
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 500, 2_000).build())
             .build()
         player.addListener(Listener())
         dataFactory = factory
@@ -110,10 +115,10 @@ object PlayerManager {
     private fun item(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.id)
         .setUri(DownloadManager.file(t)?.toUri() ?: SonaApi.streamUrl(t.source, t.sourceId, quality).toUri())
-        .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
-                .setArtworkUri(t.coverUrl?.toUri()).build()
-        ).build()
+        .setMediaMetadata(card(t)).build()
+
+    /** La fiche de l'écran verrouillé, invités compris. */
+    private fun card(t: Track) = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artistLine).setAlbumTitle(t.album).setArtworkUri(t.coverUrl?.toUri()).build()
 
     // MARK: - Lancer
 
@@ -124,6 +129,7 @@ object PlayerManager {
         if (playable.isEmpty()) return
         val start = tracks.getOrNull(index)?.let { s -> playable.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
         this.refill = refill
+        failures = 0; retried = null
         played = mutableListOf()
         originalUpNext = null
         _state.update { it.copy(queue = playable, index = start, shuffle = false, error = null, contextName = name) }
@@ -162,11 +168,49 @@ object PlayerManager {
         val at = if (atNext) now.index + 1 else now.queue.size
         _state.update { it.copy(queue = it.queue.toMutableList().apply { addAll(at, fresh) }) }
         player.addMediaItems(at, fresh.map(::item))
+        if (atNext) Ahead.announce(fresh)
+    }
+
+    /** Petit message en bas de l'écran (« Lu juste après »). */
+    fun say(text: String) = android.widget.Toast.makeText(appContext, text, android.widget.Toast.LENGTH_SHORT).show()
+
+    // MARK: - Invités et titres suivants
+
+    private var featsJob: Job? = null
+    private var aheadJob: Job? = null
+
+    /** Va chercher les invités du titre en cours, puis met à jour la file et l'écran verrouillé. */
+    private fun loadFeats(track: Track) {
+        featsJob?.cancel()
+        if (!track.artists.isNullOrEmpty() || track.source !in setOf("deezer", "spotify")) return
+        featsJob = scope.launch {
+            val artists = runCatching { SonaApi.credits(track) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
+            // La file a pu changer entre-temps.
+            val at = _state.value.index
+            if (_state.value.current != track || at != player.currentMediaItemIndex) return@launch
+            val full = track.copy(artists = artists)
+            _state.update { s -> s.copy(queue = s.queue.toMutableList().also { it[at] = full }) }
+            // Même adresse (karaoké compris), seule la fiche change : la lecture continue sans coupure.
+            if (full.artistLine != track.artistLine) player.replaceMediaItem(at, player.getMediaItemAt(at).buildUpon().setMediaMetadata(card(full)).build())
+        }
+    }
+
+    /** Les trois titres suivants, annoncés une fois celui-ci lancé : il garde la priorité. */
+    private fun announceUpcoming() {
+        aheadJob?.cancel()
+        aheadJob = scope.launch { delay(3_000); Ahead.announce(_state.value.upNext.take(3)) }
     }
 
     // MARK: - Commandes
 
-    fun togglePlayPause() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
+    fun togglePlayPause() {
+        if (player.isPlaying) { player.pause(); return }
+        // Après une panne ou à la fin de la file, « lecture » doit repartir.
+        failures = 0; retried = null
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+        player.play()
+    }
     fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() else maybeAppendThen { if (player.hasNextMediaItem()) player.seekToNextMediaItem() } }
 
     /** Comme Musique : plus de 3 s écoulées, « précédent » revient au début du titre. */
@@ -180,6 +224,8 @@ object PlayerManager {
     fun forgetAccount() {
         setSleepTimer(null)
         listenTrack = null
+        featsJob?.cancel(); aheadJob?.cancel()
+        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear()
         refill = null; originalUpNext = null; played = mutableListOf()
         player.stop(); player.clearMediaItems()
         _state.value = PlayerState(repeat = player.repeatMode)
@@ -333,6 +379,8 @@ object PlayerManager {
             if (track != null) {
                 listenTrack = track; listenStart = Instant.now(); listened = 0.0; lastTick = if (player.isPlaying) System.currentTimeMillis() else 0L
                 played += track.id
+                if (track.id != retried) retried = null
+                loadFeats(track); announceUpcoming()
                 fr.trysona.sona.system.SonaWidget.update(appContext)
                 scope.launch(Dispatchers.IO) { runCatching { SonaApi.nowPlaying(track, 0.0) } }
                 if (_state.value.sleep?.endOfTrack == true && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -345,7 +393,8 @@ object PlayerManager {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             accumulate()
             lastTick = if (isPlaying) System.currentTimeMillis() else 0L
-            _state.update { it.copy(playing = isPlaying) }
+            if (isPlaying) failures = 0
+            _state.update { it.copy(playing = isPlaying, error = if (isPlaying) null else it.error) }
             fr.trysona.sona.system.SonaWidget.update(appContext)
             val t = listenTrack ?: return
             // Pause : plus « en train d'écouter » pour les amis.
@@ -362,9 +411,17 @@ object PlayerManager {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _state.update { it.copy(error = "Lecture impossible : ${error.cause?.message ?: error.message}") }
-            // Un titre qui ne se lit pas ne doit pas bloquer la file : on passe au suivant.
-            if (player.hasNextMediaItem()) { player.prepare(); player.seekToNextMediaItem(); player.play() }
+            // Une coupure de passage : le même titre repart une fois d'où il en était, avant de passer au suivant.
+            val id = _state.value.current?.id
+            if (id != null && retried != id && error.errorCode in 2000..2999) { retried = id; player.prepare(); return }
+            // Sans réseau, tous les titres échouent : on s'arrête au lieu de vider la file.
+            if (++failures >= 3 || !player.hasNextMediaItem()) {
+                player.pause()
+                _state.update { it.copy(error = "Lecture impossible : vérifie la connexion, puis appuie sur lecture.") }
+                return
+            }
+            say("Ce titre ne se lit pas, je passe au suivant.")
+            player.seekToNextMediaItem(); player.prepare(); player.play()
         }
     }
 }

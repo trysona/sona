@@ -31,9 +31,9 @@ jobs:
             printf 'storeFile=sona.keystore\nalias=%s\npassword=%s\n' "${KEY_ALIAS:-sona}" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/keystore.properties"
             echo "SONA_KEYSTORE_PROPS=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
           fi
-      - name: Compiler
+      - name: Tester et compiler
         working-directory: android
-        run: chmod +x gradlew && ./gradlew --no-daemon :app:assembleRelease
+        run: chmod +x gradlew && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Sona-android-apk

@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -72,6 +73,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
@@ -130,6 +132,8 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.net.clip
+import fr.trysona.sona.player.Likes
 import fr.trysona.sona.player.PlayerManager
 import fr.trysona.sona.player.SleepTimer
 import kotlinx.coroutines.delay
@@ -202,7 +206,7 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: () -> Unit) {
             ) { t ->
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).graphicsLayer { translationX = shownDrag; alpha = 1 - (abs(shownDrag) / 600f).coerceAtMost(0.6f) }, Arrangement.Center) {
                     Text(t.title, style = Typo.rowTitle.copy(fontSize = 15.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.artist, style = Typo.rowSubtitle.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artistLine, style = Typo.rowSubtitle.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp)) {
                         val round = CornerRadius(size.height / 2)
                         drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = round)
@@ -259,6 +263,17 @@ fun FullPlayer(
     BackHandler(panel != Panel.Cover) { panel = Panel.Cover }
     if (showSound) SoundDialog { showSound = false }
     if (showSleep) SleepDialog(s.sleep) { showSleep = false }
+    // Y a-t-il un clip ? Demandé seulement quand le lecteur est ouvert ; tant qu'on ne sait pas, pas de bouton.
+    var clip by remember { mutableStateOf<Track?>(null) }
+    val hasClip by produceState(false, track.id) {
+        value = false
+        if (track.source !in clipSources) return@produceState
+        repeat(3) { attempt ->
+            delay(if (attempt == 0) 400 else 3_000)
+            val info = try { SonaApi.clip(track) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (info != null) { value = info.available; return@produceState }
+        }
+    }
 
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -291,13 +306,13 @@ fun FullPlayer(
                     Column(Modifier.fillMaxSize().padding(top = top + 56.dp, bottom = bottom + reserved).padding(horizontal = 26.dp)) {
                         if (shown == Panel.Cover) {
                             Spacer(Modifier.weight(1f))
-                            TitleRow(track, compact = false, Modifier.padding(bottom = 14.dp), onClose, onOpenArtist)
+                            TitleRow(track, compact = false, Modifier.padding(bottom = 14.dp), onClose, onOpenArtist, hasClip) { haptic(); clip = track }
                         } else {
                             Row(Modifier.padding(top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(art.size(62.dp).shadow(10.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { panel = Panel.Cover }) {
                                     AsyncImage(track.coverUrl, "Revenir à la pochette", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 }
-                                TitleRow(track, compact = true, Modifier.padding(start = 14.dp), onClose, onOpenArtist)
+                                TitleRow(track, compact = true, Modifier.padding(start = 14.dp), onClose, onOpenArtist, hasClip) { haptic(); clip = track }
                             }
                             Box(Modifier.weight(1f).animateEnterExit(slideInVertically(Motion.smooth()) { it / 5 } + fadeIn(), fadeOut(tween(120)))) {
                                 if (shown == Panel.Lyrics) LyricsPage(track) else QueuePage()
@@ -346,7 +361,14 @@ fun FullPlayer(
             }
         }
     }
+    // Par-dessus le lecteur, hors de la boîte qui suit le doigt : glisser sur le clip ne ferme pas le lecteur.
+    AnimatedVisibility(clip != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) {
+        val shown = remember { clip }
+        if (shown != null) ClipScreen(shown) { clip = null }
+    }
 }
+
+private val clipSources = setOf("deezer", "apple", "spotify", "youtube", "soundcloud")
 
 /** La pochette immersive ; glisser à l'horizontale change de titre. */
 @Composable
@@ -366,28 +388,33 @@ private fun CoverLayer(track: Track, playing: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun TitleRow(track: Track, compact: Boolean, modifier: Modifier, onClose: () -> Unit, onOpenArtist: (Track) -> Unit) {
+private fun TitleRow(track: Track, compact: Boolean, modifier: Modifier, onClose: () -> Unit, onOpenArtist: (Track) -> Unit, hasClip: Boolean, onClip: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val likes by Likes.ids.collectAsStateCompat()
+    val liked = track.id in likes
     val haptic = rememberHaptic()
-    var liked by remember(track.id) { mutableStateOf(false) }
     val bounce = remember { Animatable(1f) }
-    LaunchedEffect(track.id) { liked = runCatching { SonaApi.library("track", 0, 200).items.any { it.source == track.source && it.sourceId == track.sourceId } }.getOrDefault(false) }
+    LaunchedEffect(track.id) { Likes.refresh() }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(track, Modifier.weight(1f), contentKey = { it.id }, label = "title", transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) }) { t ->
             Column {
-                Text(t.title, style = Typo.title.copy(fontSize = if (compact) 17.sp else 23.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Un nom trop long défile, au lieu d'être coupé.
+                Text(t.title, style = Typo.title.copy(fontSize = if (compact) 17.sp else 23.sp), color = Color.White, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2_500, repeatDelayMillis = 2_500))
                 Text(
-                    t.artist, style = Typo.body.copy(fontSize = if (compact) 15.sp else 19.sp), color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    t.artistLine, style = Typo.body.copy(fontSize = if (compact) 15.sp else 19.sp), color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = t.artistSourceId != null) { onClose(); onOpenArtist(t) },
                 )
             }
         }
+        AnimatedVisibility(hasClip, enter = scaleIn(Motion.bouncy(), 0.4f) + fadeIn(), exit = scaleOut(tween(150), 0.6f) + fadeOut(tween(150))) {
+            Box(Modifier.padding(start = 10.dp).size(40.dp).pressable(scale = 0.8f, onClick = onClip), Alignment.Center) {
+                Icon(Icons.Rounded.SmartDisplay, "Voir le clip", Modifier.size(if (compact) 23.dp else 28.dp), tint = Color.White)
+            }
+        }
         Box(
-            Modifier.padding(start = 12.dp).size(40.dp).pressable(scale = 0.8f) {
-                scope.launch {
-                    runCatching { if (liked) SonaApi.removeFromLibrary("track", track.source, track.sourceId) else SonaApi.addToLibrary("track", track.source, track.sourceId) }
-                        .onSuccess { liked = !liked; haptic(); bounce.snapTo(0.6f); bounce.animateTo(1f, androidx.compose.animation.core.spring(0.35f, 500f)) }
-                }
+            Modifier.padding(start = 8.dp).size(40.dp).pressable(scale = 0.8f) {
+                haptic(); Likes.toggle(track)
+                scope.launch { bounce.snapTo(0.6f); bounce.animateTo(1f, androidx.compose.animation.core.spring(0.35f, 500f)) }
             },
             Alignment.Center,
         ) {
@@ -544,7 +571,7 @@ private fun QueuePage() {
                         Artwork(t.coverUrl, 44.dp, corner = 6.dp)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(t.title, style = Typo.rowTitle.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Medium), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(t.artist, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.artistLine, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (current) EqualizerBars(s.playing, Modifier.padding(end = 12.dp).size(16.dp))
                         if (i > s.index) {

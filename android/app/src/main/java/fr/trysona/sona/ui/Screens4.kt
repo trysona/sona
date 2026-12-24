@@ -101,7 +101,7 @@ fun CarScreen(nav: Nav) {
         CarDevicePicker()
         Artwork(s.current?.coverUrl, 220.dp, corner = 20.dp)
         Text(s.current?.title ?: "Rien en lecture", style = Typo.largeTitle, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
-        Text(s.current?.artist ?: "", style = Typo.title, color = Tone.secondary, maxLines = 1)
+        Text(s.current?.artistLine ?: "", style = Typo.title, color = Tone.secondary, maxLines = 1)
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             CarButton(Icons.Filled.SkipPrevious, PlayerManager::previous)
             CarButton(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, PlayerManager::togglePlayPause, big = true)

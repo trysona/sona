@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.createPublicLink
 import fr.trysona.sona.net.createShare
 import fr.trysona.sona.net.deletePublicLink
-import fr.trysona.sona.net.exclusives
 import fr.trysona.sona.net.publicLink
 import fr.trysona.sona.net.publicPageUrl
 import fr.trysona.sona.net.recognize
@@ -74,32 +72,6 @@ fun shareText(context: Context, text: String, subject: String? = null) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     subject?.let { send.putExtra(Intent.EXTRA_SUBJECT, it) }
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-// MARK: - Exclus
-
-@Composable
-fun ExclusivesScreen(nav: Nav) {
-    val state by load(Unit) { SonaApi.exclusives() }
-    var query by remember { mutableStateOf("") }
-    var sortByCount by remember { mutableStateOf(false) }
-    var artist by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        PageHeader(if (artist == null) "Exclus" else artist!!, nav)
-        Loaded(state) { all ->
-            if (all.isEmpty()) { EmptyState("Aucun exclu", "Les titres inédits ajoutés à la main apparaissent ici."); return@Loaded }
-            val tracks = all.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
-            val shown = artist?.let { a -> tracks.filter { it.artist == a } }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text("Rechercher", color = Tone.tertiary) })
-            if (shown != null) {
-                LazyColumn { items(shown.size) { i -> TrackRow(shown[i], { PlayerManager.play(shown, i, artist) }, onArtist = nav::artist, onAlbum = nav::album) } }
-            } else {
-                val groups = tracks.groupBy { it.artist }.toList().let { g -> if (sortByCount) g.sortedByDescending { it.second.size } else g.sortedBy { it.first.lowercase() } }
-                Row { TextButton({ sortByCount = false }) { Text("A–Z", color = if (!sortByCount) Color.White else Tone.tertiary) }; TextButton({ sortByCount = true }) { Text("Plus d'exclus", color = if (sortByCount) Color.White else Tone.tertiary) } }
-                LazyColumn { items(groups) { (name, list) -> CardRow(name, "${list.size} titres", list.firstOrNull()?.coverUrl) { artist = name } } }
-            }
-        }
-    }
 }
 
 // MARK: - Liens de partage et page publique
