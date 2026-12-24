@@ -242,6 +242,14 @@
       return run(need().auth.updateUser({ email, password }, { emailRedirectTo: redirectTo() }));
     },
 
+    /** Un invité s'en va : son compte temporaire est supprimé tout de suite. Le serveur vérifie lui-même que
+        c'en est un. Renvoie faux si rien n'a été supprimé (il le sera après 24 h sans activité). */
+    async leaveGuest() {
+      try { return !!(await svc("/guest/leave", { method: "POST" })).deleted; } catch { return false; }
+    },
+    /** Adresse donnée par l'invité, en attente de confirmation. */
+    pendingEmail: () => current?.user?.new_email || null,
+
     async signOut(everywhere = false) {
       if (!client) return;
       try { await client.auth.signOut({ scope: everywhere ? "global" : "local" }); } catch { /* déjà déconnecté */ }

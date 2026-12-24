@@ -354,7 +354,8 @@ async fn function_privileges_are_an_exact_allow_list() {
         "admin_list_users", "admin_user_detail", "export_my_data", "username_available",
         "ideas_list", "idea_get", "idea_save", "idea_delete", "idea_vote", "idea_comment", "idea_comment_delete", "reviews_for",
         "review_save", "review_delete", "content_report", "staff_idea_status", "staff_content", "staff_community", "staff_content_action",
-        "team_members", "team_list", "team_add", "team_done", "team_delete",
+        "team_members", "team_list", "team_add", "team_done", "team_delete", "admin_guest_stats",
+        "is_team", "community_reports", "community_dashboard",
     ];
     expected.sort();
     let got = names(db.q(Who::Service, &rows("authenticated", "public")).await.unwrap());

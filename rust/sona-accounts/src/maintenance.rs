@@ -5,20 +5,39 @@ use crate::music;
 use crate::state::AppState;
 use uuid::Uuid;
 
-/// Supprime les comptes invités (connexion anonyme) inactifs depuis `days` jours,
-/// données musicales comprises (d'abord : en cas d'échec le compte reste et on
-/// réessaie plus tard). Renvoie le nombre de comptes supprimés.
-pub async fn purge_guests(s: &AppState, days: i32) -> Result<usize> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select public.service_expired_guests($1)").bind(days).fetch_one(&s.pool).await?;
+/// Un compte temporaire est supprimé après ce délai sans activité. Fermer l'onglet ou l'app
+/// ne se détecte pas de façon fiable : seul un départ explicite supprime tout de suite.
+pub const GUEST_IDLE_HOURS: i32 = 24;
+
+/// Supprime un compte temporaire et sa musique. `idle_hours` : seulement s'il est inactif depuis ce délai ;
+/// `None` : la personne part d'elle-même. Renvoie `false`, sans toucher à rien, si ce n'est pas (ou plus) un
+/// invité. La ligne reste réservée du contrôle à la suppression : il ne peut pas devenir un vrai compte pendant
+/// qu'on efface sa musique. Celle-ci part d'abord : en cas d'échec le compte reste, et on réessaie plus tard.
+pub async fn delete_guest(s: &AppState, id: Uuid, idle_hours: Option<i32>) -> Result<bool> {
+    let mut tx = s.pool.begin().await?;
+    let ours: bool = sqlx::query_scalar("select public.service_lock_guest($1, $2)").bind(id).bind(idle_hours).fetch_one(&mut *tx).await?;
+    if !ours {
+        return Ok(false);
+    }
+    if music::configured(s) {
+        music::call(s, reqwest::Method::DELETE, &format!("/internal/users/{id}"), None).await?;
+    }
+    let kind = if idle_hours.is_some() { "expired" } else { "left" };
+    let deleted: bool = sqlx::query_scalar("select public.service_delete_guest($1, $2)").bind(id).bind(kind).fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    s.auth.invalidate(id);
+    Ok(deleted)
+}
+
+/// Supprime les invités inactifs depuis `hours` heures ; renvoie combien.
+pub async fn purge_guests(s: &AppState, hours: i32) -> Result<usize> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("select public.service_inactive_guests($1)").bind(hours).fetch_one(&s.pool).await?;
     let mut deleted = 0;
     for id in ids {
-        if music::configured(s) && music::call(s, reqwest::Method::DELETE, &format!("/internal/users/{id}"), None).await.is_err() {
-            tracing::warn!("suppression d'un invité reportée : le serveur musique n'a pas répondu");
-            continue;
+        match delete_guest(s, id, Some(hours)).await {
+            Ok(done) => deleted += done as usize,
+            Err(e) => tracing::warn!(error = ?e.code(), "suppression d'un invité reportée"),
         }
-        sqlx::query("delete from auth.users where id = $1 and is_anonymous").bind(id).execute(&s.pool).await?;
-        s.auth.invalidate(id);
-        deleted += 1;
     }
     Ok(deleted)
 }
@@ -32,7 +51,7 @@ pub async fn tick(s: &AppState) {
     if let Err(e) = sqlx::query("select private.detect_signup_spike()").execute(&s.pool).await {
         tracing::warn!(error = %e, "détection de pic d'inscriptions");
     }
-    match purge_guests(s, 30).await {
+    match purge_guests(s, GUEST_IDLE_HOURS).await {
         Ok(n) if n > 0 => tracing::info!(deleted = n, "invités inactifs supprimés"),
         Ok(_) => {}
         Err(e) => tracing::warn!(error = ?e.code(), "purge des invités"),

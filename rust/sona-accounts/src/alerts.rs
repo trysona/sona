@@ -14,6 +14,7 @@ pub fn format_alert(kind: &str, payload: &Value) -> String {
             payload["reason"].as_str().unwrap_or("?")
         ),
         "new_appeal" => "📨 **Nouvelle contestation** d'une sanction. À traiter dans /admin.".to_string(),
+        "report_escalated" => "🙋 **Signalement transmis** par le community manager. Il attend un modérateur dans /admin.".to_string(),
         "auto_quarantine" => format!(
             "🛑 **Quarantaine automatique** : un compte a reçu {} signalements en 7 jours. Il attend ta décision dans /admin.",
             payload["reports"].as_i64().unwrap_or(0)

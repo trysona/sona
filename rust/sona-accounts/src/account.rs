@@ -2,8 +2,9 @@
 //! compte. Possibles quelles que soient les sanctions (même après un
 //! avertissement, une suspension ou un ban).
 
-use crate::auth::AuthAny;
+use crate::auth::{AuthAny, AuthUser};
 use crate::error::{AppError, Result};
+use crate::maintenance;
 use crate::music;
 use crate::ratelimit;
 use crate::state::AppState;
@@ -56,4 +57,11 @@ pub async fn delete(State(s): State<AppState>, AuthAny(p): AuthAny, Json(b): Jso
     sqlx::query("delete from auth.users where id = $1").bind(p.id).execute(&s.pool).await?;
     s.auth.invalidate(p.id);
     Ok(Json(json!({ "deleted": true })))
+}
+
+/// Un invité quitte Sona : son compte temporaire et sa musique sont effacés tout de suite.
+/// `deleted: false` (rien n'est touché) si c'est devenu un vrai compte entre-temps.
+pub async fn leave_guest(State(s): State<AppState>, AuthUser(p): AuthUser) -> Result<Json<Value>> {
+    ratelimit::check(&s.pool, &format!("leave_guest:{}", p.id), 5, 3600).await?;
+    Ok(Json(json!({ "deleted": maintenance::delete_guest(&s, p.id, None).await? })))
 }

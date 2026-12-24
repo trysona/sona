@@ -472,6 +472,233 @@ async fn guests_have_no_social_existence_until_they_create_an_account() {
     assert!(db.q(u(real), &format!("select public.get_profile('{guest}') as p")).await.unwrap()[0]["p"].is_object());
     // Les invités inactifs sont repérés pour suppression.
     let g2 = db.user("x@example.test").await;
-    db.su(&format!("update auth.users set is_anonymous = true, created_at = now() - interval '40 days' where id = '{g2}'")).await;
+    db.su(&format!("update auth.users set is_anonymous = true, email = null, created_at = now() - interval '40 days' where id = '{g2}'")).await;
     assert_eq!(db.q(Who::Service, "select public.service_expired_guests(30) as g").await.unwrap()[0]["g"], json!([g2.to_string()]));
+}
+
+#[tokio::test]
+async fn guest_purge_only_ever_targets_idle_anonymous_accounts() {
+    let db = db_or_skip!();
+    let guest = |extra: &'static str| {
+        let pool = db.pool.clone();
+        async move {
+            let id: uuid::Uuid = sqlx::query_scalar("insert into auth.users (is_anonymous, created_at) values (true, now() - interval '5 days') returning id")
+                .fetch_one(&pool).await.unwrap();
+            if !extra.is_empty() {
+                sqlx::raw_sql(&extra.replace("$id", &id.to_string())).execute(&pool).await.unwrap();
+            }
+            id
+        }
+    };
+    let idle = guest("").await;
+    // Chacun de ces signes de vie suffit à garder l'invité.
+    guest("update public.profiles set last_seen_at = now() - interval '23 hours' where id = '$id'").await;
+    guest("insert into auth.sessions (user_id, created_at, refreshed_at) values ('$id', now() - interval '5 days', (now() at time zone 'utc') - interval '1 hour')").await;
+    guest("update auth.users set last_sign_in_at = now() where id = '$id'").await;
+    guest("update auth.users set email_change_sent_at = now() - interval '1 hour' where id = '$id'").await;
+    guest("update public.profiles set role = 'moderator' where id = '$id'").await;
+    let converted = guest("update auth.users set is_anonymous = false, email = 'converti@example.test' where id = '$id'").await;
+    let real = db.named("alice").await;
+    db.su(&format!("update auth.users set created_at = now() - interval '900 days' where id = '{real}'")).await;
+
+    for sql in ["select public.service_inactive_guests(24) as g", "select public.service_expired_guests(1) as g"] {
+        assert_eq!(db.q(Who::Service, sql).await.unwrap()[0]["g"], json!([idle.to_string()]));
+    }
+    for id in [real, converted] {
+        assert_eq!(db.q(Who::Service, &format!("select public.service_lock_guest('{id}') as l, public.service_delete_guest('{id}', 'expired') as d")).await.unwrap()[0], json!({ "l": false, "d": false }));
+    }
+    assert_eq!(db.su_scalar(&format!("select count(*) from auth.users where id in ('{real}', '{converted}')")).await, "2");
+    assert_eq!(db.su_scalar("select count(*) from private.guest_events where kind = 'converted'").await, "1");
+}
+
+#[tokio::test]
+async fn guest_stats_survive_deletion_and_are_staff_only() {
+    let db = db_or_skip!();
+    let (boss, alice) = (db.named("patron").await, db.named("alice").await);
+    db.make_role(boss, "admin").await;
+    db.su("insert into auth.users (is_anonymous) select true from generate_series(1, 4)").await;
+    let ids: Vec<uuid::Uuid> = sqlx::query_scalar("select id from auth.users where is_anonymous order by id").fetch_all(&db.pool).await.unwrap();
+    db.su(&format!("update auth.users set is_anonymous = false, email = 'nouveau@example.test' where id = '{}'", ids[0])).await;
+    // Une mise à jour ordinaire ne compte pas une seconde fois.
+    db.su("update auth.users set last_sign_in_at = now()").await;
+    db.x(Who::Service, &format!("select public.service_delete_guest('{}', 'left')", ids[1])).await.unwrap();
+    db.x(Who::Service, &format!("select public.service_delete_guest('{}', 'expired')", ids[2])).await.unwrap();
+    db.su(&format!("delete from auth.users where id = '{alice}'")).await;
+    let s = db.q(u(boss), "select public.admin_guest_stats() as s").await.unwrap()[0]["s"].clone();
+    for (k, n) in [("current", 1), ("created", 4), ("converted", 1), ("left", 1), ("expired", 1), ("removed", 0)] {
+        assert_eq!(s[k], n, "{k} : {s}");
+    }
+    assert_eq!(s["per_day"].as_array().unwrap().len(), 14);
+    assert_eq!((&s["per_day"][13]["created"], &s["per_day"][13]["converted"]), (&json!(4), &json!(1)));
+    // Rien de personnel dans le compteur.
+    assert_eq!(db.su_scalar("select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'guest_events'").await, "id,kind,day");
+
+    // Totaux et liste : les invités sont à part.
+    let d = db.q(u(boss), "select public.admin_dashboard() as d").await.unwrap()[0]["d"].clone();
+    assert_eq!((&d["total_users"], &d["signups_per_day"][13]["count"]), (&json!(2), &json!(2)));
+    for (filter, n) in [("null", 3), ("true", 1), ("false", 2)] {
+        let rows = db.q(u(boss), &format!("select id, is_guest from public.admin_list_users(p_guest => {filter})")).await.unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), n, "{filter} : {rows}");
+    }
+    assert_eq!(db.q(u(boss), &format!("select public.admin_user_detail('{}') as d", ids[3])).await.unwrap()[0]["d"]["is_guest"], true);
+    let e = db.x(u(ids[0]), "select public.admin_guest_stats()").await.unwrap_err();
+    assert_eq!(sqlstate(&e), "42501");
+}
+
+#[tokio::test]
+async fn guest_migration_counts_existing_guests_and_can_run_twice() {
+    let db = db_or_skip!();
+    // Comme en production : des invités existent déjà quand la migration arrive.
+    db.su("insert into auth.users (is_anonymous, created_at) values (true, now() - interval '3 days'), (true, now()); delete from private.guest_events").await;
+    let sql = common::MIGRATIONS.iter().find(|m| m.contains("create table if not exists private.guest_events")).unwrap();
+    db.su(sql).await;
+    db.su(sql).await;
+    assert_eq!(db.su_scalar("select count(*) from private.guest_events where kind = 'created'").await, "2");
+    assert_eq!(db.su_scalar("select count(*) from private.guest_events where day = current_date - 3").await, "1");
+}
+
+const ROLES: &str = include_str!("../../../supabase/migrations/20261224000400_roles.sql");
+
+#[tokio::test]
+async fn community_manager_reads_only_what_the_role_allows() {
+    let db = db_or_skip!();
+    let (cm, modo, alice, bob) = (db.named("comm").await, db.named("modo").await, db.named("alice").await, db.named("bruno").await);
+    db.make_role(cm, "community").await;
+    db.make_role(modo, "moderator").await;
+    let idea = db.q(u(alice), "select public.idea_save(null, 'Un mode vinyle', 'Texte', 'app', true) as id").await.unwrap()[0]["id"].as_str().unwrap().to_string();
+    db.x(u(bob), &format!("select public.content_report('idea', '{idea}', 'spam', 'précision')")).await.unwrap();
+    db.x(u(bob), &format!("select public.create_report('profile', '{cm}', null, 'spam', null)")).await.unwrap();
+
+    // Fermé : comptes, e-mails, tableau de bord des modérateurs, fiches.
+    for sql in [
+        "select * from public.admin_list_users()".to_string(), "select public.admin_dashboard()".into(), "select public.admin_guest_stats()".into(),
+        format!("select public.admin_user_detail('{alice}')"), format!("select public.staff_content_action('idea', '{idea}', 'delete', 'parce que')"),
+    ] {
+        assert_eq!(sqlstate(&db.x(u(cm), &sql).await.unwrap_err()), "42501", "{sql}");
+    }
+    // Tables : rien de plus qu'un compte ordinaire.
+    db.su(&format!("insert into public.sanctions (user_id, kind, reason) values ('{alice}', 'warning', 'motif')")).await;
+    for t in ["reports", "report_notes", "appeals", "sanctions", "audit_log", "admin_alerts"] {
+        assert_eq!(db.count(u(cm), &format!("select 1 from public.{t}")).await, 0, "{t}");
+    }
+    assert_eq!(db.count(u(cm), "select id from public.profiles").await, 1, "seulement son propre profil");
+    assert_eq!(db.q(u(cm), "select public.is_staff() as staff, public.is_admin() as admin, public.is_team() as team").await.unwrap()[0], json!({ "staff": false, "admin": false, "team": true }));
+
+    // Ouvert : signalements, sans qui a signalé, ni l'auteur anonyme, ni ceux qui le visent.
+    let seen = db.q(u(cm), "select public.community_reports() as r").await.unwrap()[0]["r"].clone();
+    assert_eq!(seen.as_array().unwrap().len(), 1, "{seen}");
+    assert_eq!((&seen[0]["target_type"], &seen[0]["target"], &seen[0]["can_warn"]), (&json!("idea"), &json!(null), &json!(true)));
+    let content = db.q(u(cm), &format!("select public.staff_content('idea', '{idea}') as c")).await.unwrap();
+    for hidden in [alice, bob] {
+        assert!(!seen.to_string().contains(&hidden.to_string()) && !content.to_string().contains(&hidden.to_string()));
+    }
+    assert!(db.q(u(modo), &format!("select public.staff_content('idea', '{idea}') as c")).await.unwrap().to_string().contains(&alice.to_string()));
+
+    // Idées : trier, répondre, masquer, rétablir ; et voir une idée masquée.
+    db.x(u(cm), &format!("select public.staff_idea_status('{idea}', 'planned', 'Bonne idée')")).await.unwrap();
+    db.x(u(cm), &format!("select public.staff_content_action('idea', '{idea}', 'hide', 'hors sujet')")).await.unwrap();
+    assert_eq!(db.q(u(cm), "select jsonb_array_length(public.staff_community('hidden')) as n").await.unwrap()[0]["n"], 1);
+    assert!(db.q(u(cm), &format!("select public.idea_get('{idea}') as i")).await.unwrap()[0]["i"].is_object());
+    db.x(u(cm), &format!("select public.staff_content_action('idea', '{idea}', 'restore', 'finalement oui')")).await.unwrap();
+
+    // Équipe et tableau de bord.
+    db.x(u(cm), &format!("select public.team_add('{modo}', 'announcement', 'Nouvelle version')")).await.unwrap();
+    db.x(u(modo), &format!("select public.team_add('{cm}', 'task', 'Teaser')")).await.unwrap();
+    assert_eq!(db.count(u(cm), "select * from public.team_members()").await, 2);
+    let d = db.q(u(cm), "select public.community_dashboard() as d").await.unwrap()[0]["d"].clone();
+    assert_eq!((&d["open_reports"], &d["tasks"], &d["members"], &d["guests"]["created"]), (&json!(1), &json!(1), &json!(4), &json!(0)), "{d}");
+
+    // Un compte ordinaire n'a rien de tout cela, un community manager suspendu non plus.
+    db.su(&format!("update public.profiles set status = 'suspended', status_until = now() + interval '1 day' where id = '{cm}'")).await;
+    for who in [alice, cm] {
+        for sql in ["select public.community_reports()", "select public.community_dashboard()", "select * from public.team_list()", "select public.staff_community('hidden')"] {
+            assert_eq!(sqlstate(&db.x(u(who), sql).await.unwrap_err()), "42501", "{sql}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn community_manager_actions_are_checked_by_the_database() {
+    let db = db_or_skip!();
+    let (boss, cm, modo, alice, bob) = (db.named("patron").await, db.named("comm").await, db.named("modo").await, db.named("alice").await, db.named("bruno").await);
+    db.make_role(boss, "admin").await;
+    db.make_role(cm, "community").await;
+    db.make_role(modo, "moderator").await;
+    let report = |kind: &'static str, target: uuid::Uuid, r: &'static str| {
+        let db = &db;
+        async move { db.q(u(bob), &format!("select public.create_report('{kind}', '{target}', '{r}', 'spam', null) as id")).await.unwrap()[0]["id"].as_str().unwrap().to_string() }
+    };
+    let r1 = report("profile", alice, "a").await;
+    let r2 = report("playlist", alice, "42").await;
+    let r3 = report("profile", modo, "c").await;
+    let s = Who::Service;
+    for sql in [
+        format!("select public.admin_sanction('{cm}', '{alice}', 'warning', 'motif', null, '{r1}')"),
+        format!("select public.admin_sanction('{cm}', '{alice}', 'suspension', 'motif', interval '1 hour')"),
+        format!("select public.admin_sanction('{cm}', '{alice}', 'quarantine', 'motif')"),
+        format!("select public.admin_sanction('{cm}', '{alice}', 'ban', 'motif')"),
+        format!("select public.admin_lift('{cm}', '{alice}', 'motif')"),
+        format!("select public.admin_reset_profile('{cm}', '{alice}', array['bio'], false, 'motif')"),
+        format!("select public.admin_revoke_sessions('{cm}', '{alice}', 'motif')"),
+        format!("select public.admin_set_role('{cm}', '{alice}', 'admin', 'motif')"),
+        format!("select public.log_account_deletion('{cm}', '{alice}', 'motif')"),
+        format!("select public.admin_ban_identifier('{cm}', 'ip', '192.0.2.1', 'motif')"),
+        format!("select public.admin_add_forbidden_term('{cm}', 'motmot', 'offensive')"),
+        // Signalements : ni clore, ni assigner à un autre. Contenu : ni supprimer, ni masquer ce qui n'est pas signalé.
+        format!("select public.staff_update_report('{cm}', '{r1}', 'resolved', null, 'fini')"),
+        format!("select public.staff_update_report('{cm}', '{r1}', 'dismissed', null, null)"),
+        format!("select public.staff_update_report('{cm}', '{r1}', 'in_progress', '{modo}', null)"),
+        format!("select public.admin_audit('{cm}', 'content.delete', '{alice}', 'playlist', '42', 'motif')"),
+        format!("select public.admin_audit('{cm}', 'content.hide', '{alice}', 'playlist', '43', 'motif')"),
+        format!("select public.admin_audit('{cm}', 'session.close', '{alice}', 'session', 'ABCD', 'motif')"),
+        // Un membre de l'équipe ne se sanctionne pas entre collègues.
+        format!("select public.staff_warn_report('{cm}', '{r3}', 'motif')"),
+        format!("select public.admin_sanction('{modo}', '{cm}', 'warning', 'motif')"),
+        // Un compte ordinaire non plus.
+        format!("select public.staff_warn_report('{bob}', '{r1}', 'motif')"),
+        format!("select public.staff_escalate_report('{bob}', '{r1}', 'motif')"),
+    ] {
+        assert_eq!(sqlstate(&db.x(s, &sql).await.unwrap_err()), "42501", "{sql}");
+    }
+    // Ces fonctions ne s'appellent pas depuis un navigateur.
+    assert_eq!(sqlstate(&db.x(u(cm), &format!("select public.staff_warn_report('{cm}', '{r1}', 'motif')")).await.unwrap_err()), "42501");
+
+    // Permis : prendre en charge, annoter, transmettre, avertir, masquer une playlist signalée.
+    db.x(s, &format!("select public.staff_update_report('{cm}', '{r1}', 'in_progress', '{cm}', null)")).await.unwrap();
+    db.x(s, &format!("select public.staff_update_report('{cm}', '{r1}', 'in_progress', null, null, 'à surveiller')")).await.unwrap();
+    db.x(s, &format!("select public.admin_audit('{cm}', 'content.hide', '{alice}', 'playlist', '42', 'motif')")).await.unwrap();
+    db.x(s, &format!("select public.staff_escalate_report('{cm}', '{r2}', 'récidive')")).await.unwrap();
+    assert_eq!(db.su_scalar(&format!("select escalated_at is not null and assigned_to is null and status = 'open' from public.reports where id = '{r2}'")).await, "true");
+    assert_eq!(db.su_scalar("select count(*) from public.admin_alerts where kind = 'report_escalated'").await, "1");
+    db.x(s, &format!("select public.staff_warn_report('{cm}', '{r1}', 'Reste correct')")).await.unwrap();
+    assert_eq!(db.su_scalar(&format!("select kind::text || ':' || (created_by = '{cm}') from public.sanctions where user_id = '{alice}'")).await, "warning:true");
+    assert_eq!(db.su_scalar(&format!("select status from public.reports where id = '{r1}'")).await, "resolved");
+    assert_eq!(db.su_scalar(&format!("select status from public.profiles where id = '{alice}'")).await, "active");
+    // Le modérateur garde tous ses droits.
+    db.x(s, &format!("select public.staff_update_report('{modo}', '{r2}', 'dismissed', null, 'rien')")).await.unwrap();
+    db.x(s, &format!("select public.admin_sanction('{modo}', '{alice}', 'suspension', 'motif', interval '1 hour')")).await.unwrap();
+    db.x(s, &format!("select public.admin_sanction('{boss}', '{cm}', 'warning', 'motif')")).await.unwrap();
+}
+
+#[tokio::test]
+async fn rtkw_becomes_community_manager_only_when_unambiguous() {
+    let db = db_or_skip!();
+    let role = "select coalesce((select role::text from public.profiles where lower(username) = 'rtkw'), 'absent')";
+    db.named("rtkw2").await;
+    db.su(ROLES).await;
+    assert_eq!(db.su_scalar(role).await, "absent");
+    assert_eq!(db.su_scalar("select count(*) from public.profiles where role <> 'user'").await, "0");
+    let id = db.named("RtKw").await;
+    // Un invité de ce nom ne reçoit rien ; un admin n'est pas rétrogradé.
+    db.su(&format!("update auth.users set is_anonymous = true where id = '{id}'")).await;
+    db.su(ROLES).await;
+    assert_eq!(db.su_scalar(role).await, "user");
+    db.su(&format!("update auth.users set is_anonymous = false where id = '{id}'; update public.profiles set role = 'admin' where id = '{id}'")).await;
+    db.su(ROLES).await;
+    assert_eq!(db.su_scalar(role).await, "admin");
+    db.make_role(id, "moderator").await;
+    db.su(ROLES).await;
+    db.su(ROLES).await;
+    assert_eq!(db.su_scalar(role).await, "community");
+    assert_eq!(db.su_scalar("select count(*) from public.audit_log where action = 'role.set'").await, "1");
 }

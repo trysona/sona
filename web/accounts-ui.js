@@ -331,6 +331,7 @@ const SonaUI = (() => {
       id: profile.id, username: profile.username, display_name: profile.display_name, avatar_url: profile.avatar_url,
       status: "approved", role: profile.role, is_admin: profile.role === "admin" && profile.status === "active",
       is_staff: ["admin", "moderator"].includes(profile.role) && profile.status === "active",
+      is_team: ["admin", "moderator", "community"].includes(profile.role) && profile.status === "active",
       guest: auth.isGuest(), email: auth.user()?.email || null, profile, ...extra,
     };
   }
@@ -501,7 +502,7 @@ const SonaUI = (() => {
 
   function guestBanner() {
     if (!auth.isGuest() || sessionStorage.getItem("sona.guestBanner") === "off") return "";
-    return `<div class="guest-banner" role="note"><span>Tu écoutes sans compte. <button class="link-btn" data-upgrade>Crée-en un</button> pour garder ta bibliothèque et retrouver tes amis.</span><button class="x" data-dismiss aria-label="Masquer">${icons.close}</button></div>`;
+    return `<div class="guest-banner" role="note"><span>Ton compte est temporaire : il s'efface quand tu quittes Sona, ou après 24 h sans visite. <button class="link-btn" data-upgrade>Crée-en un</button>, c'est gratuit et tu gardes tout.</span><button class="x" data-dismiss aria-label="Masquer">${icons.close}</button></div>`;
   }
 
   function bindGuestBanner(root) {
@@ -509,9 +510,60 @@ const SonaUI = (() => {
     root.querySelector("[data-upgrade]")?.addEventListener("click", upgradeSheet);
   }
 
+  /** Ce que cet invité perdrait vraiment, avec ses propres chiffres. */
+  function guestStuff() {
+    const liked = state.liked.size, lists = (state.playlists || []).length;
+    return [liked && plural(liked, "titre aimé", "titres aimés"), lists && plural(lists, "playlist")].filter(Boolean).join(" et ");
+  }
+
+  /** Avant qu'un invité ne parte. `leaving` : il a demandé à quitter (confirmer supprime le compte temporaire) ;
+      sinon c'est une simple proposition, qu'on referme sans conséquence. */
+  function guestSheet({ leaving = false } = {}) {
+    if (document.querySelector(".guest-sheet:not(.closing)")) return;
+    markNudge();
+    const stuff = guestStuff();
+    const pending = auth.pendingEmail();
+    const title = pending ? "Ton compte est presque prêt" : leaving ? "Tu pars déjà ?" : "Garde ta musique";
+    const lead = pending ? `Il reste à ouvrir le lien envoyé à <b>${h(pending)}</b>. ${leaving ? "Si tu quittes maintenant, tout est effacé." : ""}`
+      : `${stuff ? `Tu as déjà <b>${h(stuff)}</b>. ` : ""}Ton compte est temporaire : ${leaving ? "si tu quittes, tout est effacé." : "il s'efface après 24 h sans visite."}`;
+    const wrap = openSheet(`<h2 class="sheet-title">${title}</h2>
+      <p class="guest-lead">${lead}</p>
+      ${pending ? "" : `<ul class="guest-perks"><li>${icons.check}<span>Un compte est gratuit, sans pub</span></li><li>${icons.check}<span>Tu gardes ta bibliothèque, tes playlists et ton historique</span></li><li>${icons.check}<span>Tu les retrouves sur ton téléphone et ton ordinateur</span></li></ul>`}
+      <div class="guest-actions"><button class="btn big" data-create>${pending ? "Rester sur Sona" : "Créer mon compte gratuit"}</button>
+      <button class="link-btn" data-leave>${leaving ? "Quitter et tout effacer" : "Plus tard"}</button></div>`, { cls: "guest-sheet" });
+    const create = $("[data-create]", wrap), leave = $("[data-leave]", wrap);
+    create.focus({ preventScroll: true });
+    create.onclick = () => { wrap.close(); if (!pending) upgradeSheet(); };
+    leave.onclick = async () => {
+      if (!leaving) return wrap.close();
+      create.disabled = leave.disabled = true;
+      leave.textContent = "Suppression…";
+      const deleted = await auth.leaveGuest();
+      wrap.close();
+      await auth.signOut();
+      signOut(true);
+      toast(deleted ? "Compte temporaire supprimé" : "Déconnecté");
+    };
+  }
+
+  // Une seule proposition par jour, et jamais dans les deux premières minutes ni par-dessus autre chose.
+  const NUDGE = "sona.guestNudge";
+  const opened = Date.now();
+  const markNudge = () => { try { localStorage.setItem(NUDGE, String(Date.now())); } catch {} };
+  /** Ordinateur : la souris sort par le haut de la page, vers les onglets ou la croix. */
+  document.documentElement.addEventListener("mouseleave", (e) => {
+    if (e.clientY > 0 || window.sonaDesktop || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (!auth.isGuest() || !account?.guest || Date.now() - opened < 120000) return;
+    let last = 0;
+    try { last = +localStorage.getItem(NUDGE) || 0; } catch {}
+    if (Date.now() - last < 86400000) return;
+    if (document.fullscreenElement || document.querySelector(".sheet-wrap") || document.activeElement?.matches("input, textarea")) return;
+    guestSheet();
+  });
+
   function upgradeSheet() {
     const wrap = openSheet(`<h2 class="sheet-title">Créer mon compte</h2>
-      <p class="muted">Ta bibliothèque, tes playlists et ton historique actuels sont conservés : ils sont déjà rattachés à ce compte.</p>
+      <p class="muted">C'est gratuit. Ta bibliothèque, tes playlists et ton historique actuels sont conservés : ils sont déjà rattachés à ce compte.</p>
       <div class="auth-providers">${PROVIDERS.map(([id, name, svg]) => `<button class="provider" data-provider="${id}">${svg}<span>${name}</span></button>`).join("")}</div>
       <div class="auth-or"><span>ou avec ton e-mail</span></div>
       <form class="ask" id="up-form" novalidate><input class="field" name="email" type="email" autocomplete="email" placeholder="Adresse e-mail" required>
@@ -582,5 +634,5 @@ const SonaUI = (() => {
     return auth.signOut();
   }
 
-  return { appLinkScreen, linkingApp: () => linking, authScreen, sanctionScreen, prepare, accountFrom, guestBanner, bindGuestBanner, upgradeSheet, exportData, deleteAccount, providerName, PROVIDERS, cleanUrl, entry, ui };
+  return { appLinkScreen, linkingApp: () => linking, authScreen, sanctionScreen, prepare, accountFrom, guestBanner, bindGuestBanner, guestSheet, upgradeSheet, exportData, deleteAccount, providerName, PROVIDERS, cleanUrl, entry, ui };
 })();

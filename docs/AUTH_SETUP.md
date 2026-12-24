@@ -81,7 +81,8 @@ update public.profiles
 
 Le rôle ne se modifie **jamais** depuis le client : colonnes protégées (droits par colonne + déclencheur) ; ensuite les promotions
 passent par l'onglet Utilisateurs du panneau (`/admin`), réservées aux admins, et le service vérifie le rôle en base à chaque requête.
-Pour retirer un modérateur ou un admin : même panneau (jamais le dernier admin).
+Trois rôles d'équipe, chacun son panneau : community manager (idées, avis, signalements sans suspension ni bannissement, annonces à proposer), modérateur (comptes et sanctions en plus), admin (tout).
+Pour retirer un membre de l'équipe : même panneau (jamais le dernier admin).
 
 ## 4. Applications OAuth (publiques, sans mode « test »)
 

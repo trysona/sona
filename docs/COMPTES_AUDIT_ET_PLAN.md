@@ -76,7 +76,7 @@ Le cahier des charges suppose Supabase partout (Auth, Postgres + RLS, Edge Funct
 ### Choix faits à ta place
 1. **Rust partout côté serveur** (suite à ta demande) : aucune Edge Function TypeScript, aucun nouveau code Python.
 2. **Mode invité = connexion anonyme Supabase**, pas un stockage local : toute la musique (bibliothèque, playlists, historique) vit côté serveur, la recoder en local aurait
-   été une seconde application. Avantage : créer un compte garde le même identifiant, donc **rien à migrer**. Un invité n'a aucune existence sociale et est supprimé après 30 jours d'inactivité.
+   été une seconde application. Avantage : créer un compte garde le même identifiant, donc **rien à migrer**. Un invité n'a aucune existence sociale et est supprimé quand il quitte Sona, ou après 24 h d'inactivité.
 3. **Passkeys en WebAuthn maison** (`webauthn-rs`) : je n'ai pas pu vérifier le support natif de Supabase.
 4. **Connexion par code à 6 chiffres** en plus du lien magique : indispensable dans l'app installée sur iPhone (le lien s'ouvre dans Safari, pas dans l'app).
 5. **Demande d'ami** : la réponse est identique que le pseudo existe ou non (aucune énumération) ; un refus ne notifie pas l'expéditeur et bloque une nouvelle demande 30 jours.

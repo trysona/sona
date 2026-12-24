@@ -161,7 +161,7 @@ const Sidebar = (() => {
   /** Sections du menu (panneau et tiroir mobile), avec les entrées qui vont et viennent. */
   function groups(cls = "") {
     return MAIN.map(([title, items], i) => {
-      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_staff ? [STAFF] : [])];
+      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_team ? [{ ...STAFF, label: account.is_admin ? "Administration" : account.is_staff ? "Modération" : "Communauté" }] : [])];
       return `<div class="${cls}" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
     }).join("");
   }
@@ -175,7 +175,7 @@ const Sidebar = (() => {
 
   function profileHtml() {
     const name = account.display_name || account.username || "Moi";
-    const status = account.guest ? "Invité" : account.is_admin ? "Administrateur" : account.is_staff ? "Modérateur" : account.username ? `@${account.username}` : "";
+    const status = account.guest ? "Compte temporaire" : account.is_admin ? "Administrateur" : account.is_staff ? "Modérateur" : account.is_team ? "Community manager" : account.username ? `@${account.username}` : "";
     return `<button class="sb-profile" id="sb-profile" type="button" aria-haspopup="menu" data-tip="${h(name)}">
         <span class="sb-ico">${avatar(account.avatar_url, name)}<span class="sb-badge dot" data-badge="unread" hidden></span></span>
         <span class="sb-name"><b>${h(name)}</b><small>${h(status)}</small></span></button>`;
@@ -387,7 +387,7 @@ const Sidebar = (() => {
       !account.guest && { icon: icons.lock, label: "Confidentialité", run: () => go("#/settings/privacy") },
       !account.guest && { icon: icons.friends, label: n ? `Notifications (${n})` : "Notifications", run: () => SonaSettings.notificationsSheet() },
       { icon: icons.gear, label: "Réglages", run: () => go("#/settings") },
-      { icon: icons.close, label: "Se déconnecter", danger: true, run: async () => { await Sona.auth.signOut(); signOutLocal(true); } },
+      { icon: icons.close, label: account.guest ? "Quitter Sona" : "Se déconnecter", danger: true, run: async () => { if (Sona.auth.isGuest()) return SonaUI.guestSheet({ leaving: true }); await Sona.auth.signOut(); signOutLocal(true); } },
     ]);
   }
 
@@ -409,7 +409,7 @@ const Sidebar = (() => {
   function moreSheet() {
     const name = account.display_name || account.username || "Moi";
     const wrap = openSheet(`<div class="more-sheet">
-      <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Invité" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
+      <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Compte temporaire" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
       ${groups()}
       <h2 class="sb-title"><span>Plus</span></h2>
       ${[{ id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}

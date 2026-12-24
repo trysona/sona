@@ -119,7 +119,7 @@ const SonaVis = (() => {
   function itemHtml(r) {
     return `<li class="sv-item">
       <div class="sv-who">${avatar(r.author?.avatar_url, r.author?.username)}<span><b>${esc(nameOf(r.author))}</b><small>${since(r.updated_at)}</small></span>
-        ${account.is_staff ? `<button type="button" class="link-btn" data-mod="${esc(r.id)}">Modérer</button>` : ""}
+        ${account.is_team ? `<button type="button" class="link-btn" data-mod="${esc(r.id)}">Modérer</button>` : ""}
         ${auth.isGuest() ? "" : `<button type="button" class="link-btn" data-flag="${esc(r.id)}">Signaler</button>`}</div>
       ${show(r.rating, "small")}
       ${r.body ? `<p>${esc(r.body)}</p>` : ""}</li>`;
@@ -342,7 +342,7 @@ const SonaBox = (() => {
     <div class="sv-who">${c.anonymous ? `<span class="avatar avatar-fallback">?</span>` : avatar(c.author?.avatar_url, c.author?.username)}
       <span><b>${esc(who(c))}${c.op ? ` <em>auteur de l'idée</em>` : ""}</b><small>${since(c.created_at)}${c.hidden ? " · masqué par la modération" : ""}</small></span>
       ${c.mine ? `<button type="button" class="link-btn" data-cdel="${esc(c.id)}">Supprimer</button>` : ""}
-      ${!c.mine && account.is_staff ? `<button type="button" class="link-btn" data-cmod="${esc(c.id)}" data-hidden="${c.hidden ? 1 : ""}">Modérer</button>` : ""}
+      ${!c.mine && account.is_team ? `<button type="button" class="link-btn" data-cmod="${esc(c.id)}" data-hidden="${c.hidden ? 1 : ""}">Modérer</button>` : ""}
       ${!c.mine && !auth.isGuest() ? `<button type="button" class="link-btn" data-cflag="${esc(c.id)}">Signaler</button>` : ""}</div>
     <p>${esc(c.body)}</p></li>`;
 
@@ -362,7 +362,7 @@ const SonaBox = (() => {
       <div class="pill-row">
         ${i.mine ? `<button type="button" class="btn ghost small" data-edit>Modifier</button><button type="button" class="btn ghost small danger" data-del>Supprimer</button>` : ""}
         ${!i.mine && !auth.isGuest() ? `<button type="button" class="btn ghost small" data-flag>Signaler</button>` : ""}</div>
-      ${account.is_staff ? `<form class="sbx-staff"><h2>Équipe</h2>
+      ${account.is_team ? `<form class="sbx-staff"><h2>Équipe</h2>
         <label>Statut<select class="field" name="status">${options(Object.entries(STATUSES), i.status)}</select></label>
         <label>Réponse officielle (facultative)<textarea class="field area" name="official" rows="3" maxlength="1000">${esc(i.official || "")}</textarea></label>
         <p class="muted small-note">La personne qui a proposé l'idée est prévenue.</p>
@@ -463,7 +463,7 @@ const SonaCommunityAdmin = (() => {
     return [
       piece.idea_id && !piece.here && { label: "Voir l'idée", run: () => go(`#/idea/${piece.idea_id}`) },
       piece.hidden ? act("restore", "Rétablir") : act("hide", "Masquer"),
-      act("delete", "Supprimer définitivement", true),
+      account.is_staff && act("delete", "Supprimer définitivement", true),
     ].filter(Boolean);
   }
 

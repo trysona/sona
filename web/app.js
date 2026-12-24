@@ -8379,9 +8379,9 @@ function settingsShell(current, inner, { hub = false } = {}) {
   return page(`<div class="set-layout${hub ? " hub" : ""}">
     <nav class="set-nav" aria-label="Catégories des réglages">
       <h1 class="set-nav-title">Réglages</h1>
-      <a class="set-account" href="#/settings/account">${avatar(account.avatar_url, name, "profile-avatar small")}<span><b>${esc(name)}</b><small>${account.guest ? "Sans compte" : `@${esc(account.username)}`}</small></span></a>
+      <a class="set-account" href="#/settings/account">${avatar(account.avatar_url, name, "profile-avatar small")}<span><b>${esc(name)}</b><small>${account.guest ? "Compte temporaire" : `@${esc(account.username)}`}</small></span></a>
       <div class="set-links">${settingsSections().map(([id, href, icon, title, sub]) => `<a class="set-link" href="${href}"${id === current ? ' aria-current="page"' : ""}>${icon}<span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icons.right}</a>`).join("")}</div>
-      <button class="set-signout" data-signout>Se déconnecter</button>
+      <button class="set-signout" data-signout>${account.guest ? "Quitter Sona" : "Se déconnecter"}</button>
     </nav>
     <div class="set-body">${inner}</div></div>`);
 }
@@ -8499,7 +8499,7 @@ async function viewAboutSettings() {
       ${linkRow('href="#/devices"', icons.devices, "Appareils", "Tes PC enregistrés, à piloter d'un appui")}
       ${linkRow('href="#/status"', icons.pulse, "État de Sona", "Serveur, Relais, télécommande, Stream Deck…")}
       ${linkRow('href="#/recent"', icons.clock, "Écoutes récentes", "Tout ce que tu as écouté")}`)}
-    ${account.is_staff ? setGroup("Administration", `${linkRow('href="#/admin"', icons.lock, "Modération", "Signalements, utilisateurs, sanctions")}
+    ${account.is_team ? setGroup("Équipe", `${linkRow('href="#/admin"', icons.lock, ...(account.is_admin ? ["Administration", "Tout le panneau"] : account.is_staff ? ["Modération", "Signalements, utilisateurs, sanctions"] : ["Communauté", "Idées, avis, signalements, annonces"]))}
       ${(account.is_owner ?? account.is_admin) ? linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp") : ""}`) : ""}
     ${setGroup("Serveur", `<div class="set-row"><span class="set-text"><b>Version</b><small>${esc(health?.version || "inconnue")}</small></span></div>
       <div class="set-row"><span class="set-text"><b>Lecture</b><small>${esc({ ok: "Tout fonctionne", degraded: "Perturbée", down: "En panne" }[health?.streaming] || "État inconnu")}</small></span></div>`)}`);
@@ -8542,6 +8542,7 @@ document.addEventListener("keydown", (e) => {
 // La liste des réglages reste à l'écran d'une catégorie à l'autre : son bouton est écouté une fois pour toutes.
 document.addEventListener("click", async (e) => {
   if (!e.target.closest(".set-signout")) return;
+  if (Sona.auth.isGuest()) return SonaUI.guestSheet({ leaving: true });
   if (!(await confirmSheet("Se déconnecter de Sona ?", "Se déconnecter"))) return;
   await Sona.auth.signOut();
   signOutLocal(true);
