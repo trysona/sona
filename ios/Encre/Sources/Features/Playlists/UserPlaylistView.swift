@@ -43,6 +43,7 @@ struct UserPlaylistView: View {
             }
         }
         .pageBackground()
+        .listensAhead(entries.prefix(4).map(\.track))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -58,7 +59,7 @@ struct UserPlaylistView: View {
                         )) {
                             Label("Garder hors ligne", systemImage: "arrow.down.circle.dotted")
                         }
-                        Button { player.playNext(entries.map(\.track)) } label: {
+                        Button { player.playNext(entries.map(\.track)); ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward") } label: {
                             Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
                         }
                         .disabled(entries.isEmpty)
@@ -185,6 +186,16 @@ struct UserPlaylistView: View {
                     play(from: index)
                 }
                 .plainRow()
+                .environment(\.rowSwipes, false)
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        player.playNext([entry.track])
+                        ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward")
+                    } label: {
+                        Label("Ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    .tint(.indigo)
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if playlist.editable {
                         Button(role: .destructive) {

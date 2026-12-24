@@ -90,6 +90,8 @@ fn url_ttl(url: &str, now: u64) -> Duration {
 struct Ahead {
     key: Key,
     by: (i64, bool),
+    /// Seul titre annoncé : il est sous le doigt, la lecture va suivre.
+    hurry: bool,
 }
 
 pub struct Playback {
@@ -664,11 +666,12 @@ pub async fn from_vault(s: &AppState, source: &str, source_id: &str, quality: &s
 /// Prépare des titres d'avance, le premier d'abord, un seul à la fois : adresse du flux direct (ou fichier du coffre), sans rien
 /// télécharger de YouTube. La demande la plus récente passe devant : c'est ce que la personne a sous les yeux.
 pub fn prepare_ahead(s: &AppState, keys: Vec<Key>, by: (i64, bool)) {
+    let hurry = keys.len() == 1;
     {
         let mut ahead = s.playback.ahead.lock().unwrap();
         ahead.0.retain(|a| !keys.contains(&a.key));
         for key in keys.into_iter().rev() {
-            ahead.0.push_front(Ahead { key, by });
+            ahead.0.push_front(Ahead { key, by, hurry });
         }
         ahead.0.truncate(MAX_AHEAD);
         if ahead.1 || ahead.0.is_empty() {
@@ -679,7 +682,7 @@ pub fn prepare_ahead(s: &AppState, keys: Vec<Key>, by: (i64, bool)) {
     let s = s.clone();
     tokio::spawn(async move {
         loop {
-            let Ahead { key: k, by } = {
+            let Ahead { key: k, by, hurry } = {
                 let mut ahead = s.playback.ahead.lock().unwrap();
                 match ahead.0.pop_front() {
                     Some(next) => next,
@@ -691,14 +694,14 @@ pub fn prepare_ahead(s: &AppState, keys: Vec<Key>, by: (i64, bool)) {
             };
             // Une panique ne doit pas arrêter la file pour de bon.
             let (state, key) = (s.clone(), k.clone());
-            if tokio::spawn(async move { ready_one(&state, &key, by).await }).await.is_err() {
+            if tokio::spawn(async move { ready_one(&state, &key, by, hurry).await }).await.is_err() {
                 tracing::warn!("Préparation d'avance de {}:{} interrompue", k.0, k.1);
             }
         }
     });
 }
 
-async fn ready_one(s: &AppState, k: &Key, by: (i64, bool)) {
+async fn ready_one(s: &AppState, k: &Key, by: (i64, bool), hurry: bool) {
     let (source, source_id, fmt, quality) = (&k.0, &k.1, &k.2, &k.3);
     if source == "exclusive" {
         let _ = crate::routes::exclusive_ahead(s, source_id, quality).await;
@@ -707,7 +710,7 @@ async fn ready_one(s: &AppState, k: &Key, by: (i64, bool)) {
     if !matches!(cached_file(s, source, source_id, fmt, quality).await, Ok(None)) || from_vault(s, source, source_id, quality, fmt, by).await.is_some() {
         return;
     }
-    live_source(s, source, source_id, k, false).await;
+    live_source(s, source, source_id, k, hurry).await;
 }
 
 /// Télécharge et vérifie le fichier en arrière-plan pendant la lecture directe : les écoutes suivantes partent du cache.

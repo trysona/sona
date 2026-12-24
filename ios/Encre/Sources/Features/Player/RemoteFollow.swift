@@ -25,7 +25,8 @@ final class RemoteFollower: ObservableObject {
     private var info: ClipInfo?
     private var infoTask: Task<Void, Never>?
     private var polls = 0
-    private var seeking = false
+    private let sync = ClipSync()
+    private var reopened = 0
     private var infoFailed = false
 
     func run() async {
@@ -74,17 +75,12 @@ final class RemoteFollower: ObservableObject {
             fetchInfo(track: track, height: height, key: key)
         }
         guard let player = clipPlayer else { return }
-        let want = max(0, now.position)
-        let current = player.currentTime().seconds
-        let drift = current.isFinite ? abs(current - want) : .infinity
-        if !seeking, drift > (now.paused ? 0.2 : 0.7) {
-            seeking = true
-            let tolerance = CMTime(seconds: 0.2, preferredTimescale: 600)
-            player.seek(to: CMTime(seconds: want, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
-                Task { @MainActor in self?.seeking = false }
-            }
+        if player.currentItem?.status == .failed, reopened < 3, let info {
+            reopened += 1
+            open(info, height: height)
+            return
         }
-        if now.paused { player.pause() } else if player.timeControlStatus == .paused { player.play() }
+        sync.follow(player, want: max(0, now.position), playing: !now.paused)
     }
 
     /// Même hauteur d'image que sur l'appareil : le fichier est déjà prêt sur le serveur, rien à attendre.
@@ -97,14 +93,8 @@ final class RemoteFollower: ObservableObject {
                 self.info = found
                 self.clipDuration = found.durationSeconds.map(Double.init)
                 if self.clipPlayer == nil {
-                    guard found.available, let path = found.videoPath else { self.clipNote = "Pas de clip pour ce titre"; self.infoFailed = true; return }
-                    let video = try APIClient.shared.clipAsset(path: path, height: height)
-                    let asset = AVURLAsset(url: video.url, options: ["AVURLAssetHTTPHeaderFieldsKey": video.headers])
-                    let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-                    player.isMuted = true
-                    player.automaticallyWaitsToMinimizeStalling = false
-                    self.clipPlayer = player
-                    self.clipNote = ""
+                    guard found.available, found.videoPath != nil else { self.clipNote = "Pas de clip pour ce titre"; self.infoFailed = true; return }
+                    self.open(found, height: height)
                 }
                 // Le son de Sona se prépare pendant que le clip joue : on redemande jusqu'à ce qu'il soit prêt (le décalage des paroles en dépend).
                 if found.mix == "pending", self.polls < 8 {
@@ -118,6 +108,18 @@ final class RemoteFollower: ObservableObject {
         }
     }
 
+    private func open(_ info: ClipInfo, height: Int) {
+        guard let path = info.videoPath, let video = try? APIClient.shared.clipAsset(path: path, height: height) else { return }
+        clipPlayer?.pause()
+        let asset = AVURLAsset(url: video.url, options: ["AVURLAssetHTTPHeaderFieldsKey": video.headers])
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        sync.reset()
+        clipPlayer = player
+        clipNote = ""
+    }
+
     private func stopClip() {
         infoTask?.cancel()
         infoTask = nil
@@ -126,7 +128,8 @@ final class RemoteFollower: ObservableObject {
         clipKey = nil
         info = nil
         polls = 0
-        seeking = false
+        sync.reset()
+        reopened = 0
         infoFailed = false
         clipDuration = nil
         clipNote = "Recherche du clip…"

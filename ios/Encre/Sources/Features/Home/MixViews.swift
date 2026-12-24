@@ -148,13 +148,14 @@ struct MixDetailView: View {
         }
         .scrollIndicators(.hidden)
         .pageBackground()
+        .listensAhead(mix?.tracks ?? [])
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let mix {
                     Menu {
                         DownloadMenuItems(tracks: mix.tracks)
-                        Button { player.playNext(mix.tracks) } label: {
+                        Button { player.playNext(mix.tracks); ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward") } label: {
                             Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
                         }
                         Button {

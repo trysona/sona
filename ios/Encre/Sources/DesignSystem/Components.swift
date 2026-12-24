@@ -20,7 +20,9 @@ struct TrackRow: View {
     var highlight = ""
     var action: () -> Void
     @Environment(\.addToPlaylist) private var addToPlaylist
+    @Environment(\.rowSwipes) private var rowSwipes
     @ObservedObject private var downloads = DownloadManager.shared
+    @ObservedObject private var likes = LikeStore.shared
     // Piloter un autre appareil : c'est son titre qui est « en cours », pas celui resté chargé sur l'iPhone.
     @ObservedObject private var remote = RemoteFlag.shared
     private var current: Bool { remote.isRemote ? remote.trackId == track.id : isCurrent }
@@ -71,6 +73,13 @@ struct TrackRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
+                if likes.contains(track) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Tone.tertiary)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityLabel("Dans tes favoris")
+                }
                 downloadBadge
                 if track.isReleased {
                     Text(track.durationLabel)
@@ -88,7 +97,10 @@ struct TrackRow: View {
             }
             .padding(.vertical, 6)
         }
-        .buttonStyle(.pressable(scale: 0.98))
+        // Le doigt se pose : le serveur cherche déjà le titre.
+        .buttonStyle(TrackRowStyle { ListenAhead.shared.announce([track], after: .zero) })
+        .modifier(PlayNextSwipe(enabled: rowSwipes && track.isReleased) { playNext() })
+        .animation(Motion.snappy, value: likes.contains(track))
         // Pas encore sorti : estompé et sans effet (ni lecture, ni menu).
         .opacity(track.isReleased ? 1 : 0.4)
         .sheet(item: $panel) { panel in
@@ -111,7 +123,10 @@ struct TrackRow: View {
                     Label("Proposer à la session", systemImage: "person.2.wave.2")
                 }
             }
-            Button { PlayerManager.shared.playNext([track]) } label: {
+            Button { toggleLike() } label: {
+                Label(likes.contains(track) ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: likes.contains(track) ? "heart.slash" : "heart")
+            }
+            Button { playNext() } label: {
                 Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
             // Sona Connect : lancer le titre sur un PC allumé.
@@ -122,7 +137,10 @@ struct TrackRow: View {
                     Label("Écouter sur \(device.name)", systemImage: "laptopcomputer")
                 }
             }
-            Button { PlayerManager.shared.playLater([track]) } label: {
+            Button {
+                PlayerManager.shared.playLater([track])
+                ActionToast.shared.show("Ajouté à la file", icon: "text.line.last.and.arrowtriangle.forward")
+            } label: {
                 Label("Lire après", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
             if downloads.isDownloaded(track) {
@@ -172,7 +190,40 @@ struct TrackRow: View {
     }
 }
 
+/// Une ligne sous le doigt : elle s'éclaire d'un bord à l'autre, comme dans Musique.
+struct TrackRowStyle: ButtonStyle {
+    var onPress: () -> Void = {}
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0))
+                    .padding(.horizontal, -10)
+            }
+            .animation(configuration.isPressed ? nil : .easeOut(duration: 0.3), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in if pressed { onPress() } }
+    }
+}
+
 extension TrackRow {
+    private func playNext() {
+        PlayerManager.shared.playNext([track])
+        ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward")
+    }
+
+    private func toggleLike() {
+        Task {
+            do {
+                let liked = try await LikeStore.shared.toggle(track)
+                ActionToast.shared.show(liked ? "Ajouté aux favoris" : "Retiré des favoris", icon: liked ? "heart.fill" : "heart.slash")
+            } catch {
+                ActionToast.shared.show(error.localizedDescription, icon: "exclamationmark.triangle")
+            }
+        }
+    }
+
     /// Pastille « téléchargé » (ou en cours) à côté de la durée.
     @ViewBuilder
     fileprivate var downloadBadge: some View {

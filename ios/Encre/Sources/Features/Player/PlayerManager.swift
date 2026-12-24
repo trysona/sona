@@ -540,6 +540,7 @@ final class PlayerManager: ObservableObject {
         context.insert(contentsOf: fresh, at: at)
         if let start = autoplayStart { autoplayStart = start + fresh.count }
         nextPrepared = false
+        ListenAhead.shared.announce(Array(fresh.prefix(2)))
     }
 
     /// Retire ces titres de la liste avant de les replacer : un titre n'y figure jamais deux fois.
@@ -826,6 +827,16 @@ final class PlayerManager: ObservableObject {
     private var recoveryAttempts = 0
     private var prefetchTask: Task<Void, Never>?
     private var nextPrepared = false
+    /// Titre suivant déjà chargé dans son propre lecteur, à l'arrêt : l'enchaînement est immédiat.
+    private struct Preloaded {
+        let trackId: String
+        let quality: String
+        let version: String?
+        let player: AVPlayer
+        let item: AVPlayerItem
+    }
+    private var preloaded: Preloaded?
+    private var kickTask: Task<Void, Never>?
     /// Temps réellement écouté du morceau en cours (les sauts ne comptent
     /// pas) : décide s'il devient une écoute des stats (voir `Scrobbler`).
     private var listenedSeconds: Double = 0
@@ -1207,15 +1218,18 @@ final class PlayerManager: ObservableObject {
                 player = AVPlayer(playerItem: item)
                 player.volume = crossfadeEnabled ? 0 : gain(for: track)
             } else {
-                let asset: AVURLAsset
                 if preferLocal, let local = DownloadManager.shared.localURL(for: track) {
-                    asset = AVURLAsset(url: local)
+                    item = AVPlayerItem(asset: AVURLAsset(url: local))
+                    player = AVPlayer(playerItem: item)
+                } else if preferLocal, let ready = takePreloaded(track) {
+                    item = ready.item
+                    // Le tampon n'était que d'une dizaine de secondes : à lui de prendre ses aises maintenant.
+                    item.preferredForwardBufferDuration = 0
+                    player = ready.player
                 } else {
-                    let (url, headers) = try APIClient.shared.streamRequest(source: track.source, id: track.sourceId)
-                    asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+                    item = AVPlayerItem(asset: try streamAsset(track))
+                    player = AVPlayer(playerItem: item)
                 }
-                item = AVPlayerItem(asset: asset)
-                player = AVPlayer(playerItem: item)
                 // Volume fixe au maximum : le vrai contrôle de volume, ce sont les
                 // boutons physiques et le curseur du Centre de contrôle (voir
                 // `SystemVolumeView` dans `NowPlayingSheet`), pas un curseur
@@ -1251,6 +1265,7 @@ final class PlayerManager: ObservableObject {
             didScrobble = false
             if prepared == nil {
                 player.play()
+                startSooner(player, item: item)
             } else {
                 isPlaying = true
                 isLoading = false
@@ -1258,6 +1273,7 @@ final class PlayerManager: ObservableObject {
             listenStartedAt = Date()
             scrobbled = false
             nextPrepared = false
+            announceUpcoming(after: track)
             updateNowPlayingInfo(for: track)
             presenceShared = true
             presenceStopTask?.cancel()
@@ -1278,6 +1294,70 @@ final class PlayerManager: ObservableObject {
             isLoading = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func streamAsset(_ track: Track) throws -> AVURLAsset {
+        let (url, headers) = try APIClient.shared.streamRequest(source: track.source, id: track.sourceId)
+        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    }
+
+    // MARK: Démarrer plus vite
+
+    /// iOS attend d'avoir assez d'avance pour ne jamais s'arrêter en route : souvent plusieurs secondes de silence. Dès qu'il
+    /// a deux secondes de musique, on lance le son ; la suite arrive bien plus vite qu'on ne l'écoute.
+    private func startSooner(_ player: AVPlayer, item: AVPlayerItem) {
+        kickTask?.cancel()
+        kickTask = Task { [weak self, weak player, weak item] in
+            for _ in 0..<200 {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled, let self, let player, let item, self.player === player else { return }
+                // En pause entre-temps, ou déjà parti.
+                guard player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+                guard item.status == .readyToPlay, self.pendingSeekSeconds == nil else { continue }
+                let now = item.currentTime()
+                let ahead = item.loadedTimeRanges.map(\.timeRangeValue).first { $0.containsTime(now) || $0.start == now }
+                    .map { CMTimeSubtract($0.end, now).seconds } ?? 0
+                if item.isPlaybackLikelyToKeepUp || ahead >= 2 {
+                    player.playImmediately(atRate: 1)
+                    return
+                }
+            }
+        }
+    }
+
+    /// Les trois titres suivants, annoncés au serveur quand celui-ci a pris de l'avance : il garde la priorité.
+    private func announceUpcoming(after track: Track) {
+        guard remotePlayback == nil else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.current?.id == track.id else { return }
+            ListenAhead.shared.announce(Array(self.upNext.prefix(3)))
+        }
+    }
+
+    /// Charge le début du titre suivant dans un lecteur à l'arrêt, peu avant la fin de celui-ci. L'AutoMix et le karaoké
+    /// préparent le leur à leur façon.
+    private func preloadNext() {
+        guard !crossfadeEnabled, !singAlong, !onStation, repeatMode != .one, !sleepStopsAfterCurrent,
+              let next = upNext.first, preloaded?.trackId != next.id, !DownloadManager.shared.isDownloaded(next),
+              let asset = try? streamAsset(next) else { return }
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 12
+        let player = AVPlayer(playerItem: item)
+        preloaded = Preloaded(
+            trackId: next.id, quality: PlaybackQuality.current,
+            version: ExclusiveVersionChoice.shared.version(source: next.source, id: next.sourceId), player: player, item: item
+        )
+    }
+
+    /// Le lecteur préparé s'il est bien pour ce titre, dans la qualité voulue et en bon état.
+    private func takePreloaded(_ track: Track) -> Preloaded? {
+        guard let ready = preloaded else { return nil }
+        preloaded = nil
+        guard ready.trackId == track.id, ready.quality == PlaybackQuality.current, ready.item.status != .failed,
+              ready.version == ExclusiveVersionChoice.shared.version(source: track.source, id: track.sourceId),
+              !singAlong else { return nil }
+        return ready
     }
 
     /// Suivi d'un lecteur : état, fin du titre, progression, écoutes.
@@ -1405,6 +1485,7 @@ final class PlayerManager: ObservableObject {
                     self.nextPrepared = true
                     self.prepareNext()
                 }
+                if duration - time.seconds < 40, time.seconds > 5 { self.preloadNext() }
                 // iOS fait avancer la barre tout seul : on ne la recale que de temps en temps, pas à chaque battement.
                 if abs(Date().timeIntervalSince(self.lastElapsedSync)) > 5 { self.updateNowPlayingElapsedTime() }
                 self.saveSession()
@@ -2184,6 +2265,8 @@ final class PlayerManager: ObservableObject {
         loadTimeoutTask?.cancel()
         prepareTask?.cancel()
         prepareTask = nil
+        kickTask?.cancel()
+        kickTask = nil
         // Karaoké : la séparation suivie et les pistes étaient celles de ce titre.
         separationTask?.cancel()
         separationTask = nil

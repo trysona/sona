@@ -73,7 +73,8 @@ struct CarModeView: View {
     @ObservedObject private var player = PlayerManager.shared
     @ObservedObject private var artistsCache = TrackArtistsCache.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var liked = false
+    @ObservedObject private var likes = LikeStore.shared
+    private var liked: Bool { player.current.map(likes.contains) ?? false }
 
     var body: some View {
         GeometryReader { geo in
@@ -120,7 +121,7 @@ struct CarModeView: View {
         .preferredColorScheme(.dark)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .task(id: player.current?.id) { await refreshLiked() }
+        .task { await likes.refresh() }
     }
 
     private func bigButton(_ icon: String, size: CGFloat, filled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -150,23 +151,9 @@ struct CarModeView: View {
         .buttonStyle(.pressable(scale: 0.96))
     }
 
-    private func refreshLiked() async {
-        guard let track = player.current else { liked = false; return }
-        if let page = try? await APIClient.shared.library(kind: "track", limit: 200) {
-            liked = page.items.contains { $0.source == track.source && $0.sourceId == track.sourceId }
-        }
-    }
-
     private func toggleLike() async {
         guard let track = player.current else { return }
-        do {
-            if liked {
-                try await APIClient.shared.removeFromLibrary(kind: "track", source: track.source, sourceId: track.sourceId)
-            } else {
-                try await APIClient.shared.addToLibrary(kind: "track", source: track.source, sourceId: track.sourceId)
-            }
-            liked.toggle()
-        } catch {}
+        _ = try? await LikeStore.shared.toggle(track)
     }
 }
 

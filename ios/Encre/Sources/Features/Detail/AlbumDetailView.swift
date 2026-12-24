@@ -61,6 +61,7 @@ struct AlbumDetailView: View {
         .ignoresSafeArea(edges: .top)
         .background(alignment: .top) { glow }
         .pageBackground()
+        .listensAhead(album?.tracks ?? [])
         // Album ou single de Grand Theft Auto VI : reconnu une fois chargé.
         .gtaPage("album:\(source):\(id)", active: !isPlaylist && album.map(GtaVI.isAlbum) == true)
         .pnlPage("album:\(source):\(id)", active: !isPlaylist && Pnl.member(album?.artist) != nil)
@@ -87,10 +88,10 @@ struct AlbumDetailView: View {
                         }
                         if !ready.isEmpty {
                             DownloadMenuItems(tracks: ready)
-                            Button { player.playNext(ready) } label: {
+                            Button { player.playNext(ready); ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward") } label: {
                                 Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
                             }
-                            Button { player.playLater(ready) } label: {
+                            Button { player.playLater(ready); ActionToast.shared.show("Ajouté à la file", icon: "text.line.last.and.arrowtriangle.forward") } label: {
                                 Label("Lire après", systemImage: "text.line.last.and.arrowtriangle.forward")
                             }
                             if let addToPlaylist {

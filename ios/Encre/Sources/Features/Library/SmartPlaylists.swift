@@ -131,6 +131,7 @@ struct SmartPlaylistView: View {
         }
         .scrollIndicators(.hidden)
         .pageBackground()
+        .listensAhead(tracks)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.large)
         .task {

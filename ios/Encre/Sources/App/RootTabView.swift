@@ -138,6 +138,8 @@ struct RootTabView: View {
         }
         // Le lecteur plein écran recouvre cette couche : il porte la sienne.
         .overlay { if !showingPlayer { SendFlightOverlay() } }
+        .overlay { if !showingPlayer { ActionToastOverlay() } }
+        .task { await LikeStore.shared.refresh() }
         .task {
             ConnectManager.shared.start()
             RemoteNowPlaying.shared.start()

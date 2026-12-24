@@ -7,6 +7,12 @@ struct ClipPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var music: PlayerManager
     @StateObject private var playback = ClipPlayback()
+    /// « Réessayer » relance le chargement.
+    @State private var attempt = 0
+    @State private var resumesMusic = false
+    /// Commandes masquées après quelques secondes ; un appui les ramène.
+    @State private var showsControls = true
+    @State private var activity = 0
 
     private var track: Track { tracks[min(max(index, 0), tracks.count - 1)] }
 
@@ -17,23 +23,39 @@ struct ClipPlayerView: View {
                 .ignoresSafeArea()
                 .opacity(playback.phase == .ready ? 1 : 0)
                 .contentShape(Rectangle())
-                .onTapGesture { playback.togglePause() }
+                .onTapGesture {
+                    withAnimation(Motion.smooth) { showsControls.toggle() }
+                    activity += 1
+                }
 
             switch playback.phase {
             case .loading:
-                ProgressView().tint(.white).scaleEffect(1.3)
-            case .unavailable:
+                VStack(spacing: 14) {
+                    ProgressView().tint(.white).scaleEffect(1.3)
+                    if playback.slow {
+                        Text("Le clip se prépare…").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).transition(.opacity)
+                    }
+                }
+                .animation(Motion.smooth, value: playback.slow)
+            case .unavailable, .failed:
                 VStack(spacing: 10) {
-                    Image(systemName: "play.slash").font(.system(size: 34, weight: .semibold))
-                    Text("Pas de clip pour ce titre").font(Typo.headline)
+                    Image(systemName: playback.phase == .failed ? "wifi.exclamationmark" : "play.slash").font(.system(size: 34, weight: .semibold))
+                    Text(playback.phase == .failed ? "Le clip ne se charge pas" : "Pas de clip pour ce titre").font(Typo.headline)
+                    if playback.phase == .failed {
+                        PillButton(title: "Réessayer", systemImage: "arrow.clockwise", kind: .secondary) { attempt += 1 }
+                            .padding(.top, 6)
+                    }
                     if tracks.count > 1 {
                         PillButton(title: "Suivant", systemImage: "forward.fill", kind: .secondary) { advance(1) }
                             .padding(.top, 6)
                     }
                 }
                 .foregroundStyle(Tone.primary)
+                .padding(.horizontal, 60)
             case .ready:
-                if playback.isPaused {
+                if playback.buffering {
+                    ProgressView().tint(.white).scaleEffect(1.3).allowsHitTesting(false)
+                } else if playback.isPaused {
                     Image(systemName: "play.fill")
                         .font(.system(size: 54, weight: .bold))
                         .foregroundStyle(.white.opacity(0.9))
@@ -42,11 +64,25 @@ struct ClipPlayerView: View {
                 }
             }
 
-            VStack {
-                header
-                Spacer()
-                footer
+            if showsControls || playback.phase != .ready || playback.isPaused {
+                VStack {
+                    header
+                    Spacer()
+                    if playback.phase == .ready { footer }
+                }
+                .background {
+                    LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+                .transition(.opacity)
             }
+        }
+        .task(id: "\(activity)#\(playback.isPaused)#\(playback.phase == .ready)#\(index)") {
+            guard playback.phase == .ready, !playback.isPaused, showsControls else { return }
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { showsControls = false }
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
@@ -57,12 +93,17 @@ struct ClipPlayerView: View {
                 else if value.translation.width > 80 { advance(-1) }
             }
         )
-        .task(id: index) {
+        .task(id: "\(index)#\(attempt)") {
+            if music.isPlaying { resumesMusic = true }
             music.pause()
             await playback.load(track)
         }
         .onAppear { playback.onEnd = { advance(1) } }
-        .onDisappear { playback.stop() }
+        .onDisappear {
+            playback.stop()
+            // La musique que le clip avait mise en pause reprend.
+            if resumesMusic, !music.isPlaying, music.current != nil { music.togglePlayPause() }
+        }
         // Un clip se regarde en grand : l'iPhone peut se coucher.
         .onAppear { OrientationLock.allowLandscape(true) }
         .onDisappear { OrientationLock.allowLandscape(false) }
@@ -90,27 +131,35 @@ struct ClipPlayerView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 14) {
-            if tracks.count > 1 {
-                HStack(spacing: 34) {
+        VStack(spacing: 16) {
+            HStack(spacing: 38) {
+                if tracks.count > 1 {
                     Button { advance(-1) } label: { Image(systemName: "backward.fill") }
                         .disabled(index <= 0)
-                    Button { playback.togglePause() } label: {
-                        Image(systemName: playback.isPaused ? "play.fill" : "pause.fill").font(.system(size: 26))
-                    }
+                        .opacity(index <= 0 ? 0.35 : 1)
+                }
+                Button {
+                    playback.togglePause()
+                    activity += 1
+                } label: {
+                    Image(systemName: playback.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 32))
+                        .contentTransition(.symbolEffect(.replace.downUp))
+                        .frame(width: 60, height: 50)
+                }
+                .accessibilityLabel(playback.isPaused ? "Lecture" : "Pause")
+                if tracks.count > 1 {
                     Button { advance(1) } label: { Image(systemName: "forward.fill") }
                         .disabled(index >= tracks.count - 1)
-                }
-                .font(.system(size: 22))
-                .foregroundStyle(.white)
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25))
-                    Capsule().fill(.white).frame(width: proxy.size.width * playback.progress)
+                        .opacity(index >= tracks.count - 1 ? 0.35 : 1)
                 }
             }
-            .frame(height: 3)
+            .font(.system(size: 22))
+            .foregroundStyle(.white)
+            .buttonStyle(.pressable(scale: 0.85))
+            PlayerScrubber(progress: playback.progress, duration: playback.durationSeconds) { fraction in
+                playback.seek(toFraction: fraction)
+            } onScrub: { _ in activity += 1 }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 24)

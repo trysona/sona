@@ -98,6 +98,7 @@ struct ArtistDetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .pageBackground()
+        .listensAhead(topTracks)
         // Fiche de Grand Theft Auto VI : tout Sona passe à Vice City (reconnue d'après son identifiant,
         // avant même le chargement).
         .gtaPage("artist:\(source):\(id)", active: GtaVI.isArtistId(source: source, id: id) || artist.map(GtaVI.isArtist) == true)

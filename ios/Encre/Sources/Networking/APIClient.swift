@@ -1038,6 +1038,20 @@ final class APIClient {
         try await sendNoContent(req)
     }
 
+    /// Titres que la personne va sans doute lancer : le serveur cherche leur adresse d'avance, sans rien télécharger.
+    func listenAhead(_ tracks: [Track], quality: String = PlaybackQuality.current) async throws {
+        struct Item: Encodable {
+            let source: String
+            let sourceId: String
+            enum CodingKeys: String, CodingKey { case source, sourceId = "source_id" }
+        }
+        struct Body: Encodable { let tracks: [Item] }
+        try await sendNoContent(try request(
+            "/stream/ahead", method: "POST", query: [URLQueryItem(name: "quality", value: quality)],
+            bodyData: JSONEncoder().encode(Body(tracks: tracks.map { Item(source: $0.source, sourceId: $0.sourceId) }))
+        ))
+    }
+
     /// URL + en-têtes à passer à `AVURLAsset` pour lire un morceau : le
     /// serveur télécharge (si besoin), vérifie l'audio puis le sert avec
     /// support des requêtes `Range`, indispensable pour qu'`AVPlayer` puisse
@@ -1088,11 +1102,14 @@ final class APIClient {
     }
 
     /// Le clip d'un titre (le serveur le cherche au premier appel) : adresses de l'image et du son.
-    func clipInfo(source: String, id: String, height: Int = APIClient.clipHeight) async throws -> ClipInfo {
-        try await send(try request("/tracks/\(source)/\(id)/clip", query: [
+    /// `mix` : l'image va suivre la musique, le serveur prépare dès maintenant le calage du morceau dans le clip.
+    func clipInfo(source: String, id: String, height: Int = APIClient.clipHeight, mix: Bool = false) async throws -> ClipInfo {
+        var query = [
             URLQueryItem(name: "h", value: "\(height)"),
             URLQueryItem(name: "q", value: PlaybackQuality.current),
-        ]))
+        ]
+        if mix { query.append(URLQueryItem(name: "mix", value: "true")) }
+        return try await send(try request("/tracks/\(source)/\(id)/clip", query: query))
     }
 
     /// URL + en-têtes à passer à `AVURLAsset` pour lire l'image ou le son d'un clip (`path` vient de `ClipInfo`).

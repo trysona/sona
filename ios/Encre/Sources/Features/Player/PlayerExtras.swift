@@ -87,7 +87,7 @@ final class HeadGestures: ObservableObject {
 
     private func likeCurrent() async {
         guard let track = PlayerManager.shared.current else { return }
-        try? await APIClient.shared.addToLibrary(kind: "track", source: track.source, sourceId: track.sourceId)
+        if !LikeStore.shared.contains(track) { _ = try? await LikeStore.shared.toggle(track) }
     }
 }
 

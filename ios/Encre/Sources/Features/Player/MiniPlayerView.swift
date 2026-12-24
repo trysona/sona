@@ -14,6 +14,8 @@ struct MiniPlayerView: View {
     private var isInline: Bool { placement == .inline }
     /// Retour au titre d'avant : le texte entre par la gauche au lieu de la droite.
     @State private var backwards = false
+    /// Sablier seulement si ça dure : un chargement court ne faisait que clignoter.
+    @State private var showsSpinner = false
 
     var body: some View {
         if let track = player.current {
@@ -63,10 +65,10 @@ struct MiniPlayerView: View {
                     player.togglePlayPause()
                 } label: {
                     Group {
-                        if player.isLoading {
+                        if showsSpinner {
                             ProgressView().tint(.white)
                         } else {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            Image(systemName: player.isPlaying || player.isLoading ? "pause.fill" : "play.fill")
                                 .contentTransition(.symbolEffect(.replace.downUp))
                         }
                     }
@@ -76,6 +78,11 @@ struct MiniPlayerView: View {
                 }
                 .buttonStyle(.pressable(scale: 0.85))
                 .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
+                .task(id: player.isLoading) {
+                    guard player.isLoading else { showsSpinner = false; return }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    if !Task.isCancelled { showsSpinner = true }
+                }
 
                 // En station, il ne reste que la pause.
                 if !isInline && !player.onStation {
