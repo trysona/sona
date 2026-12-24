@@ -27,7 +27,9 @@ jobs:
   # vidait deux fois plus vite.
   ipa:
     name: ipa (sideload)
-    runs-on: macos-latest
+    # Mac Intel, gratuit comme les autres : les Mac « arm64 » de `macos-latest` manquent parfois pendant des heures
+    # (compilation annulée au bout de 15 minutes sans avoir démarré). Même macOS, même Xcode, même application.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     # Publication des versions (SideStore) sur master : créer une release.
     permissions:
