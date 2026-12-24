@@ -240,6 +240,8 @@ await page.keyboard.press("Escape");
 await page.evaluate(async () => { const box = document.createElement("div"); box.id = "results"; document.body.append(box); await runSearch("nuit"); });
 out(`exclu dans la recherche: ${await page.evaluate(() => [...document.querySelectorAll("#results .section h2")].some((h) => h.textContent === "Exclus"))}`);
 await page.evaluate(() => document.querySelector("body > #results")?.remove());
+// Une page quittée avant la fin de son chargement : plus rien à brancher, et surtout pas d'erreur.
+out(`page quittée en route: ${await page.evaluate(() => { try { bindPage(null); return "ok"; } catch { return "ÉCHEC"; } })}`);
 // 8. hors ligne : téléchargement puis lecture depuis le stockage
 await page.keyboard.press("Escape");
 await page.evaluate(async () => { await offlineDownload({ source: "deezer", source_id: "7", title: "Hors", artist: "Favé", duration_seconds: 3 }); });
