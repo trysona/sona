@@ -1,7 +1,9 @@
 package fr.trysona.sona
 
 import fr.trysona.sona.auth.SupabaseAuth
+import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,6 +17,13 @@ class LoginTest {
         assertFalse(Prefs.codeStillValid(now - 56 * 60_000L, now))
         assertFalse(Prefs.codeStillValid(0, now))
         assertFalse(Prefs.codeStillValid(now + 60_000L, now))
+    }
+
+    @Test fun adresseDejaInscrite() {
+        fun exists(json: String) = SupabaseAuth.alreadyExists(Api.json.parseToJsonElement(json).jsonObject)
+        assertTrue(exists("""{"id":"x","email":"a@b.fr","identities":[]}"""))
+        assertFalse(exists("""{"id":"x","email":"a@b.fr","identities":[{"provider":"email"}]}"""))
+        assertFalse(exists("""{"id":"x","email":"a@b.fr"}"""))
     }
 
     @Test fun messagesDesCodes() {

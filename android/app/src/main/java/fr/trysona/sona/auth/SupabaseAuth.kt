@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -79,9 +80,13 @@ object SupabaseAuth {
     /** Inscription. Renvoie faux si le projet demande d'abord de confirmer l'adresse (un code a été envoyé). */
     suspend fun signUp(email: String, password: String, captcha: String): Boolean {
         val o = post("signup", buildJsonObject { put("email", email.trim()); put("password", password); captcha(captcha) })
+        if (alreadyExists(o)) throw AuthFailure("Cette adresse a déjà un compte Sona. Touche « Recevoir un code » pour y entrer, ou continue avec Google, Discord ou GitHub.")
         if (o["access_token"] == null) return false
         apply(session(o)); return true
     }
+
+    /** Adresse déjà inscrite : Supabase fait semblant de réussir, sans envoyer de code ; seul indice, aucune identité dans la réponse. */
+    internal fun alreadyExists(o: JsonObject) = o["access_token"] == null && (o["identities"] as? JsonArray)?.isEmpty() == true
 
     /** Code par e-mail : il connecte le compte, ou le crée s'il n'existe pas. */
     suspend fun sendCode(email: String, captcha: String) { post("otp", buildJsonObject { put("email", email.trim()); put("create_user", true); captcha(captcha) }) }
