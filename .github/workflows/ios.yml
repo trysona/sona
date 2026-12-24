@@ -27,7 +27,9 @@ jobs:
   # vidait deux fois plus vite.
   ipa:
     name: ipa (sideload)
-    runs-on: macos-latest
+    # Mac Intel, gratuit comme les autres : les Mac « arm64 » de `macos-latest` manquent parfois pendant des heures
+    # (compilation annulée au bout de 15 minutes sans avoir démarré). Même macOS, même Xcode, même application.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     # Publication des versions (SideStore) sur master : créer une release.
     permissions:
@@ -39,7 +41,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Installer XcodeGen
-        run: brew install xcodegen
+        # L'outil tout prêt, à une version fixe et vérifiée : sur un Mac Intel, Homebrew le recompile (12 minutes).
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Injecter la config serveur
         # Réécrit `BuildSecrets.swift` (suivi par Git avec des valeurs vides,
