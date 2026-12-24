@@ -1173,6 +1173,9 @@ const emo = (e) => icons[EMOJI_ICONS[e]] || esc(e);
 const empty = (icon, title, text) => `<div class="empty"><div class="big">${icon}</div><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 
 function bindPage(root) {
+  // Page ouverte : ses premiers titres sont les plus probables.
+  const first = $("[data-play]", root)?.dataset.play || $("[data-list]", root)?.dataset.list;
+  if (first) listenAhead(registry.get(first)?.tracks.slice(0, 2), 900);
   if (!root) return; // la page a changé avant la fin d'un affichage : plus rien à brancher
   $$(".rc", root).forEach((el) => radioSight.observe(el));
   $$("[data-shelf]", root).forEach((b) => (b.onclick = () => {
@@ -3006,6 +3009,7 @@ async function extendQueue() {
 function playNext(track) {
   if (state.index < 0) return playList([track], 0, "");
   state.queue.splice(state.index + 1, 0, track);
+  listenAhead([track]);
   toast(`« ${track.title} » sera lu ensuite`);
   if (panelTab() === "queue") renderQueue();
 }
@@ -3114,6 +3118,46 @@ async function offlineDownloadAll(tracks) {
   for (const t of tracks) if (!offlineHas(t)) await offlineDownload(t);
 }
 
+/** Annonce au serveur les titres que la personne va sans doute lancer (suite de la file, haut de la page, titre survolé ou touché) :
+    il cherche leur adresse d'avance, sans rien télécharger, et le son démarre aussitôt. */
+const ahead = { asked: new Map(), waiting: [], timer: 0 };
+const AHEAD_AGAIN_MS = 20 * 60 * 1000;
+function listenAhead(tracks, delay = 300) {
+  if (!token) return;
+  const now = Date.now();
+  const fresh = (tracks || []).filter((t) => t && t.source_id && !t.local_url && !["local", "upload"].includes(t.source) && !offlineHas(t)
+    && !(now - (ahead.asked.get(trackKey(t)) || 0) < AHEAD_AGAIN_MS));
+  if (!fresh.length) return;
+  fresh.forEach((t) => ahead.asked.set(trackKey(t), now));
+  if (ahead.asked.size > 300) ahead.asked.delete(ahead.asked.keys().next().value);
+  // Le dernier annoncé est le plus pressé : il passe devant.
+  ahead.waiting = [...fresh, ...ahead.waiting].slice(0, 5);
+  clearTimeout(ahead.timer);
+  ahead.timer = setTimeout(() => {
+    const body = { tracks: ahead.waiting.map((t) => ({ source: t.source, source_id: t.source_id })) };
+    ahead.waiting = [];
+    api(`/stream/ahead?quality=${encodeURIComponent(state.settings?.quality || "best")}`, { method: "POST", body: JSON.stringify(body) }).catch(() => {});
+  }, delay);
+}
+
+/** Le titre d'une ligne, ou le premier de la liste d'un bouton « Lecture ». */
+function trackUnder(el) {
+  const row = el?.closest?.("[data-list] [data-i]");
+  if (row) return registry.get(row.closest("[data-list]").dataset.list)?.tracks[+row.dataset.i];
+  const button = el?.closest?.("[data-play]");
+  return button && registry.get(button.dataset.play)?.tracks[0];
+}
+{
+  let hover = 0;
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse") return;
+    clearTimeout(hover);
+    const t = trackUnder(e.target);
+    if (t) hover = setTimeout(() => listenAhead([t], 0), 120);
+  });
+  document.addEventListener("pointerdown", (e) => { const t = trackUnder(e.target); if (t) listenAhead([t], 0); }, { passive: true });
+}
+
 function playAt(index, { position = 0 } = {}) {
   const t = state.queue[index];
   if (!t) { audio.pause(); return; }
@@ -3158,6 +3202,8 @@ function playAt(index, { position = 0 } = {}) {
   singTrackChanged(t);
   // Dernier titre de la file : la suite est préparée pendant l'écoute.
   if (index >= state.queue.length - 2) extendQueue();
+  // Les suivants : un peu plus tard, le titre lancé garde la priorité.
+  setTimeout(() => { if (state.index === index) listenAhead(state.queue.slice(index + 1, index + 4)); }, 4000);
   partyNotify();
 }
 
