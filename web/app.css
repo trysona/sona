@@ -1256,8 +1256,21 @@ span.chip { cursor: default; }
 .wide.btn { max-width: 620px; }
 .cast-remote { margin-top: 14px; padding: 14px; border-radius: 16px; background: var(--fill); display: flex; flex-direction: column; gap: 12px; }
 .cr-head { display: flex; align-items: center; gap: 8px; }
-.cr-head .muted { margin-left: auto; font-size: 13px; }
-.cast-remote .btn { align-self: center; }
+.cr-head .muted { margin: 0 0 0 auto; font-size: 13px; }
+.cast-remote [hidden] { display: none; }
+.cast-remote > .btn { align-self: center; }
+.cr-now { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; }
+.cr-now img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--fill-strong); }
+.cr-now b, .cr-now small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-now b { font-weight: 600; }
+.cr-now small { color: var(--text-2); font-size: 13.5px; }
+.cr-note { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
+.cr-time { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 0; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cr-time input { flex: 0 0 100%; }
+.cast-remote .dp-ctl button { width: 48px; height: 48px; font-size: 24px; }
+.cr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.cast-list { margin-top: 14px; }
+.cast-list .dev-row.busy { opacity: .55; pointer-events: none; }
 .np-volume { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--text-2); }
 
 /* Écrans moyens */
