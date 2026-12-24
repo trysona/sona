@@ -22,21 +22,24 @@ const Sidebar = (() => {
     ["Découvrir", [
       { id: "home", label: "Écouter", icon: "listen", key: 1 },
       { id: "search", label: "Rechercher", icon: "search", key: 2 },
-      { id: "radios", label: "Radios", icon: "radio", key: 3 },
-      { id: "clips", label: "Clips", icon: "tv" },
     ]],
     ["Ma musique", [
       { id: "library", label: "Bibliothèque", icon: "library", key: 4 },
       // Une entrée fixe : la section « Playlists » est cachée quand le menu est replié.
       { id: "playlist/favoris", label: "Titres favoris", icon: "heartFill" },
-      { id: "stats", label: "Stats", icon: "stats", key: 5 },
-    ]],
-    ["Social", [
-      { id: "friends", label: "Amis", icon: "friends", key: 6, badge: "friendRequests" },
-      { id: "party", label: "Sessions", icon: "headphones", key: 7, badge: "invites" },
-      { id: "ideas", label: "SonaBox", icon: "bulb" },
     ]],
   ];
+  /** Fonctions secondaires : regroupées dans « Plus », juste au-dessus des réglages. */
+  const SECONDARY = [
+    { id: "radios", label: "Radios", icon: "radio", key: 3 },
+    { id: "clips", label: "Clips", icon: "tv" },
+    { id: "stats", label: "Stats", icon: "stats", key: 5 },
+    { id: "friends", label: "Amis", icon: "friends", key: 6, badge: "friendRequests" },
+    { id: "party", label: "Sessions", icon: "headphones", key: 7, badge: "invites" },
+    { id: "ideas", label: "SonaBox", icon: "bulb" },
+  ];
+  const SETTINGS = { id: "settings", label: "Réglages", icon: "gear" };
+  const FAV = "playlist/favoris";
   const STAFF = { id: "admin", label: "Modération", icon: "lock" };
   /** Un CD dans le lecteur (app Windows seulement) : une entrée de plus sous « Ma musique ». */
   const CD = { id: "cd", label: "CD", icon: "disc" };
@@ -161,7 +164,7 @@ const Sidebar = (() => {
   /** Sections du menu (panneau et tiroir mobile), avec les entrées qui vont et viennent. */
   function groups(cls = "") {
     return MAIN.map(([title, items], i) => {
-      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : []), ...(i === MAIN.length - 1 && account?.is_staff ? [STAFF] : [])];
+      const list = [...items, ...(i === 1 && state.cd?.present ? [CD] : [])];
       return `<div class="${cls}" role="group" aria-label="${h(title)}"><h2 class="sb-title"><span>${h(title)}</span></h2>${list.map(linkHtml).join("")}</div>`;
     }).join("");
   }
@@ -196,7 +199,8 @@ const Sidebar = (() => {
         <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
       </div>
       <div class="sb-foot">
-        <button class="sb-link" id="sb-more" type="button" aria-haspopup="menu" data-tip="Plus"><span class="sb-ico">${icons.more}</span><span class="sb-label">Plus</span></button>
+        <button class="sb-link" id="sb-more" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Plus"><span class="sb-ico">${icons.more}<span class="sb-badge dot" data-badge="secondary" hidden></span></span><span class="sb-label">Plus</span></button>
+        ${linkHtml(SETTINGS)}
         ${profileHtml()}
       </div>
     </nav>
@@ -232,13 +236,16 @@ const Sidebar = (() => {
     const hash = location.hash.replace(/^#\//, "") || "home";
     // Fiche (album, artiste…) sans entrée au menu : on garde allumée la rubrique d'où l'on vient.
     // Les réglages n'appartiennent à aucune rubrique : rien d'allumé, plutôt que la page précédente.
-    const aside = /^(settings|appearance|devices|status|health|sound|iphone)(\/|$)/.test(hash);
-    const current = links.some((a) => matches(a, hash)) ? hash : aside ? "" : nav?.tab || "home";
+    const aside = /^(appearance|devices|status|health|sound|iphone)(\/|$)/.test(hash);
+    // Page rangée dans « Plus » : c'est le bouton « Plus » qui s'allume.
+    const inMore = [...SECONDARY, STAFF, { id: "exclusives" }, { id: "devices" }, { id: "recent" }].some((it) => hash === it.id || hash.startsWith(`${it.id}/`));
+    const current = links.some((a) => matches(a, hash)) ? hash : aside || inMore ? "" : nav?.tab || "home";
     links.forEach((a) => {
       const on = matches(a, current);
       a.classList.toggle("active", on);
       if (on) a.setAttribute("aria-current", current === hash ? "page" : "true"); else a.removeAttribute("aria-current");
     });
+    document.getElementById("sb-more")?.classList.toggle("active", inMore);
     // Barre du bas : « Plus » s'allume quand la page courante n'est pas l'un des 4 onglets.
     const tab = nav?.tab;
     document.querySelectorAll(".tabbar [data-tab]").forEach((b) => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
@@ -325,7 +332,7 @@ const Sidebar = (() => {
   function renderCd() {
     document.querySelectorAll('.sb-link[data-nav="cd"]').forEach((a) => a.remove());
     if (!state.cd?.present) return mark();
-    document.querySelectorAll('.sb-link[data-nav="stats"]').forEach((a) => a.insertAdjacentHTML("afterend", linkHtml(CD)));
+    document.querySelectorAll('.sb-link[data-nav="library"]').forEach((a) => a.insertAdjacentHTML("afterend", linkHtml(CD)));
     mark();
   }
 
@@ -346,7 +353,7 @@ const Sidebar = (() => {
 
   function paintBadges() {
     document.querySelectorAll("[data-badge]").forEach((b) => {
-      const n = s.counts[b.dataset.badge] || 0;
+      const n = b.dataset.badge === "secondary" ? s.counts.friendRequests + s.counts.invites : s.counts[b.dataset.badge] || 0;
       b.hidden = n <= 0;
       if (!b.classList.contains("dot")) b.textContent = n > 9 ? "9+" : String(n);
       const link = b.closest("a, button");
@@ -367,17 +374,42 @@ const Sidebar = (() => {
 
   // ── Menus ────────────────────────────────────────────────────────────────
 
+  /** « Plus » : les fonctions secondaires, dans un panneau qui sort à droite de la barre. Le bouton reste entouré tant qu'il est ouvert. */
   function moreMenu() {
-    const items = [
-      desktop && { icon: icons.gamepad, label: "Mode jeu", sub: "Coupe les animations pour de meilleures performances", checked: !!look.game, run: toggleGameMode },
-      { icon: icons.sparkles, label: "Exclus", run: () => go("#/exclusives") },
-      { icon: icons.devices, label: "Appareils", sub: "Tes PC enregistrés", run: () => go("#/devices") },
-      { icon: icons.clock, label: "Écoutes récentes", run: () => go("#/recent") },
-      { icon: icons.palette, label: "Apparence", sub: "Couleur, formes, menu", run: () => go("#/appearance") },
-      desktop ? { icon: icons.phone, label: "Sona sur l'iPhone", run: () => go("#/iphone") } : { icon: icons.download, label: "Installer Sona pour Windows", run: () => window.open(WINDOWS_PAGE, "_blank", "noopener") },
-      isOwner() && { icon: icons.pulse, label: "Santé de la lecture", run: () => go("#/health") },
-    ];
-    actionSheet("Plus", items);
+    const hash = location.hash.replace(/^#\//, "") || "home";
+    const row = (label, icon, run, { n = 0, id = "", on } = {}) => ({ label, icon, run, n, on, here: !!id && (hash === id || hash.startsWith(`${id}/`)) });
+    const to = (id, label, icon, n = 0) => row(label, icons[icon], () => go(`#/${id}`), { id, n });
+    const by = (id) => { const it = SECONDARY.find((x) => x.id === id); return to(it.id, it.label, it.icon, it.badge ? s.counts[it.badge] : 0); };
+    const sections = [
+      ["Découvrir", [by("radios"), by("clips"), to("exclusives", "Exclus", "sparkles"), to("recent", "Écoutes récentes", "clock")]],
+      ["Ensemble", [by("friends"), by("party"), by("ideas")]],
+      ["Toi", [by("stats"), to("devices", "Appareils", "devices"), to("appearance", "Apparence", "palette"),
+        desktop ? to("iphone", "Sona sur iPhone", "phone") : row("Sona pour Windows", icons.download, () => window.open(WINDOWS_PAGE, "_blank", "noopener")),
+        desktop && row("Mode jeu", icons.gamepad, toggleGameMode, { on: !!look.game }),
+        account?.is_staff && to(STAFF.id, STAFF.label, STAFF.icon), isOwner() && to("health", "Santé de la lecture", "pulse")]],
+    ].map(([title, list]) => [title, list.filter(Boolean)]);
+    const all = sections.flatMap(([, list]) => list);
+    let i = 0;
+    const button = document.getElementById("sb-more");
+    const wrap = openSheet(`<div class="plus">${sections.map(([title, list]) => `<section role="group" aria-label="${h(title)}"><h3>${h(title)}</h3><div>${list.map((t) =>
+      `<button type="button" data-plus="${i++}"${t.here ? ' aria-current="page"' : ""}${t.on == null ? "" : ` aria-pressed="${t.on}"`}>${t.icon}<span>${h(t.label)}</span>${t.n > 0 ? `<em>${t.n > 9 ? "9+" : t.n}</em>` : t.on == null ? "" : '<i class="plus-switch"></i>'}</button>`).join("")}</div></section>`).join("")}</div>`,
+    { cls: "plus-wrap", onClose: () => { button?.setAttribute("aria-expanded", "false"); removeEventListener("resize", wrap.close); } });
+    const panel = wrap.querySelector(".sheet");
+    panel.setAttribute("aria-label", "Plus");
+    button?.setAttribute("aria-expanded", "true");
+    // Menu déplié au survol : il se replie tout de suite, le panneau se pose contre la barre.
+    clearTimeout(s.timer);
+    s.hover = false;
+    s.focus = false;
+    paintOpen();
+    const from = button.getBoundingClientRect(), box = root().getBoundingClientRect();
+    const rail = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sb-rail")) || 72;
+    const edge = box.left + (pinned() ? box.width : rail);
+    const height = panel.offsetHeight;
+    panel.style.left = `${Math.max(8, Math.min(edge + 10, innerWidth - panel.offsetWidth - 8))}px`;
+    panel.style.top = `${Math.max(12, Math.min(from.bottom - height, innerHeight - height - 12))}px`;
+    addEventListener("resize", wrap.close, { once: true });
+    wrap.querySelectorAll("[data-plus]").forEach((b) => (b.onclick = () => { wrap.close(); all[+b.dataset.plus].run(); }));
   }
 
   function profileMenu() {
@@ -412,7 +444,7 @@ const Sidebar = (() => {
       <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Invité" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
       ${groups()}
       <h2 class="sb-title"><span>Plus</span></h2>
-      ${[{ id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
+      ${[...SECONDARY, ...(account?.is_staff ? [STAFF] : []), { id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
       <h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl">${playlistsHtml()}</div></div>`);
     wrap.querySelectorAll("[data-key]").forEach((a) => a.removeAttribute("data-key"));
     wrap.querySelectorAll("a[data-nav]").forEach((a) => a.addEventListener("click", () => wrap.close()));
@@ -428,7 +460,7 @@ const Sidebar = (() => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") { e.preventDefault(); toggle(); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-7]$/.test(e.code)) {
       const n = Number(e.code.slice(5));
-      const item = MAIN.flatMap(([, items]) => items).find((it) => it.key === n);
+      const item = [...MAIN.flatMap(([, items]) => items), ...SECONDARY].find((it) => it.key === n);
       if (item) { e.preventDefault(); go(`#/${item.id}`); }
     }
   });
