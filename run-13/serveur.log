@@ -1,0 +1,679 @@
+127.0.0.1 - - [24/Dec/2026 04:28:19] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:21] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /plays/recent?limit=80 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /browse/radios HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:22] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:24] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:27] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:32] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:37] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:42] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:28:43] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:28:56] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /library/album?offset=0&limit=30 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:11] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:12] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:12] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:12] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:12] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:16] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:22] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:27] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:36] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:29:38] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:40] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:41] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /browse/radios HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:42] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:30:44] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:44] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:44] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:44] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:44] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:47] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:52] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:30:57] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:02] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:03] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:05] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:08] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:09] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:12] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:13] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:15] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:25] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:27] "GET /search?offset=0&q=demo HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /plays/recent?limit=80 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /browse/radios HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:28] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:29] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:31:29] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:31:33] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /tracks/deezer/1/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /moments/deezer/1 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:35] "GET /tracks/deezer/1/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:37] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:37] "POST /stream/ahead?quality=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:37] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:43] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:48] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:53] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:53] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:31:54] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:31:54] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 50732)
+127.0.0.1 - - [24/Dec/2026 04:31:56] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:31:56] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:31:59] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:00] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:04] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:06] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:06] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:07] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:14] "POST /stream/deezer/2/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:14] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:14] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:18] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:20] "GET /party/invites HTTP/1.1" 404 -
+Traceback (most recent call last):
+127.0.0.1 - - [24/Dec/2026 04:32:23] "POST /connect/sync HTTP/1.1" 200 -
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 766, in __init__
+    self.handle()
+    ~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 502, in handle
+    self.handle_one_request()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 488, in handle_one_request
+    method()
+    ~~~~~~^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 48, in do_GET
+    return self.fichier(ICI / "son.m4a", "audio/mp4")
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 68, in fichier
+    self.envoie(206, tout[debut:fin + 1], genre, {"Content-Range": f"bytes {debut}-{fin}/{len(tout)}"})
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 76, in envoie
+    self.wfile.write(corps)
+    ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionResetError: [Errno 54] Connection reset by peer
+----------------------------------------
+127.0.0.1 - - [24/Dec/2026 04:32:25] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:31] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "GET /moments/deezer/2 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "GET /tracks/deezer/2/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "GET /tracks/deezer/2/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:37] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:37] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:40] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:41] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:43] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:46] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:47] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:49] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:52] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:52] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:55] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:32:55] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:32:56] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:32:57] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:32:59] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:03] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:03] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:04] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:06] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:08] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:09] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:10] "POST /stream/deezer/3/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:12] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:13] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:15] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:18] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:19] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:23] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:25] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:28] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:28] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:34] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:35] "GET /moments/deezer/3 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:35] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:35] "GET /tracks/deezer/3/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:36] "GET /tracks/deezer/3/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:36] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:38] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:39] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:41] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:44] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:49] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:54] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:33:54] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:33:54] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:33:55] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:33:55] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 51181)
+Traceback (most recent call last):
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 766, in __init__
+    self.handle()
+    ~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 500, in handle
+    self.handle_one_request()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 488, in handle_one_request
+    method()
+    ~~~~~~^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 48, in do_GET
+    return self.fichier(ICI / "son.m4a", "audio/mp4")
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 68, in fichier
+    self.envoie(206, tout[debut:fin + 1], genre, {"Content-Range": f"bytes {debut}-{fin}/{len(tout)}"})
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/sona/sona/ios/captures/serveur.py", line 76, in envoie
+    self.wfile.write(corps)
+    ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionResetError: [Errno 54] Connection reset by peer
+----------------------------------------
+127.0.0.1 - - [24/Dec/2026 04:33:57] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:00] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:00] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:03] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:05] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:05] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:07] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:10] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:10] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:11] "POST /stream/deezer/4/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:13] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:15] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:17] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:20] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:25] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:31] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "GET /moments/deezer/4 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "GET /tracks/deezer/4/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "GET /tracks/deezer/4/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:36] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:38] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:41] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:46] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:51] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:52] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:56] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:34:57] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:34:59] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:02] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:03] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:05] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:06] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:16] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:18] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /search?offset=0&q=demo HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:19] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /browse/radios HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /plays/recent?limit=80 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /tracks/deezer/4/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:35:20] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /moments/deezer/2 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /tracks/deezer/2/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /tracks/deezer/2/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:24] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:24] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:24] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:24] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:24] "POST /stream/ahead?quality=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:29] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:35] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:40] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:41] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:42] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:35:42] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 51479)
+Traceback (most recent call last):
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socketserver.py", line 766, in __init__
+    self.handle()
+    ~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 502, in handle
+    self.handle_one_request()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/http/server.py", line 468, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/socket.py", line 729, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+ConnectionResetError: [Errno 54] Connection reset by peer
+----------------------------------------
+127.0.0.1 - - [24/Dec/2026 04:35:43] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:35:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:45] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:51] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:53] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:54] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:56] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:35:57] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:35:58] "POST /stream/deezer/3/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:01] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:01] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:05] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:07] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:08] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:11] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:12] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:14] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:17] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:17] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "GET /moments/deezer/3 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "GET /tracks/deezer/3/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:23] "GET /tracks/deezer/3/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:24] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:27] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:27] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:30] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:33] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:33] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:38] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:39] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:43] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:36:44] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:44] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:36:47] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:49] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:36:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:53] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:36:58] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:00] "POST /stream/deezer/4/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:01] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:03] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:04] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:07] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:09] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:10] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:13] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:14] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:16] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:19] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:19] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "GET /moments/deezer/4 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "GET /tracks/deezer/4/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:23] "GET /tracks/deezer/4/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:24] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:30] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:35] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:38] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:40] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:46] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:51] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:53] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:54] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:37:56] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:37:58] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:01] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:02] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:04] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:07] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:08] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:11] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:12] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:14] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:17] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:17] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:24] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:24] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:24] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:37] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /search?offset=0&q=demo HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /library/track?offset=0&limit=15 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /exclusives HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /clips/home HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /releases HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /releases/upcoming HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /me/playlists HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /plays/recent?limit=80 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /home/mixes HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /browse/radios HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /tracks/deezer/4/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "GET /library/track?offset=0&limit=500 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:39] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:40] "GET /auth/config HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:40] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:38:40] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:38:41] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:41] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:42] "GET /stream/deezer/1?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /moments/deezer/1 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /albums/deezer/9/motion HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /settings HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /auth/me HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /tracks/deezer/1/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "GET /tracks/deezer/1/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:45] "GET /announcements HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:45] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "GET /prefs HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "GET /tracks/deezer/1/clip?h=720&q=best&mix=true HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "POST /stream/ahead?quality=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "GET /clip/image?h=720&q=best HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:38:46] "GET /clip/image?h=720&q=best HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:38:51] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:38:56] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:02] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:02] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:03] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:39:03] "GET /stream/deezer/2?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:39:05] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:07] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:08] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:11] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:12] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:14] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:15] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:17] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:17] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:19] "POST /stream/deezer/2/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:22] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:27] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:32] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:33] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:36] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:37] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:39] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:42] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "GET /moments/deezer/2 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "GET /tracks/deezer/2/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "GET /tracks/deezer/2/clip?h=720&q=best&mix=true HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:43] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:44] "GET /tracks/deezer/2/clip?h=720&q=best&mix=true HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:44] "GET /tracks/deezer/2/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:47] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:52] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:52] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:55] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:39:57] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:39:58] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:01] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:03] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:03] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:40:04] "GET /stream/deezer/3?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:40:04] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:07] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:08] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:10] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:13] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:13] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:13] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:16] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:18] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:19] "POST /stream/deezer/3/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:23] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:28] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:33] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:38] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:38] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:43] "GET /moments/deezer/3 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:43] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:43] "GET /tracks/deezer/3/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:43] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:44] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:44] "GET /tracks/deezer/3/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:49] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:54] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:40:54] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:40:58] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:00] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:01] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:03] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:41:04] "GET /stream/deezer/4?quality=best&format=auto HTTP/1.1" 206 -
+127.0.0.1 - - [24/Dec/2026 04:41:04] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:05] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:07] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:10] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:10] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:13] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:13] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:15] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:16] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:19] "POST /stream/deezer/4/prepare?quality=best&format=auto HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:20] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:21] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:23] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:26] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:26] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:29] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:31] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:32] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:35] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:36] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:39] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:41] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:42] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:43] "GET /moments/deezer/4 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "GET /artists/deezer/77/radio HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "POST /plays/now HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "GET /tracks/deezer/4/credits?details=false HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:44] "GET /tracks/deezer/4/clip?h=720&q=best HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:45] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:46] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:48] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:51] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:52] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:54] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:41:57] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:41:57] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:00] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:02] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:03] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:06] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:07] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:10] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:13] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:13] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:14] "POST /plays HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:16] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:18] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:19] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:22] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:23] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:25] "POST /connect/sync HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 04:42:28] "GET /party/invites HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 04:42:28] "POST /connect/sync HTTP/1.1" 200 -
