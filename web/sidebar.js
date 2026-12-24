@@ -413,7 +413,7 @@ const Sidebar = (() => {
     s.focus = false;
     paintOpen();
     const face = pinned() ? button : button.querySelector(".sb-ico"); // barre repliée : seule l'icône se voit
-    const from = face.getBoundingClientRect(), box = root().getBoundingClientRect();
+    const from = button.getBoundingClientRect(), box = root().getBoundingClientRect();
     const rail = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sb-rail")) || 72;
     const edge = box.left + (pinned() ? box.width : rail);
     const height = panel.offsetHeight, y = Math.round(from.top), bh = button.offsetHeight;
@@ -424,7 +424,7 @@ const Sidebar = (() => {
     const x = Math.round(button.getBoundingClientRect().left);
     const link = Object.assign(document.createElement("div"), { className: "plus-link" });
     Object.assign(link.style, { left: `${x}px`, top: `${y}px` });
-    const visible = pinned() ? button.offsetWidth : bh; // dans la barre repliée, le bouton est carré
+    const visible = face.offsetWidth;
     link.innerHTML = linkSvg(visible, bh, left - x);
     wrap.append(link);
     addEventListener("resize", wrap.close, { once: true });

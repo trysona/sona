@@ -260,7 +260,7 @@ html body .plus-wrap .sheet-body { padding: 0; }
 .plus [aria-pressed="true"] .plus-switch::after { left: 14px; background: #0a0a0b; }
 
 /* Le bouton, tant que le panneau est ouvert : le même fond que la carte (son contour est dessiné avec le raccord). */
-#sb-more[aria-expanded="true"] { color: var(--text); }
+#sb-more[aria-expanded="true"] { color: var(--text); outline: 0; }
 #sb-more[aria-expanded="true"]::before { content: ""; position: absolute; inset: 1px; border-radius: 10px; background: #141416; }
 #sb-more > * { z-index: 1; }
 #sb-more .sb-label { position: relative; }
