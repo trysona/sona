@@ -228,11 +228,19 @@
 html body .sheet-wrap.plus-wrap .sheet-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html body .sheet-wrap.plus-wrap .sheet {
   position: fixed; right: auto; bottom: auto; margin: 0; width: 432px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; background: #111113; box-shadow: 28px 22px 50px -12px rgba(0, 0, 0, 0.7);
-  opacity: 0; transform: translateX(-14px); transition: transform 260ms var(--sb-ease), opacity 160ms ease-out;
+  border: 1px solid var(--plus-line); border-radius: 20px; background: #141416; box-shadow: 28px 22px 50px -12px rgba(0, 0, 0, 0.7);
+  opacity: 1; transform: none; clip-path: inset(-60px 100% -60px 0); transition: clip-path 280ms var(--sb-ease) 50ms;
 }
-html body .sheet-wrap.plus-wrap.open .sheet { opacity: 1; transform: none; }
-html body .sheet-wrap.plus-wrap.closing .sheet { opacity: 0; transform: translateX(-8px); transition-duration: 140ms; }
+html body .sheet-wrap.plus-wrap.open .sheet { clip-path: inset(-60px -90px -60px 0); }
+html body .sheet-wrap.plus-wrap.closing .sheet { clip-path: inset(-60px 100% -60px 0); transition: clip-path 180ms cubic-bezier(.5, 0, .9, .4); }
+/* Bouton, raccord et carte : une seule forme, un seul trait. */
+.plus-wrap { --plus-line: #5c5c63; }
+.plus-link { position: fixed; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 90ms; }
+.plus-wrap.open .plus-link { opacity: 1; }
+.plus-wrap.closing .plus-link { opacity: 0; transition-delay: 130ms; }
+.plus-link svg { display: block; overflow: visible; }
+.plus-link .f { fill: #141416; }
+.plus-link .l { fill: none; stroke: var(--plus-line); stroke-width: 1; }
 .plus-wrap .sheet-grab { display: none; }
 html body .plus-wrap .sheet-body { padding: 0; }
 .plus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
@@ -251,11 +259,9 @@ html body .plus-wrap .sheet-body { padding: 0; }
 .plus [aria-pressed="true"] .plus-switch { background: #f4f4f5; }
 .plus [aria-pressed="true"] .plus-switch::after { left: 14px; background: #0a0a0b; }
 
-/* Le bouton, tant que le panneau est ouvert : un contour (autour de l'icône seule quand la barre est repliée). */
-#sb-more::before { content: ""; box-sizing: border-box; position: absolute; inset: 0 auto 0 0; width: 48px; border-radius: 16px; border: 1.5px solid transparent; pointer-events: none; transition: border-color 160ms, background 160ms; }
-.sb[data-open="true"] #sb-more::before { width: 100%; }
+/* Le bouton, tant que le panneau est ouvert : le même fond que la carte (son contour est dessiné avec le raccord). */
 #sb-more[aria-expanded="true"] { color: var(--text); }
-#sb-more[aria-expanded="true"]::before { border-color: rgba(255, 255, 255, 0.75); background: rgba(255, 255, 255, 0.07); }
-html.desktop #sb-more::before { width: 46px; border-radius: 12px; }
-html.desktop .sb[data-open="true"] #sb-more::before { width: 100%; }
-@media (prefers-reduced-motion: reduce) { html body .sheet-wrap.plus-wrap .sheet { transform: none; transition: none; } }
+#sb-more[aria-expanded="true"]::before { content: ""; position: absolute; inset: 1px; border-radius: 10px; background: #141416; }
+#sb-more > * { z-index: 1; }
+#sb-more .sb-label { position: relative; }
+@media (prefers-reduced-motion: reduce) { html body .sheet-wrap.plus-wrap .sheet, .plus-link { transition: none; } }

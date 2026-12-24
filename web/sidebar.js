@@ -374,6 +374,16 @@ const Sidebar = (() => {
 
   // ── Menus ────────────────────────────────────────────────────────────────
 
+  /** Le contour du bouton et le raccord vers la carte, d'un seul trait. Repère : le bouton de (0, 0) à (w, h), le bord de la carte en X. */
+  function linkSvg(w, h, X) {
+    const c = h / 2, n = 9, k = 4, f = 9, r = c - n - k, R = w - 0.5, B = h - 0.5, P = X + 0.5;
+    const top = `A${k} ${k} 0 0 1 ${R} ${c - n - k}`, end = `H${P - f}A${f} ${f} 0 0 1 ${P} ${c + n + f}`;
+    const start = `${P} ${c - n - f}A${f} ${f} 0 0 1 ${P - f} ${c - n}H${R + k}${top}`;
+    const back = `A${k} ${k} 0 0 1 ${R + k} ${c + n}${end}`;
+    return `<svg width="${X + 3}" height="${h + 2}" aria-hidden="true"><path class="f" d="M${X + 2} ${c - n - f}L${start}V${c + n + k}${back}H${X + 2}Z"/>
+      <path class="l" d="M${start}V${r + 0.5}A${r} ${r} 0 0 0 ${R - r} .5H${r + 0.5}A${r} ${r} 0 0 0 .5 ${r + 0.5}V${B - r}A${r} ${r} 0 0 0 ${r + 0.5} ${B}H${R - r}A${r} ${r} 0 0 0 ${R} ${B - r}V${c + n + k}${back}"/></svg>`;
+  }
+
   /** « Plus » : les fonctions secondaires, dans un panneau qui sort à droite de la barre. Le bouton reste entouré tant qu'il est ouvert. */
   function moreMenu() {
     const hash = location.hash.replace(/^#\//, "") || "home";
@@ -402,12 +412,21 @@ const Sidebar = (() => {
     s.hover = false;
     s.focus = false;
     paintOpen();
-    const from = button.getBoundingClientRect(), box = root().getBoundingClientRect();
+    const face = pinned() ? button : button.querySelector(".sb-ico"); // barre repliée : seule l'icône se voit
+    const from = face.getBoundingClientRect(), box = root().getBoundingClientRect();
     const rail = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sb-rail")) || 72;
     const edge = box.left + (pinned() ? box.width : rail);
-    const height = panel.offsetHeight;
-    panel.style.left = `${Math.max(8, Math.min(edge + 10, innerWidth - panel.offsetWidth - 8))}px`;
-    panel.style.top = `${Math.max(12, Math.min(from.bottom - height, innerHeight - height - 12))}px`;
+    const height = panel.offsetHeight, y = Math.round(from.top), bh = button.offsetHeight;
+    const left = Math.round(edge + 10);
+    panel.style.left = `${left}px`;
+    // Le raccord arrive sur le bord droit de la carte, jamais dans un coin arrondi.
+    panel.style.top = `${Math.round(Math.max(12, Math.min(y + bh + 20 - height, innerHeight - height - 12)))}px`;
+    const x = Math.round(button.getBoundingClientRect().left);
+    const link = Object.assign(document.createElement("div"), { className: "plus-link" });
+    Object.assign(link.style, { left: `${x}px`, top: `${y}px` });
+    const visible = pinned() ? button.offsetWidth : bh; // dans la barre repliée, le bouton est carré
+    link.innerHTML = linkSvg(visible, bh, left - x);
+    wrap.append(link);
     addEventListener("resize", wrap.close, { once: true });
     wrap.querySelectorAll("[data-plus]").forEach((b) => (b.onclick = () => { wrap.close(); all[+b.dataset.plus].run(); }));
   }
