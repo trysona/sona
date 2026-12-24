@@ -237,7 +237,7 @@ fun ArchiveScreen(route: Route.ArtistPage, personas: List<String>) {
         val name = "$ARCHIVE_NAME · $persona"
         PageList {
             item(key = "head") {
-                PageHeader(ARCHIVE_NAME, "Archives · ${archive.releases.sumOf { it.tracks.size }} titres", releases.firstOrNull()?.coverUrl ?: route.picture, "Exclus", round = true, fallback = Icons.Rounded.Person) {
+                PageHeader(ARCHIVE_NAME, archive.releases.sumOf { it.tracks.size }.let { "Archives · $it titre${if (it > 1) "s" else ""}" }, releases.firstOrNull()?.coverUrl ?: route.picture, "Exclus", round = true, fallback = Icons.Rounded.Person) {
                     if (tracks.isNotEmpty()) PlayButtons(tracks, name)
                     KeepButton("artist", route.source, route.id)
                 }

@@ -69,11 +69,12 @@ object ExclusiveGroups {
         return all.firstOrNull { it.key == key } ?: all.firstOrNull { g -> g.tracks.any { "${it.artistRouteSource}:${it.artistSourceId}" == key } }
     }
 
-    /** Les exclus qui correspondent à une recherche. */
+    /** Les exclus qui correspondent à une recherche : chaque mot tapé commence un mot de la fiche. */
     fun search(tracks: List<Track>, text: String): List<Track> {
-        val words = plain(text).split(' ').filter { it.isNotBlank() }
-        if (words.isEmpty()) return emptyList()
-        return tracks.filter { t -> plain("${t.title} ${t.artist} ${t.album.orEmpty()} ${t.persona.orEmpty()}").let { line -> words.all { it in line } } }
+        fun words(x: String) = " " + plain(x).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val wanted = words(text).trim().split(' ').filter { it.isNotBlank() }
+        if (wanted.isEmpty()) return emptyList()
+        return tracks.filter { t -> words("${t.title} ${t.artist} ${t.album.orEmpty()} ${t.persona.orEmpty()}").let { line -> wanted.all { " $it" in line } } }
     }
 }
 

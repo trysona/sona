@@ -1938,26 +1938,27 @@ async function runSearch(q) {
     }
   }
   if (keep) box.classList.add("refreshing"); else box.innerHTML = searchSkeleton();
-  const [songs, artists, albums, lib] = await Promise.all([
+  const [songs, artists, albums, lib, special] = await Promise.all([
     api(`/search?q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}`, opts).then((r) => r.tracks).catch(() => []),
     api(`/search/artists?q=${encodeURIComponent(q)}&limit=12`, opts).catch(() => []),
     api(`/search/albums?q=${encodeURIComponent(q)}&limit=12`, opts).catch(() => []),
     libraryMatches(q).catch(() => ({ tracks: [], playlists: [] })),
+    exclusiveMatches(q),
   ]);
   if (seq !== runSearch.seq || !$("#results")) return;
   if (songs.length || artists.length || albums.length) {
     saveRecents([q, ...recentSearches().filter((r) => r.toLowerCase() !== q.toLowerCase())]);
   }
-  searchUI.data = { q, songs, artists, albums, lib, more: songs.length >= SEARCH_PAGE };
+  searchUI.data = { q, songs, artists, albums, lib, special, more: songs.length >= SEARCH_PAGE };
   drawResults(box);
 }
 
 function drawResults(box) {
   box.classList.remove("refreshing");
-  const { q, songs, artists, albums, lib } = searchUI.data;
+  const { q, songs, artists, albums, lib, special = [] } = searchUI.data;
   const libCount = lib.tracks.length + lib.playlists.length;
   const counts = { songs: songs.length, artists: artists.length, albums: albums.length, library: libCount };
-  if (!songs.length && !artists.length && !albums.length && !libCount) {
+  if (!songs.length && !artists.length && !albums.length && !libCount && !special.length) {
     box.innerHTML = empty(icons.search, "Aucun résultat", `Rien trouvé pour « ${q} ». Vérifie l'orthographe, essaie un seul mot, ou colle un lien Spotify, Deezer, Apple Music ou YouTube.`);
     return;
   }
@@ -1986,6 +1987,7 @@ function drawResults(box) {
       ? `<a class="top-card" href="#/artist/${top.source}/${top.source_id}"><img class="round" src="${esc(top.picture_url || "")}" alt=""><div class="t">${hlHtml(top.name, q)}</div><div class="s">Artiste</div></a>`
       : songs[0] ? `<button class="top-card" data-top><img src="${esc(big(songs[0].cover_url, 300))}" alt=""><div class="t">${hlHtml(songs[0].title, q)}</div><div class="s">Titre · ${esc(songs[0].artist)}</div></button>` : "";
     body = (songs.length ? section("Meilleur résultat", `<div class="top-result">${topHtml}<div>${trackTable(songs.slice(0, 5), name, { numbers: false, showAlbum: false, ...songOpts })}</div></div>`) : "")
+      + (special.length ? section("Exclus", trackTable(special, "Exclus", { numbers: false, showAlbum: false, ...songOpts })) : "")
       + (libCount ? section("Dans tes écoutes", (lib.tracks.length ? trackTable(lib.tracks.slice(0, 4), "Tes écoutes", { numbers: false, showAlbum: false, ...songOpts }) : "")
         + (lib.playlists.length ? `<div class="shelf">${lib.playlists.slice(0, 6).map(playlistCard).join("")}</div>` : ""), seeAll("library")) : "")
       + shelf("Artistes", artists.map(artistCard), { kind: "round" })
@@ -2076,6 +2078,23 @@ function bindPageSearch({ tracks, name, opts, noun, addTo }) {
   });
 }
 
+/** Les exclus qui correspondent à une saisie : la recherche du catalogue ne les connaît pas. Liste gardée 5 minutes. */
+async function exclusiveMatches(q) {
+  const wanted = words(q).split(" ").filter(Boolean);
+  if (!wanted.length) return [];
+  const cache = exclusiveMatches.cache;
+  if (!cache || Date.now() - cache.at > 300000) {
+    const list = api("/exclusives").then((r) => r.tracks || []);
+    exclusiveMatches.cache = { at: Date.now(), list };
+    list.catch(() => { exclusiveMatches.cache = null; });
+  }
+  const tracks = await exclusiveMatches.cache.list.catch(() => []);
+  return tracks.filter((t) => {
+    const line = words(`${t.title} ${t.artist} ${t.album || ""} ${t.persona || ""}`);
+    return wanted.every((w) => line.includes(` ${w}`)); // début d'un mot
+  }).slice(0, 8);
+}
+
 /** Feuille « Ajouter des morceaux » : on cherche, on touche +, le titre entre dans la playlist. */
 function addSongsSheet(p, existing = []) {
   const have = new Set(existing.map(trackKey));
@@ -2113,9 +2132,14 @@ function addSongsSheet(p, existing = []) {
     timer = setTimeout(async () => {
       const mine = ++seq;
       box.innerHTML = `<div class="loading-row"><span class="spinner"></span></div>`;
-      const found = await api(`/search?q=${encodeURIComponent(q)}&limit=20`).then((r) => r.tracks).catch(() => []);
+      const [special, found] = await Promise.all([
+        exclusiveMatches(q),
+        api(`/search?q=${encodeURIComponent(q)}&limit=20`).then((r) => r.tracks).catch(() => []),
+      ]);
       if (mine !== seq) return;
-      current = found.filter((t) => t?.source && t?.source_id);
+      // Les exclus d'abord : ils n'existent nulle part ailleurs.
+      const known = new Set(special.map(trackKey));
+      current = [...special, ...found.filter((t) => t?.source && t?.source_id && !known.has(trackKey(t)))];
       draw();
     }, 300);
   };

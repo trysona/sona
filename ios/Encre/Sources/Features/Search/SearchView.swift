@@ -161,6 +161,10 @@ struct SearchView: View {
             }
         }
 
+        if !viewModel.exclusives.isEmpty {
+            section("Exclus", index: 2) { songPreview(viewModel.exclusives) }
+        }
+
         if viewModel.libraryCount > 0 {
             section("Dans ta bibliothèque", index: 2, actionLabel: "Tout voir") {
                 withAnimation(Motion.snappy) { viewModel.filter = .library }

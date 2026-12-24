@@ -116,6 +116,19 @@ final class ExclusivesStore: ObservableObject {
         groups = ExclusiveArtistGroup.groups(from: fresh)
     }
 
+    /// Les exclus qui correspondent à une saisie : tous ses mots, dans le titre, l'artiste, l'album ou l'identité.
+    /// La recherche du catalogue ne les connaît pas.
+    func matches(_ text: String) async -> [Track] {
+        let words = text.folded.split { !$0.isLetter && !$0.isNumber }
+        guard !words.isEmpty else { return [] }
+        if tracks.isEmpty { try? await load() }
+        return tracks.filter { track in
+            let line = [track.title, track.artist, track.album ?? "", track.persona ?? ""].joined(separator: " ")
+                .folded.split { !$0.isLetter && !$0.isNumber }
+            return words.allSatisfy { word in line.contains { $0.hasPrefix(word) } }
+        }
+    }
+
     /// Le groupe de cette clé, ou celui qui porte cet artiste (« exclusive:zecki » rangé ailleurs, PNL par exemple).
     func group(_ key: String) -> ExclusiveArtistGroup? {
         groups.first { $0.id == key } ?? groups.first { group in

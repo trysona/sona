@@ -29,6 +29,8 @@ final class SearchViewModel: ObservableObject {
         didSet { scheduleSearch() }
     }
     @Published private(set) var results: [Track] = []
+    /// Les exclus trouvés : la recherche du catalogue ne les connaît pas.
+    @Published private(set) var exclusives: [Track] = []
     @Published private(set) var artists: [Artist] = []
     @Published private(set) var albums: [Album] = []
     @Published private(set) var libraryTracks: [Track] = []
@@ -80,7 +82,7 @@ final class SearchViewModel: ObservableObject {
         if let artist = artists.first { return .artist(artist) }
         return nil
     }
-    var hasResults: Bool { !results.isEmpty || !artists.isEmpty || !albums.isEmpty || libraryCount > 0 }
+    var hasResults: Bool { !results.isEmpty || !exclusives.isEmpty || !artists.isEmpty || !albums.isEmpty || libraryCount > 0 }
 
     /// Filtres qui ont de quoi s'afficher (« Tout » reste toujours).
     var availableFilters: [SearchFilter] {
@@ -125,6 +127,7 @@ final class SearchViewModel: ObservableObject {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             results = []
+            exclusives = []
             artists = []
             albums = []
             libraryTracks = []
@@ -169,6 +172,7 @@ final class SearchViewModel: ObservableObject {
         async let artistsTask = Self.findArtists(text)
         async let albumsTask = Self.findAlbums(text)
         async let libraryTask = LibraryMatches.find(text)
+        async let exclusivesTask = ExclusivesStore.shared.matches(text)
         var tracks: [Track] = []
         do {
             let response = try await APIClient.shared.search(query: text)
@@ -178,11 +182,12 @@ final class SearchViewModel: ObservableObject {
         } catch {
             if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
-        let (foundArtists, foundAlbums, foundLibrary) = await (artistsTask, albumsTask, libraryTask)
+        let (foundArtists, foundAlbums, foundLibrary, foundExclusives) = await (artistsTask, albumsTask, libraryTask, exclusivesTask)
         // Réponse d'une saisie dépassée : on l'ignore (la recherche en cours de la nouvelle saisie
         // posera la sienne), sinon d'anciens résultats écrasaient les nouveaux.
         guard !Task.isCancelled, text == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         results = tracks
+        exclusives = Array(foundExclusives.prefix(8))
         artists = foundArtists
         albums = foundAlbums
         libraryTracks = foundLibrary.tracks
@@ -224,6 +229,7 @@ final class SearchViewModel: ObservableObject {
         isSearching = true
         errorMessage = nil
         results = []
+        exclusives = []
         artists = []
         albums = []
         libraryTracks = []

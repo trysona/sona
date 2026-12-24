@@ -39,6 +39,7 @@ const jsonRoutes = {
     { time: 1, text: "" }, { time: 2, text: "Ligne deux" }] },
   "/search/suggest": [{ kind: "track", text: "Titre propose", subtitle: "Fave", picture_url: null, source: "deezer", source_id: "7" }],
   "/search": { query_id: "q", provider: "deezer", total: 1, tracks: [track(1)] },
+  "/exclusives": { tracks: [{ source: "exclusive", source_id: "ex1", title: "Nuit blanche (démo)", artist: "Zecki", album: "Tiroir", duration_seconds: 3, cover_url: null }] },
   "/library/track": { items: [{ source: "deezer", source_id: "1", track: track(1) }] },
   "/me/playlists/5": { id: 5, name: "Importée", description: null, cover_url: null, covers: [], origin: "soundcloud", origin_url: "https://soundcloud.com/a/sets/b",
     track_count: 2, duration_seconds: 6, import_status: "done", import_total: 3, import_done: 3, import_missing: 1, import_uncertain: 1, import_added: 0,
@@ -69,7 +70,7 @@ await page.route("**/*", async (route) => {
   const j = cm ? jsonRoutes["/tracks/deezer/1/credits"] : jsonRoutes[url.pathname];
   if (j) return route.fulfill({ json: j });
   if (url.pathname.startsWith("/stream/")) return route.fulfill({ status: 200, contentType: "audio/wav", body: wav() });
-  if (/^\/(auth|settings|health|albums|artists|tracks|lyrics|search|me|library|smart|connect|plays|party|friends|stats|home|discover|analysis|radios|uploads|announcements|browse\/)/.test(url.pathname)) return route.fulfill({ status: 404, json: { detail: "nope" } });
+  if (/^\/(auth|settings|health|albums|artists|tracks|lyrics|search|me|library|smart|connect|plays|party|friends|stats|home|discover|analysis|radios|uploads|announcements|exclusives|browse\/)/.test(url.pathname)) return route.fulfill({ status: 404, json: { detail: "nope" } });
   return route.continue();
 });
 const lines = [];
@@ -222,6 +223,23 @@ await page.waitForTimeout(800);
 await page.keyboard.press("Escape");
 await page.keyboard.press("?");
 out(`aide raccourcis: ${await page.$$eval(".shortcuts .sc", (e) => e.length)} lignes`);
+// Les exclus se trouvent aussi dans la recherche et dans « Ajouter des morceaux », et s'ajoutent à la playlist.
+let sent = null;
+await page.route("**/me/playlists/5/tracks", (route) => { sent = route.request().postDataJSON(); return route.fulfill({ json: {} }); });
+await page.keyboard.press("Escape");
+await page.goto(`http://localhost:${port}/web/#/playlist/5`);
+await page.waitForSelector("#pl-add", { timeout: 8000 });
+await page.evaluate(() => document.querySelector("#pl-add").click());
+await page.fill("#as-q", "demo zecki");
+await page.waitForSelector(".as-row", { timeout: 5000 }).catch(() => {});
+out(`exclu en tête de « Ajouter des morceaux »: ${await page.evaluate(() => /Nuit blanche/.test(document.querySelector(".as-row b")?.textContent || ""))}`);
+await page.evaluate(() => document.querySelector(".as-row [data-i]")?.click());
+await page.waitForTimeout(400);
+out(`exclu ajouté à la playlist: ${sent?.tracks?.[0]?.source === "exclusive" && sent.tracks[0].source_id === "ex1"}`);
+await page.keyboard.press("Escape");
+await page.evaluate(async () => { const box = document.createElement("div"); box.id = "results"; document.body.append(box); await runSearch("nuit"); });
+out(`exclu dans la recherche: ${await page.evaluate(() => [...document.querySelectorAll("#results .section h2")].some((h) => h.textContent === "Exclus"))}`);
+await page.evaluate(() => document.querySelector("body > #results")?.remove());
 // 8. hors ligne : téléchargement puis lecture depuis le stockage
 await page.keyboard.press("Escape");
 await page.evaluate(async () => { await offlineDownload({ source: "deezer", source_id: "7", title: "Hors", artist: "Favé", duration_seconds: 3 }); });

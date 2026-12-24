@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -110,11 +112,15 @@ fun PlayerScreen() {
                 }
             } else {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
-                    Column(Modifier.width(440.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        LiveCover(track.coverUrl, 440.dp)
-                        TitleBlock(track) { watching = true }
-                        SeekBar()
-                        TransportControls(Modifier.fillMaxWidth())
+                    // La pochette laisse toujours la place du titre et des commandes, même fenêtre basse.
+                    BoxWithConstraints(Modifier.width(440.dp).fillMaxHeight()) {
+                        val side = (maxHeight - 290.dp).coerceIn(120.dp, 440.dp)
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                            LiveCover(track.coverUrl, side)
+                            TitleBlock(track) { watching = true }
+                            SeekBar()
+                            TransportControls(Modifier.fillMaxWidth())
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         PaneSwitch(pane) { pane = it }

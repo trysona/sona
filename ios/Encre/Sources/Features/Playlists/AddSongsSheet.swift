@@ -80,9 +80,14 @@ struct AddSongsSheet: View {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            let response = try? await APIClient.shared.search(query: trimmed)
+            async let special = ExclusivesStore.shared.matches(trimmed)
+            async let catalog = try? APIClient.shared.search(query: trimmed)
+            let mine = Array(await special.prefix(8))
+            let tracks = await catalog?.tracks ?? []
             guard !Task.isCancelled else { return }
-            found = response?.tracks ?? []
+            // Les exclus d'abord : ils n'existent nulle part ailleurs.
+            let known = Set(mine.map(\.id))
+            found = mine + tracks.filter { !known.contains($0.id) }
             isSearching = false
         }
     }
