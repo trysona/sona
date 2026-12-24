@@ -781,6 +781,9 @@ struct FullPlayerView: View {
             guard !Task.isCancelled, player.current?.id == track.id else { return }
             if info.available {
                 withAnimation(Motion.bouncy) { clipTrackId = track.id }
+                #if DEBUG
+                if CapturePreview.screen == "clip" { panel = .clip }
+                #endif
             } else {
                 leaveClip(track)
             }

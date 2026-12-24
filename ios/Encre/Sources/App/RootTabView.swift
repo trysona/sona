@@ -153,6 +153,16 @@ struct RootTabView: View {
             // Le dernier titre, en pause, prêt à reprendre où on l'avait laissé.
             player.restoreSession()
             HeadGestures.shared.startIfEnabled()
+            #if DEBUG
+            let demo = await CapturePreview.tracks()
+            if let first = demo.first { player.play(first, context: demo, name: "Démo") }
+            switch CapturePreview.screen {
+            case "player", "clip": showingPlayer = true
+            case "exclusives": homePath.append(Route.exclusives)
+            case "artist": homePath.append(Route.exclusiveArtist(key: "exclusive:77"))
+            default: break
+            }
+            #endif
         }
     }
 
