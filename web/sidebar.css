@@ -227,7 +227,7 @@
 /* ── Menu « Plus » : un panneau qui sort à droite de la barre ──────────── */
 html body .sheet-wrap.plus-wrap .sheet-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html body .sheet-wrap.plus-wrap .sheet {
-  position: fixed; right: auto; bottom: auto; margin: 0; width: 412px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); padding: 10px;
+  position: fixed; right: auto; bottom: auto; margin: 0; width: 432px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; background: #111113; box-shadow: 28px 22px 50px -12px rgba(0, 0, 0, 0.7);
   opacity: 0; transform: translateX(-14px); transition: transform 260ms var(--sb-ease), opacity 160ms ease-out;
 }
@@ -235,10 +235,10 @@ html body .sheet-wrap.plus-wrap.open .sheet { opacity: 1; transform: none; }
 html body .sheet-wrap.plus-wrap.closing .sheet { opacity: 0; transform: translateX(-8px); transition-duration: 140ms; }
 .plus-wrap .sheet-grab { display: none; }
 html body .plus-wrap .sheet-body { padding: 0; }
-.plus { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; }
+.plus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
 .plus h3 { margin: 0; padding: 8px 12px 6px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--text-3); }
 .plus section:last-child { grid-column: 1 / -1; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-.plus section:last-child > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; }
+.plus section:last-child > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
 .plus button { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 12px; border-radius: 12px; color: var(--text); font-size: 14.5px; font-weight: 500; text-align: left; white-space: nowrap; transition: background 120ms; }
 .plus button .icon { flex: none; width: 21px; height: 21px; font-size: 21px; color: var(--text-2); transition: color 120ms; }
 .plus button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -252,7 +252,7 @@ html body .plus-wrap .sheet-body { padding: 0; }
 .plus [aria-pressed="true"] .plus-switch::after { left: 14px; background: #0a0a0b; }
 
 /* Le bouton, tant que le panneau est ouvert : un contour (autour de l'icône seule quand la barre est repliée). */
-#sb-more::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 48px; border-radius: 16px; border: 1.5px solid transparent; pointer-events: none; transition: border-color 160ms, background 160ms; }
+#sb-more::before { content: ""; box-sizing: border-box; position: absolute; inset: 0 auto 0 0; width: 48px; border-radius: 16px; border: 1.5px solid transparent; pointer-events: none; transition: border-color 160ms, background 160ms; }
 .sb[data-open="true"] #sb-more::before { width: 100%; }
 #sb-more[aria-expanded="true"] { color: var(--text); }
 #sb-more[aria-expanded="true"]::before { border-color: rgba(255, 255, 255, 0.75); background: rgba(255, 255, 255, 0.07); }
