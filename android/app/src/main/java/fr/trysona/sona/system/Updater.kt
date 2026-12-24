@@ -60,6 +60,16 @@ object Updater {
 
     val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
+    /** Version refusée par « Plus tard » : on ne la repropose pas avant la prochaine ouverture. */
+    val postponed = MutableStateFlow("")
+
+    /** La version à proposer à l'écran, sauf si elle va s'installer toute seule en quittant l'appli. */
+    fun offer(state: UpdateState, postponed: String): Release? = when (state) {
+        is UpdateState.Ready -> state.release.takeIf { !installsSilently() }
+        is UpdateState.Available -> state.release
+        else -> null
+    }?.takeIf { it.versionName != postponed }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private lateinit var app: Context

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import fr.trysona.sona.net.SonaApi
+import fr.trysona.sona.net.sonadumpInfo
 import fr.trysona.sona.net.mixes
 import fr.trysona.sona.net.openShare
 import fr.trysona.sona.player.PlayerManager
@@ -134,6 +135,23 @@ fun MainShell(startOnLibrary: Boolean = false) {
     }
     LoginRequestDialog()
     PartyInviteBanner { showPlayer = false; if (stacks.getValue(tab).lastOrNull() != Dest.Party) nav.party() }
+    val loginAsk by fr.trysona.sona.connect.ConnectManager.loginRequest.collectAsStateCompat()
+    val newsScope = rememberCoroutineScope()
+    AnnouncementSheet(busy = showPlayer || loginAsk != null || stack.isNotEmpty()) { news ->
+        fun show(to: AppTab, page: String? = null) { stacks.getValue(to).clear(); tab = to; page?.let { stacks.getValue(to) += Dest.Page(it) } }
+        when {
+            // Le Sonadump s'il est prêt, sinon les stats.
+            news.style == "sonadump" -> newsScope.launch {
+                val info = runCatching { with(SonaApi) { sonadumpInfo() } }.getOrNull()
+                show(AppTab.Stats, info?.takeIf { it.available }?.let { "recap|year|${it.offset}" })
+            }
+            news.link == "#/stats" -> show(AppTab.Stats)
+            news.link == "#/friends" -> show(AppTab.Friends)
+            news.link == "#/library" -> show(AppTab.Library)
+            news.link == "#/exclusives" -> show(AppTab.Home, "exclusives")
+            news.link == "#/settings" -> nav.settings()
+        }
+    }
     BackHandler(showPlayer) { showPlayer = false }
     BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
 

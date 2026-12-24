@@ -7,9 +7,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -20,20 +17,15 @@ import fr.trysona.sona.system.Updater
 @Composable
 fun UpdateDialog() {
     val state by Updater.state.collectAsState()
-    var dismissed by rememberSaveable { mutableStateOf("") }
-    val release = when (val s = state) {
-        is UpdateState.Ready -> if (Updater.installsSilently()) return else s.release
-        is UpdateState.Available -> s.release
-        else -> return
-    }
-    if (dismissed == release.versionName) return
+    val postponed by Updater.postponed.collectAsState()
+    val release = Updater.offer(state, postponed) ?: return
     AlertDialog(
-        onDismissRequest = { dismissed = release.versionName },
+        onDismissRequest = { Updater.postponed.value = release.versionName },
         containerColor = Color(0xFF1C1C22), titleContentColor = Color.White, textContentColor = Tone.secondary,
         title = { Text("Nouvelle version de Sona") },
         text = { Text("La version ${release.versionName} est disponible. Tes téléchargements et ton compte restent en place.") },
         confirmButton = { TextButton({ Updater.install() }) { Text("Installer", color = Color.White) } },
-        dismissButton = { TextButton({ dismissed = release.versionName }) { Text("Plus tard", color = Tone.secondary) } },
+        dismissButton = { TextButton({ Updater.postponed.value = release.versionName }) { Text("Plus tard", color = Tone.secondary) } },
     )
 }
 
