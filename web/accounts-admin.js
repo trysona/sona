@@ -12,7 +12,7 @@ const SonaAdmin = (() => {
   const h = (s) => esc(s);
   const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
   const date = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
-  const TABS = [["dashboard", "Tableau de bord"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["community", "Idées et avis"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
+  const TABS = [["dashboard", "Tableau de bord"], ["team", "Équipe"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["community", "Idées et avis"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
   const STATUS_LABEL = { active: "Actif", quarantined: "Quarantaine", suspended: "Suspendu", banned: "Banni" };
   const ROLE_LABEL = { user: "Utilisateur", moderator: "Modérateur", admin: "Admin" };
   const KIND_LABEL = { warning: "Avertissement", suspension: "Suspension", ban: "Bannissement", quarantine: "Quarantaine" };
@@ -37,7 +37,7 @@ const SonaAdmin = (() => {
     if (!TABS.some(([t]) => t === tab) || !allowed(tab)) tab = "dashboard";
     $("#content").innerHTML = skeleton("Administration");
     const tabs = `<nav class="admin-tabs" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
-    const body = await ({ dashboard, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news, rules, audit }[tab])();
+    const body = await ({ dashboard, team, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news, rules, audit }[tab])();
     return cpage(`<h1 class="page-title">Administration</h1>${tabs}<div class="admin set-body">${body}</div>`);
   }
 
@@ -58,6 +58,51 @@ const SonaAdmin = (() => {
         ${barChart(days.map((x) => x.count), days.map((x) => x.day.slice(8)), { highlight: days.length - 1 })}</section>
       <section class="section"><div class="section-head"><h2>Dernières alertes</h2></div><div class="set-group">
         ${alerts.length ? alerts.map((a) => `<a class="set-row" ${alertHref[a.kind] ? `href="${alertHref[a.kind]}"` : ""}><span class="set-text"><b>${h(ALERT_LABEL[a.kind] || a.kind)}</b><small>${h([about(a.payload), date(a.created_at)].filter(Boolean).join(" · "))}</small></span>${alertHref[a.kind] ? icons.right : ""}</a>`).join("") : `<p class="set-row muted">Aucune alerte.</p>`}</div></section>`;
+  }
+
+  // ── Équipe : tâches, notes, fichiers et annonces proposées ───────────────
+
+  const TEAM_KIND = { task: "Tâche", note: "Note", file: "Fichier", announcement: "Annonce proposée" };
+  let newsDraft = null;
+
+  async function team() {
+    const [members, items] = await Promise.all([social.rpc("team_members"), social.rpc("team_list")]);
+    const others = members.filter((m) => m.id !== account.id);
+    setTimeout(() => bindTeam(items));
+    const card = (t) => `<div class="set-row"><span class="set-text"><b>${h(t.title)}${t.done_at ? ' <span class="badge resolved">Fait</span>' : ""}</b>
+      <small>${TEAM_KIND[t.kind]} · de @${h(t.from_name)} à @${h(t.to_name)} · ${date(t.created_at)}${t.due_on ? ` · pour le ${new Date(t.due_on).toLocaleDateString("fr-FR")}` : ""}</small>
+      ${t.body ? `<small class="quote">${h(t.body)}</small>` : ""}${t.url ? `<small><a href="${h(t.url)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a></small>` : ""}</span>
+      <span class="pill-row tight">${t.kind === "announcement" && isOwner() && !t.done_at ? `<button class="btn small" data-prepare="${t.id}">Préparer</button>` : ""}
+      <button class="btn small ghost" data-done="${t.id}">${t.done_at ? "Rouvrir" : "Fait"}</button><button class="btn small ghost" data-remove="${t.id}">Supprimer</button></span></div>`;
+    const form = others.length
+      ? `<form class="news-form" id="team-form">
+        <label>Pour<select class="field" name="to">${others.map((m) => `<option value="${m.id}">@${h(m.username)} (${ROLE_LABEL[m.role]})</option>`).join("")}</select></label>
+        <label>Type<select class="field" name="kind">${Object.entries(TEAM_KIND).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+        <label>Titre<input class="field" name="title" maxlength="80" required></label>
+        <label>Détails<textarea class="field area" name="body" maxlength="1500" rows="4"></textarea></label>
+        <label>Lien (Drive, image, maquette…)<input class="field" name="url" type="url" pattern="https://.*" maxlength="500" placeholder="https://"></label>
+        <label>Échéance<input class="field" name="due" type="date"></label>
+        <div class="pill-row"><button class="btn" type="submit">Envoyer</button></div></form>`
+      : `<p class="muted">Personne d'autre dans l'équipe. Donne le rôle Modérateur à ton community manager depuis « Utilisateurs ».</p>`;
+    return `${form}<h3 class="set-head">En cours et terminés</h3><div class="set-group">${items.map(card).join("") || `<p class="set-row muted">Rien pour le moment.</p>`}</div>`;
+  }
+
+  function bindTeam(items) {
+    $("#team-form")?.addEventListener("submit", guard(async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      await social.rpc("team_add", { p_to: f.get("to"), p_kind: f.get("kind"), p_title: String(f.get("title")).trim(), p_body: String(f.get("body")).trim(), p_url: String(f.get("url")).trim() || null, p_due: f.get("due") || null });
+      toast("Envoyé");
+      route();
+    }));
+    const find = (id) => items.find((t) => t.id === id);
+    $$("[data-done]").forEach((b) => (b.onclick = guard(async () => { await social.rpc("team_done", { p_id: b.dataset.done, p_done: !find(b.dataset.done).done_at }); route(); })));
+    $$("[data-remove]").forEach((b) => (b.onclick = guard(async () => {
+      if (!(await confirmSheet("Supprimer cet élément ?", "Supprimer"))) return;
+      await social.rpc("team_delete", { p_id: b.dataset.remove });
+      route();
+    })));
+    $$("[data-prepare]").forEach((b) => (b.onclick = () => { newsDraft = find(b.dataset.prepare); location.hash = "#/admin/news"; }));
   }
 
   // ── Utilisateurs ─────────────────────────────────────────────────────────
@@ -332,7 +377,15 @@ const SonaAdmin = (() => {
     const sent = await api("/announcements");
     // La toute première annonce proposée est celle du Sonadump.
     const first = !sent.length;
-    setTimeout(() => bindNews(sent));
+    setTimeout(() => {
+      bindNews(sent);
+      const form = $("#news-form");
+      if (!form || !newsDraft) return;
+      $('[data-style="simple"]', form)?.click();
+      form.elements.title.value = newsDraft.title;
+      form.elements.body.value = newsDraft.body;
+      newsDraft = null;
+    });
     return `<form class="news-form" id="news-form">
         <div class="segmented small" role="group" aria-label="Forme de l'annonce">${NEWS_FORMS.map(([v, l]) => `<button type="button" data-style="${v}" class="${(v === "sonadump") === first ? "on" : ""}" aria-pressed="${(v === "sonadump") === first}">${l}</button>`).join("")}</div>
         <label>Titre<input class="field" name="title" maxlength="80" required value="${first ? h(NEWS_DUMP.title) : ""}"></label>

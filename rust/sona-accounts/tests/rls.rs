@@ -354,6 +354,7 @@ async fn function_privileges_are_an_exact_allow_list() {
         "admin_list_users", "admin_user_detail", "export_my_data", "username_available",
         "ideas_list", "idea_get", "idea_save", "idea_delete", "idea_vote", "idea_comment", "idea_comment_delete", "reviews_for",
         "review_save", "review_delete", "content_report", "staff_idea_status", "staff_content", "staff_community", "staff_content_action",
+        "team_members", "team_list", "team_add", "team_done", "team_delete",
     ];
     expected.sort();
     let got = names(db.q(Who::Service, &rows("authenticated", "public")).await.unwrap());
@@ -413,4 +414,26 @@ async fn sosie_hello_stays_anonymous_until_accepted() {
     assert_eq!(friends[0]["username"], "bruno");
     // Fonctions réservées au serveur.
     assert!(db.x(u(a), &format!("select public.service_sosie_state('{a}', '{b}')")).await.is_err());
+}
+
+#[tokio::test]
+async fn team_items_stay_between_staff() {
+    let db = db_or_skip!();
+    let (boss, cm, other) = (db.named("patron").await, db.named("comm").await, db.named("alice").await);
+    db.su(&format!("update public.profiles set role = 'admin' where id = '{boss}'")).await;
+    db.su(&format!("update public.profiles set role = 'moderator' where id = '{cm}'")).await;
+    db.x(u(boss), &format!("select public.team_add('{cm}', 'task', 'Teaser', '', 'https://example.test/a.png')")).await.expect("envoi");
+    assert_eq!(db.count(u(cm), "select * from public.team_list()").await, 1);
+    // Un utilisateur ordinaire ne voit et n'envoie rien.
+    for sql in ["select * from public.team_list()".to_string(), format!("select public.team_add('{cm}', 'note', 'x')"), "select * from public.team_items".to_string()] {
+        assert_eq!(sqlstate(&db.x(u(other), &sql).await.unwrap_err()), "42501", "{sql}");
+    }
+    // Pas d'envoi hors de l'équipe, ni de lien non https.
+    assert!(db.x(u(boss), &format!("select public.team_add('{other}', 'note', 'x')")).await.is_err());
+    assert!(db.x(u(boss), &format!("select public.team_add('{cm}', 'file', 'x', '', 'javascript:alert(1)')")).await.is_err());
+    // Le destinataire coche, mais ne supprime pas ce que l'admin a envoyé.
+    let id = db.su_scalar("select id from public.team_items").await;
+    db.x(u(cm), &format!("select public.team_done('{id}', true)")).await.expect("fait");
+    assert!(db.x(u(cm), &format!("select public.team_delete('{id}')")).await.is_err());
+    db.x(u(boss), &format!("select public.team_delete('{id}')")).await.expect("suppression");
 }
