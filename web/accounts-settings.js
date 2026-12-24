@@ -28,9 +28,9 @@ const SonaSettings = (() => {
     const linked = new Set(identities.map((i) => i.provider));
     setTimeout(() => bindAccount(profile, identities));
     if (guest) {
-      return settingsShell("account", `<h2 class="page-title">Compte</h2>${sub("Tu utilises Sona sans compte.")}
-        <div class="set-group">${row("Crée ton compte", "Ta bibliothèque, tes playlists et ton historique sont conservés.", `<button class="btn small" data-upgrade>Créer</button>`)}</div>
-        <h3 class="set-head">Mes données</h3><div class="set-group">${linkRow("data-export", icons.download, "Exporter mes données", "Un fichier JSON")}${linkRow("data-delete", icons.trash, "Supprimer mes données", "Efface tout, définitivement")}</div>`);
+      return settingsShell("account", `<h2 class="page-title">Compte</h2>${sub("Ton compte est temporaire : il s'efface quand tu quittes Sona, ou après 24 h sans visite.")}
+        <div class="set-group">${row("Crée ton compte, c'est gratuit", "Ta bibliothèque, tes playlists et ton historique sont conservés.", `<button class="btn small" data-upgrade>Créer</button>`)}</div>
+        <h3 class="set-head">Mes données</h3><div class="set-group">${linkRow("data-export", icons.download, "Exporter mes données", "Un fichier JSON")}${linkRow("data-delete", icons.trash, "Quitter et tout effacer", "Supprime ce compte temporaire tout de suite")}</div>`);
     }
     return settingsShell("account", `<h2 class="page-title">Compte</h2>${sub("Ton profil, tes méthodes de connexion et tes données.")}
       <h3 class="set-head">Profil</h3><div class="set-group">
@@ -64,7 +64,7 @@ const SonaSettings = (() => {
     const refresh = () => route();
     $r("[data-upgrade]")?.addEventListener("click", SonaUI.upgradeSheet);
     $r("[data-export]")?.addEventListener("click", SonaUI.exportData);
-    $r("[data-delete]")?.addEventListener("click", SonaUI.deleteAccount);
+    $r("[data-delete]")?.addEventListener("click", () => (auth.isGuest() ? SonaUI.guestSheet({ leaving: true }) : SonaUI.deleteAccount()));
     $r("[data-photo]")?.addEventListener("click", () => $r("[data-file]").click());
     $r("[data-file]")?.addEventListener("change", guard(async (e) => {
       const f = e.target.files[0];

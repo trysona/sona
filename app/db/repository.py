@@ -2085,6 +2085,35 @@ class Repository:
             cursor = await self._db.conn.execute("SELECT * FROM exclusives ORDER BY created_at DESC")
         return [dict(r) for r in await cursor.fetchall()]
 
+    async def private_artists(self) -> list[dict]:
+        cursor = await self._db.conn.execute("SELECT source, source_id, rev FROM artist_privacy WHERE private=1")
+        return [dict(r) for r in await cursor.fetchall()]
+
+    async def private_tracks(self) -> list[dict]:
+        """Les exclus des artistes privés, y compris ceux saisis sans fiche mais au même nom."""
+        cursor = await self._db.conn.execute(
+            """SELECT e.id, e.artist, e.chunks, p.source, p.source_id, p.rev FROM exclusives e JOIN artist_privacy p ON p.private=1 AND (
+                 (e.artist_source=p.source AND e.artist_source_id=p.source_id)
+                 OR (e.artist_source_id IS NULL AND (e.artist=p.source_id COLLATE NOCASE OR EXISTS (
+                     SELECT 1 FROM exclusives x WHERE x.artist_source=p.source AND x.artist_source_id=p.source_id AND x.artist=e.artist COLLATE NOCASE))))"""
+        )
+        return [dict(r) for r in await cursor.fetchall()]
+
+    async def artist_access(self, uid: str | None = None) -> list[dict]:
+        where, args = ("", ()) if uid is None else (" WHERE uid=?", (uid,))
+        cursor = await self._db.conn.execute(f"SELECT source, source_id, uid, name FROM artist_access{where} ORDER BY name", args)
+        return [dict(r) for r in await cursor.fetchall()]
+
+    async def artist_privacy_set(self, source: str, source_id: str, private: bool, accounts: list[tuple[str, str]]) -> None:
+        db = self._db.conn
+        await db.execute(
+            """INSERT INTO artist_privacy (source, source_id, private) VALUES (?, ?, ?)
+               ON CONFLICT (source, source_id) DO UPDATE SET private=excluded.private, rev=rev+1""", (source, source_id, int(private)))
+        await db.execute("DELETE FROM artist_access WHERE source=? AND source_id=?", (source, source_id))
+        await db.executemany("INSERT OR IGNORE INTO artist_access (source, source_id, uid, name) VALUES (?, ?, ?, ?)",
+                             [(source, source_id, uid, name) for uid, name in accounts])
+        await db.commit()
+
     async def persona_list(self, source: str, source_id: str) -> list[str]:
         cursor = await self._db.conn.execute(
             "SELECT name FROM artist_personas WHERE source=? AND source_id=? ORDER BY position, name", (source, source_id)

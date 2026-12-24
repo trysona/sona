@@ -359,13 +359,48 @@ async fn inactive_guests_are_deleted_with_their_music_data() {
     let old = api.db.user("vieux@example.test").await;
     let recent = api.db.user("recent@example.test").await;
     let real = api.db.user("vrai@example.test").await;
-    api.db.su(&format!("update auth.users set is_anonymous = true, created_at = now() - interval '45 days' where id = '{old}'")).await;
-    api.db.su(&format!("update auth.users set is_anonymous = true where id = '{recent}'")).await;
+    api.db.su(&format!("update auth.users set is_anonymous = true, created_at = now() - interval '25 hours', email = null where id = '{old}'")).await;
+    api.db.su(&format!("update auth.users set is_anonymous = true, email = null, created_at = now() - interval '9 days' where id = '{recent}'")).await;
+    // Connecté il y a neuf jours mais il écoute encore : jamais supprimé.
+    api.db.su(&format!("update public.profiles set last_seen_at = now() - interval '2 hours' where id = '{recent}'")).await;
     api.db.su(&format!("update auth.users set created_at = now() - interval '400 days' where id = '{real}'")).await;
-    assert_eq!(sona_accounts::maintenance::purge_guests(&api.state, 30).await.unwrap(), 1);
+    assert_eq!(sona_accounts::maintenance::purge_guests(&api.state, 24).await.unwrap(), 1);
     assert_eq!(*calls.lock().unwrap(), vec![format!("DELETE /internal/users/{old}")]);
     assert_eq!(api.db.su_scalar("select count(*) from auth.users").await, "2");
     assert_eq!(api.db.su_scalar(&format!("select count(*) from public.profiles where id = '{old}'")).await, "0");
+    assert_eq!(api.db.su_scalar("select count(*) from private.guest_events where kind = 'expired'").await, "1");
+}
+
+#[tokio::test]
+async fn leaving_deletes_a_guest_at_once_but_never_a_real_account() {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    let status = std::sync::Arc::new(AtomicU16::new(500));
+    let st = status.clone();
+    let music = common::mock::start(move |_| (st.load(Ordering::SeqCst), String::new())).await;
+    let url = music.url.clone();
+    let Some(api) = Api::with(move |cfg, _| cfg.music_internal_url = Some(url)).await else { return };
+    let real = api.db.user("vrai@example.test").await;
+    let guest: uuid::Uuid = sqlx::query_scalar("insert into auth.users (is_anonymous) values (true) returning id").fetch_one(&api.db.pool).await.unwrap();
+    let staff: uuid::Uuid = sqlx::query_scalar("insert into auth.users (is_anonymous) values (true) returning id").fetch_one(&api.db.pool).await.unwrap();
+    api.db.make_role(staff, "moderator").await;
+
+    // Vrai compte, ou rôle dans l'équipe : rien n'est supprimé, le serveur musique n'est même pas appelé.
+    for id in [real, staff] {
+        let (code, body) = api.call("POST", "/guest/leave", Some(&api.token(id)), None).await;
+        assert_eq!((code.as_u16(), &body["deleted"]), (200, &json!(false)));
+    }
+    assert!(music.requests().is_empty());
+    assert_eq!(api.call("POST", "/guest/leave", None, None).await.0.as_u16(), 401);
+
+    // Serveur musique en panne : le compte reste (la purge réessaiera), rien n'est compté.
+    assert_ne!(api.call("POST", "/guest/leave", Some(&api.token(guest)), None).await.0.as_u16(), 200);
+    assert_eq!(api.db.su_scalar(&format!("select count(*) from auth.users where id = '{guest}'")).await, "1");
+    status.store(204, Ordering::SeqCst);
+    let (_, body) = api.call("POST", "/guest/leave", Some(&api.token(guest)), None).await;
+    assert_eq!(body["deleted"], true);
+    assert_eq!(api.db.su_scalar(&format!("select count(*) from auth.users where id = '{guest}'")).await, "0");
+    assert_eq!(api.db.su_scalar("select count(*) from auth.users").await, "2");
+    assert_eq!(api.db.su_scalar("select string_agg(kind, ',' order by id) from private.guest_events").await, "created,created,left");
 }
 
 #[tokio::test]
@@ -378,4 +413,59 @@ async fn a_signup_spike_raises_one_alert_per_hour() {
     sona_accounts::maintenance::tick(&api.state).await;
     sona_accounts::maintenance::tick(&api.state).await;
     assert_eq!(api.db.su_scalar("select count(*) from public.admin_alerts where kind = 'signup_spike'").await, "1");
+}
+
+#[tokio::test]
+async fn community_manager_routes_are_limited() {
+    let music = common::mock::start(|_| (200, "{}".to_string())).await;
+    let url = music.url.clone();
+    let Some(api) = Api::with(move |cfg, _| cfg.music_internal_url = Some(url)).await else { return };
+    let (boss, cm, alice, bob) = (api.db.named("patron").await, api.db.named("comm").await, api.db.named("alice").await, api.db.named("bruno").await);
+    api.db.make_role(boss, "admin").await;
+    let (admin, tok) = (api.token(boss), api.token(cm));
+    // Un admin donne le rôle depuis le panneau.
+    let (code, _) = api.call("POST", "/admin/role", Some(&admin), Some(json!({ "target": cm, "role": "community", "reason": "nouvelle recrue" }))).await;
+    assert_eq!(code.as_u16(), 200);
+    assert_eq!(api.db.su_scalar(&format!("select role from public.profiles where id = '{cm}'")).await, "community");
+    let me = api.call("GET", "/me", Some(&tok), None).await.1;
+    assert_eq!((&me["staff"], &me["team"], &me["admin"]), (&json!(false), &json!(true), &json!(false)));
+
+    for (path, body) in [
+        ("/admin/sanction", json!({ "target": alice, "kind": "warning", "reason": "motif" })),
+        ("/admin/sanction", json!({ "target": alice, "kind": "ban", "reason": "motif" })),
+        ("/admin/lift", json!({ "target": alice, "reason": "motif" })),
+        ("/admin/reset-profile", json!({ "target": alice, "fields": ["bio"], "reason": "motif" })),
+        ("/admin/role", json!({ "target": cm, "role": "admin", "reason": "motif" })),
+        ("/admin/revoke-sessions", json!({ "target": alice, "reason": "motif" })),
+        ("/admin/ban-identifier", json!({ "kind": "ip", "value": "192.0.2.1", "reason": "motif" })),
+        ("/admin/forbidden-term", json!({ "term": "motmot", "kind": "offensive" })),
+        ("/admin/appeal", json!({ "appeal": alice, "accept": true, "response": "motif" })),
+        ("/admin/delete-user", json!({ "target": alice, "reason": "motif" })),
+        ("/admin/session", json!({ "code": "ABCD", "action": "close", "reason": "motif" })),
+        ("/admin/content", json!({ "action": "delete", "kind": "playlist", "owner": alice, "ref": "42", "reason": "motif" })),
+        ("/admin/content", json!({ "action": "hide", "kind": "playlist", "owner": alice, "ref": "42", "reason": "motif" })),
+    ] {
+        assert_eq!(api.call("POST", path, Some(&tok), Some(body.clone())).await.0.as_u16(), 403, "{path} {body}");
+    }
+    assert!(music.requests().is_empty());
+
+    let report = |kind: &'static str| {
+        let api = &api;
+        async move {
+            let sql = format!("select public.create_report('{kind}', '{alice}', '42', 'spam', null) as id");
+            api.db.q(common::Who::User(bob), &sql).await.unwrap()[0]["id"].as_str().unwrap().to_string()
+        }
+    };
+    let (playlist, profile) = (report("playlist").await, report("profile").await);
+    for (path, body, want) in [
+        ("/admin/content", json!({ "action": "hide", "kind": "playlist", "owner": alice, "ref": "42", "reason": "motif" }), 200),
+        ("/admin/report", json!({ "report": playlist, "status": "resolved", "resolution": "fini" }), 403),
+        ("/admin/report", json!({ "report": playlist, "status": "open", "note": "à voir" }), 200),
+        ("/admin/report/escalate", json!({ "report": playlist, "reason": "récidive" }), 200),
+        ("/admin/report/warn", json!({ "report": profile, "reason": "Reste correct" }), 200),
+    ] {
+        let (code, out) = api.call("POST", path, Some(&tok), Some(body)).await;
+        assert_eq!(code.as_u16(), want, "{path} {out}");
+        assert_eq!(api.call("POST", path, Some(&api.token(bob)), Some(json!({ "report": profile, "reason": "motif", "status": "open", "action": "hide", "kind": "playlist", "owner": alice, "ref": "42" }))).await.0.as_u16(), 403, "{path}");
+    }
 }

@@ -16,7 +16,7 @@ async fn health() -> Json<Value> {
 /// Qui suis-je, vu du serveur (rôle relu en base) : l'interface s'en sert pour
 /// décider d'afficher l'entrée Admin ; les vraies protections restent côté serveur.
 async fn me(AuthUser(p): AuthUser) -> Json<Value> {
-    Json(json!({ "id": p.id, "username": p.username, "role": p.role, "status": p.status, "staff": p.is_staff(), "admin": p.is_admin() }))
+    Json(json!({ "id": p.id, "username": p.username, "role": p.role, "status": p.status, "staff": p.is_staff(), "team": p.is_team(), "admin": p.is_admin() }))
 }
 
 pub fn router(state: AppState) -> Router {
@@ -39,6 +39,7 @@ pub fn router(state: AppState) -> Router {
         // Compte (RGPD)
         .route("/account/export", get(account::export))
         .route("/account", delete(account::delete))
+        .route("/guest/leave", post(account::leave_guest))
         // Passkeys
         .route("/app-link", post(app_link::create))
         .route("/app-link/exchange", post(app_link::exchange))
@@ -55,6 +56,8 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/ban-identifier", post(admin::ban_identifier))
         .route("/admin/forbidden-term", post(admin::forbidden_term))
         .route("/admin/report", post(admin::update_report))
+        .route("/admin/report/warn", post(admin::warn_report))
+        .route("/admin/report/escalate", post(admin::escalate_report))
         .route("/admin/appeal", post(admin::resolve_appeal))
         .route("/admin/delete-user", post(admin::delete_user))
         .route("/admin/content", post(admin::content))

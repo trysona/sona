@@ -579,6 +579,7 @@ async function startApp() {
     SonaSettings.enforce(acc.profile);
     SonaSocial.redeemPendingInvite();
     adoptOldAccount(acc);
+    forgetHiddenDownloads();
     const lfm = store.get("sona.lastfmToken");
     if (lfm) { store.set("sona.lastfmToken", null); SonaSettings.finishLastfm(lfm); }
     const linkCode = store.get("sona.linkCode");
@@ -1397,14 +1398,16 @@ const artistImage = (g) => ARTIST_IMAGE[g.key] || g.tracks[0].cover_url;
 
 async function viewExclusives(artistKey, album) {
   $("#content").innerHTML = skeleton("Exclus");
-  const [{ tracks }, status] = await Promise.all([api("/exclusives"), api("/exclusives/status").catch(() => ({}))]);
-  const artists = exclusiveGroups(tracks);
+  const [{ tracks, album_tracks: albumTracks = [] }, status, privacy] = await Promise.all([api("/exclusives"), api("/exclusives/status").catch(() => ({})), artistPrivacy()]);
+  // Un artiste dont les titres sont tous rangés dans des albums a sa place ici aussi.
+  const artists = exclusiveGroups([...tracks, ...albumTracks]);
   // La carte PNL est toujours là, même avant le premier titre.
   if (!artists.some((g) => g.pnl)) artists.push({ key: "pnl", pnl: true, name: "PNL", label: "PNL", tracks: [] });
   const sel = artistKey ? artists.find((g) => g.key === artistKey) : null;
   // Une archive (FEMTO) a une seule page : la vraie, avec ses identités et ses sorties.
   if (sel?.archive && sel.id && !album) return viewPersonaArtist(sel.source, sel.id, { source: sel.source, source_id: sel.id, name: ARCHIVE_NAME });
-  if (sel) return sel.pnl ? viewPnl(sel) : album ? viewExclusivesRelease(sel, album) : viewExclusivesArtist(sel);
+  if (sel) setTimeout(() => bindPrivacy(sel, privacy));
+  if (sel) return sel.pnl ? viewPnl(sel) : album ? viewExclusivesRelease(sel, album) : viewExclusivesArtist(sel, privacy);
   setTimeout(() => $("[data-excl-add]")?.addEventListener("click", () => exclusiveSheet()));
   const playAll = tracks.length ? register(tracks, "Exclus") : "";
   const ui = { q: "", sort: "az" };
@@ -1413,7 +1416,7 @@ async function viewExclusives(artistKey, album) {
   const cardHtml = (g) => `<a class="xa ${g.archive ? "xa-archive" : g.pnl ? "xa-pnl" : ""}" href="${hrefOf(g)}">
       <div class="xa-pic"><img src="${esc(g.pnl ? pnlCover(PNL_ART, 500) : g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
       <div class="xa-name">${esc(g.label)}${g.archive ? `<small>(archives)</small>` : ""}</div>
-      <div class="xa-count">${plural(g.tracks.length, "exclu")}</div></a>`;
+      <div class="xa-count">${exclusiveCount(g.tracks)}${isPrivateArtist(g, privacy) ? ` · ${icons.lock} Privé` : ""}</div></a>`;
   const draw = () => {
     const q = fold(ui.q);
     const shown = artists.filter((g) => !q || fold(g.name).includes(q) || fold(g.label).includes(q))
@@ -1436,11 +1439,85 @@ async function viewExclusives(artistKey, album) {
     <p class="page-sub">Des titres inédits, introuvables ailleurs : choisis un artiste pour voir ses exclus.</p>
     <div class="pill-row tight">${tracks.length ? `<button class="btn" data-play="${playAll}">${icons.play} Tout lire</button>` : ""}
       ${status.can_add ? `<button class="btn ghost" data-excl-add>${icons.plus} Ajouter un exclu</button>` : ""}</div>
+    ${privacy?.artists.length ? `<p class="muted">Les artistes privés ne se voient que par toi et les comptes que tu as choisis.</p>` : ""}
     ${artists.length ? `<div class="xr-bar"><input class="field" id="xr-q" type="search" placeholder="Chercher un artiste…" autocomplete="off">
         <div class="xr-sort"><button class="on" data-xr-sort="az">A–Z</button><button data-xr-sort="count">Plus d'exclus</button></div><span class="muted" id="xr-count"></span></div>
       <div class="xa-grid" id="xa-list"></div>`
       : empty(icons.sparkles, "Aucun exclu pour le moment", status.can_add ? "Ajoute ton premier titre inédit avec le bouton ci-dessus." : "Les titres inédits ajoutés par l'admin apparaîtront ici.")}
     ${status.enabled === false ? `<p class="muted">Stockage non configuré : renseigne DISCORD_STORAGE_WEBHOOK sur le serveur.</p>` : ""}`);
+}
+
+/** « 3 exclus », « 4 titres » (rangés dans un album, sans étiquette), ou les deux. */
+function exclusiveCount(tracks) {
+  const albums = tracks.filter(isAlbumTrack).length, own = tracks.length - albums;
+  return [own && plural(own, "exclu"), albums && plural(albums, "titre")].filter(Boolean).join(" · ") || plural(0, "exclu");
+}
+
+// ── Artistes privés : le propriétaire choisit qui les voit. Le serveur filtre tout ; ici, seulement le réglage. ──
+
+const artistPrivacy = () => (isOwner() ? api("/exclusives/privacy").catch(() => null) : null);
+const privacyOf = (g, privacy) => privacy?.artists.find((a) => a.source === g.source && a.source_id === g.id);
+const isPrivateArtist = (g, privacy) => !!privacyOf(g, privacy);
+const privacyButton = (g, privacy) => (privacy && g.id && !g.pnl ? `<button class="btn ghost" data-artist-privacy>${icons.lock} ${isPrivateArtist(g, privacy) ? "Privé" : "Qui peut voir"}</button>` : "");
+const bindPrivacy = (g, privacy) => $("[data-artist-privacy]")?.addEventListener("click", () => privacySheet(g, privacyOf(g, privacy)));
+
+function privacySheet(g, current) {
+  const allowed = new Map((current?.accounts || []).map((a) => [a.uid, a.name]));
+  let found = [], seq = 0, timer = 0;
+  const wrap = openSheet(`<h2 class="sheet-title">Qui peut voir ${esc(g.label)} ?</h2>
+    <label class="switch-row card-row"><span><b>Artiste privé</b><small>Son profil et ses sons n'existent que pour toi et les comptes choisis</small></span><input type="checkbox" data-private ${current ? "checked" : ""}><i></i></label>
+    ${g.source === "exclusive" ? "" : `<p class="muted small-note">Sa page ${g.source === "deezer" ? "Deezer" : "d'origine"} reste visible : seuls les sons ajoutés ici sont cachés.</p>`}
+    <div data-who><h3 class="set-head">Comptes autorisés</h3><div class="set-group" data-allowed></div>
+      <input class="field" type="search" data-find placeholder="Ajouter un compte par pseudo" autocomplete="off" aria-label="Chercher un compte"><div class="set-group" data-found></div></div>
+    <div class="pill-row"><button type="button" class="btn ghost" data-cancel>Annuler</button><button type="button" class="btn" data-save>Enregistrer</button></div>`, { cls: "privacy-sheet" });
+  const box = $("[data-private]", wrap), input = $("[data-find]", wrap);
+  const row = (uid, name, label, action) => `<div class="set-row"><span class="set-text"><b>@${esc(name)}</b></span><button type="button" class="btn small ghost" data-${action}="${esc(uid)}" aria-label="${label} @${esc(name)}">${label}</button></div>`;
+  const draw = () => {
+    $("[data-who]", wrap).hidden = !box.checked;
+    $("[data-allowed]", wrap).innerHTML = [...allowed].map(([uid, name]) => row(uid, name, "Retirer", "drop")).join("") || `<p class="set-row muted">Personne d'autre que toi.</p>`;
+    $("[data-found]", wrap).innerHTML = found.filter((u) => !allowed.has(u.id)).map((u) => row(u.id, u.username, "Ajouter", "pick")).join("");
+  };
+  box.onchange = draw;
+  input.oninput = () => {
+    clearTimeout(timer);
+    const q = input.value.trim().replace(/^@/, ""), mine = ++seq;
+    if (q.length < 2) { found = []; return draw(); }
+    timer = setTimeout(async () => {
+      try {
+        const list = await Sona.social.rpc("admin_list_users", { p_search: q, p_limit: 8 });
+        if (mine !== seq) return;
+        found = (list || []).filter((u) => !u.is_guest && u.id !== account.id); // un compte temporaire disparaît
+        draw();
+      } catch (e) { toast(e.message); }
+    }, 250);
+  };
+  wrap.addEventListener("click", (e) => {
+    const pick = e.target.closest("[data-pick]"), drop = e.target.closest("[data-drop]");
+    if (pick) allowed.set(pick.dataset.pick, found.find((u) => u.id === pick.dataset.pick)?.username || "");
+    if (drop) allowed.delete(drop.dataset.drop);
+    if (pick || drop) draw();
+  });
+  $("[data-cancel]", wrap).onclick = () => wrap.close();
+  $("[data-save]", wrap).onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      await api(`/exclusives/privacy/${encodeURIComponent(g.source)}/${encodeURIComponent(g.id)}`, { method: "PUT", body: JSON.stringify({ private: box.checked, accounts: [...allowed].map(([uid, name]) => ({ uid, name })) }) });
+      wrap.close();
+      toast(!box.checked ? `${g.label} est visible de tous` : allowed.size ? `${g.label} : toi et ${plural(allowed.size, "compte")}` : `${g.label} : toi seulement`);
+      route();
+    } catch (err) { toast(err.message); e.target.disabled = false; }
+  };
+  draw();
+}
+
+/** Les sons téléchargés d'un artiste devenu privé sont effacés de l'appareil dès qu'il revient en ligne. */
+async function forgetHiddenDownloads() {
+  if (!offline.meta.some((t) => t.source === "exclusive")) return;
+  let list;
+  try { list = await api("/exclusives"); } catch { return; }
+  if (!list.album_tracks) return; // serveur pas encore à jour : on ne sait pas
+  const known = new Set([...list.tracks, ...list.album_tracks].map((t) => t.source_id));
+  for (const t of offline.meta.filter((m) => m.source === "exclusive" && !known.has(m.source_id))) await offlineRemove(t);
 }
 
 /** La page de PNL : les titres à deux, puis les deux frères côte à côte, N.O.S à gauche et Ademo à droite
@@ -1463,7 +1540,7 @@ function viewPnl(g) {
 }
 
 /** Les exclus d'un artiste : triés (identité, album, numéro), avec une recherche. */
-function viewExclusivesArtist(g) {
+function viewExclusivesArtist(g, privacy) {
   const sections = (list) => {
     const by = new Map();
     for (const t of list) {
@@ -1492,7 +1569,7 @@ function viewExclusivesArtist(g) {
   setTimeout(() => { $("#xd-q")?.addEventListener("input", (e) => draw(e.target.value)); draw(""); });
   const all = register(g.tracks, g.label);
   const actions = `<div class="pa-actions"><button class="btn" data-play="${all}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${all}">${icons.shuffle} Aléatoire</button>
-    ${g.id && g.source !== "exclusive" ? `<a class="btn ghost" href="#/artist/${esc(g.source)}/${esc(g.id)}">Voir la page</a>` : ""}</div>`;
+    ${g.id && g.source !== "exclusive" ? `<a class="btn ghost" href="#/artist/${esc(g.source)}/${esc(g.id)}">Voir la page</a>` : ""}${privacyButton(g, privacy)}</div>`;
   const search = `<div class="xd-bar"><input class="field" id="xd-q" type="search" placeholder="Chercher un titre, un album…" autocomplete="off"><span class="pa-line" id="xd-count"></span></div>`;
   if (g.archive) {
     return page(`<div class="pa pa-release">
@@ -1512,7 +1589,7 @@ function viewExclusivesArtist(g) {
   });
   return page(hero({
     cover: artistImage(g), kind: "Artiste", title: g.label, round: true, by: ARTIST_NOTE[g.key],
-    info: [plural(g.tracks.length, "titre"), minutesLabel(minutes)].join(" · "), list: all,
+    info: [plural(g.tracks.length, "titre"), minutesLabel(minutes)].join(" · "), list: all, extra: privacyButton(g, privacy),
   }) + (g.tracks.length > 5 ? search : `<span id="xd-count" hidden></span>`) + `<div id="xd-list"></div>` + shelf("Discographie", releases));
 }
 
@@ -2349,11 +2426,12 @@ async function viewXRelease(source, id, persona, album) {
 
 /** Profil d'un artiste qui n'existe que dans les exclus (source « exclusive ») : rien à demander à une plateforme. */
 async function viewExclusiveProfile(id) {
-  const { tracks } = await api("/exclusives");
-  const g = exclusiveGroups(tracks).find((x) => x.tracks.some((t) => t.artist_source === "exclusive" && t.artist_source_id === id));
+  const [{ tracks, album_tracks: albumTracks = [] }, privacy] = await Promise.all([api("/exclusives"), artistPrivacy()]);
+  const g = exclusiveGroups([...tracks, ...albumTracks]).find((x) => x.tracks.some((t) => t.artist_source === "exclusive" && t.artist_source_id === id));
   if (!g) throw new Error("Cet artiste n'a pas d'exclu (ou plus).");
   if (g.archive) return viewPersonaArtist("exclusive", id, { source: "exclusive", source_id: id, name: ARCHIVE_NAME });
-  return g.pnl ? viewPnl(g) : viewExclusivesArtist(g);
+  setTimeout(() => bindPrivacy(g, privacy));
+  return g.pnl ? viewPnl(g) : viewExclusivesArtist(g, privacy);
 }
 
 async function viewArtist(source, id) {
@@ -2369,7 +2447,8 @@ async function viewArtist(source, id) {
     api(`${base}/albums`).catch(() => ({ albums: [], singles: [] })), api(`${base}/related`).catch(() => []),
   ]);
   // Exclus de l'artiste (ajoutés à la main) : tout en haut de sa page, avec l'année et le tag.
-  const exclusives = (await api(`${base}/exclusives?name=${encodeURIComponent(artist.name)}`).catch(() => ({ tracks: [] }))).tracks;
+  const [{ tracks: exclusives, album_tracks: inAlbums = [] }, privacy] = await Promise.all([api(`${base}/exclusives?name=${encodeURIComponent(artist.name)}`).catch(() => ({ tracks: [] })), artistPrivacy()]);
+  const added = { source, id, label: artist.name };
   const list = register(top, artist.name);
   gta.pending = isGtaArtist(artist);
   pnl.pending = !!pnlMember(artist.name);
@@ -2390,6 +2469,7 @@ async function viewArtist(source, id) {
   };
   setTimeout(() => {
     bindLikeButtons();
+    bindPrivacy(added, privacy);
     $("[data-artist-radio]")?.addEventListener("click", () => playStation(`Radio ${artist.name}`, () => api(`${base}/radio`)).catch((e) => toast(e.message)));
     const redraw = () => { const box = $("#artist-disco"); if (box) { box.innerHTML = discoHtml(); bindDisco(); } };
     const bindDisco = () => {
@@ -2412,8 +2492,9 @@ async function viewArtist(source, id) {
   return page(hero({
     cover: artist.picture_url, kind: "Artiste", title: artist.name, round: true,
     info: artist.fans ? `${artist.fans.toLocaleString("fr-FR")} fans` : "", list: top.length ? list : "",
-    extra: `<button class="btn ghost" data-artist-radio>${icons.radio} Radio</button>` + likeButton("artist", artist.source, artist.source_id, state.likedArtists),
+    extra: `<button class="btn ghost" data-artist-radio>${icons.radio} Radio</button>` + likeButton("artist", artist.source, artist.source_id, state.likedArtists) + (exclusives.length || inAlbums.length ? privacyButton(added, privacy) : ""),
   }) + (exclusives.length ? `<section class="section exclusives"><div class="section-head"><h2>Exclus</h2></div>${trackTable(exclusives, `Exclus · ${artist.name}`, { showAlbum: false, numbers: false })}</section>` : "")
+    + (inAlbums.length ? `<section class="section exclusives"><div class="section-head"><h2>Dans ses albums, sur Sona</h2></div>${trackTable(inAlbums, `Albums · ${artist.name}`, { numbers: false })}</section>` : "")
     + (top.length ? `<section class="section"><div class="section-head"><h2>Titres populaires</h2></div>${trackTable(top.slice(0, 10), artist.name)}</section>` : "")
     + `<div id="artist-clips"></div><div id="artist-disco">${discoHtml()}</div><div id="artist-bio"></div>`
     + shelf("Artistes similaires", related.map((a) => card({ href: `#/artist/${a.source}/${a.source_id}`, cover: a.picture_url, title: a.name, round: true })), { kind: "round" }));
@@ -8333,9 +8414,9 @@ function settingsShell(current, inner, { hub = false } = {}) {
   return page(`<div class="set-layout${hub ? " hub" : ""}">
     <nav class="set-nav" aria-label="Catégories des réglages">
       <h1 class="set-nav-title">Réglages</h1>
-      <a class="set-account" href="#/settings/account">${avatar(account.avatar_url, name, "profile-avatar small")}<span><b>${esc(name)}</b><small>${account.guest ? "Sans compte" : `@${esc(account.username)}`}</small></span></a>
+      <a class="set-account" href="#/settings/account">${avatar(account.avatar_url, name, "profile-avatar small")}<span><b>${esc(name)}</b><small>${account.guest ? "Compte temporaire" : `@${esc(account.username)}`}</small></span></a>
       <div class="set-links">${settingsSections().map(([id, href, icon, title, sub]) => `<a class="set-link" href="${href}"${id === current ? ' aria-current="page"' : ""}>${icon}<span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icons.right}</a>`).join("")}</div>
-      <button class="set-signout" data-signout>Se déconnecter</button>
+      <button class="set-signout" data-signout>${account.guest ? "Quitter Sona" : "Se déconnecter"}</button>
     </nav>
     <div class="set-body">${inner}</div></div>`);
 }
@@ -8453,7 +8534,7 @@ async function viewAboutSettings() {
       ${linkRow('href="#/devices"', icons.devices, "Appareils", "Tes PC enregistrés, à piloter d'un appui")}
       ${linkRow('href="#/status"', icons.pulse, "État de Sona", "Serveur, Relais, télécommande, Stream Deck…")}
       ${linkRow('href="#/recent"', icons.clock, "Écoutes récentes", "Tout ce que tu as écouté")}`)}
-    ${account.is_staff ? setGroup("Administration", `${linkRow('href="#/admin"', icons.lock, "Modération", "Signalements, utilisateurs, sanctions")}
+    ${account.is_team ? setGroup("Équipe", `${linkRow('href="#/admin"', icons.lock, ...(account.is_admin ? ["Administration", "Tout le panneau"] : account.is_staff ? ["Modération", "Signalements, utilisateurs, sanctions"] : ["Communauté", "Idées, avis, signalements, annonces"]))}
       ${(account.is_owner ?? account.is_admin) ? linkRow('href="#/health"', icons.pulse, "Santé de la lecture", "Cookies YouTube, yt-dlp") : ""}`) : ""}
     ${setGroup("Serveur", `<div class="set-row"><span class="set-text"><b>Version</b><small>${esc(health?.version || "inconnue")}</small></span></div>
       <div class="set-row"><span class="set-text"><b>Lecture</b><small>${esc({ ok: "Tout fonctionne", degraded: "Perturbée", down: "En panne" }[health?.streaming] || "État inconnu")}</small></span></div>`)}`);
@@ -8496,6 +8577,7 @@ document.addEventListener("keydown", (e) => {
 // La liste des réglages reste à l'écran d'une catégorie à l'autre : son bouton est écouté une fois pour toutes.
 document.addEventListener("click", async (e) => {
   if (!e.target.closest(".set-signout")) return;
+  if (Sona.auth.isGuest()) return SonaUI.guestSheet({ leaving: true });
   if (!(await confirmSheet("Se déconnecter de Sona ?", "Se déconnecter"))) return;
   await Sona.auth.signOut();
   signOutLocal(true);

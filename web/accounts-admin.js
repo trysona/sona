@@ -1,9 +1,9 @@
 /* Sona : panneau d'administration et de modération (#/admin), utilisable au téléphone.
 
    Ce panneau ne protège rien par lui-même : chaque lecture passe par des fonctions
-   SQL qui exigent un compte de l'équipe, chaque action par le service sona-accounts
-   (rôle relu en base) qui la fait revérifier par la base. Cacher un bouton aux
-   modérateurs n'est qu'une commodité. */
+   SQL qui exigent le bon rôle dans l'équipe, chaque action par le service sona-accounts
+   (rôle relu en base) qui la fait revérifier par la base. Cacher un bouton ou un
+   onglet n'est qu'une commodité. */
 
 "use strict";
 
@@ -14,23 +14,28 @@ const SonaAdmin = (() => {
   const date = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
   const TABS = [["dashboard", "Tableau de bord"], ["team", "Équipe"], ["users", "Utilisateurs"], ["reports", "Signalements"], ["appeals", "Contestations"], ["content", "Contenu"], ["community", "Idées et avis"], ["news", "Annonces"], ["rules", "Règles"], ["audit", "Journal"]];
   const STATUS_LABEL = { active: "Actif", quarantined: "Quarantaine", suspended: "Suspendu", banned: "Banni" };
-  const ROLE_LABEL = { user: "Utilisateur", moderator: "Modérateur", admin: "Admin" };
+  const ROLE_LABEL = { user: "Utilisateur", community: "Community manager", moderator: "Modérateur", admin: "Admin" };
   const KIND_LABEL = { warning: "Avertissement", suspension: "Suspension", ban: "Bannissement", quarantine: "Quarantaine" };
   const PROVIDER_LABEL = { email: "E-mail", google: "Google", discord: "Discord", github: "GitHub" };
   const providers = (l) => (l || []).map((p) => h(PROVIDER_LABEL[p] || p)).join(", ") || "—";
-  const ALERT_LABEL = { new_report: "Nouveau signalement", new_appeal: "Nouvelle contestation", auto_quarantine: "Quarantaine automatique", signup_spike: "Pic d'inscriptions", signup_burst: "Inscriptions en rafale" };
+  const ALERT_LABEL = { new_report: "Nouveau signalement", new_appeal: "Nouvelle contestation", auto_quarantine: "Quarantaine automatique", report_escalated: "Signalement transmis", signup_spike: "Pic d'inscriptions", signup_burst: "Inscriptions en rafale" };
   const REPORT_STATUS = { open: "Ouvert", in_progress: "En cours", resolved: "Résolu", dismissed: "Rejeté" };
   const AUDIT_LABEL = {
     "sanction.warning": "Avertissement", "sanction.suspension": "Suspension", "sanction.ban": "Bannissement", "sanction.quarantine": "Quarantaine",
     "sanction.auto_quarantine": "Quarantaine automatique", "sanction.lift": "Sanction levée", "profile.reset": "Profil réinitialisé", "role.set": "Rôle modifié",
     "account.delete": "Compte supprimé", "account.delete_self": "Compte supprimé par la personne", "identifier.ban": "Identifiant bloqué", "forbidden_term.add": "Mot interdit ajouté",
-    "report.open": "Signalement rouvert ou annoté", "report.in_progress": "Signalement pris en charge", "report.resolved": "Signalement résolu", "report.dismissed": "Signalement rejeté",
+    "report.escalate": "Signalement transmis à un modérateur", "report.open": "Signalement rouvert ou annoté", "report.in_progress": "Signalement pris en charge", "report.resolved": "Signalement résolu", "report.dismissed": "Signalement rejeté",
     "appeal.accept": "Contestation acceptée", "appeal.reject": "Contestation refusée", "sessions.revoke": "Appareils déconnectés",
     "content.hide": "Playlist masquée", "content.delete": "Playlist supprimée", "idea.status": "Statut d'une idée", "community.hide": "Idée ou avis masqué", "community.restore": "Idée ou avis rétabli", "community.delete": "Idée ou avis supprimé", "session.close": "Session fermée", "session.kick": "Expulsion d'une session", "session.delete_message": "Message supprimé",
   };
   const isAdmin = () => !!account?.is_admin;
-  const allowed = (tab) => (tab === "audit" ? isAdmin() : tab === "news" ? isOwner() : true);
-  const list = { search: "", role: "", status: "", provider: "", offset: 0 };
+  /** Community manager : dans l'équipe, sans les droits d'un modérateur. */
+  const isCommunity = () => !!account?.is_team && !account.is_staff;
+  const COMMUNITY_TABS = ["dashboard", "team", "news", "community", "reports"];
+  const ADMIN_TABS = ["rules", "audit"];
+  const allowed = (tab) => (isCommunity() ? COMMUNITY_TABS.includes(tab) : tab === "news" ? isOwner() : isAdmin() || !ADMIN_TABS.includes(tab));
+  const panelTitle = () => (isAdmin() ? "Administration" : isCommunity() ? "Communauté" : "Modération");
+  const list = { search: "", role: "", status: "", provider: "", guest: "no", offset: 0 };
 
   // ── Mouvement : une pastille qui glisse, des lignes qui arrivent ou s'en vont ──
 
@@ -117,10 +122,10 @@ const SonaAdmin = (() => {
 
   const tabsHtml = (tab, kept) => `<nav class="admin-tabs${kept ? " kept" : ""}" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" data-tab="${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}${pending[t] ? ` <span class="tab-n">${pending[t]}</span>` : ""}</a>`).join("")}</nav>`;
   const LOADING = `<div class="adm-loading" aria-hidden="true">${`<div class="skeleton"></div>`.repeat(4)}</div>`;
-  const frame = (tab, body, kept) => cpage(`<h1 class="page-title">Administration</h1>${tabsHtml(tab, kept)}<div class="admin set-body" ${kept ? "" : 'aria-busy="true"'}>${body}</div>`);
+  const frame = (tab, body, kept) => cpage(`<h1 class="page-title">${panelTitle()}</h1><p class="page-sub">Ton rôle : ${ROLE_LABEL[account.role] || h(account.role)}</p>${tabsHtml(tab, kept)}<div class="admin set-body" ${kept ? "" : 'aria-busy="true"'}>${body}</div>`);
 
   async function view(tab = "dashboard") {
-    if (!account?.is_staff) return cpage(empty(icons.lock, "Accès réservé", "Cette page est réservée à l'équipe de Sona."));
+    if (!account?.is_team) return cpage(empty(icons.lock, "Accès réservé", "Cette page est réservée à l'équipe de Sona."));
     if (!TABS.some(([t]) => t === tab) || !allowed(tab)) tab = "dashboard";
     const mine = ++gen;
     const root = $("#content");
@@ -143,7 +148,7 @@ const SonaAdmin = (() => {
       const old = $(".admin", root);
       if (old) { old.innerHTML = LOADING; old.setAttribute("aria-busy", "true"); }
     } else if (keep != null) root.scrollTop = keep;
-    const body = await ({ dashboard, team, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news, rules, audit }[tab])();
+    const body = await ({ dashboard: isCommunity() ? communityDashboard : dashboard, team, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news: isOwner() ? news : proposals, rules, audit }[tab])();
     if (mine !== gen) return null;
     const trail = BOXES.map((sel) => { const box = $(sel, root); return box && { pill: pillAt(box), scroll: box.scrollLeft, focus: box.contains(document.activeElement) }; });
     // Juste avant le prochain affichage, la page étant en place.
@@ -184,7 +189,7 @@ const SonaAdmin = (() => {
   // ── Tableau de bord ──────────────────────────────────────────────────────
 
   async function dashboard() {
-    const [d, alerts] = await Promise.all([social.rpc("admin_dashboard"), social.table("admin_alerts").select("*").order("created_at", { ascending: false }).limit(8).then((r) => r.data || [])]);
+    const [d, g, alerts] = await Promise.all([social.rpc("admin_dashboard"), social.rpc("admin_guest_stats").catch(() => null), social.table("admin_alerts").select("*").order("created_at", { ascending: false }).limit(8).then((r) => r.data || [])]);
     const days = d.signups_per_day || [];
     const total = days.reduce((n, x) => n + (+x.count || 0), 0);
     Object.assign(pending, { reports: d.open_reports, appeals: d.open_appeals });
@@ -192,9 +197,9 @@ const SonaAdmin = (() => {
     // Ce qui attend une décision est en blanc plein ; le reste n'est que des chiffres.
     const todo = (n, label, href, status) => `<a class="adm-todo ${n ? "hot" : ""}" ${attr(href, status)}>${count(n, label)}<span>${label}</span></a>`;
     const fig = (n, label, href, status) => (href ? `<a ${attr(href, status)}>${count(n, label)}<span>${label}</span></a>` : `<div>${count(n, label)}<span>${label}</span></div>`);
-    setTimeout(() => $$("[data-stat]").forEach((a) => a.addEventListener("click", () => Object.assign(list, { search: "", role: "", provider: "", status: a.dataset.stat, offset: 0 }))));
+    setTimeout(() => $$("[data-stat]").forEach((a) => a.addEventListener("click", () => Object.assign(list, { search: "", role: "", provider: "", guest: "", status: a.dataset.stat, offset: 0 }))));
     const about = (p = {}) => [REASON_LABEL[p.reason], TYPE_LABEL[p.target_type], p.reports && `${p.reports} signalements`, p.ip, p.signups_last_hour && `${p.signups_last_hour} en une heure`].filter(Boolean).join(" · ");
-    const alertHref = { new_report: "#/admin/reports", auto_quarantine: "#/admin/reports", new_appeal: "#/admin/appeals" };
+    const alertHref = { new_report: "#/admin/reports", auto_quarantine: "#/admin/reports", new_appeal: "#/admin/appeals", report_escalated: "#/admin/reports" };
     const alert = (a) => {
       const inner = `<span class="set-text"><b>${h(ALERT_LABEL[a.kind] || a.kind)}</b><small>${h([about(a.payload), date(a.created_at)].filter(Boolean).join(" · "))}</small></span>`;
       return alertHref[a.kind] ? `<a class="set-row" href="${alertHref[a.kind]}">${inner}${icons.right}</a>` : `<div class="set-row">${inner}</div>`;
@@ -203,8 +208,38 @@ const SonaAdmin = (() => {
       <h2 class="sr">Comptes</h2><div class="adm-figs">${fig(d.total_users, "Comptes")}${fig(d.active_24h, "Actifs 24 h")}${fig(d.active_7d, "Actifs 7 j")}${fig(d.banned, "Bannis", "#/admin/users", "banned")}${fig(d.suspended, "Suspendus", "#/admin/users", "suspended")}</div>
       <section class="section"><div class="section-head"><h2>Nouveaux inscrits</h2><span class="muted">${num(total)} en 14 jours</span></div>
         ${barChart(days.map((x) => x.count), days.map((x) => x.day.slice(8)), { highlight: days.length - 1 })}</section>
+      ${g ? guestSection(g) : ""}
       <section class="section"><div class="section-head"><h2>Dernières alertes</h2></div><div class="set-group">
         ${alerts.map(alert).join("") || `<p class="set-row muted">Aucune alerte.</p>`}</div></section>`;
+  }
+
+  /** Le community manager voit la vie de la communauté, pas les sanctions ni les comptes. */
+  async function communityDashboard() {
+    const [d, items] = await Promise.all([social.rpc("community_dashboard"), social.rpc("team_list")]);
+    Object.assign(pending, { reports: d.open_reports, community: d.new_ideas, team: d.tasks });
+    const todo = (n, label, href) => `<a class="adm-todo ${n ? "hot" : ""}" href="${href}">${count(n, label)}<span>${label}</span></a>`;
+    const fig = (n, label) => `<div>${count(n, label)}<span>${label}</span></div>`;
+    const mine = items.filter((t) => t.to_id === account.id && !t.done_at).slice(0, 5);
+    return `<h2 class="sr">À traiter</h2><div class="adm-todos">${todo(d.new_ideas, "Idées à trier", "#/admin/community")}${todo(d.open_reports, "Signalements", "#/admin/reports")}${todo(d.tasks, "Pour toi", "#/admin/team")}</div>
+      <h2 class="sr">Communauté</h2><div class="adm-figs four">${fig(d.members, "Comptes")}${fig(d.new_members_7d, "Nouveaux, 7 j")}${fig(d.ideas, "Idées")}${fig(d.reviews_7d, "Avis, 7 j")}</div>
+      ${mine.length ? `<section class="section"><div class="section-head"><h2>Tes tâches</h2></div><div class="set-group">${mine.map((t) => `<a class="set-row" href="#/admin/team"><span class="set-text"><b>${h(t.title)}</b><small>${TEAM_KIND[t.kind]} de @${h(t.from_name)} ${dueBadge(t)}</small></span>${icons.right}</a>`).join("")}</div></section>` : ""}
+      ${guestSection(d.guests)}`;
+  }
+
+  /** Qui a essayé Sona sans compte, et combien sont restés. Compteurs anonymes : ils survivent aux comptes supprimés. */
+  function guestSection(g) {
+    const rate = g.created ? Math.min(100, Math.round((g.converted / g.created) * 100)) : 0;
+    const fig = (n, label) => `<div>${count(n, label)}<span>${label}</span></div>`;
+    const days = g.per_day || [];
+    const max = Math.max(1, ...days.flatMap((x) => [x.created, x.converted]));
+    const height = (n) => (n ? Math.max(4, (n / max) * 100) : 0);
+    const says = (x) => `${shortDate(`${x.day}T12:00`)} : ${x.created} essai${x.created > 1 ? "s" : ""}, ${x.converted} compte${x.converted > 1 ? "s" : ""} créé${x.converted > 1 ? "s" : ""}`;
+    setTimeout(() => $("[data-guests]")?.addEventListener("click", () => Object.assign(list, { search: "", role: "", provider: "", status: "", guest: "yes", offset: 0 })));
+    return `<section class="section adm-guests"><div class="section-head"><h2>Essais sans compte</h2>${allowed("users") ? `<a class="muted" href="#/admin/users" data-guests>${num(g.current)} en ce moment</a>` : `<span class="muted">${num(g.current)} en ce moment</span>`}</div>
+        <div class="adm-figs">${fig(g.created, "Ont essayé")}${fig(g.converted, "Compte créé")}<div><b>${rate} %</b><span>Sont restés</span></div>${fig(g.left, "Partis")}${fig(g.expired, "Expirés (24 h)")}</div>
+        ${g.removed ? `<p class="muted">${num(g.removed)} supprimé${g.removed > 1 ? "s" : ""} autrement.</p>` : ""}
+        <p class="adm-key"><span><i></i>Essais</span><span><i class="hi"></i>Comptes créés</span><span>14 derniers jours</span></p>
+        <div class="bars-chart duo" role="img" aria-label="${h(days.filter((x) => x.created || x.converted).map(says).join(" ; ") || "Aucun essai en 14 jours")}">${days.map((x) => `<div class="bc-col" title="${h(says(x))}"><div class="bc-pair"><div class="bc-bar" style="height:${height(x.created)}%"></div><div class="bc-bar hi" style="height:${height(x.converted)}%"></div></div><span class="bc-l">${x.day.slice(8)}</span></div>`).join("")}</div></section>`;
   }
 
   // ── Équipe : tâches, notes, fichiers et annonces proposées ───────────────
@@ -242,15 +277,15 @@ const SonaAdmin = (() => {
       ${t.url || (t.kind === "announcement" && isOwner() && !t.done_at) ? `<div class="pill-row">${t.url ? `<a class="btn small ghost" href="${h(t.url)}" target="_blank" rel="noopener noreferrer">${icons.link} Ouvrir le lien</a>` : ""}${t.kind === "announcement" && isOwner() && !t.done_at ? `<button class="btn small" data-prepare="${t.id}">Préparer l'annonce</button>` : ""}</div>` : ""}</div>
       ${isAdmin() || t.from_id === account.id ? `<button type="button" class="row-del" data-remove="${t.id}" aria-label="Supprimer : ${h(t.title)}">${icons.trash}</button>` : ""}</div>`;
     return `<div class="section-head team-head"><h2>En cours</h2>${others.length ? `<button type="button" class="btn" data-compose>${icons.plus} Envoyer</button>` : ""}</div>
-      ${others.length ? "" : `<p class="muted">Personne d'autre dans l'équipe. Donne le rôle Modérateur à ton community manager depuis « Utilisateurs ».</p>`}
+      ${others.length ? "" : `<p class="muted">Personne d'autre dans l'équipe. Un admin donne les rôles depuis « Utilisateurs ».</p>`}
       <div class="set-group">${open.map(card).join("") || `<p class="set-row muted">Tout est fait.</p>`}</div>
       ${done.length ? `<h3 class="set-head">Terminés</h3><div class="set-group">${done.map(card).join("")}</div>` : ""}`;
   }
 
-  function composeSheet(others) {
+  function composeSheet(others, kind = "task") {
     const kinds = { ...TEAM_KIND, announcement: "Annonce" };
     const wrap = openSheet(`<h2 class="sheet-title">Envoyer à l'équipe</h2><form class="team-form">
-        <div class="segmented small admin-seg" role="group" aria-label="Type">${Object.entries(kinds).map(([v, l], i) => `<button type="button" data-kind="${v}" class="${i ? "" : "on"}" aria-pressed="${!i}">${l}</button>`).join("")}</div>
+        <div class="segmented small admin-seg" role="group" aria-label="Type">${Object.entries(kinds).map(([v, l]) => `<button type="button" data-kind="${v}" class="${v === kind ? "on" : ""}" aria-pressed="${v === kind}">${l}</button>`).join("")}</div>
         <label>Pour<select class="field" name="to">${others.map((m) => `<option value="${m.id}">@${h(m.username)} (${ROLE_LABEL[m.role]})</option>`).join("")}</select></label>
         <label>Titre<input class="field" name="title" maxlength="80" required></label>
         <label>Détails<textarea class="field area" name="body" maxlength="1500" rows="3"></textarea></label>
@@ -303,18 +338,21 @@ const SonaAdmin = (() => {
   // ── Utilisateurs ─────────────────────────────────────────────────────────
 
   async function users() {
-    const rows = await social.rpc("admin_list_users", { p_search: list.search || null, p_role: list.role || null, p_status: list.status || null, p_provider: list.provider || null, p_limit: 20, p_offset: list.offset });
+    const args = { p_search: list.search || null, p_role: list.role || null, p_status: list.status || null, p_provider: list.provider || null, p_limit: 20, p_offset: list.offset };
+    const rows = await social.rpc("admin_list_users", { ...args, p_guest: { yes: true, no: false }[list.guest] ?? null })
+      .catch((e) => { if (e.original?.code === "PGRST202") return social.rpc("admin_list_users", args); throw e; }); // base pas encore à jour : liste sans ce tri
     const total = rows[0]?.total ?? 0;
     setTimeout(() => bindUsers(total));
     const opt = (cur, items) => items.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${h(l)}</option>`).join("");
     return `<form class="admin-filters" id="user-filters"><input class="field" name="q" value="${h(list.search)}" placeholder="Pseudo, e-mail ou ID" aria-label="Rechercher un utilisateur" enterkeyhint="search">
-        <select class="field small" name="role" aria-label="Rôle">${opt(list.role, [["", "Tous les rôles"], ["user", "Utilisateurs"], ["moderator", "Modérateurs"], ["admin", "Admins"]])}</select>
+        <select class="field small" name="role" aria-label="Rôle">${opt(list.role, [["", "Tous les rôles"], ["user", "Utilisateurs"], ["community", "Community managers"], ["moderator", "Modérateurs"], ["admin", "Admins"]])}</select>
         <select class="field small" name="status" aria-label="Statut">${opt(list.status, [["", "Tous les statuts"], ["active", "Actifs"], ["quarantined", "Quarantaine"], ["suspended", "Suspendus"], ["banned", "Bannis"]])}</select>
         <select class="field small" name="provider" aria-label="Méthode de connexion">${opt(list.provider, [["", "Toutes méthodes"], ["email", "E-mail"], ["google", "Google"], ["discord", "Discord"], ["github", "GitHub"]])}</select>
         <button class="btn">Chercher</button></form>
-      <p class="muted">${num(total)} compte${total > 1 ? "s" : ""}</p>
-      <div class="set-group">${rows.map((u) => `<button type="button" class="set-row user-row" data-user="${u.id}">${avatar(u.avatar_url, u.username)}<span class="set-text"><b>${h(u.username)} <span class="badge ${u.status}">${STATUS_LABEL[u.status]}</span>${u.role !== "user" ? ` <span class="badge role">${ROLE_LABEL[u.role]}</span>` : ""}</b>
-        <small>${h(u.email || "—")} · inscrit le ${date(u.created_at)} · ${providers(u.providers)}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun résultat.</p>`}</div>
+      <div class="segmented small admin-seg user-kind" role="group" aria-label="Type de compte">${[["no", "Comptes"], ["yes", "Temporaires"], ["", "Tous"]].map(([v, l]) => `<button type="button" data-guest="${v}" class="${list.guest === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <p class="muted">${num(total)} compte${total > 1 ? "s" : ""}${list.guest === "yes" ? ` temporaire${total > 1 ? "s" : ""}. Supprimés au départ, ou après 24 h sans activité.` : ""}</p>
+      <div class="set-group">${rows.map((u) => `<button type="button" class="set-row user-row" data-user="${u.id}">${avatar(u.avatar_url, u.username)}<span class="set-text"><b>${h(u.username)} ${u.is_guest ? `<span class="badge guest-tag">Invité</span>${u.status === "active" ? "" : " "}` : ""}${u.is_guest && u.status === "active" ? "" : `<span class="badge ${u.status}">${STATUS_LABEL[u.status]}</span>`}${u.role !== "user" ? ` <span class="badge role">${ROLE_LABEL[u.role]}</span>` : ""}</b>
+        <small>${u.is_guest ? `Compte temporaire · arrivé le ${date(u.created_at)} · vu ${date(u.last_seen_at)}` : `${h(u.email || "—")} · inscrit le ${date(u.created_at)} · ${providers(u.providers)}`}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun résultat.</p>`}</div>
       <div class="pill-row center">${list.offset > 0 ? `<button class="btn ghost" data-page="-1">Précédent</button>` : ""}${list.offset + 20 < total ? `<button class="btn ghost" data-page="1">Suivant</button>` : ""}</div>`;
   }
 
@@ -326,6 +364,7 @@ const SonaAdmin = (() => {
       replay = true;
       route();
     });
+    $$(".user-kind [data-guest]").forEach((b) => (b.onclick = () => { Object.assign(list, { guest: b.dataset.guest, offset: 0 }); route(); }));
     $$("[data-page]").forEach((b) => (b.onclick = () => { list.offset = Math.max(0, list.offset + 20 * +b.dataset.page); replay = true; route(); }));
     $$("[data-user]").forEach((r) => (r.onclick = guard(() => userSheet(r.dataset.user))));
   }
@@ -406,7 +445,7 @@ const SonaAdmin = (() => {
       isAdmin() && p.role !== "admin" && { label: "Changer le rôle…", run: () => roleSheet(id, p.role) },
       isAdmin() && p.role !== "admin" && { label: "Supprimer le compte et ses données", danger: true, run: () => asked({ title: "Supprimer le compte", text: "Irréversible : profil, amitiés, bibliothèque, playlists et historique sont effacés.", confirm: "Supprimer", danger: true }, (a) => act("/admin/delete-user", { target: id, reason: a.reason }, "Compte supprimé")) },
     ].filter(Boolean);
-    const wrap = openSheet(`<div class="user-head">${avatar(p.avatar_url, p.username, "profile-avatar small")}<div class="user-who"><h2 class="sheet-title">${h(p.username)}</h2><small class="muted">${h(d.email || "—")}</small></div></div>
+    const wrap = openSheet(`<div class="user-head">${avatar(p.avatar_url, p.username, "profile-avatar small")}<div class="user-who"><h2 class="sheet-title">${h(p.username)}</h2><small class="muted">${d.is_guest ? "Compte temporaire, sans adresse e-mail" : h(d.email || "—")}</small></div></div>
       <dl class="facts"><div><dt>Statut</dt><dd><span class="badge ${p.status}">${STATUS_LABEL[p.status]}</span>${p.status_reason ? ` — ${h(p.status_reason)}` : ""}${p.status_until ? ` jusqu'au ${date(p.status_until)}` : ""}</dd></div>
         <div><dt>Rôle</dt><dd>${ROLE_LABEL[p.role]}</dd></div><div><dt>Connexion</dt><dd>${providers(d.providers)}</dd></div>
         <div><dt>Inscrit</dt><dd>${date(p.created_at)} · vu ${date(p.last_seen_at)}</dd></div>
@@ -422,7 +461,7 @@ const SonaAdmin = (() => {
   }
 
   function roleSheet(id, current) {
-    return asked({ title: "Changer le rôle", confirm: "Appliquer", extra: `<select class="field" name="role" aria-label="Rôle">${["user", "moderator", "admin"].map((r) => `<option value="${r}" ${r === current ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>` },
+    return asked({ title: "Changer le rôle", text: "Community manager : idées, avis, signalements et annonces à proposer. Modérateur : comptes et sanctions en plus. Admin : tout.", confirm: "Appliquer", extra: `<select class="field" name="role" aria-label="Rôle">${["user", "community", "moderator", "admin"].map((r) => `<option value="${r}" ${r === current ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>` },
       (a) => act("/admin/role", { target: id, role: a.form.get("role"), reason: a.reason }, "Rôle modifié"));
   }
 
@@ -434,6 +473,7 @@ const SonaAdmin = (() => {
   const COMMUNITY = ["idea", "idea_comment", "review"];
 
   async function reports() {
+    if (isCommunity()) return communityReports();
     let q = social.table("reports").select("*, reporter:profiles!reports_reporter_id_fkey(username), target:profiles!reports_target_user_id_fkey(id,username,avatar_url,status), notes:report_notes(id)").order("created_at", { ascending: false }).limit(50);
     if (REPORT_FILTER.status === "todo") q = q.in("status", ["open", "in_progress"]);
     else if (REPORT_FILTER.status) q = q.eq("status", REPORT_FILTER.status);
@@ -443,7 +483,17 @@ const SonaAdmin = (() => {
     setTimeout(() => bindReports(data));
     return `<div class="segmented small admin-seg">${[["todo", "À traiter"], ["in_progress", "En cours"], ["resolved", "Résolus"], ["dismissed", "Rejetés"], ["", "Tous"]].map(([v, l]) => `<button data-rfilter="${v}" class="${REPORT_FILTER.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="set-group">${data.map((r) => `<button type="button" class="set-row user-row" data-report="${r.id}"><span class="set-text"><b>${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]} <span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></b>
-        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
+        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}${r.escalated_at ? " · transmis par le community manager" : ""}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
+  }
+
+  /** Community manager : la base ne dit ni qui a signalé, ni qui a écrit un contenu anonyme. */
+  async function communityReports() {
+    const data = await social.rpc("community_reports", { p_status: REPORT_FILTER.status });
+    if (REPORT_FILTER.status === "todo") pending.reports = data.length;
+    setTimeout(() => bindReports(data));
+    return `<div class="segmented small admin-seg">${[["todo", "À traiter"], ["resolved", "Résolus"], ["dismissed", "Rejetés"], ["", "Tous"]].map(([v, l]) => `<button data-rfilter="${v}" class="${REPORT_FILTER.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="set-group">${data.map((r) => `<button type="button" class="set-row user-row" data-report="${r.id}"><span class="set-text"><b>${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]} <span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></b>
+        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · ${date(r.created_at)}${r.escalated_at ? " · transmis à un modérateur" : ""}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
   }
 
   function bindReports(data) {
@@ -462,14 +512,21 @@ const SonaAdmin = (() => {
   }
 
   async function reportSheet(r) {
-    const { data: notes } = await social.table("report_notes").select("note, created_at").eq("report_id", r.id).order("created_at");
+    const cm = isCommunity();
+    const { data: notes } = cm ? { data: r.notes } : await social.table("report_notes").select("note, created_at").eq("report_id", r.id).order("created_at");
     // Idée, commentaire ou avis : l'auteur d'un contenu anonyme n'est connu que par cette fonction réservée à l'équipe.
     const piece = COMMUNITY.includes(r.target_type) ? await social.rpc("staff_content", { p_kind: r.target_type, p_id: r.target_ref }) : null;
     const t = r.target || (piece?.anonymous ? { id: piece.author_id, username: null } : null);
     const todo = r.status === "open" || r.status === "in_progress";
     // Un message signalé porte « code:numéro » ; une session, son code.
     const [code, messageId] = String(r.target_ref || "").split(":");
-    const items = [
+    const items = cm ? [
+      r.status === "open" && { label: "Prendre en charge", run: () => update(r.id, "in_progress", account.id) },
+      todo && r.can_warn && { label: "Avertir", run: () => asked({ title: "Avertir", text: "Le message sera affiché dans l'app de la personne. Le signalement est clos.", confirm: "Avertir" }, (a) => act("/admin/report/warn", { report: r.id, reason: a.reason }, "Avertissement envoyé")) },
+      t && r.target_type === "playlist" && r.target_ref && { label: "Masquer la playlist", run: () => contentAction("hide", t.id, r.target_ref) },
+      ...(piece ? SonaCommunityAdmin.actions(piece) : []),
+      todo && !r.escalated_at && { label: "Transmettre à un modérateur", run: () => asked({ title: "Transmettre à un modérateur", text: "Pour suspendre, bannir, clore sans suite, ou si tu as un doute.", confirm: "Transmettre" }, (a) => act("/admin/report/escalate", { report: r.id, reason: a.reason }, "Transmis")) },
+    ].filter(Boolean) : [
       todo && r.assigned_to !== account.id && { label: "Prendre en charge", run: () => update(r.id, "in_progress", account.id) },
       t && r.target_type !== "playlist" && { label: "Avertir", run: () => sanction(t.id, "warning", r.id) },
       t && r.target_type !== "playlist" && { label: "Suspendre…", run: () => sanction(t.id, "suspension", r.id) },
@@ -488,7 +545,7 @@ const SonaAdmin = (() => {
     const wrap = openSheet(`<h2 class="sheet-title">${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]}</h2>
       <p><span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></p>
       <dl class="facts"><div><dt>Cible</dt><dd>${t ? (t.username ? `@${h(t.username)} (${STATUS_LABEL[t.status]})` : "Auteur anonyme") : "supprimée"}${piece ? (piece.hidden ? " · contenu masqué" : "") : r.target_ref ? ` · réf. ${h(r.target_ref)}` : ""}</dd></div>
-        <div><dt>Signalé par</dt><dd>${r.reporter ? `@${h(r.reporter.username)}` : "—"}</dd></div><div><dt>Date</dt><dd>${date(r.created_at)}</dd></div>
+        ${cm ? "" : `<div><dt>Signalé par</dt><dd>${r.reporter ? `@${h(r.reporter.username)}` : "—"}</dd></div>`}${r.escalated_at ? `<div><dt>Transmis</dt><dd>${date(r.escalated_at)}</dd></div>` : ""}<div><dt>Date</dt><dd>${date(r.created_at)}</dd></div>
         ${r.details ? `<div><dt>Précisions</dt><dd>${h(r.details)}</dd></div>` : ""}${r.resolution ? `<div><dt>Résolution</dt><dd>${h(r.resolution.replace(/^sanction:(\w+)$/, (_, k) => KIND_LABEL[k] || k))}</dd></div>` : ""}</dl>${proof(r.snapshot)}
       <h3 class="set-head">Notes internes</h3><div class="set-group">${(notes || []).map((n) => `<div class="set-row"><span class="set-text"><b>${h(n.note)}</b><small>${date(n.created_at)}</small></span></div>`).join("") || `<p class="set-row muted">Aucune note.</p>`}</div>
       <form class="ask" data-note><input class="field" name="n" placeholder="Ajouter une note interne" maxlength="2000"><button class="btn small">Ajouter</button></form>
@@ -499,6 +556,7 @@ const SonaAdmin = (() => {
       if (!n) return;
       await act("/admin/report", { report: r.id, status: r.status, note: n }, "Note ajoutée");
       wrap.close();
+      if (cm) r.notes.push({ note: n, created_at: new Date().toISOString() });
       reportSheet(r);
     });
     $$("[data-ra]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.ra].run(); if (done !== false) { wrap.close(); setTimeout(refresh, 200); } })));
@@ -596,6 +654,17 @@ const SonaAdmin = (() => {
       <p class="muted">Chaque personne la voit une fois par appareil, à l'ouverture de Sona. Seule la plus récente s'affiche.</p>
       <h3 class="set-head">En ligne</h3>
       <div class="set-group">${sent.map((n, i) => `<div class="set-row"><span class="set-text"><b>${h(n.title)}</b><small>${(NEWS_FORMS.find(([v]) => v === n.style) || NEWS_FORMS[0])[1]} · ${date(n.created_at)}${i ? " · remplacée par une plus récente" : ""}</small></span><button class="btn small ghost" data-withdraw="${n.id}">Retirer</button></div>`).join("") || `<p class="set-row muted">Aucune annonce.</p>`}</div>`;
+  }
+
+  /** Sans le droit de publier : proposer une annonce au propriétaire, et suivre ses propositions. */
+  async function proposals() {
+    const [members, items] = await Promise.all([social.rpc("team_members"), social.rpc("team_list")]);
+    const admins = members.filter((m) => m.role === "admin" && m.id !== account.id);
+    const mine = items.filter((t) => t.kind === "announcement" && t.from_id === account.id);
+    setTimeout(() => $("[data-propose]")?.addEventListener("click", () => composeSheet(admins, "announcement")));
+    return `<div class="section-head team-head"><h2>Tes propositions</h2>${admins.length ? `<button type="button" class="btn" data-propose>${icons.plus} Proposer</button>` : ""}</div>
+      <p class="muted">Tu proposes, un admin relit et publie.</p>
+      <div class="set-group">${mine.map((t) => `<div class="set-row"><span class="set-text"><b>${h(t.title)} <span class="badge">${t.done_at ? "Traitée" : "En attente"}</span></b><small>à @${h(t.to_name)} · ${shortDate(t.created_at)}</small>${t.body ? `<small class="quote">${h(t.body)}</small>` : ""}</span></div>`).join("") || `<p class="set-row muted">Aucune proposition pour le moment.</p>`}</div>`;
   }
 
   function bindNews() {

@@ -211,9 +211,69 @@ const hasScrollX = (page) => page.evaluate(() => document.documentElement.scroll
   ok("invité : l'app s'ouvre sans parcours d'inscription", true);
   await t.page.waitForSelector(".guest-banner");
   ok("invitation discrète à créer un compte", /Crée-en un/.test(await text(t.page, ".guest-banner")));
+  ok("bandeau : compte temporaire et gratuit", /temporaire/.test(await text(t.page, ".guest-banner")) && /gratuit/.test(await text(t.page, ".guest-banner")));
   await t.page.evaluate(() => { location.hash = "#/friends"; });
   await wait(t.page, 500);
   ok("invité : pas d'amis, invitation à créer un compte", /Crée un compte pour ajouter des amis/.test(await text(t.page, "#content")));
+  await t.close();
+}
+
+// Un invité s'en va : proposition de compte d'abord, suppression seulement s'il confirme.
+const guestProfile = { id: "g1", username: "sona_guest", display_name: null, avatar_url: null, role: "user", status: "active", onboarding_completed: false, force_username_change: false, force_avatar_change: false, friend_code: "x", created_at: "2026-01-01T00:00:00Z" };
+const asGuest = (extra = {}) => signedIn({ anonymous: true, email: null, profile: guestProfile, ...extra });
+const leaves = (t) => t.calls.filter((c) => c.path === "/guest/leave").length;
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  const t = await open({ mock: asGuest(), viewport, hash: "#/settings", accounts: { "POST /guest/leave": { deleted: true } }, music: { "/me/playlists": [{ id: 1, name: "Été" }, { id: 2, name: "Nuit" }] } });
+  const name = viewport.width > 600 ? "bureau" : "téléphone";
+  await t.page.waitForSelector(".set-signout");
+  ok(`invité (${name}) : « Quitter Sona »`, /Quitter Sona/.test(await text(t.page, ".set-signout")));
+  await wait(t.page, 400);
+  await t.page.click(".set-signout");
+  await t.page.waitForSelector(".guest-sheet.open .sheet");
+  const sheet = await text(t.page, ".guest-sheet .sheet");
+  ok(`invité (${name}) : la feuille dit ce qui serait perdu`, /Tu pars déjà/.test(sheet) && /2 playlists/.test(sheet) && /tout est effacé/.test(sheet), sheet);
+  await wait(t.page, 700);
+  if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/invite-depart-${name}.png` });
+  await t.page.keyboard.press("Escape");
+  await wait(t.page, 400);
+  ok(`invité (${name}) : fermer la feuille ne supprime rien`, leaves(t) === 0 && (await t.mockState()).auth.every((c) => c[0] !== "signOut"));
+  await t.page.click(".set-signout");
+  await t.page.click(".guest-sheet:not(.closing) [data-create]");
+  await t.page.waitForSelector("#up-form");
+  ok(`invité (${name}) : créer un compte garde le même compte`, leaves(t) === 0);
+  await t.page.click("[data-cancel]");
+  await wait(t.page, 400);
+  await t.page.click(".set-signout");
+  await t.page.click(".guest-sheet:not(.closing) [data-leave]");
+  await t.page.waitForFunction(() => window.__mock.authCalls.some((c) => c[0] === "signOut"));
+  ok(`invité (${name}) : confirmer supprime le compte une fois, puis déconnecte`, leaves(t) === 1);
+  await t.close();
+}
+{
+  // Vrai compte : jamais cette feuille ni cet appel.
+  const t = await open({ mock: signedIn(), hash: "#/settings", accounts: { "POST /guest/leave": { deleted: true } } });
+  await t.page.waitForSelector(".set-signout");
+  await t.page.click(".set-signout");
+  await t.page.click(".confirm-sheet [data-yes]");
+  await t.page.waitForFunction(() => window.__mock.authCalls.some((c) => c[0] === "signOut"));
+  ok("vrai compte : se déconnecter ne supprime rien", leaves(t) === 0 && !t.calls.some((c) => c.host === "accounts" && c.method === "DELETE"));
+  await t.close();
+}
+{
+  // La souris sort par le haut : une seule proposition par jour, jamais au tout début.
+  const t = await open({ mock: asGuest(), hash: "#/settings" });
+  await t.page.waitForSelector(".set-signout");
+  const out = () => t.page.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent("mouseleave", { clientY: -1 })));
+  await out();
+  ok("souris qui sort : rien dans les deux premières minutes", (await t.page.locator(".guest-sheet").count()) === 0);
+  await t.page.evaluate(() => { const real = Date.now; Date.now = () => real() + 180000; });
+  await out();
+  await t.page.waitForSelector(".guest-sheet.open");
+  ok("souris qui sort : proposition sans suppression", /Garde ta musique/.test(await text(t.page, ".guest-sheet .sheet")) && /Plus tard/.test(await text(t.page, ".guest-sheet .sheet")));
+  await t.page.click(".guest-sheet [data-leave]");
+  await wait(t.page, 450);
+  await out();
+  ok("souris qui sort : pas deux fois le même jour, rien n'est supprimé", (await t.page.locator(".guest-sheet").count()) === 0 && leaves(t) === 0);
   await t.close();
 }
 
@@ -550,15 +610,82 @@ const staffProfile = (role) => ({ id: "m1", username: role, role, status: "activ
 {
   const dashboard = { signups_per_day: Array.from({ length: 14 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, count: i })), active_24h: 12, active_7d: 40, total_users: 120, open_reports: 3, open_appeals: 1, banned: 2, suspended: 1, quarantined: 1 };
   const t = await open({ mock: signedIn({ profile: staffProfile("admin"), dashboard, users: [{ id: "x1", username: "fautif", email: "fautif@example.org", avatar_url: null, role: "user", status: "active", created_at: "2026-10-01T00:00:00Z", last_seen_at: null, providers: ["email"], total: 1 }], userDetail: { profile: { id: "x1", username: "fautif", role: "user", status: "active", created_at: "2026-10-01T00:00:00Z", avatar_url: null }, email: "fautif@example.org", providers: ["email"], sanctions: [], reports_received: 0, reports_made: 0, friends: 0, audit: [] } }), hash: "#/admin" });
-  await t.page.waitForSelector(".stat-grid");
+  await t.page.waitForSelector(".adm-figs");
+  await wait(t.page, 1000); // les chiffres défilent jusqu'à leur valeur
   const body = await text(t.page, ".admin");
-  ok("tableau de bord : inscrits, actifs, signalements, bannis", /120/.test(body) && /Comptes/.test(body) && /Signalements en attente/.test(body) && /Bannis/.test(body));
+  ok("tableau de bord : inscrits, actifs, signalements, bannis", /120/.test(body) && /Comptes/.test(body) && /Signalements/.test(body) && /Bannis/.test(body));
   ok("admin : onglet Journal visible", (await t.page.locator('.admin-tabs a[href="#/admin/audit"]').count()) === 1);
   await t.page.evaluate(() => { location.hash = "#/admin/users"; });
   await t.page.waitForSelector(".user-row");
   await t.page.click(".user-row");
   await t.page.waitForSelector(".sheet .menu");
   ok("admin : bannir, rôle et suppression disponibles", /Bannir définitivement/.test(await text(t.page, ".sheet")) && /Changer le rôle/.test(await text(t.page, ".sheet")) && /Supprimer le compte/.test(await text(t.page, ".sheet")));
+  await t.close();
+}
+
+// Essais sans compte : chiffres, historique, badge et filtre.
+const guests = { current: 6, created: 48, converted: 12, left: 19, expired: 11, removed: 0, per_day: Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(i + 11).padStart(2, "0")}`, created: [2, 1, 4, 3, 0, 5, 7, 2, 3, 6, 4, 3, 5, 3][i], converted: [0, 1, 1, 0, 0, 2, 1, 0, 1, 2, 1, 0, 2, 1][i] })) };
+const figures = { signups_per_day: Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(i + 11).padStart(2, "0")}`, count: (i * 5) % 7 })), active_24h: 12, active_7d: 40, total_users: 120, open_reports: 3, open_appeals: 1, banned: 2, suspended: 1, quarantined: 1 };
+{
+  const rows = [{ id: "g9", username: "sona_ab12cd34", email: null, avatar_url: null, role: "user", status: "active", created_at: "2026-12-24T10:00:00Z", last_seen_at: "2026-12-24T11:00:00Z", providers: [], total: 1, is_guest: true }];
+  const t = await open({ mock: signedIn({ profile: staffProfile("admin"), dashboard: figures, users: rows, rpcData: { admin_guest_stats: guests } }), hash: "#/admin" });
+  await t.page.waitForSelector(".adm-guests");
+  await wait(t.page, 1100);
+  const body = await text(t.page, ".adm-guests");
+  ok("essais sans compte : essais, comptes créés, taux et 14 jours", /48/.test(body) && /12/.test(body) && /25 %/.test(body) && (await t.page.locator(".adm-guests .bc-col").count()) === 14, body);
+  if (process.env.SHOTS) { await t.page.locator(".adm-guests").scrollIntoViewIfNeeded(); await wait(t.page, 900); await t.page.screenshot({ path: `${process.env.SHOTS}/admin-essais.png` }); }
+  await t.page.click("[data-guests]");
+  await t.page.waitForSelector(".user-row");
+  const asked = (await t.mockState()).rpc.filter((c) => c[0] === "admin_list_users").pop()[1];
+  ok("comptes temporaires : filtre et badge", asked.p_guest === true && /Invité/.test(await text(t.page, ".user-row")) && /Compte temporaire/.test(await text(t.page, ".user-row")));
+  await t.page.click('.user-kind [data-guest="no"]');
+  await wait(t.page, 400);
+  ok("comptes : invités mis à part", (await t.mockState()).rpc.filter((c) => c[0] === "admin_list_users").pop()[1].p_guest === false);
+  await t.close();
+}
+
+// Un panneau par rôle : les onglets, et rien d'autre que ce que le rôle permet.
+const tabs = (page) => page.locator(".admin-tabs a").evaluateAll((l) => l.map((a) => a.dataset.tab).join(" "));
+for (const [role, want, title] of [
+  ["admin", "dashboard team users reports appeals content community news rules audit", "Administration"],
+  ["moderator", "dashboard team users reports appeals content community", "Modération"],
+  ["community", "dashboard team reports community news", "Communauté"],
+]) {
+  const report = { id: "r1", target_type: "idea", target_ref: "i1", reason: "spam", status: "open", details: null, snapshot: { text: "pub" }, target: null, can_warn: true, notes: [], escalated_at: null, created_at: "2026-12-24T10:00:00Z", assigned_to: null };
+  const t = await open({ mock: signedIn({ profile: staffProfile(role), dashboard: figures, rpcData: {
+    admin_guest_stats: guests, team_members: [{ id: "p1", username: "patron", role: "admin" }, { id: "p2", username: "modo", role: "moderator" }],
+    team_list: [{ id: "t1", from_id: "p1", from_name: "patron", to_id: "m1", to_name: "rtkw", kind: "task", title: "Teaser de Noël", body: "", url: null, due_on: null, done_at: null, created_at: "2026-12-23T10:00:00Z" }],
+    community_dashboard: { open_reports: 2, new_ideas: 5, tasks: 1, members: 120, new_members_7d: 14, ideas: 63, reviews_7d: 21, guests }, community_reports: [report],
+    staff_content: { id: "i1", kind: "idea", title: "Idée", text: "pub", hidden: false, anonymous: true, author_id: null, author: null, idea_id: "i1" } } }), hash: "#/admin", accounts: { "POST /admin/report/escalate": { ok: true } } });
+  await t.page.waitForSelector(".adm-figs");
+  const got = await tabs(t.page);
+  ok(`${role} : ses onglets`, got === want && (await text(t.page, ".page-title")) === title, got);
+  if (role === "community") {
+    await wait(t.page, 1100);
+    if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/panneau-community.png` });
+    const called = (await t.mockState()).rpc.map((c) => c[0]);
+    ok("community manager : aucun appel réservé aux modérateurs", !called.some((n) => /^admin_/.test(n)), called.join(" "));
+    await t.page.evaluate(() => { location.hash = "#/admin/users"; });
+    await wait(t.page, 500);
+    ok("community manager : la liste des comptes ne s'ouvre pas", (await t.page.locator("#user-filters").count()) === 0);
+    await t.page.evaluate(() => { location.hash = "#/admin/news"; });
+    await t.page.waitForSelector("[data-propose]");
+    ok("community manager : propose une annonce, ne publie pas", (await t.page.locator("#news-form").count()) === 0);
+    await t.page.click("[data-propose]");
+    await t.page.waitForSelector(".team-form");
+    ok("proposition : type Annonce, envoyée à un admin", (await t.page.locator('.team-form [data-kind="announcement"].on').count()) === 1 && (await t.page.locator(".team-form [name=to] option").count()) === 1);
+    await t.page.keyboard.press("Escape");
+    await wait(t.page, 400);
+    await t.page.evaluate(() => { location.hash = "#/admin/reports"; });
+    await t.page.click("[data-report='r1']");
+    const sheet = await text(t.page, ".sheet");
+    ok("community manager : avertir, masquer, transmettre ; ni suspendre, ni bannir, ni clore", /Avertir/.test(sheet) && /Masquer/.test(sheet) && /Transmettre/.test(sheet) && !/Suspendre|Bannir|Résoudre|Rejeter|définitivement|Signalé par/.test(sheet), sheet);
+    await t.page.click(".sheet >> text=Transmettre à un modérateur");
+    await t.page.fill(".sheet textarea[name='reason']", "Récidive");
+    await t.page.click(".sheet form.ask:not([data-note]) button[type='submit']");
+    await wait(t.page, 400);
+    ok("community manager : le signalement est transmis", t.calls.some((c) => c.path === "/admin/report/escalate"));
+  }
   await t.close();
 }
 

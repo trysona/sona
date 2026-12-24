@@ -16,8 +16,10 @@ from __future__ import annotations
 import logging
 import secrets
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from app.api.privacy import is_private_play, load
 from app.services import lookup, social
 from app.db.repository import ShareLink
 from app.providers.base import TrackInfo
@@ -106,10 +108,20 @@ async def resolve(deps, token: str) -> ShareLink | None:
     if not 16 <= len(token) <= 64:
         return None
     link = await deps.repo.share_get(token)
-    return link if link is not None and link.active else None
+    if link is None or not link.active:
+        return None
+    # La pochette d'une playlist peut être celle d'un titre devenu privé.
+    if link.cover_url and any(i in link.cover_url for i in (await load(deps.repo)).tracks):
+        link = replace(link, cover_url=None)
+    return link
 
 
 async def tracks(deps, link: ShareLink) -> list[TrackInfo]:
+    """Les titres du lien, sans ceux d'un artiste privé : la page est publique."""
+    return [t for t in await _tracks(deps, link) if not await is_private_play(deps.repo, t.source, t.source_id, t.artist)]
+
+
+async def _tracks(deps, link: ShareLink) -> list[TrackInfo]:
     """Titres du contenu partagé (les 50 premiers), gardés quelques minutes :
     chaque extrait écouté sur la page les redemande."""
     cached = _tracks_cache.get(link.token)

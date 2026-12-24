@@ -1,10 +1,10 @@
 //! Administration et modération. Chaque route exige un compte de l'équipe
-//! (`Staff` / `AdminUser`, rôle relu en base à chaque appel) ET les fonctions
+//! (`Team` / `Staff` / `AdminUser`, rôle relu en base à chaque appel) ET les fonctions
 //! SQL revérifient le rôle, la hiérarchie, le motif et les durées : cacher un
 //! bouton dans l'interface ne protège de rien, et un bug ici ne suffit pas non
 //! plus à contourner les règles.
 
-use crate::auth::{AdminUser, Staff};
+use crate::auth::{AdminUser, Staff, Team};
 use crate::error::{AppError, Result};
 use crate::music;
 use crate::ratelimit;
@@ -109,7 +109,7 @@ pub struct RoleIn {
 
 pub async fn set_role(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b): Json<RoleIn>) -> Result<Json<Value>> {
     throttle(&s, a.id).await?;
-    if !matches!(b.role.as_str(), "user" | "moderator" | "admin") {
+    if !matches!(b.role.as_str(), "user" | "community" | "moderator" | "admin") {
         return Err(AppError::bad("Rôle inconnu."));
     }
     sqlx::query("select public.admin_set_role($1, $2, $3, $4)").bind(a.id).bind(b.target).bind(&b.role).bind(&b.reason).execute(&s.pool).await?;
@@ -186,7 +186,8 @@ pub struct ReportIn {
     pub note: Option<String>,
 }
 
-pub async fn update_report(State(s): State<AppState>, Staff(a): Staff, Json(b): Json<ReportIn>) -> Result<Json<Value>> {
+/// Le community manager peut prendre en charge et annoter ; la base lui refuse le reste.
+pub async fn update_report(State(s): State<AppState>, Team(a): Team, Json(b): Json<ReportIn>) -> Result<Json<Value>> {
     throttle(&s, a.id).await?;
     sqlx::query("select public.staff_update_report($1, $2, $3, $4, $5, $6)")
         .bind(a.id)
@@ -197,6 +198,26 @@ pub async fn update_report(State(s): State<AppState>, Staff(a): Staff, Json(b): 
         .bind(b.note.as_deref())
         .execute(&s.pool)
         .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+pub struct ReportReasonIn {
+    pub report: Uuid,
+    pub reason: String,
+}
+
+/// Avertit la personne visée par un signalement ; son identité n'est pas renvoyée (contenu anonyme).
+pub async fn warn_report(State(s): State<AppState>, Team(a): Team, Json(b): Json<ReportReasonIn>) -> Result<Json<Value>> {
+    throttle(&s, a.id).await?;
+    sqlx::query("select public.staff_warn_report($1, $2, $3)").bind(a.id).bind(b.report).bind(&b.reason).execute(&s.pool).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Transmet un signalement à un modérateur.
+pub async fn escalate_report(State(s): State<AppState>, Team(a): Team, Json(b): Json<ReportReasonIn>) -> Result<Json<Value>> {
+    throttle(&s, a.id).await?;
+    sqlx::query("select public.staff_escalate_report($1, $2, $3)").bind(a.id).bind(b.report).bind(&b.reason).execute(&s.pool).await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -256,7 +277,8 @@ pub struct ContentIn {
 }
 
 /// Masque ou supprime une playlist publique (les playlists vivent dans le serveur musique).
-pub async fn content(State(s): State<AppState>, Staff(a): Staff, Json(b): Json<ContentIn>) -> Result<Json<Value>> {
+/// Community manager : la base ne lui permet que de masquer une playlist signalée.
+pub async fn content(State(s): State<AppState>, Team(a): Team, Json(b): Json<ContentIn>) -> Result<Json<Value>> {
     throttle(&s, a.id).await?;
     if b.kind != "playlist" || !matches!(b.action.as_str(), "hide" | "delete") {
         return Err(AppError::bad("Contenu ou action inconnus."));

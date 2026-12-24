@@ -191,6 +191,20 @@
 .sanction-facts dt { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
 .sanction-facts dd { margin: 4px 0 0; font-size: 16px; line-height: 1.4; }
 
+/* ── Avant qu'un invité ne parte ───────────────────────────────────────── */
+.guest-lead { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--text-2); }
+.guest-lead b { color: var(--text); font-weight: 650; }
+.guest-perks { list-style: none; margin: 20px 0 0; padding: 0; }
+.guest-perks li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hairline); font-size: 15px; }
+.guest-perks svg { flex: none; width: 18px; height: 18px; }
+.guest-actions { display: grid; justify-items: center; gap: 6px; margin-top: 22px; }
+.guest-actions .btn { width: 100%; justify-content: center; }
+.guest-actions .link-btn { min-height: 44px; padding: 0 16px; font-size: 14px; color: var(--text-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .guest-sheet.open .guest-perks li { animation: adm-rise .5s var(--out) backwards; animation-delay: calc(90ms + var(--i, 0) * 55ms); }
+  .guest-perks li:nth-child(2) { --i: 1; } .guest-perks li:nth-child(3) { --i: 2; }
+}
+
 /* ── Bandeau invité, avertissement, signalement ────────────────────────── */
 .guest-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: var(--fill); font-size: 13.5px; color: var(--text-2); }
 .guest-banner .x { font-size: 20px; line-height: 1; color: var(--text-3); padding: 0 4px; }
@@ -296,12 +310,26 @@
 .adm-todo:active { transform: scale(.97); }
 [data-count] { font-variant-numeric: tabular-nums; }
 .adm-figs { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; margin: 10px 0 0; }
+.adm-figs.four { grid-template-columns: repeat(4, auto); }
 .adm-figs > * { padding: 14px 0; min-width: 0; }
 .adm-figs b { display: block; font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
 .adm-figs span { font-size: 13px; color: var(--text-2); }
 .adm-figs a span { text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; transition: color .2s; }
 .adm-figs a:hover span { color: var(--text); }
 .admin .section-head .muted { font-size: 14px; margin: 0; }
+/* Essais sans compte : deux barres par jour, gris pour les essais, plein pour les comptes créés. */
+.adm-guests a.muted { text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; }
+.adm-guests .adm-figs { margin: 0; }
+.adm-key { display: flex; gap: 16px; margin: 6px 0 12px; font-size: 13px; color: var(--text-2); }
+.adm-key span:last-child { margin-left: auto; }
+.adm-key i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--text-3); }
+.adm-key i.hi { background: var(--text); }
+.bc-pair { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; box-shadow: 0 1px 0 var(--hairline); }
+.bc-pair .bc-bar { flex: 0 1 12px; min-height: 0; }
+.bc-pair .bc-bar.hi { background: var(--text); }
+.duo .bc-col:hover .bc-bar:not(.hi) { background: var(--text-2); }
+.user-kind { margin-bottom: 14px; width: fit-content; max-width: 100%; }
+.badge.guest-tag { background: none; box-shadow: inset 0 0 0 1px var(--text-3); }
 
 /* Chargement : rien pendant un instant, puis des lignes vides (une réponse rapide ne clignote pas). */
 .adm-loading { display: grid; gap: 8px; animation: adm-fade .3s ease .18s backwards; }
@@ -382,6 +410,7 @@ span.tick circle { stroke-dasharray: 3 4; }
   .adm-todo { padding: 14px 12px; }
   .adm-todo span { font-size: min(13px, 3.3vw); letter-spacing: -.02em; }
   .adm-figs { grid-template-columns: repeat(3, 1fr); justify-content: stretch; }
+  .adm-figs.four { grid-template-columns: repeat(2, 1fr); }
   .adm-figs > * { padding-block: 10px; }
   .admin .appeal { display: grid; gap: 12px; }
   .admin .appeal .btn { flex: 1; }

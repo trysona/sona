@@ -450,6 +450,26 @@ CREATE TABLE IF NOT EXISTS exclusives (
 );
 CREATE INDEX IF NOT EXISTS idx_exclusives_artist ON exclusives (artist_source, artist_source_id);
 
+-- Artistes privés : leurs exclus ne se voient et ne s'écoutent que par le propriétaire et les comptes de
+-- `artist_access` (UUID Supabase). Voir app/api/privacy.py et rust/src/privacy.rs. `rev` change à chaque réglage :
+-- les adresses de pochettes déjà données ne marchent plus.
+CREATE TABLE IF NOT EXISTS artist_privacy (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    private INTEGER NOT NULL DEFAULT 1,
+    rev INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (source, source_id)
+);
+CREATE TABLE IF NOT EXISTS artist_access (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    uid TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (source, source_id, uid)
+);
+-- Zecki est privé dès la mise en ligne. OR IGNORE : le choix fait ensuite par le propriétaire est gardé.
+INSERT OR IGNORE INTO artist_privacy (source, source_id, private) VALUES ('exclusive', 'zecki', 1);
+
 -- Identités d'un artiste dont la page se choisit (ex. FEMTOGO / baby hayabusa / reggie petrucci) :
 -- la page de cet artiste devient une discographie construite sur ses exclus, par identité et par album.
 CREATE TABLE IF NOT EXISTS artist_personas (

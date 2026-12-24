@@ -30,7 +30,9 @@ def test_actions_that_affect_everyone_are_admin_only():
     # Les exclus : tout le monde les écoute, seul l'administrateur les gère.
     for route in exclusives.router.routes:
         if route.methods & {"POST", "PUT", "PATCH", "DELETE"}:
-            assert needs_admin(exclusives.router, route.path, next(iter(route.methods))), route.path
+            # Choisir qui voit un artiste privé : le propriétaire seul.
+            role = require_owner if "/privacy/" in route.path else require_admin
+            assert needs_admin(exclusives.router, route.path, next(iter(route.methods)), role), route.path
     assert not needs_admin(exclusives.router, "/exclusives", "GET")
 
 

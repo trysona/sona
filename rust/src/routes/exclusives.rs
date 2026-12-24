@@ -349,9 +349,15 @@ async fn status(State(s): State<AppState>, Approved(c): Approved) -> Json<Value>
 }
 
 async fn list(State(s): State<AppState>, _: Approved, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
-    let mut rows = repo::exclusive_list(&s.db, None).await.map_err(internal)?;
-    rows.retain(|r| r.kind != ALBUM_TRACK);
-    Ok(Json(json!({ "tracks": tracks(&s, &request_base(&headers), &rows).await? })))
+    listed(&s, &headers, repo::exclusive_list(&s.db, None).await.map_err(internal)?).await
+}
+
+/// `album_tracks` : les titres normaux rangés dans un album. Pas des exclus (ni recherche, ni accueil), mais leur artiste a
+/// sa place sur la page des exclus.
+async fn listed(s: &AppState, headers: &HeaderMap, rows: Vec<Exclusive>) -> Result<Json<Value>, ApiError> {
+    let (albums, rows): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.kind == ALBUM_TRACK);
+    let base = request_base(headers);
+    Ok(Json(json!({ "tracks": tracks(s, &base, &rows).await?, "album_tracks": tracks(s, &base, &albums).await? })))
 }
 
 async fn artist_exclusives(
@@ -362,9 +368,8 @@ async fn artist_exclusives(
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
     let name = q.get("name").map_or("", String::as_str);
-    let mut rows = repo::exclusive_list(&s.db, Some((&source, &source_id, name))).await.map_err(internal)?;
-    rows.retain(|r| r.kind != ALBUM_TRACK);
-    Ok(Json(json!({ "tracks": tracks(&s, &request_base(&headers), &rows).await? })))
+    let rows = repo::exclusive_list(&s.db, Some((&source, &source_id, name))).await.map_err(internal)?;
+    listed(&s, &headers, rows).await
 }
 
 async fn personas(State(s): State<AppState>, _: Approved, Path((source, source_id)): Path<(String, String)>) -> Result<Json<Value>, ApiError> {

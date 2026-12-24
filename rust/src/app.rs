@@ -65,6 +65,8 @@ pub fn router(state: AppState) -> Router {
     // exigent les octets tels quels. Les réponses relayées arrivent déjà compressées (ou non) de Python et ne sont pas touchées.
     let gzip = CompressionLayer::new().gzip(true).compress_when(SizeAbove::new(1024).and(NotForContentType::new("audio/")).and(NotForContentType::IMAGES));
     routes::router()
+        // Au plus près des routes : artistes privés (lit les réponses avant leur compression).
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), crate::privacy::guard))
         .route_layer(cors)
         .route_layer(gzip)
         .fallback(proxy::fallback)

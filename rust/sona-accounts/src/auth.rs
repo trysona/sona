@@ -32,6 +32,10 @@ impl Profile {
     pub fn is_staff(&self) -> bool {
         self.status == "active" && (self.role == "moderator" || self.role == "admin")
     }
+    /// Toute l'équipe, community manager compris. Pour ouvrir une route à ce rôle, une par une.
+    pub fn is_team(&self) -> bool {
+        self.is_staff() || (self.status == "active" && self.role == "community")
+    }
     pub fn is_admin(&self) -> bool {
         self.status == "active" && self.role == "admin"
     }
@@ -116,6 +120,8 @@ fn bearer(parts: &Parts) -> Result<&str, AppError> {
 pub struct AuthUser(pub Profile);
 /// Compte connecté, quelles que soient ses sanctions.
 pub struct AuthAny(pub Profile);
+/// Community manager, modérateur ou admin, rôle relu en base.
+pub struct Team(pub Profile);
 /// Modérateur ou admin, rôle relu en base.
 pub struct Staff(pub Profile);
 /// Admin, rôle relu en base.
@@ -132,6 +138,17 @@ impl FromRequestParts<AppState> for AuthAny {
     type Rejection = AppError;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         Ok(AuthAny(state.auth.authenticate_any(bearer(parts)?).await?))
+    }
+}
+
+impl FromRequestParts<AppState> for Team {
+    type Rejection = AppError;
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let p = state.auth.authenticate(bearer(parts)?).await?;
+        if !p.is_team() {
+            return Err(AppError::Forbidden);
+        }
+        Ok(Team(p))
     }
 }
 

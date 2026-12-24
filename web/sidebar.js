@@ -40,7 +40,8 @@ const Sidebar = (() => {
   ];
   const SETTINGS = { id: "settings", label: "Réglages", icon: "gear" };
   const FAV = "playlist/favoris";
-  const STAFF = { id: "admin", label: "Modération", icon: "lock" };
+  /** L'entrée de l'équipe porte le nom du panneau de chacun ; rien pour les autres. */
+  const staff = () => account?.is_team ? [{ id: "admin", label: account.is_admin ? "Administration" : account.is_staff ? "Modération" : "Communauté", icon: "lock" }] : [];
   /** Un CD dans le lecteur (app Windows seulement) : une entrée de plus sous « Ma musique ». */
   const CD = { id: "cd", label: "CD", icon: "disc" };
 
@@ -178,7 +179,7 @@ const Sidebar = (() => {
 
   function profileHtml() {
     const name = account.display_name || account.username || "Moi";
-    const status = account.guest ? "Invité" : account.is_admin ? "Administrateur" : account.is_staff ? "Modérateur" : account.username ? `@${account.username}` : "";
+    const status = account.guest ? "Compte temporaire" : account.is_admin ? "Administrateur" : account.is_staff ? "Modérateur" : account.is_team ? "Community manager" : account.username ? `@${account.username}` : "";
     return `<button class="sb-profile" id="sb-profile" type="button" aria-haspopup="menu" data-tip="${h(name)}">
         <span class="sb-ico">${avatar(account.avatar_url, name)}<span class="sb-badge dot" data-badge="unread" hidden></span></span>
         <span class="sb-name"><b>${h(name)}</b><small>${h(status)}</small></span></button>`;
@@ -238,7 +239,7 @@ const Sidebar = (() => {
     // Les réglages n'appartiennent à aucune rubrique : rien d'allumé, plutôt que la page précédente.
     const aside = /^(appearance|devices|status|health|sound|iphone)(\/|$)/.test(hash);
     // Page rangée dans « Plus » : c'est le bouton « Plus » qui s'allume.
-    const inMore = [...SECONDARY, STAFF, { id: "exclusives" }, { id: "devices" }, { id: "recent" }].some((it) => hash === it.id || hash.startsWith(`${it.id}/`));
+    const inMore = [...SECONDARY, { id: "admin" }, { id: "exclusives" }, { id: "devices" }, { id: "recent" }].some((it) => hash === it.id || hash.startsWith(`${it.id}/`));
     const current = links.some((a) => matches(a, hash)) ? hash : aside || inMore ? "" : nav?.tab || "home";
     links.forEach((a) => {
       const on = matches(a, current);
@@ -396,7 +397,7 @@ const Sidebar = (() => {
       ["Toi", [by("stats"), to("devices", "Appareils", "devices"), to("appearance", "Apparence", "palette"),
         desktop ? to("iphone", "Sona sur iPhone", "phone") : row("Sona pour Windows", icons.download, () => window.open(WINDOWS_PAGE, "_blank", "noopener")),
         desktop && row("Mode jeu", icons.gamepad, toggleGameMode, { on: !!look.game }),
-        account?.is_staff && to(STAFF.id, STAFF.label, STAFF.icon), isOwner() && to("health", "Santé de la lecture", "pulse")]],
+        ...staff().map((it) => to(it.id, it.label, it.icon)), isOwner() && to("health", "Santé de la lecture", "pulse")]],
     ].map(([title, list]) => [title, list.filter(Boolean)]);
     const all = sections.flatMap(([, list]) => list);
     let i = 0;
@@ -438,7 +439,7 @@ const Sidebar = (() => {
       !account.guest && { icon: icons.lock, label: "Confidentialité", run: () => go("#/settings/privacy") },
       !account.guest && { icon: icons.friends, label: n ? `Notifications (${n})` : "Notifications", run: () => SonaSettings.notificationsSheet() },
       { icon: icons.gear, label: "Réglages", run: () => go("#/settings") },
-      { icon: icons.close, label: "Se déconnecter", danger: true, run: async () => { await Sona.auth.signOut(); signOutLocal(true); } },
+      { icon: icons.close, label: account.guest ? "Quitter Sona" : "Se déconnecter", danger: true, run: async () => { if (Sona.auth.isGuest()) return SonaUI.guestSheet({ leaving: true }); await Sona.auth.signOut(); signOutLocal(true); } },
     ]);
   }
 
@@ -460,10 +461,10 @@ const Sidebar = (() => {
   function moreSheet() {
     const name = account.display_name || account.username || "Moi";
     const wrap = openSheet(`<div class="more-sheet">
-      <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Invité" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
+      <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Compte temporaire" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
       ${groups()}
       <h2 class="sb-title"><span>Plus</span></h2>
-      ${[...SECONDARY, ...(account?.is_staff ? [STAFF] : []), { id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
+      ${[...SECONDARY, ...staff(), { id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
       <h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl">${playlistsHtml()}</div></div>`);
     wrap.querySelectorAll("[data-key]").forEach((a) => a.removeAttribute("data-key"));
     wrap.querySelectorAll("a[data-nav]").forEach((a) => a.addEventListener("click", () => wrap.close()));

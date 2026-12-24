@@ -26,6 +26,7 @@ use crate::{
     auth::ApiError,
     models::TrackInfo,
     preview::complete_preview,
+    privacy::Hidden,
     proxy,
     repo::{self, ShareLink},
 };
@@ -95,11 +96,25 @@ async fn resolve(s: &AppState, token: &str) -> Result<Option<ShareLink>, ApiErro
     if !(16..=64).contains(&token.chars().count()) {
         return Ok(None);
     }
-    Ok(repo::share_get(&s.db, token).await.map_err(ApiError::internal)?.filter(ShareLink::active))
+    let mut link = repo::share_get(&s.db, token).await.map_err(ApiError::internal)?.filter(ShareLink::active);
+    // La pochette d'une playlist peut être celle d'un titre devenu privé.
+    if let Some(l) = link.as_mut().filter(|l| l.cover_url.is_some()) {
+        let hidden = Hidden::load(&s.db).await.map_err(ApiError::internal)?;
+        l.cover_url = l.cover_url.take().filter(|c| !hidden.mentions(c));
+    }
+    Ok(link)
 }
 
 /// Titres du contenu partagé (les 50 premiers), gardés quelques minutes : chaque extrait écouté sur la page les redemande.
 async fn tracks(s: &AppState, link: &ShareLink) -> Vec<TrackInfo> {
+    // La page est publique : jamais les titres d'un artiste privé.
+    let Ok(hidden) = Hidden::load(&s.db).await else { return Vec::new() };
+    let mut found = all_tracks(s, link).await;
+    found.retain(|t| !hidden.has(Some(&t.source), Some(&t.source_id), &t.artist));
+    found
+}
+
+async fn all_tracks(s: &AppState, link: &ShareLink) -> Vec<TrackInfo> {
     if let Some((at, found)) = TRACKS.lock().unwrap().get(&link.token) {
         if at.elapsed() < TRACKS_TTL {
             return found.clone();

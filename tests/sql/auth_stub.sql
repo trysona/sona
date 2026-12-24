@@ -18,6 +18,7 @@ create table auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   last_sign_in_at timestamptz,
+  email_change_sent_at timestamptz,
   banned_until timestamptz,
   is_anonymous boolean not null default false
 );
@@ -32,7 +33,9 @@ create table auth.identities (
 create table auth.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz,
+  refreshed_at timestamp
 );
 create table auth.refresh_tokens (
   id bigserial primary key,
