@@ -8,9 +8,11 @@
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    time::Duration,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::{Duration, Instant},
 };
 
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use regex::Regex;
 use serde_json::Value;
 use tokio::{process::Command, time::timeout};
@@ -63,8 +65,26 @@ const YOUTUBE_ATTEMPTS: [Attempt; 4] = [
 ];
 /// Hors YouTube (SoundCloud) : ni mur anti-bot ni clients à alterner. Une seule tentative.
 const DIRECT_ATTEMPTS: [Attempt; 1] = [Attempt { label: "direct", player_client: &[], drop_cookies: true, broad_format: false }];
-/// Clients essayés pour le flux direct.
-const LIVE_CLIENTS: [&[&str]; 3] = [&[], &["tv"], &["web_safari", "mweb"]];
+/// Un client YouTube pour le flux direct.
+struct LiveClient {
+    player_client: &'static [&'static str],
+    drop_cookies: bool,
+}
+/// Clients essayés pour le flux direct. Le premier ne lance aucun moteur JavaScript et ne demande qu'une réponse à YouTube :
+/// deux à quatre fois plus rapide que les autres quand il passe (il ne sait pas se servir des cookies).
+const LIVE_CLIENTS: [LiveClient; 4] = [
+    LiveClient { player_client: &["visionos"], drop_cookies: true },
+    LiveClient { player_client: &[], drop_cookies: false },
+    LiveClient { player_client: &["tv"], drop_cookies: false },
+    LiveClient { player_client: &["web_safari", "mweb"], drop_cookies: false },
+];
+/// Fichier m4a servi d'un bloc (`https`) de préférence : les autres sont des listes de fragments.
+const LIVE_FORMAT: &str = "bestaudio[ext=m4a][protocol=https]/bestaudio[acodec^=mp4a][protocol=https]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]";
+/// Un essai qui n'a rien donné après ce délai est doublé par le suivant.
+const LIVE_HEDGE: Duration = Duration::from_millis(2500);
+/// Essais simultanés au plus, pour un même titre.
+const MAX_LIVE_RACE: usize = 2;
+const LIVE_PROBE_EVERY: Duration = Duration::from_secs(3600);
 
 /// Sélecteur de flux : le m4a quand il existe (lu nativement, pas de ré-encodage). `broad` : n'importe
 /// quoi plutôt que d'échouer.
@@ -92,6 +112,9 @@ pub struct Ytdlp {
     binary: PathBuf,
     ffmpeg: String,
     runtimes: Vec<(String, PathBuf)>,
+    /// Client du dernier flux direct trouvé, et dernier essai du plus rapide.
+    live_best: AtomicUsize,
+    live_probed: std::sync::Mutex<Option<Instant>>,
 }
 
 /// Chemin de ffmpeg : `FFMPEG_PATH`, sinon le PATH (yt-dlp exige un chemin réel, pas le nom nu).
@@ -121,10 +144,15 @@ impl Ytdlp {
                 runtimes.push((name.into(), p));
             }
         }
-        Some(Ytdlp { binary, ffmpeg: ffmpeg.to_owned(), runtimes })
+        Some(Ytdlp { binary, ffmpeg: ffmpeg.to_owned(), runtimes, live_best: AtomicUsize::new(0), live_probed: Default::default() })
     }
 
     fn command(&self, cookies: Option<&Path>, drop_cookies: bool, clients: &[&str]) -> Command {
+        self.command_skipping(cookies, drop_cookies, clients, None)
+    }
+
+    /// `skip` : ce que l'extracteur YouTube n'a pas à télécharger. (Une seule option pour tout : la seconde effacerait la première.)
+    fn command_skipping(&self, cookies: Option<&Path>, drop_cookies: bool, clients: &[&str], skip: Option<&str>) -> Command {
         let mut cmd = Command::new(&self.binary);
         for name in INHERITED_NODE_IPC {
             cmd.env_remove(name);
@@ -140,8 +168,9 @@ impl Ytdlp {
             Some(file) => cmd.arg("--cookies").arg(file),
             None => &mut cmd,
         };
-        if !clients.is_empty() {
-            cmd.arg("--extractor-args").arg(format!("youtube:player_client={}", clients.join(",")));
+        let args: Vec<String> = (!clients.is_empty()).then(|| format!("player_client={}", clients.join(","))).into_iter().chain(skip.map(|s| format!("skip={s}"))).collect();
+        if !args.is_empty() {
+            cmd.arg("--extractor-args").arg(format!("youtube:{}", args.join(";")));
         }
         cmd
     }
@@ -249,39 +278,99 @@ impl Ytdlp {
     }
 
     /// Flux audio direct de `url` (adresse + en-têtes à renvoyer), pour lire avant la fin du téléchargement.
-    pub async fn live_stream(&self, url: &str, cookies: Option<&Path>) -> Option<LiveStream> {
+    ///
+    /// Les clients sont essayés à partir du dernier qui a répondu. `hurry` (quelqu'un attend le son) : si le premier traîne,
+    /// le suivant part en parallèle et le premier flux trouvé l'emporte ; sinon (préparation d'avance), un à la fois.
+    pub async fn live_stream(&self, url: &str, cookies: Option<&Path>, hurry: bool) -> Option<LiveStream> {
+        let order = self.live_order();
+        let mut waiting = order.into_iter();
+        let mut running = FuturesUnordered::new();
         let mut last_error = None;
-        for clients in LIVE_CLIENTS {
-            let mut cmd = self.command(cookies, false, clients);
-            cmd.args(["--skip-download", "--no-playlist", "--dump-single-json", "-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]", "--socket-timeout", "15"]).arg(url);
-            let info: Value = match Self::run(cmd, Duration::from_secs(90)).await {
-                Ok((out, _)) => match serde_json::from_str(&out) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        last_error = Some(e.to_string());
-                        continue;
-                    }
-                },
-                Err(e) => {
-                    last_error = Some(e);
+        running.extend(waiting.next().map(|i| self.live_attempt(url, cookies, i)));
+        loop {
+            let full = !hurry || running.len() >= MAX_LIVE_RACE || waiting.len() == 0;
+            let outcome = tokio::select! {
+                done = running.next() => done,
+                () = tokio::time::sleep(LIVE_HEDGE), if !full => {
+                    running.extend(waiting.next().map(|i| self.live_attempt(url, cookies, i)));
                     continue;
                 }
             };
-            let direct = info.get("url").and_then(Value::as_str).filter(|u| !u.is_empty());
-            let ext_ok = matches!(info.get("ext").and_then(Value::as_str), Some("m4a" | "mp4")) || info.get("acodec").and_then(Value::as_str).is_some_and(|a| a.starts_with("mp4a"));
-            if let (Some(direct), true) = (direct, ext_ok) {
-                let headers = info
-                    .get("http_headers")
-                    .and_then(Value::as_object)
-                    .map(|h| h.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("accept-encoding")).filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
-                    .unwrap_or_default();
-                return Some(LiveStream { url: direct.to_owned(), headers });
+            match outcome {
+                Some((i, Ok(mut found))) => {
+                    self.live_best.store(i, Ordering::Relaxed);
+                    found.client = i;
+                    return Some(found);
+                }
+                Some((_, Err(e))) => last_error = Some(e),
+                None => {}
+            }
+            if running.is_empty() {
+                match waiting.next() {
+                    Some(i) => running.push(self.live_attempt(url, cookies, i)),
+                    None => break,
+                }
             }
         }
         if let Some(e) = last_error {
             tracing::info!("Pas de flux direct pour {url} : {e}");
         }
         None
+    }
+
+    /// Ordre des clients : le dernier qui a répondu d'abord. Le plus rapide (sans moteur JavaScript) est retenté en tête
+    /// une fois par heure : YouTube le bloque et le débloque au fil des semaines.
+    fn live_order(&self) -> Vec<usize> {
+        let best = self.live_best.load(Ordering::Relaxed);
+        let first = {
+            let mut probed = self.live_probed.lock().unwrap();
+            if best != 0 && probed.is_none_or(|at| at.elapsed() > LIVE_PROBE_EVERY) {
+                *probed = Some(Instant::now());
+                0
+            } else {
+                best
+            }
+        };
+        let mut order = vec![first];
+        order.extend([best].into_iter().chain(0..LIVE_CLIENTS.len()).filter(|i| *i != first));
+        let mut seen = std::collections::HashSet::new();
+        order.retain(|i| seen.insert(*i));
+        order
+    }
+
+    /// Le flux trouvé par ce client a été refusé au moment de le lire : on commencera par un autre.
+    pub fn demote_live(&self, client: usize) {
+        let _ = self.live_best.compare_exchange(client, (client + 1) % LIVE_CLIENTS.len(), Ordering::Relaxed, Ordering::Relaxed);
+        if client == 0 {
+            *self.live_probed.lock().unwrap() = Some(Instant::now());
+        }
+    }
+
+    async fn live_attempt(&self, url: &str, cookies: Option<&Path>, index: usize) -> (usize, Result<LiveStream, String>) {
+        (index, self.live_with(url, cookies, &LIVE_CLIENTS[index]).await)
+    }
+
+    async fn live_with(&self, url: &str, cookies: Option<&Path>, client: &LiveClient) -> Result<LiveStream, String> {
+        // Chaque essai a sa copie des cookies : yt-dlp réécrit son fichier en partant, et deux essais peuvent finir ensemble.
+        let copy = cookies.filter(|_| !client.drop_cookies).and_then(|c| {
+            let tmp = tempfile::Builder::new().prefix("sona-flux-").suffix(".txt").tempfile().ok()?;
+            std::fs::copy(c, tmp.path()).ok()?;
+            Some(tmp)
+        });
+        // Les listes de flux HLS et DASH ne se relaient pas : inutile de les télécharger.
+        let mut cmd = self.command_skipping(copy.as_ref().map(|t| t.path()), client.drop_cookies, client.player_client, Some("hls,dash,translated_subs"));
+        cmd.args(["--skip-download", "--no-playlist", "--dump-single-json", "-f", LIVE_FORMAT, "--socket-timeout", "15"]).arg(url);
+        let (out, _) = Self::run(cmd, Duration::from_secs(60)).await?;
+        let info: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+        let direct = info.get("url").and_then(Value::as_str).filter(|u| !u.is_empty());
+        let ext_ok = matches!(info.get("ext").and_then(Value::as_str), Some("m4a" | "mp4")) || info.get("acodec").and_then(Value::as_str).is_some_and(|a| a.starts_with("mp4a"));
+        let (Some(direct), true) = (direct, ext_ok) else { return Err("aucun flux m4a".into()) };
+        let headers = info
+            .get("http_headers")
+            .and_then(Value::as_object)
+            .map(|h| h.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("accept-encoding")).filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
+            .unwrap_or_default();
+        Ok(LiveStream { url: direct.to_owned(), headers, client: 0 })
     }
 
     /// Télécharge l'audio de `source` dans `work_dir` (dossier propre à ce téléchargement), en cascade de
@@ -320,6 +409,8 @@ impl Ytdlp {
 pub struct LiveStream {
     pub url: String,
     pub headers: Vec<(String, String)>,
+    /// Client qui l'a trouvé (voir `demote_live`).
+    pub client: usize,
 }
 
 /// Retrouve le fichier produit : le nom exact dépend du post-traitement ffmpeg, on liste donc le dossier
@@ -351,6 +442,71 @@ pub fn find_output(expected: &Path) -> Result<PathBuf, DownloadError> {
 }
 
 /// Appels réels (`cargo test live_ytdlp -- --ignored --nocapture`) : recherche YouTube et flux direct.
+#[cfg(all(test, unix))]
+mod race {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Un faux yt-dlp dont la réponse dépend du client demandé.
+    fn fake(dir: &Path, cases: &str) -> Ytdlp {
+        let binary = dir.join("yt-dlp");
+        std::fs::write(&binary, format!("#!/bin/sh\necho \"$*\" >> {}/appels\ncase \"$*\" in\n{cases}\nesac\n", dir.display())).unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Ytdlp { binary, ffmpeg: "ffmpeg".into(), runtimes: vec![], live_best: AtomicUsize::new(0), live_probed: Default::default() }
+    }
+    fn found(name: &str) -> String {
+        format!("echo '{{\"url\":\"https://x/{name}\",\"ext\":\"m4a\",\"http_headers\":{{\"User-Agent\":\"ua\",\"Accept-Encoding\":\"gzip\"}}}}'")
+    }
+    fn calls(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("appels")).unwrap().lines().map(str::to_owned).collect()
+    }
+
+    #[tokio::test]
+    async fn le_client_rapide_suffit_quand_il_repond() {
+        let dir = tempfile::tempdir().unwrap();
+        let y = fake(dir.path(), &format!("*visionos*) {} ;;\n*) {} ;;", found("rapide"), found("lent")));
+        let live = y.live_stream("https://youtu.be/a", None, true).await.unwrap();
+        assert_eq!((live.url.as_str(), live.client), ("https://x/rapide", 0));
+        assert_eq!(live.headers, [("User-Agent".to_owned(), "ua".to_owned())]);
+        let calls = calls(dir.path());
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].contains("youtube:player_client=visionos;skip=hls,dash,translated_subs"), "{}", calls[0]);
+    }
+
+    /// Bloqué : le suivant prend le relais, et c'est par lui qu'on commence ensuite.
+    #[tokio::test]
+    async fn on_retient_le_client_qui_a_repondu() {
+        let dir = tempfile::tempdir().unwrap();
+        let y = fake(dir.path(), &format!("*visionos*) echo 'Sign in to confirm you are not a bot' >&2; exit 1 ;;\n*) {} ;;", found("defaut")));
+        assert_eq!(y.live_stream("https://youtu.be/a", None, true).await.unwrap().client, 1);
+        // Le client rapide a droit à un essai par heure, pas plus.
+        assert_eq!(y.live_stream("https://youtu.be/b", None, true).await.unwrap().client, 1);
+        let before = calls(dir.path()).len();
+        assert_eq!(y.live_stream("https://youtu.be/c", None, true).await.unwrap().client, 1);
+        assert_eq!(calls(dir.path()).len(), before + 1);
+    }
+
+    /// Un client qui traîne est doublé, et le plus rapide des deux gagne.
+    #[tokio::test]
+    async fn un_client_lent_est_double() {
+        let dir = tempfile::tempdir().unwrap();
+        let y = fake(dir.path(), &format!("*visionos*) sleep 20 ;;\n*) {} ;;", found("defaut")));
+        let started = Instant::now();
+        assert_eq!(y.live_stream("https://youtu.be/a", None, true).await.unwrap().url, "https://x/defaut");
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn un_flux_refuse_fait_changer_de_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let y = fake(dir.path(), "*) exit 1 ;;");
+        y.demote_live(0);
+        assert_eq!(y.live_order(), [1, 0, 2, 3]);
+        y.demote_live(0); // déjà fait : sans effet
+        assert_eq!(y.live_order(), [1, 0, 2, 3]);
+    }
+}
+
 #[cfg(test)]
 mod live {
     use super::*;
@@ -367,7 +523,7 @@ mod live {
         for c in found.iter().take(3) {
             println!("  {} | {} | {} | {:?}s", c.video_id, c.title, c.artist, c.duration_seconds);
         }
-        let live = ytdlp.live_stream("https://www.youtube.com/watch?v=aqz-KE-bpKQ", cookies.as_deref()).await.expect("flux direct");
+        let live = ytdlp.live_stream("https://www.youtube.com/watch?v=aqz-KE-bpKQ", cookies.as_deref(), true).await.expect("flux direct");
         println!("FLUX direct {} octets d'adresse, {} en-têtes, hôte {}", live.url.len(), live.headers.len(), live.url.split('/').nth(2).unwrap_or(""));
         let range = reqwest::Client::new().get(&live.url).header("Range", "bytes=0-99").headers((&live.headers.iter().cloned().collect::<std::collections::HashMap<_, _>>()).try_into().unwrap()).send().await.unwrap();
         println!("RANGE {} {:?} {:?}", range.status(), range.headers().get("content-range"), range.headers().get("content-type"));

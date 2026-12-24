@@ -28,6 +28,11 @@ pub fn download(user_id: i64, is_admin: bool) -> Result<(), &'static str> {
     check(&Caller { account: None, user_id, is_admin, is_guest: false }, "download", 40, 600).map_err(|_| TOO_MANY)
 }
 
+/// Titres préparés d'avance : 150 par tranche de 10 minutes et par compte ; au-delà, ils attendront simplement qu'on les lance.
+pub fn ahead(user_id: i64, is_admin: bool) -> bool {
+    check(&Caller { account: None, user_id, is_admin, is_guest: false }, "ahead", 150, 600).is_ok()
+}
+
 /// Au plus `maximum` fois par `seconds` secondes pour ce compte ; sinon 429.
 fn check(c: &Caller, name: &'static str, maximum: usize, seconds: u64) -> Result<(), ApiError> {
     if c.is_admin {

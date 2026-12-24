@@ -10,7 +10,8 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from app.api import limits
@@ -605,6 +606,53 @@ async def _proxy(request: Request, live: live_stream.LiveSource) -> StreamingRes
         media_type=live.content_type,
         background=BackgroundTask(upstream.aclose),
     )
+
+
+class AheadTrack(BaseModel):
+    source: str
+    source_id: str
+
+
+class AheadIn(BaseModel):
+    tracks: list[AheadTrack]
+
+
+# Un seul titre préparé d'avance à la fois : la place reste au titre qu'on attend.
+_ahead_slot = asyncio.Semaphore(1)
+
+
+@router.post("/stream/ahead", status_code=status.HTTP_202_ACCEPTED, response_class=Response)
+async def ahead(
+    body: AheadIn,
+    quality: str = Query("best"),
+    format: str = Query("auto"),
+    deps: ApiDeps = Depends(require_token),
+) -> Response:
+    """Les apps annoncent les titres que la personne va sans doute lancer
+    (suite de la file, haut de la page ouverte) : leur adresse est cherchée
+    d'avance, sans rien télécharger, et la lecture démarre aussitôt. Répond
+    tout de suite ; au mieux, jamais d'erreur."""
+    _check_params(quality, format)
+    limits.check(deps, "ahead", 60, 600.0)
+
+    async def run() -> None:
+        for track in body.tracks[:5]:
+            try:
+                async with _ahead_slot:
+                    if track.source == exclusives.SOURCE:
+                        await exclusive_file(deps, track.source_id, quality, None)
+                    elif track.source not in ("local", uploads.SOURCE) and (
+                        await _cached_file(deps, track.source, track.source_id, format, quality) is None
+                    ):
+                        key = _cache_key(track.source, track.source_id, format, quality)
+                        await _live_source(deps, track.source, track.source_id, key)
+            except Exception as exc:
+                logger.info("Préparation d'avance de %s:%s impossible : %s", track.source, track.source_id, exc)
+
+    task = asyncio.create_task(run())
+    _analysis_tasks.add(task)
+    task.add_done_callback(_analysis_tasks.discard)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.get("/stream/{source}/{source_id}")

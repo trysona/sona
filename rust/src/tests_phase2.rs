@@ -790,5 +790,10 @@ async fn flux_depuis_le_cache() {
     assert_eq!(resp.status(), StatusCode::OK);
     let resp = tower::ServiceExt::oneshot(app.clone(), Request::get("/stream/deezer/1").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // Titres annoncés d'avance : réponse immédiate, même pour un exclu inconnu ou une source qu'on ne sait pas préparer.
+    let ahead = r#"{"tracks":[{"source":"deezer","source_id":"1"},{"source":"exclusive","source_id":"x"},{"source":"local","source_id":"x"}]}"#;
+    assert_eq!(call(&app, "POST", "secret", "/stream/ahead", Some(ahead)).await.0, StatusCode::ACCEPTED);
+    assert_eq!(call(&app, "POST", "secret", "/stream/ahead?quality=hifi", Some(ahead)).await.0, StatusCode::BAD_REQUEST);
     std::fs::remove_dir_all(&dir).ok();
 }

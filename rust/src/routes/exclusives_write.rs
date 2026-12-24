@@ -83,10 +83,7 @@ async fn materialize(st: &DiscordStorage, cache_dir: &FsPath, name: &str, filena
     let partial = PathBuf::from(format!("{}.part", target.display()));
     let result: Result<(), StorageError> = async {
         let mut out = tokio::fs::File::create(&partial).await.map_err(|e| StorageError::Other(e.to_string()))?;
-        for mut chunk in chunks_of(chunks_json) {
-            out.write_all(&st.read(&mut chunk).await?).await.map_err(|e| StorageError::Other(e.to_string()))?;
-        }
-        out.flush().await.map_err(|e| StorageError::Other(e.to_string()))
+        st.gather(chunks_of(chunks_json), &mut out).await
     }
     .await;
     match result {

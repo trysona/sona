@@ -11,7 +11,7 @@ use std::{
 };
 
 use sqlx::SqlitePool;
-use tokio::{io::AsyncWriteExt, sync::Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::{
     discord_storage::{Chunk, DiscordStorage, StorageError},
@@ -168,16 +168,13 @@ impl Vault {
         let target = make_path(&suffix);
         let partial = PathBuf::from(format!("{}.part", target.display()));
         let result: Result<(), String> = async {
-            let mut chunks: Vec<Chunk> = serde_json::from_str(&row.chunks).map_err(|e| e.to_string())?;
+            let chunks: Vec<Chunk> = serde_json::from_str(&row.chunks).map_err(|e| e.to_string())?;
             if let Some(dir) = target.parent() {
                 tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
             }
             let gather = async {
                 let mut out = tokio::fs::File::create(&partial).await.map_err(|e| e.to_string())?;
-                for chunk in &mut chunks {
-                    out.write_all(&self.storage.read(chunk).await.map_err(|e: StorageError| e.to_string())?).await.map_err(|e| e.to_string())?;
-                }
-                out.flush().await.map_err(|e| e.to_string())
+                self.storage.gather(chunks, &mut out).await.map_err(|e: StorageError| e.to_string())
             };
             tokio::time::timeout(RESTORE_TIMEOUT, gather).await.map_err(|_| "délai dépassé".to_owned())??;
             if tokio::fs::metadata(&partial).await.map_err(|e| e.to_string())?.len() as i64 != row.size {
