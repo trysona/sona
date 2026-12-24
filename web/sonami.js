@@ -268,14 +268,24 @@ function sonamiKicks(now) {
 let sonamiCanvas = null;
 
 /** Le rythme des dessins, le même pour Sonami et la neige : la fenêtre n'est recomposée qu'une fois pour les deux.
- *  60 images par seconde au plus, même sur un écran 144 ou 240 Hz ; 30 à Noël (hiver.js). */
-const sonamiClock = { fps: 60, last: 0, now: -1, due: false };
-function sonamiDue(now) {
-  if (now === sonamiClock.now) return sonamiClock.due;
-  sonamiClock.now = now;
-  sonamiClock.due = now - sonamiClock.last >= 1000 / sonamiClock.fps - 4;
-  if (sonamiClock.due) sonamiClock.last = now;
-  return sonamiClock.due;
+ *  60 images par seconde au plus, même sur un écran 144 ou 240 Hz ; moins à Noël (hiver.js), et rien entre deux images. */
+const sonamiClock = { fps: 60, last: 0, queue: [], waiting: false };
+function sonamiNext(draw) {
+  const clock = sonamiClock;
+  clock.queue.push(draw);
+  if (clock.waiting) return;
+  clock.waiting = true;
+  const run = (now) => {
+    if (now - clock.last < 1000 / clock.fps - 4) return requestAnimationFrame(run);
+    clock.waiting = false;
+    clock.last = now;
+    const list = clock.queue;
+    clock.queue = [];
+    for (const one of list) try { one(now); } catch (e) { console.error(e); }
+  };
+  const pause = clock.fps < 60 ? clock.last + 1000 / clock.fps - 4 - performance.now() : 0;
+  if (pause > 1) setTimeout(() => requestAnimationFrame(run), pause);
+  else requestAnimationFrame(run);
 }
 
 /** Une seule Sonami pour toute l'application. Sur l'accueil, son dessin est posé dans la page : il défile avec elle, sans
@@ -292,7 +302,7 @@ function sonamiStart() {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let sim, image, area, bottom = 0, held, last = performance.now();
-  let hero = null, since = 0, measured = -1e9, arrived = 0, inPage = false, corner = [0, 0];
+  let hero = null, since = 0, measured = -1e9, arrived = 0, inPage = false, corner = [0, 0], shift = 0;
   const hold = (link) => {
     if (held === link) return;
     held?.classList.remove("holds");
@@ -302,7 +312,10 @@ function sonamiStart() {
   /** La place libre près du titre, dans le repère de la page : elle ne dépend pas du défilement. */
   const measure = (content) => {
     const view = content.getBoundingClientRect(), box = hero.getBoundingClientRect(), title = $(".v3-title", hero).getBoundingClientRect();
-    const left = Math.max(title.right, box.left + 340) + 16, x = -view.left, y = content.scrollTop - view.top;
+    const left = Math.max(title.right, box.left + 340) + 16;
+    // Le dessin commence juste à gauche d'elle (avec de quoi laisser pendre un bonnet), pas au bord de la page.
+    shift = Math.max(0, Math.floor((left - view.left) / SONAMI_PIXEL) - 7) * SONAMI_PIXEL;
+    const x = -view.left - shift, y = content.scrollTop - view.top;
     corner = [x, -view.top];
     const free = { x: (left + x) / SONAMI_PIXEL, y: (box.top - 30 + y) / SONAMI_PIXEL, w: (box.right - left) / SONAMI_PIXEL, h: (box.height + 38) / SONAMI_PIXEL };
     if (free.w > 12) { area = sonamiZones(free); bottom = free.y + free.h; }
@@ -314,10 +327,9 @@ function sonamiStart() {
     if (look.game) {
       canvas.hidden = true;
       hold(null);
-      return setTimeout(() => requestAnimationFrame(frame), 500);
+      return setTimeout(() => sonamiNext(frame), 500);
     }
-    requestAnimationFrame(frame);
-    if (!sonamiDue(now)) return;
+    sonamiNext(frame);
     const dt = (now - last) / 1000;
     last = now;
     const content = $("#content"), found = content && $(".v3-hero", content);
@@ -352,8 +364,10 @@ function sonamiStart() {
     arrived = resting ? arrived || now : 0;
     // Le dessin ne couvre que ce qu'il faut : le haut de la page, ou le coin du menu une fois rangée.
     let width = Math.ceil(innerWidth / SONAMI_PIXEL), height = Math.ceil(innerHeight / SONAMI_PIXEL);
-    if (inPage) { width = Math.floor(content.clientWidth / SONAMI_PIXEL); height = Math.min(height, Math.ceil(bottom) + 6); }
+    if (inPage) { width = Math.max(1, Math.floor((content.clientWidth - shift) / SONAMI_PIXEL)); height = Math.min(height, Math.ceil(bottom) + 6); }
     else if (resting && now - arrived > 2500) { width = Math.min(width, Math.ceil(dock[0]) + 8); height = Math.min(height, Math.ceil(dock[1]) + 8); }
+    const side = inPage ? `${shift}px` : "0px";
+    if (canvas.style.left !== side) canvas.style.left = side;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -369,5 +383,5 @@ function sonamiStart() {
     sonamiRender(sim, image.data, width, height);
     ctx.putImageData(image, 0, 0);
   };
-  requestAnimationFrame(frame);
+  sonamiNext(frame);
 }

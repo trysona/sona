@@ -123,7 +123,7 @@ function bonnetDessine(b, data, width, height, cx, cy, R) {
 
 // ── Dans l'app ──────────────────────────────────────────────────────────────
 
-const hiver = { en: false, neige: null, decor: null, souris: { x: -999, y: -999, vx: 0, vy: 0, quand: 0 }, kicks: 0, battu: -9 };
+const hiver = { en: false, neige: null, decor: null, souris: { x: -999, y: -999, vx: 0, vy: 0, quand: 0 }, kicks: 0, battu: -9, niveau: 0 };
 const HIVER_PIXEL = 4;
 const LAMPES = ["#ff5246", "#ffd34d", "#5fd38a", "#6fb4ff"];
 
@@ -136,6 +136,7 @@ html.hiver .v3-art::before { inset: 0; border-radius: 6px; background: var(--hv-
 html.hiver .card:not(.round) .art-wrap::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 20px; background: var(--hv-neige) repeat-x 0 0 / 256px 20px; image-rendering: pixelated; pointer-events: none; }
 html.hiver .v3-mix:nth-child(2n) .v3-art::before, html.hiver .card:nth-child(2n) .art-wrap::before { background-position-x: -92px; }
 html.hiver .v3-mix:nth-child(3n) .v3-art::before, html.hiver .card:nth-child(3n) .art-wrap::before { background-position-x: -176px; }
+html.hiver.desktop .topbar::before { animation-play-state: paused !important; } html.hiver.desktop .v3-back:not(.blur) { animation-play-state: running, paused !important; } /* sans fin et à la cadence de l'écran : elles faisaient tout redessiner sous la neige */
 html:where(.hiver:not(.pnl, .gtavi, .archive)).desktop .topbar .lcd .progress .fill { background: repeating-linear-gradient(115deg, #e02a2c 0 6px, #f6f7fa 6px 12px); }`;
 
 /** Une bande de neige posée sur le haut d'une pochette, en pixels, dessinée une seule fois. */
@@ -230,12 +231,12 @@ function hiverNeige() {
   c.className = "hv-neige";
   c.setAttribute("aria-hidden", "true");
   const doux = matchMedia("(prefers-reduced-motion: reduce)");
-  let flocons = [], tas = [], bande = null, tasse = 0, bas = null, de = 0, a = 0, avant = 0, regarde = 0, peint = 0;
+  let flocons = [], tas = [], bande = null, tasse = 0, niveau = 0, bas = null, de = 0, a = 0, avant = 0, regarde = 0, peint = 0, pas = false;
   const neuf = (y) => { const p = Math.random() ** 1.5; return { x: Math.random() * c.width, y, v: 7 + 17 * p, p, f: Math.random() * 6.28, vx: 0, vy: 0 }; };
   const image = (now) => {
     if (!hiver.en) { c.remove(); $$(".hv-decor").forEach((e) => e.remove()); hiver.neige = null; sonamiClock.fps = 60; return; }
-    if (typeof look !== "undefined" && look.game) { c.hidden = true; return setTimeout(() => requestAnimationFrame(image), 500); }
-    requestAnimationFrame(image);
+    if (typeof look !== "undefined" && look.game) { c.hidden = true; return setTimeout(() => sonamiNext(image), 500); }
+    sonamiNext(image);
     if (document.body.classList.contains("np-open")) { c.hidden = true; return; } // le lecteur plein écran cache tout
     const titre = $(".v3-hero .v3-title");
     if (titre && !titre.dataset.hv) {
@@ -245,7 +246,15 @@ function hiverNeige() {
       const bouton = $(".v3-hero .v3-actions")?.lastElementChild;
       if (bouton) titre.style.minWidth = `${Math.round(bouton.getBoundingClientRect().right - titre.getBoundingClientRect().left)}px`;
     }
-    if (!sonamiDue(now)) return; // 30 images par seconde suffisent à des pixels, en même temps que Sonami
+    if (hiver.niveau > 1) { // PC à la peine : plus de neige, le décor reste, immobile
+      c.hidden = true;
+      const h = $(".v3-hero, .home-head");
+      if (h && !h.querySelector(".hv-decor")?.fond) hiverDecor(h, now / 1000);
+      return;
+    }
+    // La neige couvre toute la fenêtre, donc chaque image coûte cher : une sur deux, soit 15 par seconde. Elle avance de
+    // pixel en pixel, ça ne se voit pas.
+    if ((pas = !pas)) return;
     const dt = Math.min(0.1, (now - avant) / 1000), t = now / 1000;
     avant = now;
     const app = $(".app");
@@ -253,10 +262,11 @@ function hiverNeige() {
     if (!app) return;
     if (c.parentNode !== app) app.append(c);
     const l = Math.ceil(innerWidth / HIVER_PIXEL), h = Math.ceil(innerHeight / HIVER_PIXEL);
-    if (c.width !== l || c.height !== h) {
+    if (c.width !== l || c.height !== h || niveau !== hiver.niveau) {
+      niveau = hiver.niveau;
       c.width = l; c.height = h;
       c.style.width = `${l * HIVER_PIXEL}px`; c.style.height = `${h * HIVER_PIXEL}px`;
-      const n = Math.round(Math.min(170, (l * h) / 520));
+      const n = Math.round(Math.min(170, (l * h) / 520) / (hiver.niveau ? 2 : 1));
       flocons = Array.from({ length: n }, () => neuf(Math.random() * h));
       tas = new Float32Array(l).fill(0);
       regarde = 0;
@@ -296,7 +306,7 @@ function hiverNeige() {
     });
     g.globalAlpha = 1;
   };
-  requestAnimationFrame(image);
+  sonamiNext(image);
   return c;
 }
 
@@ -345,6 +355,27 @@ function hiverNeige() {
   };
 }
 
+/** Le PC suit-il ? De temps en temps, on regarde la cadence de l'écran sur vingt images : deux fois de suite sous
+ *  40 par seconde, on allège d'un cran (0 : tout ; 1 : moins de flocons, plus lent ; 2 : plus de neige). */
+function hiverMesure() {
+  let lent = 0;
+  const mesurer = () => {
+    if (!hiver.en || hiver.niveau > 1) return;
+    if (document.hidden || look.game || document.body.classList.contains("np-open")) { lent = 0; return void setTimeout(mesurer, 4000); }
+    let n = 0, somme = 0, avant = 0;
+    const image = (now) => {
+      if (avant) { n++; somme += Math.min(60, now - avant); }
+      avant = now;
+      if (n < 20) return requestAnimationFrame(image);
+      lent = somme / n > 25 ? lent + 1 : 0;
+      if (lent > 1) { lent = 0; hiver.niveau++; sonamiClock.fps = 20; }
+      setTimeout(mesurer, 4000);
+    };
+    requestAnimationFrame(image);
+  };
+  setTimeout(mesurer, 5000);
+}
+
 function hiverVeille() {
   const en = HIVER.actif();
   if (en === hiver.en) return;
@@ -354,6 +385,8 @@ function hiverVeille() {
   if (!$("#hv-style")) { const s = document.createElement("style"); s.id = "hv-style"; s.textContent = `html.hiver { --hv-neige: ${hiverCorniche()}; }${HIVER_STYLE}`; document.head.append(s); }
   sonamiClock.fps = 30;
   hiver.neige = hiverNeige();
+  hiver.niveau = 0;
+  hiverMesure();
 }
 addEventListener("mousemove", (e) => {
   const s = hiver.souris, now = performance.now(), dt = Math.max(8, now - s.quand) / 1000;
