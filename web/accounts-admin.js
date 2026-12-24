@@ -32,13 +32,153 @@ const SonaAdmin = (() => {
   const allowed = (tab) => (tab === "audit" ? isAdmin() : tab === "news" ? isOwner() : true);
   const list = { search: "", role: "", status: "", provider: "", offset: 0 };
 
+  // ── Mouvement : une pastille qui glisse, des lignes qui arrivent ou s'en vont ──
+
+  const OUT = "cubic-bezier(.16, 1, .3, 1)";
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const num = (n) => Number(n || 0).toLocaleString("fr-FR");
+  const BOXES = [".admin-tabs", ".admin-seg"];
+  const pending = {};       // ce qui attend, affiché sur les onglets une fois connu
+  const counted = new Map(); // derniers chiffres affichés : le compteur repart de là
+  let gen = 0;
+  let replay = false;       // un filtre a changé : la liste rejoue son entrée
+  let hold = null;          // défilement à garder après une action
+  let arrived = null;       // élément d'équipe qu'on vient d'envoyer
+
+  /** Où se trouve la pastille, même en plein mouvement. */
+  function pillAt(box) {
+    const pill = box && $(":scope > .glide", box);
+    if (!pill) return null;
+    const css = getComputedStyle(pill);
+    const m = new DOMMatrix(css.transform === "none" ? "" : css.transform);
+    return { x: pill.offsetLeft + m.e, y: pill.offsetTop + m.f, w: parseFloat(css.width) };
+  }
+
+  /** Pose la pastille sous le choix actif ; `from` : d'où elle part. */
+  function glide(box, from = pillAt(box)) {
+    const on = box && $(":scope > .on", box);
+    if (!on?.offsetWidth) return;
+    let pill = $(":scope > .glide", box);
+    if (!pill) {
+      pill = Object.assign(document.createElement("i"), { className: "glide" });
+      pill.setAttribute("aria-hidden", "true");
+      box.prepend(pill);
+      box.classList.add("glides");
+      // Largeur ou police qui change : la pastille suit.
+      new ResizeObserver(() => place(box, pill)).observe(box);
+    }
+    place(box, pill);
+    pill.getAnimations().forEach((a) => a.cancel());
+    const left = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+    box.scrollTo({ left, behavior: from && !still() ? "smooth" : "auto" });
+    if (from && !still()) pill.animate([{ transform: `translate(${from.x - on.offsetLeft}px, ${from.y - on.offsetTop}px)`, width: `${from.w}px` }, { transform: "none", width: `${on.offsetWidth}px` }], { duration: 420, easing: OUT });
+  }
+  function place(box, pill) {
+    const on = $(":scope > .on", box);
+    if (on) Object.assign(pill.style, { left: `${on.offsetLeft}px`, top: `${on.offsetTop}px`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px` });
+  }
+
+  /** Une ligne traitée se replie avant que la liste ne soit redessinée. */
+  async function leave(row) {
+    if (!row || still()) return;
+    const height = `${row.offsetHeight}px`;
+    Object.assign(row.style, { overflow: "hidden", minHeight: "0", pointerEvents: "none" });
+    await row.animate([{ height, opacity: 1 }, { height, opacity: 0, offset: .35 }, { height: "0px", paddingBlock: "0px", opacity: 0 }], { duration: 380, easing: OUT, fill: "forwards" }).finished.catch(() => {});
+  }
+
+  function countUp(el) {
+    const to = +el.dataset.count;
+    const from = counted.get(el.dataset.key) ?? 0;
+    counted.set(el.dataset.key, to);
+    if (from === to || still()) return;
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 750));
+      el.textContent = num(Math.round(from + (to - from) * (1 - (1 - t) ** 4)));
+      if (t < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    step(start);
+  }
+  const count = (n, key) => `<b data-count="${+n || 0}" data-key="${key}">${num(n)}</b>`;
+
+  /** Redessine la section sans remonter en haut de la page. */
+  function refresh() {
+    hold = $("#content")?.scrollTop ?? null;
+    return route();
+  }
+
+  /** Bouton occupé le temps d'un envoi : pas de double envoi. */
+  async function busy(button, label, run) {
+    const text = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    try { return await run(); } finally { button.disabled = false; button.textContent = text; }
+  }
+
+  const tabsHtml = (tab, kept) => `<nav class="admin-tabs${kept ? " kept" : ""}" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" data-tab="${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}${pending[t] ? ` <span class="tab-n">${pending[t]}</span>` : ""}</a>`).join("")}</nav>`;
+  const LOADING = `<div class="adm-loading" aria-hidden="true">${`<div class="skeleton"></div>`.repeat(4)}</div>`;
+  const frame = (tab, body, kept) => cpage(`<h1 class="page-title">Administration</h1>${tabsHtml(tab, kept)}<div class="admin set-body" ${kept ? "" : 'aria-busy="true"'}>${body}</div>`);
+
   async function view(tab = "dashboard") {
     if (!account?.is_staff) return cpage(empty(icons.lock, "Accès réservé", "Cette page est réservée à l'équipe de Sona."));
     if (!TABS.some(([t]) => t === tab) || !allowed(tab)) tab = "dashboard";
-    $("#content").innerHTML = skeleton("Administration");
-    const tabs = `<nav class="admin-tabs" aria-label="Sections de l'administration">${TABS.filter(([t]) => allowed(t)).map(([t, l]) => `<a href="#/admin/${t}" class="${t === tab ? "on" : ""}" ${t === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
+    const mine = ++gen;
+    const root = $("#content");
+    const keep = hold;
+    hold = null;
+    const nav = $(".admin-tabs", root);
+    const current = $(".on", nav || undefined)?.dataset.tab;
+    const fresh = !nav || current !== tab || replay;
+    replay = false;
+    if (!nav) {
+      root.innerHTML = frame(tab, LOADING, false);
+      glide($(".admin-tabs", root), null);
+    } else if (current !== tab) {
+      // Le menu reste en place : la pastille part tout de suite, la section se charge dessous.
+      $$("a", nav).forEach((a) => {
+        a.classList.toggle("on", a.dataset.tab === tab);
+        if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      glide(nav);
+      const old = $(".admin", root);
+      if (old) { old.innerHTML = LOADING; old.setAttribute("aria-busy", "true"); }
+    } else if (keep != null) root.scrollTop = keep;
     const body = await ({ dashboard, team, users, reports, appeals, content, community: () => SonaCommunityAdmin.view(), news, rules, audit }[tab])();
-    return cpage(`<h1 class="page-title">Administration</h1>${tabs}<div class="admin set-body">${body}</div>`);
+    if (mine !== gen) return null;
+    const trail = BOXES.map((sel) => { const box = $(sel, root); return box && { pill: pillAt(box), scroll: box.scrollLeft, focus: box.contains(document.activeElement) }; });
+    // Juste avant le prochain affichage, la page étant en place.
+    requestAnimationFrame(() => { if (mine === gen) settle(trail, fresh, keep); });
+    return frame(tab, body, true);
+  }
+
+  function settle(trail, fresh, keep) {
+    const root = $("#content");
+    const body = root && $(".admin", root);
+    if (!body) return;
+    body.classList.toggle("fresh", fresh);
+    BOXES.forEach((sel, i) => {
+      const box = $(sel, root);
+      if (!box) return;
+      if (trail[i]) box.scrollLeft = trail[i].scroll;
+      glide(box, trail[i]?.pill ?? null);
+      if (trail[i]?.focus) $(":scope > .on", box)?.focus({ preventScroll: true });
+    });
+    // Filtres : le choix se voit dès l'appui, sans attendre la réponse.
+    const seg = $(".admin-seg", root);
+    if (seg) {
+      $$("button", seg).forEach((b) => b.setAttribute("aria-pressed", b.classList.contains("on")));
+      seg.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { replay = true; choose(seg, b); } }, true);
+    }
+    $$("[data-count]", body).forEach(countUp);
+    if (keep != null) root.scrollTop = keep;
+    const row = arrived && $(`[data-item="${arrived}"]`, body);
+    arrived = null;
+    if (row && !still()) row.animate([{ height: "0px", minHeight: "0px", paddingBlock: "0px", opacity: 0, overflow: "hidden" }, { height: `${row.offsetHeight}px`, opacity: 1, overflow: "hidden" }], { duration: 520, easing: OUT });
+  }
+
+  function choose(seg, button) {
+    $$(":scope > button", seg).forEach((x) => { x.classList.toggle("on", x === button); x.setAttribute("aria-pressed", x === button); });
+    glide(seg);
   }
 
   // ── Tableau de bord ──────────────────────────────────────────────────────
@@ -46,18 +186,25 @@ const SonaAdmin = (() => {
   async function dashboard() {
     const [d, alerts] = await Promise.all([social.rpc("admin_dashboard"), social.table("admin_alerts").select("*").order("created_at", { ascending: false }).limit(8).then((r) => r.data || [])]);
     const days = d.signups_per_day || [];
-    const tile = (n, label, href = "", warn = false, status = "") => `<a class="tile stat ${warn && n ? "warn" : ""}" ${href ? `href="${href}"` : ""} ${status ? `data-stat="${status}"` : ""}><b>${n}</b><span>${h(label)}</span></a>`;
+    const total = days.reduce((n, x) => n + (+x.count || 0), 0);
+    Object.assign(pending, { reports: d.open_reports, appeals: d.open_appeals });
+    const attr = (href, status) => `href="${href}" ${status ? `data-stat="${status}"` : ""}`;
+    // Ce qui attend une décision est en blanc plein ; le reste n'est que des chiffres.
+    const todo = (n, label, href, status) => `<a class="adm-todo ${n ? "hot" : ""}" ${attr(href, status)}>${count(n, label)}<span>${label}</span></a>`;
+    const fig = (n, label, href, status) => (href ? `<a ${attr(href, status)}>${count(n, label)}<span>${label}</span></a>` : `<div>${count(n, label)}<span>${label}</span></div>`);
     setTimeout(() => $$("[data-stat]").forEach((a) => a.addEventListener("click", () => Object.assign(list, { search: "", role: "", provider: "", status: a.dataset.stat, offset: 0 }))));
     const about = (p = {}) => [REASON_LABEL[p.reason], TYPE_LABEL[p.target_type], p.reports && `${p.reports} signalements`, p.ip, p.signups_last_hour && `${p.signups_last_hour} en une heure`].filter(Boolean).join(" · ");
     const alertHref = { new_report: "#/admin/reports", auto_quarantine: "#/admin/reports", new_appeal: "#/admin/appeals" };
-    return `<div class="stat-grid">
-        ${tile(d.total_users, "Comptes")}${tile(d.active_24h, "Actifs (24 h)")}${tile(d.active_7d, "Actifs (7 j)")}
-        ${tile(d.open_reports, "Signalements en attente", "#/admin/reports", true)}${tile(d.open_appeals, "Contestations", "#/admin/appeals", true)}
-        ${tile(d.banned, "Bannis", "#/admin/users", false, "banned")}${tile(d.suspended, "Suspendus", "#/admin/users", false, "suspended")}${tile(d.quarantined, "En quarantaine", "#/admin/users", true, "quarantined")}</div>
-      <section class="section"><div class="section-head"><h2>Nouveaux inscrits (14 jours)</h2></div>
+    const alert = (a) => {
+      const inner = `<span class="set-text"><b>${h(ALERT_LABEL[a.kind] || a.kind)}</b><small>${h([about(a.payload), date(a.created_at)].filter(Boolean).join(" · "))}</small></span>`;
+      return alertHref[a.kind] ? `<a class="set-row" href="${alertHref[a.kind]}">${inner}${icons.right}</a>` : `<div class="set-row">${inner}</div>`;
+    };
+    return `<h2 class="sr">À traiter</h2><div class="adm-todos">${todo(d.open_reports, "Signalements", "#/admin/reports")}${todo(d.open_appeals, "Contestations", "#/admin/appeals")}${todo(d.quarantined, "Quarantaine", "#/admin/users", "quarantined")}</div>
+      <h2 class="sr">Comptes</h2><div class="adm-figs">${fig(d.total_users, "Comptes")}${fig(d.active_24h, "Actifs 24 h")}${fig(d.active_7d, "Actifs 7 j")}${fig(d.banned, "Bannis", "#/admin/users", "banned")}${fig(d.suspended, "Suspendus", "#/admin/users", "suspended")}</div>
+      <section class="section"><div class="section-head"><h2>Nouveaux inscrits</h2><span class="muted">${num(total)} en 14 jours</span></div>
         ${barChart(days.map((x) => x.count), days.map((x) => x.day.slice(8)), { highlight: days.length - 1 })}</section>
       <section class="section"><div class="section-head"><h2>Dernières alertes</h2></div><div class="set-group">
-        ${alerts.length ? alerts.map((a) => `<a class="set-row" ${alertHref[a.kind] ? `href="${alertHref[a.kind]}"` : ""}><span class="set-text"><b>${h(ALERT_LABEL[a.kind] || a.kind)}</b><small>${h([about(a.payload), date(a.created_at)].filter(Boolean).join(" · "))}</small></span>${alertHref[a.kind] ? icons.right : ""}</a>`).join("") : `<p class="set-row muted">Aucune alerte.</p>`}</div></section>`;
+        ${alerts.map(alert).join("") || `<p class="set-row muted">Aucune alerte.</p>`}</div></section>`;
   }
 
   // ── Équipe : tâches, notes, fichiers et annonces proposées ───────────────
@@ -65,42 +212,90 @@ const SonaAdmin = (() => {
   const TEAM_KIND = { task: "Tâche", note: "Note", file: "Fichier", announcement: "Annonce proposée" };
   let newsDraft = null;
 
+  const shortDate = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+
+  function dueBadge(t) {
+    if (!t.due_on || t.done_at) return "";
+    const today = new Date().toLocaleDateString("sv"); // AAAA-MM-JJ, à l'heure d'ici
+    const day = shortDate(`${t.due_on}T12:00`);
+    return t.due_on < today ? `<span class="badge banned">En retard, ${day}</span>` : t.due_on === today ? `<span class="badge open">Aujourd'hui</span>` : `<span class="badge">Pour le ${day}</span>`;
+  }
+
   async function team() {
     const [members, items] = await Promise.all([social.rpc("team_members"), social.rpc("team_list")]);
     const others = members.filter((m) => m.id !== account.id);
-    setTimeout(() => bindTeam(items));
-    const card = (t) => `<div class="set-row"><span class="set-text"><b>${h(t.title)}${t.done_at ? ' <span class="badge resolved">Fait</span>' : ""}</b>
-      <small>${TEAM_KIND[t.kind]} · de @${h(t.from_name)} à @${h(t.to_name)} · ${date(t.created_at)}${t.due_on ? ` · pour le ${new Date(t.due_on).toLocaleDateString("fr-FR")}` : ""}</small>
-      ${t.body ? `<small class="quote">${h(t.body)}</small>` : ""}${t.url ? `<small><a href="${h(t.url)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a></small>` : ""}</span>
-      <span class="pill-row tight">${t.kind === "announcement" && isOwner() && !t.done_at ? `<button class="btn small" data-prepare="${t.id}">Préparer</button>` : ""}
-      <button class="btn small ghost" data-done="${t.id}">${t.done_at ? "Rouvrir" : "Fait"}</button><button class="btn small ghost" data-remove="${t.id}">Supprimer</button></span></div>`;
-    const form = others.length
-      ? `<form class="news-form" id="team-form">
-        <label>Pour<select class="field" name="to">${others.map((m) => `<option value="${m.id}">@${h(m.username)} (${ROLE_LABEL[m.role]})</option>`).join("")}</select></label>
-        <label>Type<select class="field" name="kind">${Object.entries(TEAM_KIND).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
-        <label>Titre<input class="field" name="title" maxlength="80" required></label>
-        <label>Détails<textarea class="field area" name="body" maxlength="1500" rows="4"></textarea></label>
-        <label>Lien (Drive, image, maquette…)<input class="field" name="url" type="url" pattern="https://.*" maxlength="500" placeholder="https://"></label>
-        <label>Échéance<input class="field" name="due" type="date"></label>
-        <div class="pill-row"><button class="btn" type="submit">Envoyer</button></div></form>`
-      : `<p class="muted">Personne d'autre dans l'équipe. Donne le rôle Modérateur à ton community manager depuis « Utilisateurs ».</p>`;
-    return `${form}<h3 class="set-head">En cours et terminés</h3><div class="set-group">${items.map(card).join("") || `<p class="set-row muted">Rien pour le moment.</p>`}</div>`;
+    setTimeout(() => bindTeam(items, others));
+    const open = items.filter((t) => !t.done_at);
+    const done = items.filter((t) => t.done_at);
+    pending.team = open.filter((t) => t.to_id === account.id).length;
+    const who = (t) => (t.to_id === account.id ? `de @${h(t.from_name)}` : t.from_id === account.id ? `à @${h(t.to_name)}` : `de @${h(t.from_name)} à @${h(t.to_name)}`);
+    // La base n'accepte « fait » que du destinataire et « supprimer » que de l'auteur (ou d'un admin).
+    const tick = (t) => {
+      const box = `<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5"/><path d="M8.500 14.500l3.800 3.800 7.400-8"/></svg>`;
+      return isAdmin() || t.to_id === account.id
+        ? `<button type="button" class="tick" data-done="${t.id}" aria-pressed="${!!t.done_at}" aria-label="${t.done_at ? "Rouvrir" : "Marquer comme fait"} : ${h(t.title)}">${box}</button>`
+        : `<span class="tick" role="img" aria-label="${t.done_at ? "Fait" : "En attente"}">${box}</span>`;
+    };
+    const card = (t) => `<div class="set-row team-row ${t.done_at ? "done" : ""}" data-item="${t.id}">${tick(t)}<div class="set-text"><b>${h(t.title)}</b>
+      <small>${TEAM_KIND[t.kind]} ${who(t)} · ${shortDate(t.created_at)} ${dueBadge(t)}</small>
+      ${t.body ? `<p>${h(t.body)}</p>` : ""}
+      ${t.url || (t.kind === "announcement" && isOwner() && !t.done_at) ? `<div class="pill-row">${t.url ? `<a class="btn small ghost" href="${h(t.url)}" target="_blank" rel="noopener noreferrer">${icons.link} Ouvrir le lien</a>` : ""}${t.kind === "announcement" && isOwner() && !t.done_at ? `<button class="btn small" data-prepare="${t.id}">Préparer l'annonce</button>` : ""}</div>` : ""}</div>
+      ${isAdmin() || t.from_id === account.id ? `<button type="button" class="row-del" data-remove="${t.id}" aria-label="Supprimer : ${h(t.title)}">${icons.trash}</button>` : ""}</div>`;
+    return `<div class="section-head team-head"><h2>En cours</h2>${others.length ? `<button type="button" class="btn" data-compose>${icons.plus} Envoyer</button>` : ""}</div>
+      ${others.length ? "" : `<p class="muted">Personne d'autre dans l'équipe. Donne le rôle Modérateur à ton community manager depuis « Utilisateurs ».</p>`}
+      <div class="set-group">${open.map(card).join("") || `<p class="set-row muted">Tout est fait.</p>`}</div>
+      ${done.length ? `<h3 class="set-head">Terminés</h3><div class="set-group">${done.map(card).join("")}</div>` : ""}`;
   }
 
-  function bindTeam(items) {
-    $("#team-form")?.addEventListener("submit", guard(async (e) => {
+  function composeSheet(others) {
+    const kinds = { ...TEAM_KIND, announcement: "Annonce" };
+    const wrap = openSheet(`<h2 class="sheet-title">Envoyer à l'équipe</h2><form class="team-form">
+        <div class="segmented small admin-seg" role="group" aria-label="Type">${Object.entries(kinds).map(([v, l], i) => `<button type="button" data-kind="${v}" class="${i ? "" : "on"}" aria-pressed="${!i}">${l}</button>`).join("")}</div>
+        <label>Pour<select class="field" name="to">${others.map((m) => `<option value="${m.id}">@${h(m.username)} (${ROLE_LABEL[m.role]})</option>`).join("")}</select></label>
+        <label>Titre<input class="field" name="title" maxlength="80" required></label>
+        <label>Détails<textarea class="field area" name="body" maxlength="1500" rows="3"></textarea></label>
+        <label>Lien (Drive, image, maquette…)<input class="field" name="url" type="url" pattern="https://.*" maxlength="500" placeholder="https://"></label>
+        <label>Échéance<input class="field" name="due" type="date"></label>
+        <div class="pill-row"><button type="button" class="btn ghost" data-cancel>Annuler</button><button class="btn" type="submit">Envoyer</button></div></form>`, { cls: "admin-sheet" });
+    const seg = $(".admin-seg", wrap);
+    glide(seg, null);
+    $$("button", seg).forEach((b) => (b.onclick = () => choose(seg, b)));
+    $("[data-cancel]", wrap).onclick = () => wrap.close();
+    $("form", wrap).onsubmit = guard(async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      await social.rpc("team_add", { p_to: f.get("to"), p_kind: f.get("kind"), p_title: String(f.get("title")).trim(), p_body: String(f.get("body")).trim(), p_url: String(f.get("url")).trim() || null, p_due: f.get("due") || null });
+      await busy($("[type=submit]", wrap), "Envoi…", async () => {
+        arrived = await social.rpc("team_add", { p_to: f.get("to"), p_kind: $(".on", seg).dataset.kind, p_title: String(f.get("title")).trim(), p_body: String(f.get("body")).trim(), p_url: String(f.get("url")).trim() || null, p_due: f.get("due") || null });
+      });
       toast("Envoyé");
+      wrap.close();
       route();
-    }));
+    });
+  }
+
+  function bindTeam(items, others) {
     const find = (id) => items.find((t) => t.id === id);
-    $$("[data-done]").forEach((b) => (b.onclick = guard(async () => { await social.rpc("team_done", { p_id: b.dataset.done, p_done: !find(b.dataset.done).done_at }); route(); })));
+    const rowOf = (b) => b.closest(".team-row");
+    $("[data-compose]")?.addEventListener("click", () => composeSheet(others));
+    $$("[data-done]").forEach((b) => (b.onclick = guard(async () => {
+      const done = !find(b.dataset.done).done_at;
+      const row = rowOf(b);
+      const mark = (on) => { row.classList.toggle("done", on); b.setAttribute("aria-pressed", on); };
+      b.disabled = true;
+      haptic();
+      mark(done);
+      try {
+        // La coche a le temps de se dessiner, même si la réponse est immédiate.
+        await Promise.all([social.rpc("team_done", { p_id: b.dataset.done, p_done: done }), new Promise((ok) => setTimeout(ok, still() ? 0 : 420))]);
+      } catch (e) { mark(!done); b.disabled = false; throw e; }
+      await leave(row);
+      if (row.isConnected) refresh();
+    })));
     $$("[data-remove]").forEach((b) => (b.onclick = guard(async () => {
       if (!(await confirmSheet("Supprimer cet élément ?", "Supprimer"))) return;
       await social.rpc("team_delete", { p_id: b.dataset.remove });
-      route();
+      await leave(rowOf(b));
+      if (b.isConnected) refresh();
     })));
     $$("[data-prepare]").forEach((b) => (b.onclick = () => { newsDraft = find(b.dataset.prepare); location.hash = "#/admin/news"; }));
   }
@@ -117,9 +312,9 @@ const SonaAdmin = (() => {
         <select class="field small" name="status" aria-label="Statut">${opt(list.status, [["", "Tous les statuts"], ["active", "Actifs"], ["quarantined", "Quarantaine"], ["suspended", "Suspendus"], ["banned", "Bannis"]])}</select>
         <select class="field small" name="provider" aria-label="Méthode de connexion">${opt(list.provider, [["", "Toutes méthodes"], ["email", "E-mail"], ["google", "Google"], ["discord", "Discord"], ["github", "GitHub"]])}</select>
         <button class="btn">Chercher</button></form>
-      <p class="muted">${total} compte${total > 1 ? "s" : ""}</p>
-      <div class="set-group">${rows.map((u) => `<a class="set-row user-row" data-user="${u.id}">${avatar(u.avatar_url, u.username)}<span class="set-text"><b>${h(u.username)} <span class="badge ${u.status}">${STATUS_LABEL[u.status]}</span>${u.role !== "user" ? ` <span class="badge role">${ROLE_LABEL[u.role]}</span>` : ""}</b>
-        <small>${h(u.email || "—")} · inscrit le ${date(u.created_at)} · ${providers(u.providers)}</small></span>${icons.right}</a>`).join("") || `<p class="set-row muted">Aucun résultat.</p>`}</div>
+      <p class="muted">${num(total)} compte${total > 1 ? "s" : ""}</p>
+      <div class="set-group">${rows.map((u) => `<button type="button" class="set-row user-row" data-user="${u.id}">${avatar(u.avatar_url, u.username)}<span class="set-text"><b>${h(u.username)} <span class="badge ${u.status}">${STATUS_LABEL[u.status]}</span>${u.role !== "user" ? ` <span class="badge role">${ROLE_LABEL[u.role]}</span>` : ""}</b>
+        <small>${h(u.email || "—")} · inscrit le ${date(u.created_at)} · ${providers(u.providers)}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun résultat.</p>`}</div>
       <div class="pill-row center">${list.offset > 0 ? `<button class="btn ghost" data-page="-1">Précédent</button>` : ""}${list.offset + 20 < total ? `<button class="btn ghost" data-page="1">Suivant</button>` : ""}</div>`;
   }
 
@@ -128,9 +323,10 @@ const SonaAdmin = (() => {
       e.preventDefault();
       const f = new FormData(e.target);
       Object.assign(list, { search: String(f.get("q") || "").trim(), role: f.get("role"), status: f.get("status"), provider: f.get("provider"), offset: 0 });
+      replay = true;
       route();
     });
-    $$("[data-page]").forEach((b) => (b.onclick = () => { list.offset = Math.max(0, list.offset + 20 * +b.dataset.page); route(); }));
+    $$("[data-page]").forEach((b) => (b.onclick = () => { list.offset = Math.max(0, list.offset + 20 * +b.dataset.page); replay = true; route(); }));
     $$("[data-user]").forEach((r) => (r.onclick = guard(() => userSheet(r.dataset.user))));
   }
 
@@ -218,7 +414,7 @@ const SonaAdmin = (() => {
       <h3 class="set-head">Historique des sanctions</h3>
       <div class="set-group">${d.sanctions.length ? d.sanctions.map((s) => `<div class="set-row"><span class="set-text"><b>${KIND_LABEL[s.kind]}${s.revoked_at ? " (levée)" : ""}</b><small>${date(s.created_at)} — ${h(s.reason)}${s.created_by ? "" : " (automatique)"}</small></span></div>`).join("") : `<p class="set-row muted">Aucune.</p>`}</div>
       <h3 class="set-head">Actions</h3><div class="menu">${target ? items.map((it, i) => `<button class="menu-item ${it.danger ? "danger" : ""}" data-act="${i}"><span class="mi-text"><span class="mi-label">${h(it.label)}</span></span></button>`).join("") : `<p class="muted">Tu ne peux pas agir sur ce compte (rôle égal ou supérieur).</p>`}</div>`, { cls: "admin-sheet set-body" });
-    $$("[data-act]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.act].run(); if (done !== false) { wrap.close(); setTimeout(route, 200); } })));
+    $$("[data-act]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.act].run(); if (done !== false) { wrap.close(); setTimeout(refresh, 200); } })));
   }
 
   function reset(id, fields, force, text) {
@@ -243,10 +439,11 @@ const SonaAdmin = (() => {
     else if (REPORT_FILTER.status) q = q.eq("status", REPORT_FILTER.status);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
+    if (REPORT_FILTER.status === "todo") pending.reports = data.length;
     setTimeout(() => bindReports(data));
     return `<div class="segmented small admin-seg">${[["todo", "À traiter"], ["in_progress", "En cours"], ["resolved", "Résolus"], ["dismissed", "Rejetés"], ["", "Tous"]].map(([v, l]) => `<button data-rfilter="${v}" class="${REPORT_FILTER.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
-      <div class="set-group">${data.map((r) => `<a class="set-row user-row" data-report="${r.id}"><span class="set-text"><b>${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]} <span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></b>
-        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}</small></span>${icons.right}</a>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
+      <div class="set-group">${data.map((r) => `<button type="button" class="set-row user-row" data-report="${r.id}"><span class="set-text"><b>${TYPE_LABEL[r.target_type]} · ${REASON_LABEL[r.reason]} <span class="badge ${r.status}">${REPORT_STATUS[r.status]}</span></b>
+        <small>${r.target ? `contre @${h(r.target.username)}` : COMMUNITY.includes(r.target_type) ? "contenu anonyme" : "cible supprimée"} · par ${r.reporter ? `@${h(r.reporter.username)}` : "—"} · ${date(r.created_at)}${r.assigned_to ? " · assigné" : ""}</small></span>${icons.right}</button>`).join("") || `<p class="set-row muted">Aucun signalement.</p>`}</div>`;
   }
 
   function bindReports(data) {
@@ -304,7 +501,7 @@ const SonaAdmin = (() => {
       wrap.close();
       reportSheet(r);
     });
-    $$("[data-ra]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.ra].run(); if (done !== false) { wrap.close(); setTimeout(route, 200); } })));
+    $$("[data-ra]", wrap).forEach((b) => (b.onclick = guard(async () => { const done = await items[+b.dataset.ra].run(); if (done !== false) { wrap.close(); setTimeout(refresh, 200); } })));
   }
 
   async function update(report, status, assign) {
@@ -318,11 +515,12 @@ const SonaAdmin = (() => {
   async function appeals() {
     const { data, error } = await social.table("appeals").select("*, user:profiles!appeals_user_id_fkey(username), sanction:sanctions!appeals_sanction_id_fkey(kind, reason, created_at)").eq("status", "open").order("created_at");
     if (error) throw new Error(error.message);
+    pending.appeals = data.length;
     setTimeout(() => $$("[data-appeal]").forEach((b) => (b.onclick = guard(async () => {
       const a = data.find((x) => x.id === b.dataset.appeal);
       const accept = b.dataset.accept === "1";
       const ans = await reasonSheet({ title: accept ? "Accepter la contestation" : "Refuser la contestation", text: accept ? "La sanction est levée." : "", confirm: accept ? "Accepter" : "Refuser" });
-      if (ans) { await act("/admin/appeal", { appeal: a.id, accept, response: ans.reason }); route(); }
+      if (ans) { await act("/admin/appeal", { appeal: a.id, accept, response: ans.reason }); await leave(b.closest(".set-row")); refresh(); }
     }))));
     return `<div class="set-group">${data.map((a) => `<div class="set-row appeal"><span class="set-text"><b>@${h(a.user?.username || "?")} — ${KIND_LABEL[a.sanction?.kind] || ""}</b>
         <small>Sanction : ${h(a.sanction?.reason || "")}</small><small class="quote">« ${h(a.message)} »</small></span>
@@ -377,9 +575,11 @@ const SonaAdmin = (() => {
     const sent = await api("/announcements");
     // La toute première annonce proposée est celle du Sonadump.
     const first = !sent.length;
+    const start = first ? "sonadump" : "simple";
     setTimeout(() => {
       bindNews(sent);
       const form = $("#news-form");
+      glide($(".segmented", form || undefined), null);
       if (!form || !newsDraft) return;
       $('[data-style="simple"]', form)?.click();
       form.elements.title.value = newsDraft.title;
@@ -387,7 +587,7 @@ const SonaAdmin = (() => {
       newsDraft = null;
     });
     return `<form class="news-form" id="news-form">
-        <div class="segmented small" role="group" aria-label="Forme de l'annonce">${NEWS_FORMS.map(([v, l]) => `<button type="button" data-style="${v}" class="${(v === "sonadump") === first ? "on" : ""}" aria-pressed="${(v === "sonadump") === first}">${l}</button>`).join("")}</div>
+        <div class="segmented small" role="group" aria-label="Forme de l'annonce">${NEWS_FORMS.map(([v, l]) => `<button type="button" data-style="${v}" class="${v === start ? "on" : ""}" aria-pressed="${v === start}">${l}</button>`).join("")}</div>
         <label>Titre<input class="field" name="title" maxlength="80" required value="${first ? h(NEWS_DUMP.title) : ""}"></label>
         <label>Message<textarea class="field area" name="body" maxlength="1500" rows="3">${first ? h(NEWS_DUMP.body) : ""}</textarea></label>
         <label data-link ${first ? "hidden" : ""}>Le bouton « Voir » ouvre<select class="field" name="link">${NEWS_LINKS.map(([v, l]) => `<option value="${v}">${h(l)}</option>`).join("")}</select></label>
@@ -405,7 +605,7 @@ const SonaAdmin = (() => {
     const draft = () => ({ title: form.elements.title.value.trim(), body: form.elements.body.value.trim(), style, link: style === "simple" ? form.elements.link.value : "" });
     $$("[data-style]", form).forEach((b) => (b.onclick = () => {
       style = b.dataset.style;
-      $$("[data-style]", form).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+      choose(b.parentElement, b);
       $("[data-link]", form).hidden = style !== "simple";
       form.elements.body.rows = style === "changelog" ? 12 : 3;
       form.elements.body.placeholder = style === "changelog" ? CHANGELOG_HINT : "";
@@ -424,14 +624,15 @@ const SonaAdmin = (() => {
       e.preventDefault();
       if (!draft().title) return toast("Un titre est obligatoire.");
       if (!(await confirmSheet("Envoyer cette annonce à tout le monde ?", "Envoyer"))) return;
-      await api("/announcements", { method: "POST", body: JSON.stringify(draft()) });
+      await busy($("[type=submit]", form), "Envoi…", () => api("/announcements", { method: "POST", body: JSON.stringify(draft()) }));
       toast("Annonce envoyée");
       route();
     });
     $$("[data-withdraw]").forEach((b) => (b.onclick = guard(async () => {
       if (!(await confirmSheet("Retirer cette annonce ?", "Retirer"))) return;
       await api(`/announcements/${b.dataset.withdraw}`, { method: "DELETE" });
-      route();
+      await leave(b.closest(".set-row"));
+      refresh();
     })));
   }
 
