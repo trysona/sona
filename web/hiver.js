@@ -133,7 +133,7 @@ html:where(.hiver:not(.pnl, .gtavi, .archive)).desktop { --canvas: #070a12; --bg
 html.hiver :is(.v3-hero, .home-head) { position: relative; isolation: isolate; }
 canvas.hv-decor { position: absolute; z-index: -1; image-rendering: pixelated; pointer-events: none; }
 html.hiver .v3-art::before { inset: 0; border-radius: 6px; background: var(--hv-neige) repeat-x 0 0 / 256px 20px, linear-gradient(transparent 50%, rgb(0 0 0 / 0.6)); image-rendering: pixelated; }
-html.hiver .card:not(.round) .art-wrap::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 20px; background: var(--hv-neige) repeat-x 0 0 / 256px 20px; image-rendering: pixelated; pointer-events: none; }
+html.hiver .card:not(.round) .art-wrap::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 20px; opacity: 1; background: var(--hv-neige) repeat-x 0 0 / 256px 20px; image-rendering: pixelated; pointer-events: none; }
 html.hiver .v3-mix:nth-child(2n) .v3-art::before, html.hiver .card:nth-child(2n) .art-wrap::before { background-position-x: -92px; }
 html.hiver .v3-mix:nth-child(3n) .v3-art::before, html.hiver .card:nth-child(3n) .art-wrap::before { background-position-x: -176px; }
 html.hiver.desktop .topbar::before { animation-play-state: paused !important; } html.hiver.desktop .v3-back:not(.blur) { animation-play-state: running, paused !important; } /* sans fin et à la cadence de l'écran : elles faisaient tout redessiner sous la neige */
