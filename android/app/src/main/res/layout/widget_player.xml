@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#E6101010" android:orientation="vertical" android:padding="12dp">
+    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:text="Sona" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+    <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:text="Rien en lecture" android:textColor="#99FFFFFF" android:textSize="13sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center" android:orientation="horizontal">
+        <ImageButton android:id="@+id/w_prev" android:layout_width="44dp" android:layout_height="44dp" android:background="@null" android:src="@android:drawable/ic_media_previous" />
+        <ImageButton android:id="@+id/w_play" android:layout_width="52dp" android:layout_height="52dp" android:background="@null" android:src="@android:drawable/ic_media_play" />
+        <ImageButton android:id="@+id/w_next" android:layout_width="44dp" android:layout_height="44dp" android:background="@null" android:src="@android:drawable/ic_media_next" />
+    </LinearLayout>
+</LinearLayout>
