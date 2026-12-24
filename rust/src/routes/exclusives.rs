@@ -144,7 +144,7 @@ pub(super) fn pick_version<'a>(versions: &'a [Version], quality: &str, wanted: O
 
 // ── Titre au format de l'app ─────────────────────────────────────────────────
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(super) struct ExclusiveTrack {
     source: &'static str,
     source_id: String,
@@ -224,6 +224,16 @@ pub(super) async fn api_track(s: &AppState, headers: &HeaderMap, id: &str) -> Re
 async fn tracks(s: &AppState, base: &str, rows: &[Exclusive]) -> Result<Vec<ExclusiveTrack>, ApiError> {
     let extras = repo::exclusive_versions(&s.db, None).await.map_err(internal)?;
     Ok(rows.iter().map(|r| track(base, r, extras.get(&r.id).map_or(&[][..], Vec::as_slice))).collect())
+}
+
+/// Les exclus demandés, au format de l'app, par identifiant (ceux qui n'existent plus manquent).
+pub(super) async fn tracks_by_id(s: &AppState, base: &str, ids: &HashSet<String>) -> Result<HashMap<String, ExclusiveTrack>, ApiError> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut rows = repo::exclusive_list(&s.db, None).await.map_err(internal)?;
+    rows.retain(|r| ids.contains(&r.id));
+    Ok(tracks(s, base, &rows).await?.into_iter().map(|t| (t.source_id.clone(), t)).collect())
 }
 
 pub(super) async fn one_track(s: &AppState, base: &str, id: &str) -> Result<ExclusiveTrack, ApiError> {

@@ -419,3 +419,27 @@ def test_an_album_track_has_no_tag_and_stays_out_of_the_lists(client):
     url = f"/artists/{track['artist_source']}/{track['artist_source_id']}/exclusives"
     assert client.get(url, headers=AUTH).json()["tracks"] == []
     assert client.patch(f"/exclusives/{track['source_id']}", json={"kind": "exclu"}, headers=AUTH).json()["tag"] == "Exclu"
+
+
+def test_an_exclusive_goes_in_a_playlist_and_keeps_its_own_card(client):
+    """Il était refusé (« Source inconnue : exclusive »)."""
+    track = _add(client).json()
+    made = client.post("/me/playlists", headers=AUTH, json={"name": "Raretés", "tracks": [track]})
+    assert made.status_code == 201, made.text
+    path = f"/me/playlists/{made.json()['id']}"
+    normal = {"source": "deezer", "source_id": "1", "title": "Normal", "artist": "A"}
+    assert client.post(f"{path}/tracks", headers=AUTH, json={"tracks": [normal, track]}).status_code == 200
+
+    # La fiche est celle du jour : renommer l'exclu se voit dans la playlist.
+    client.patch(f"/exclusives/{track['source_id']}", headers=AUTH, json={"title": "Enfin nommé"})
+    entries = client.get(path, headers=AUTH).json()["entries"]
+    assert [e["track"]["title"] for e in entries] == ["Enfin nommé", "Normal", "Enfin nommé"]
+    first = entries[0]["track"]
+    assert (first["tag"], first["exclusive"], first["artist_source"], first["artist_source_id"]) == ("Exclu", True, "deezer", "42")
+    assert first["quality"] and first["versions"] == 1 and "tag" not in entries[1]["track"]
+
+    # Un exclu inconnu est refusé ; un exclu supprimé quitte les playlists.
+    ghost = {**track, "source_id": "fantome"}
+    assert client.post(f"{path}/tracks", headers=AUTH, json={"tracks": [ghost]}).status_code == 404
+    assert client.delete(f"/exclusives/{track['source_id']}", headers=AUTH).status_code == 204
+    assert [e["track"]["title"] for e in client.get(path, headers=AUTH).json()["entries"]] == ["Normal"]

@@ -2,26 +2,27 @@
 //! morceaux. L'import (`playlist_import.rs`) est porté pour Deezer et les listes de l'app ;
 //! les autres plateformes restent chez Python.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     routing::{get, post, put},
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::SqlitePool;
 
-use super::{ApiJson, check_items, check_len, path_id};
+use super::{ApiJson, check_items, check_len, exclusives::ExclusiveTrack, path_id, share::request_base};
 use crate::{
     social,
     app::AppState,
     auth::{ApiError, Approved, Caller},
+    models::Track,
     repo::{self, PLAYLIST_VISIBILITIES, Playlist, PlaylistEntry, PlaylistPatch, TrackIn},
 };
 
-pub(super) const KNOWN_SOURCES: [&str; 6] = ["deezer", "apple", "spotify", "youtube", "soundcloud", "upload"];
+pub(super) const KNOWN_SOURCES: [&str; 7] = ["deezer", "apple", "spotify", "youtube", "soundcloud", "upload", "exclusive"];
 const DEFAULT_NAME: &str = "Nouvelle playlist";
 
 pub fn routes() -> Router<AppState> {
@@ -98,7 +99,36 @@ impl PlaylistOut {
 struct PlaylistDetailOut {
     #[serde(flatten)]
     playlist: PlaylistOut,
-    entries: Vec<PlaylistEntry>,
+    entries: Vec<EntryOut>,
+}
+
+#[derive(Serialize)]
+struct EntryOut {
+    entry_id: i64,
+    track: EntryTrack,
+}
+
+/// Un exclu garde sa fiche complète (étiquette, qualité, identité, pochette du jour) ; les autres titres, ce que la playlist a noté.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum EntryTrack {
+    Saved(Box<Track>),
+    Exclusive(Box<ExclusiveTrack>),
+}
+
+async fn entries_out(s: &AppState, base: &str, entries: Vec<PlaylistEntry>) -> Result<Vec<EntryOut>, ApiError> {
+    let ids: HashSet<String> = entries.iter().filter(|e| e.track.source == "exclusive").map(|e| e.track.source_id.clone()).collect();
+    let known = super::exclusives::tracks_by_id(s, base, &ids).await?;
+    Ok(entries
+        .into_iter()
+        .map(|e| EntryOut {
+            entry_id: e.entry_id,
+            track: match known.get(&e.track.source_id).filter(|_| e.track.source == "exclusive") {
+                Some(t) => EntryTrack::Exclusive(Box::new(t.clone())),
+                None => EntryTrack::Saved(Box::new(e.track)),
+            },
+        })
+        .collect())
 }
 
 fn not_found() -> ApiError {
@@ -135,16 +165,24 @@ pub(super) async fn out(db: &SqlitePool, user_id: i64, p: Playlist) -> Result<Pl
     Ok(PlaylistOut::new(p, user_id, owner_name))
 }
 
-async fn detail(s: &AppState, c: &Caller, id: i64) -> Result<PlaylistDetailOut, ApiError> {
+async fn detail(s: &AppState, c: &Caller, headers: &HeaderMap, id: i64) -> Result<PlaylistDetailOut, ApiError> {
     let (db, user_id) = (&s.db, c.user_id);
     let playlist = accessible(s, c, id, false).await?;
     let entries = repo::playlist_tracks(db, id).await.map_err(ApiError::internal)?;
+    let entries = entries_out(s, &request_base(headers), entries).await?;
     Ok(PlaylistDetailOut { playlist: out(db, user_id, playlist).await?, entries })
 }
 
 /// On ne met dans une playlist que SES fichiers (« Mes fichiers ») : les autres ne pourraient pas les écouter.
+/// Les exclus, eux, s'écoutent par tous les comptes : il suffit qu'ils existent.
 pub(super) async fn check_own_files<'a>(db: &SqlitePool, user_id: i64, tracks: impl Iterator<Item = (&'a str, &'a str)>) -> Result<(), ApiError> {
-    for (_, id) in tracks.filter(|(source, _)| *source == "upload") {
+    for (source, id) in tracks {
+        if source == "exclusive" && repo::exclusive_get(db, id).await.map_err(ApiError::internal)?.is_none() {
+            return Err(super::exclusives::not_found());
+        }
+        if source != "upload" {
+            continue;
+        }
         let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM uploads WHERE id=? AND user_id=?").bind(id).bind(user_id).fetch_optional(db).await.map_err(ApiError::internal)?;
         if owned.is_none() {
             return Err(ApiError::new(StatusCode::NOT_FOUND, "Fichier introuvable."));
@@ -188,6 +226,7 @@ struct Create {
 async fn create(
     State(s): State<AppState>,
     Approved(c): Approved,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<Create>,
 ) -> Result<(StatusCode, Json<PlaylistDetailOut>), ApiError> {
     check_len("name", &body.name, 1, 200)?;
@@ -200,15 +239,16 @@ async fn create(
     let name = Some(body.name.trim()).filter(|n| !n.is_empty()).unwrap_or(DEFAULT_NAME);
     let id = repo::playlist_create(&s.db, c.user_id, name, body.description.as_deref()).await.map_err(ApiError::internal)?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
-    Ok((StatusCode::CREATED, Json(detail(&s, &c, id).await?)))
+    Ok((StatusCode::CREATED, Json(detail(&s, &c, &headers, id).await?)))
 }
 
 async fn read(
     State(s): State<AppState>,
     Approved(c): Approved,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
-    Ok(Json(detail(&s, &c, path_id(&id, "playlist_id")?).await?))
+    Ok(Json(detail(&s, &c, &headers, path_id(&id, "playlist_id")?).await?))
 }
 
 /// Champ présent mais `null` (`Some(None)`) ≠ champ absent (`None`) : Python
@@ -284,6 +324,7 @@ struct AddTracks {
 async fn add_tracks(
     State(s): State<AppState>,
     Approved(c): Approved,
+    headers: HeaderMap,
     Path(id): Path<String>,
     ApiJson(body): ApiJson<AddTracks>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
@@ -293,18 +334,19 @@ async fn add_tracks(
     check_tracks(&body.tracks)?;
     check_own_files(&s.db, c.user_id, body.tracks.iter().map(|t| (t.source.as_str(), t.source_id.as_str()))).await?;
     repo::playlist_add_tracks(&s.db, id, &body.tracks).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s, &c, id).await?))
+    Ok(Json(detail(&s, &c, &headers, id).await?))
 }
 
 async fn remove_track(
     State(s): State<AppState>,
     Approved(c): Approved,
+    headers: HeaderMap,
     Path((id, entry_id)): Path<(String, String)>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
     let (id, entry_id) = (path_id(&id, "playlist_id")?, path_id(&entry_id, "entry_id")?);
     accessible(&s, &c, id, true).await?;
     repo::playlist_remove_entry(&s.db, id, entry_id).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s, &c, id).await?))
+    Ok(Json(detail(&s, &c, &headers, id).await?))
 }
 
 #[derive(Deserialize)]
@@ -315,11 +357,12 @@ struct Reorder {
 async fn reorder(
     State(s): State<AppState>,
     Approved(c): Approved,
+    headers: HeaderMap,
     Path(id): Path<String>,
     ApiJson(body): ApiJson<Reorder>,
 ) -> Result<Json<PlaylistDetailOut>, ApiError> {
     let id = path_id(&id, "playlist_id")?;
     accessible(&s, &c, id, true).await?;
     repo::playlist_reorder(&s.db, id, &body.entry_ids).await.map_err(ApiError::internal)?;
-    Ok(Json(detail(&s, &c, id).await?))
+    Ok(Json(detail(&s, &c, &headers, id).await?))
 }

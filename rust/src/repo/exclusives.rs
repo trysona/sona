@@ -187,5 +187,7 @@ pub async fn exclusive_delete(db: &SqlitePool, id: &str) -> Result<()> {
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM exclusive_versions WHERE exclusive_id=?").bind(id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM exclusives WHERE id=?").bind(id).execute(&mut *tx).await?;
+    // Plus de fichier à lire : il sort aussi des playlists, comme un envoi supprimé.
+    sqlx::query("DELETE FROM playlist_tracks WHERE source='exclusive' AND source_id=?").bind(id).execute(&mut *tx).await?;
     tx.commit().await
 }

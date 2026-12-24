@@ -331,9 +331,21 @@ class ImportFixIn(BaseModel):
     url: str | None = Field(default=None, max_length=500)
 
 
+class ExclusiveTrack(Track):
+    """Un exclu : la fiche habituelle et ce qui lui est propre (étiquette, identité, qualité du fichier)."""
+
+    artist_source: str | None = None
+    tag: str | None = None
+    persona: str | None = None
+    exclusive: bool = True
+    quality: str | None = None
+    lossless: bool = False
+    versions: int = 1
+
+
 class PlaylistEntryOut(BaseModel):
     entry_id: int
-    track: Track
+    track: ExclusiveTrack | Track
 
     @classmethod
     def from_entry(cls, e: PlaylistEntry) -> "PlaylistEntryOut":

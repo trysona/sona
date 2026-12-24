@@ -173,6 +173,7 @@ async def get_clip(
     source_id: str,
     h: int = Query(clips.DEFAULT_HEIGHT, description="Hauteur d'image que l'app va demander : préparée à l'avance"),
     q: str = Query("best", description="Qualité d'écoute de la personne : le mélange part du même fichier"),
+    mix: bool = Query(False, description="L'app affiche l'image sur la musique : préparer dès maintenant le calage du morceau"),
     deps: ApiDeps = Depends(require_token),
 ) -> dict:
     """Le clip du morceau (adresses de son image et de son son), ou `available: false`
@@ -183,7 +184,10 @@ async def get_clip(
     quality = _quality(q, deps)
     if row is not None:
         _prepare(deps, source, source_id, row["video_id"], _height(h))
-        _recall_mix(deps, source, source_id, row["video_id"], quality)
+        if mix:   # l'iPhone montre l'image sans jamais demander le son du clip : sans ça, le calage ne se faisait jamais
+            _start_mix(deps, source, source_id, row["video_id"], quality)
+        else:
+            _recall_mix(deps, source, source_id, row["video_id"], quality)
     return _info(source, source_id, row, quality)
 
 
