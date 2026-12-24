@@ -1,6 +1,13 @@
 package fr.sona.tv
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -28,6 +35,8 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
@@ -97,6 +106,8 @@ fun PlayerScreen() {
     var focusQueue by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
     var sleep by remember { mutableStateOf(false) }
+    val clip by Hub.clip.collectAsState()
+    var watching by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var presses by remember { mutableIntStateOf(0) }
     val held = remember { Held() }
@@ -110,7 +121,7 @@ fun PlayerScreen() {
     // Les commandes restent quand on en a besoin : en pause, dans la file, une fenêtre ouverte, ou quand les
     // paroles sans minutage se font défiler à la main.
     val scrollingLyrics = pane == Pane.Lyrics && lyrics?.let { !it.synced && it.lines.isNotEmpty() } == true
-    val stay = !playing || pane == Pane.Queue || devices || sleep || scrollingLyrics
+    val stay = !playing || pane == Pane.Queue || devices || sleep || watching || scrollingLyrics
     LaunchedEffect(presses, stay, pane) {
         controls = true
         if (!stay) {
@@ -125,6 +136,7 @@ fun PlayerScreen() {
         Modifier
             .fillMaxSize()
             .onPreviewKeyEvent { e ->
+                if (watching) return@onPreviewKeyEvent false // le clip gère ses touches
                 if (e.type == KeyEventType.KeyUp) {
                     if (e.key != held.key) return@onPreviewKeyEvent false
                     held.key = null
@@ -189,22 +201,30 @@ fun PlayerScreen() {
                         Chip(Pane.Lyrics.label, pane == Pane.Lyrics, { toggle(Pane.Lyrics) })
                         Chip(Pane.Queue.label, pane == Pane.Queue, { toggle(Pane.Queue) })
                     }
-                    TransportControls(playFocus = Modifier.autoFocus())
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                    // Le clip refermé, le focus revient ici.
+                    TransportControls(playFocus = if (watching) Modifier else Modifier.autoFocus())
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                         val like = liked.contains(Hub.likeKey(track))
+                        val beat by animateFloatAsState(if (like) 1f else 0.86f, spring(dampingRatio = 0.35f, stiffness = 500f), label = "like")
                         TvIconButton(
                             if (like) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             if (like) "Retirer des titres aimés" else "Ajouter aux titres aimés",
-                            { Hub.toggleLike(track) }, size = 52.dp, iconSize = 26.dp, tint = if (like) look.accent else look.secondary,
+                            { Hub.toggleLike(track) }, size = 44.dp, iconSize = 24.dp * beat, tint = if (like) look.accent else look.secondary,
                         )
-                        TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 52.dp, iconSize = 26.dp, tint = look.secondary)
-                        TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 52.dp, iconSize = 26.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
+                        // Seulement quand le titre a un clip.
+                        AnimatedVisibility(clip != null, enter = scaleIn(spring(dampingRatio = 0.6f)) + fadeIn(), exit = fadeOut()) {
+                            TvIconButton(Icons.Rounded.SmartDisplay, "Voir le clip", { watching = true }, size = 44.dp, iconSize = 24.dp, tint = look.secondary)
+                        }
+                        TvIconButton(Icons.Rounded.PlaylistAdd, "Ajouter à une playlist", { Hub.playlistFor.value = track }, size = 44.dp, iconSize = 24.dp, tint = look.secondary)
+                        TvIconButton(Icons.Filled.Cast, "Écouter sur un autre appareil", { devices = true }, size = 44.dp, iconSize = 24.dp, tint = look.secondary)
+                        TvIconButton(Icons.Filled.Bedtime, "Minuteur de sommeil", { sleep = true }, size = 44.dp, iconSize = 24.dp, tint = if (sleepEnd != null) look.accent else look.secondary)
                     }
                 }
             }
         }
         // Commandes effacées : il reste un fil de progression tout en bas.
         if (shown < 1f) ProgressThread(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - shown })
+        if (watching) ClipScreen(track) { watching = false }
     }
     if (devices) DevicePicker { devices = false }
     if (sleep) SleepDialog { sleep = false }
@@ -212,7 +232,15 @@ fun PlayerScreen() {
 
 @Composable
 private fun BigCover(url: String?, side: Dp) {
-    Cover(url, Modifier.size(side).shadow(28.dp, RoundedCornerShape(LocalLook.current.corner)))
+    val playing by Hub.playing.collectAsState()
+    // Comme dans Musique : la pochette respire, un peu plus petite en pause.
+    val scale by animateFloatAsState(if (playing) 1f else 0.92f, spring(dampingRatio = 0.65f, stiffness = 220f), label = "cover")
+    AnimatedContent(
+        url,
+        Modifier.size(side).graphicsLayer { scaleX = scale; scaleY = scale },
+        transitionSpec = { (fadeIn(tween(420)) + scaleIn(tween(420), 0.9f)) togetherWith fadeOut(tween(300)) },
+        label = "art",
+    ) { shown -> Cover(shown, Modifier.size(side).shadow(28.dp, RoundedCornerShape(LocalLook.current.corner))) }
 }
 
 @Composable

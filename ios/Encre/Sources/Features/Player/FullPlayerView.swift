@@ -17,7 +17,6 @@ struct FullPlayerView: View {
     private enum Panel: Equatable { case artwork, lyrics, queue, clip }
     @State private var panel: Panel = .artwork
     @State private var palette: [Color] = ArtworkPalette.fallback
-    @State private var isLiked = false
     @State private var likeBounce = 0
     @State private var isStartingRadio = false
     @State private var playlistPick: PlaylistPickRequest?
@@ -51,8 +50,16 @@ struct FullPlayerView: View {
     /// Paysage : un clip existe pour le titre en cours (on peut l'ouvrir en cinéma).
     @State private var clipLaunch: ClipLaunch?
     @State private var clipTrackId: String?
+    @ObservedObject private var likes = LikeStore.shared
+    /// Pochette glissée d'un titre à l'autre : elle suit le doigt.
+    @State private var artworkDrag: CGFloat = 0
+    @State private var swipes = 0
     /// Le clip du titre qui joue dans l'app, dans le lecteur (onglet « clip »).
     @StateObject private var localClip = LocalClipFollower()
+
+    private var isLiked: Bool { player.current.map(likes.contains) ?? false }
+    /// Le titre en cours a un clip : son bouton s'affiche à côté du cœur.
+    private var hasClip: Bool { clipTrackId != nil && clipTrackId == player.current?.id && !player.onStation }
 
     private struct AutoHideKey: Equatable {
         var panel: Panel
@@ -101,13 +108,6 @@ struct FullPlayerView: View {
         } subtitle: {
             EmptyView()
         }
-        .task(id: track.id) {
-            clipTrackId = nil
-            guard ["deezer", "apple", "spotify", "youtube", "soundcloud"].contains(track.source) else { return }
-            if let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId), info.available {
-                clipTrackId = track.id
-            }
-        }
     }
 
     private var localPlayer: some View {
@@ -133,6 +133,8 @@ struct FullPlayerView: View {
                     ImmersiveArtwork(url: track.coverURL, playing: player.isPlaying, tempo: track.bpm, videoURL: motionURL)
                         .id(track.id)
                         .transition(.opacity)
+                        .offset(x: artworkDrag * 0.7)
+                        .opacity(1 - Double(min(0.5, abs(artworkDrag) / 500)))
                 }
             }
             .animation(Motion.smooth, value: player.current?.id)
@@ -196,11 +198,12 @@ struct FullPlayerView: View {
                 : ArtworkPalette.fallback
             palette = colors
         }
-        .task(id: player.current?.id) { await refreshLikeState() }
+        .task { await likes.refresh() }
+        .task(id: player.current?.id) { await findClip() }
         .task(id: player.current?.id) { await loadMoments() }
         // On entre en station avec la file ouverte : elle n'existe plus, retour à la pochette.
         .onChange(of: player.onStation) { _, live in
-            if live && panel == .queue { withAnimation(Motion.smooth) { panel = .artwork } }
+            if live && (panel == .queue || panel == .clip) { withAnimation(Motion.smooth) { panel = .artwork } }
         }
         // Le clip ne se charge et ne suit la musique que tant que son onglet est ouvert.
         .task(id: panel == .clip) {
@@ -214,6 +217,7 @@ struct FullPlayerView: View {
         }
         // Le lecteur recouvre la couche de l'app : l'envol (et l'arrivée) se dessine ici quand il est ouvert.
         .overlay { SendFlightOverlay() }
+        .overlay { ActionToastOverlay() }
         .overlay(alignment: .top) {
             if let gesture = gestures.lastGesture {
                 Label(gesture, systemImage: "airpods")
@@ -366,12 +370,34 @@ struct FullPlayerView: View {
 
     // MARK: - Panneaux
 
+    /// Glisser la pochette : titre suivant (vers la gauche) ou précédent, elle suit le doigt.
+    private var trackSwipe: HorizontalPan {
+        HorizontalPan { x in
+            guard !player.onStation else { return }
+            let blocked = x < 0 && player.upNext.isEmpty && player.repeatMode != .all
+            artworkDrag = blocked ? x * 0.2 : x
+        } onEnd: { x, predicted in
+            defer { withAnimation(Motion.snappy) { artworkDrag = 0 } }
+            guard !player.onStation, abs(x) > 20 else { return }
+            if predicted < -130, !player.upNext.isEmpty || player.repeatMode == .all {
+                swipes += 1
+                player.next()
+            } else if predicted > 130 {
+                swipes += 1
+                player.previousTrack()
+            }
+        }
+    }
+
     private func artworkPanel(_ track: Track) -> some View {
         VStack(spacing: 0) {
             if immersive {
                 // La pochette est derrière (voir `ImmersiveArtwork`) : on ne
                 // garde que le titre, calé en bas.
-                Spacer(minLength: 0)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(trackSwipe)
+                    .sensoryFeedback(.impact(weight: .light), trigger: swipes)
                 titleRow(track, compact: false)
                     .padding(.bottom, 18)
             } else {
@@ -400,6 +426,11 @@ struct FullPlayerView: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .animation(Motion.smooth, value: track.id)
+            .offset(x: artworkDrag * 0.7)
+            .opacity(1 - Double(min(0.5, abs(artworkDrag) / 500)))
+            .contentShape(Rectangle())
+            .gesture(trackSwipe)
+            .sensoryFeedback(.impact(weight: .light), trigger: swipes)
             Spacer(minLength: 24)
             titleRow(track, compact: false)
                 .padding(.bottom, 18)
@@ -436,11 +467,13 @@ struct FullPlayerView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(track.title)
-                        .font(.system(size: compact ? 17 : 22, weight: .bold))
-                        .foregroundStyle(Tone.primary)
-                        .themeTitle(size: compact ? 18 : 24)
-                        .lineLimit(1)
+                    // Un titre trop long défile, au lieu d'être coupé.
+                    Marquee(id: track.id) {
+                        Text(track.title)
+                            .font(.system(size: compact ? 17 : 22, weight: .bold))
+                            .foregroundStyle(Tone.primary)
+                            .themeTitle(size: compact ? 18 : 24)
+                    }
                     ExclusiveTag(track: track, compact: compact)
                 }
                 // « Favé (feat. RnBoi) » : chaque nom ouvre sa fiche artiste.
@@ -478,6 +511,22 @@ struct FullPlayerView: View {
                 LyricsHeaderButtons(player: player)
             }
 
+            // Seulement quand le titre a un clip. Devant les paroles, la place est prise par leurs boutons.
+            if hasClip && !(compact && panel == .lyrics) {
+                Button {
+                    withAnimation(Motion.smooth) { panel = panel == .clip ? .artwork : .clip }
+                } label: {
+                    Image(systemName: panel == .clip ? "play.rectangle.fill" : "play.rectangle")
+                        .font(.system(size: compact ? 18 : 21, weight: .semibold))
+                        .foregroundStyle(Tone.primary)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.pressable(scale: 0.8))
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .accessibilityLabel(panel == .clip ? "Fermer le clip" : "Voir le clip")
+            }
+
             Button {
                 Task { await toggleLike(track) }
             } label: {
@@ -490,7 +539,9 @@ struct FullPlayerView: View {
             }
             .buttonStyle(.pressable(scale: 0.8))
             .sensoryFeedback(.success, trigger: likeBounce)
+            .accessibilityLabel(isLiked ? "Retirer des favoris" : "Ajouter aux favoris")
         }
+        .animation(Motion.bouncy, value: hasClip)
     }
 
     /// File d'attente façon Musique : les quatre bascules (aléatoire,
@@ -653,10 +704,6 @@ struct FullPlayerView: View {
             HStack(alignment: .top) {
                 panelButton(.lyrics, icon: "quote.bubble")
                 Spacer()
-                if !player.onStation {
-                    panelButton(.clip, icon: "play.rectangle")
-                    Spacer()
-                }
                 OutputButton()
                 Spacer()
                 if player.onStation {
@@ -721,22 +768,39 @@ struct FullPlayerView: View {
         moments = (try? await APIClient.shared.moments(for: track)) ?? []
     }
 
-    private func refreshLikeState() async {
+    /// Le titre a-t-il un clip ? Son bouton n'apparaît que si oui ; une panne passagère se retente.
+    private func findClip() async {
         guard let track = player.current else { return }
-        if let page = try? await APIClient.shared.library(kind: "track", limit: 200) {
-            isLiked = page.items.contains { $0.source == track.source && $0.sourceId == track.sourceId }
+        if clipTrackId != track.id { withAnimation(Motion.smooth) { clipTrackId = nil } }
+        guard Track.clipSources.contains(track.source), !player.onStation else { leaveClip(track); return }
+        for attempt in 0..<3 {
+            // Titres passés à la volée : on ne cherche le clip que de celui sur lequel on s'arrête.
+            try? await Task.sleep(for: .milliseconds(attempt == 0 ? 500 : 3000))
+            guard !Task.isCancelled else { return }
+            guard let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId, mix: panel == .clip) else { continue }
+            guard !Task.isCancelled, player.current?.id == track.id else { return }
+            if info.available {
+                withAnimation(Motion.bouncy) { clipTrackId = track.id }
+                #if DEBUG
+                if CapturePreview.screen == "clip" { panel = .clip }
+                #endif
+            } else {
+                leaveClip(track)
+            }
+            return
         }
     }
 
+    /// L'écran du clip était ouvert et ce titre n'en a pas : retour à la pochette.
+    private func leaveClip(_ track: Track) {
+        guard panel == .clip, player.current?.id == track.id else { return }
+        withAnimation(Motion.smooth) { panel = .artwork }
+    }
+
     private func toggleLike(_ track: Track) async {
+        if !likes.contains(track) { likeBounce += 1 }
         do {
-            if isLiked {
-                try await APIClient.shared.removeFromLibrary(kind: "track", source: track.source, sourceId: track.sourceId)
-            } else {
-                try await APIClient.shared.addToLibrary(kind: "track", source: track.source, sourceId: track.sourceId)
-            }
-            isLiked.toggle()
-            likeBounce += 1
+            try await likes.toggle(track)
         } catch {
             player.errorMessage = error.localizedDescription
         }
@@ -749,6 +813,7 @@ private struct TransportRow: View {
     @ObservedObject var player: PlayerManager
     @State private var backTaps = 0
     @State private var forwardTaps = 0
+    @State private var showsSpinner = false
 
     var body: some View {
         HStack {
@@ -770,15 +835,24 @@ private struct TransportRow: View {
                 player.togglePlayPause()
             } label: {
                 Group {
-                    if player.isLoading {
-                        ProgressView().tint(.white).scaleEffect(1.5)
+                    if showsSpinner {
+                        ProgressView().tint(.white).scaleEffect(1.5).transition(.opacity)
                     } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        // Le titre se lance : on montre déjà « pause », comme si le son était là.
+                        Image(systemName: player.isPlaying || player.isLoading ? "pause.fill" : "play.fill")
                             .font(.system(size: 46))
                             .contentTransition(.symbolEffect(.replace.downUp))
+                            .transition(.opacity)
                     }
                 }
                 .frame(width: 84, height: 84)
+                .animation(Motion.snappy, value: showsSpinner)
+                // Un chargement court ne mérite pas un sablier : il ne faisait que clignoter à chaque titre.
+                .task(id: player.isLoading) {
+                    guard player.isLoading else { showsSpinner = false; return }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    if !Task.isCancelled { showsSpinner = true }
+                }
             }
             .buttonStyle(.pressable(scale: 0.82))
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)

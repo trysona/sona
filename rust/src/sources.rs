@@ -119,12 +119,16 @@ pub fn iter_audio_sources<'a, S: Searcher + 'a>(
             yield Ok(known_source(&track, &p));
         }
 
-        // Recherches YouTube Music une formulation à la fois : dès qu'un titre publié par l'artiste convient,
-        // inutile d'en lancer d'autres (chacune coûte une à deux secondes sur une petite machine).
+        // Dès qu'un titre publié par l'artiste convient, on s'arrête : inutile de lancer les autres formulations.
         let queries = query_variants(&track);
         let mut youtube_music: Vec<Candidate> = Vec::new();
-        for query in &queries {
-            let fresh = searcher.ytmusic(query).await;
+        // La première est la bonne neuf fois sur dix ; sinon les autres partent ensemble (leurs réponses sont lues dans l'ordre).
+        let mut answers: std::collections::VecDeque<Vec<Candidate>> = Default::default();
+        for (i, query) in queries.iter().enumerate() {
+            if i == 1 {
+                answers = futures_util::future::join_all(queries[1..].iter().map(|q| searcher.ytmusic(q))).await.into();
+            }
+            let fresh = if i == 0 { searcher.ytmusic(query).await } else { answers.pop_front().unwrap_or_default() };
             let snapshot = {
                 let mut all = found.lock().unwrap();
                 let known: HashSet<String> = all.iter().map(|c| c.video_id.clone()).collect();

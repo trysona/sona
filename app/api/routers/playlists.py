@@ -16,7 +16,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from app.api import limits
 from app.api.auth import get_deps, require_token, is_owner
 from app.api.routers import stream
+from app.api.routers.exclusives import track_for as exclusive_track
 from app.api.schemas import (
+    ExclusiveTrack,
     ImportFixIn,
     ImportItemOut,
     ImportReportOut,
@@ -34,14 +36,14 @@ from app.api.schemas import (
 from app.api.state import ApiDeps
 from app.db.repository import PLAYLIST_VISIBILITIES, Playlist
 from app.providers.base import TrackInfo
-from app.services import playlist_covers, playlist_import, social
+from app.services import exclusives, playlist_covers, playlist_import, social
 from app.services.discord_storage import StorageError
 from app.services.resolver import ResolutionError, source_from_url
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/me/playlists", tags=["playlists"])
 
-KNOWN_SOURCES = {"deezer", "apple", "spotify", "youtube", "soundcloud", "upload"}
+KNOWN_SOURCES = {"deezer", "apple", "spotify", "youtube", "soundcloud", "upload", "exclusive"}
 
 
 async def _owned(deps: ApiDeps, playlist_id: int) -> Playlist:
@@ -85,19 +87,35 @@ def _check_tracks(tracks: list[Track]) -> None:
 
 
 async def _check_own_files(deps: ApiDeps, tracks: list[Track]) -> None:
-    """On ne met dans une playlist que SES fichiers (les autres ne pourraient pas les écouter)."""
+    """On ne met dans une playlist que SES fichiers (les autres ne pourraient pas les écouter). Les exclus, eux,
+    s'écoutent par tous les comptes : il suffit qu'ils existent."""
     for track in tracks:
+        if track.source == exclusives.SOURCE and await deps.repo.exclusive_get(track.source_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Exclu inconnu.")
         if track.source == "upload" and await deps.repo.upload_get(deps.user_id, track.source_id) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Fichier introuvable.")
 
 
-async def _detail(deps: ApiDeps, playlist_id: int) -> PlaylistDetailOut:
-    playlist = await _accessible(deps, playlist_id)
+async def _entries(request: Request, deps: ApiDeps, playlist_id: int) -> list[PlaylistEntryOut]:
+    """Un exclu garde sa fiche complète (étiquette, qualité, identité, pochette du jour) ; les autres titres, ce que
+    la playlist a noté."""
     entries = await deps.repo.playlist_tracks(playlist_id)
-    return PlaylistDetailOut(
-        **(await _out(deps, playlist)).model_dump(),
-        entries=[PlaylistEntryOut.from_entry(e) for e in entries],
-    )
+    wanted = {e.track.source_id for e in entries if e.track.source == exclusives.SOURCE}
+    known: dict[str, ExclusiveTrack] = {}
+    if wanted:
+        extras = await deps.repo.exclusive_versions()
+        known = {r["id"]: ExclusiveTrack(**exclusive_track(request, r, extras.get(r["id"])))
+                 for r in await deps.repo.exclusive_list() if r["id"] in wanted}
+    return [
+        PlaylistEntryOut(entry_id=e.entry_id, track=known[e.track.source_id])
+        if e.track.source == exclusives.SOURCE and e.track.source_id in known else PlaylistEntryOut.from_entry(e)
+        for e in entries
+    ]
+
+
+async def _detail(request: Request, deps: ApiDeps, playlist_id: int) -> PlaylistDetailOut:
+    playlist = await _accessible(deps, playlist_id)
+    return PlaylistDetailOut(**(await _out(deps, playlist)).model_dump(), entries=await _entries(request, deps, playlist_id))
 
 
 @router.get("", response_model=list[PlaylistOut])
@@ -110,14 +128,14 @@ async def list_playlists(deps: ApiDeps = Depends(require_token)) -> list[Playlis
 
 
 @router.post("", response_model=PlaylistDetailOut, status_code=status.HTTP_201_CREATED)
-async def create_playlist(payload: PlaylistCreate, deps: ApiDeps = Depends(require_token)) -> PlaylistDetailOut:
+async def create_playlist(request: Request, payload: PlaylistCreate, deps: ApiDeps = Depends(require_token)) -> PlaylistDetailOut:
     _check_tracks(payload.tracks)
     await _check_own_files(deps, payload.tracks)
     playlist_id = await deps.repo.playlist_create(
         deps.user_id, payload.name.strip() or "Nouvelle playlist", payload.description
     )
     await deps.repo.playlist_add_tracks(playlist_id, [t.to_info() for t in payload.tracks])
-    return await _detail(deps, playlist_id)
+    return await _detail(request, deps, playlist_id)
 
 
 @router.post("/import", response_model=PlaylistOut, status_code=status.HTTP_202_ACCEPTED)
@@ -235,8 +253,8 @@ async def import_tracks(payload: PlaylistImportTracksRequest, deps: ApiDeps = De
 
 
 @router.get("/{playlist_id}", response_model=PlaylistDetailOut)
-async def get_playlist(playlist_id: int, deps: ApiDeps = Depends(require_token)) -> PlaylistDetailOut:
-    return await _detail(deps, playlist_id)
+async def get_playlist(request: Request, playlist_id: int, deps: ApiDeps = Depends(require_token)) -> PlaylistDetailOut:
+    return await _detail(request, deps, playlist_id)
 
 
 @router.patch("/{playlist_id}", response_model=PlaylistOut)
@@ -317,26 +335,28 @@ async def get_cover(playlist_id: int, k: str = Query(..., max_length=64), deps: 
 
 @router.post("/{playlist_id}/tracks", response_model=PlaylistDetailOut)
 async def add_tracks(
-    playlist_id: int, payload: PlaylistAddTracks, deps: ApiDeps = Depends(require_token)
+    request: Request, playlist_id: int, payload: PlaylistAddTracks, deps: ApiDeps = Depends(require_token)
 ) -> PlaylistDetailOut:
     await _accessible(deps, playlist_id, edit=True)
     _check_tracks(payload.tracks)
     await _check_own_files(deps, payload.tracks)
     await deps.repo.playlist_add_tracks(playlist_id, [t.to_info() for t in payload.tracks])
-    return await _detail(deps, playlist_id)
+    return await _detail(request, deps, playlist_id)
 
 
 @router.delete("/{playlist_id}/tracks/{entry_id}", response_model=PlaylistDetailOut)
-async def remove_track(playlist_id: int, entry_id: int, deps: ApiDeps = Depends(require_token)) -> PlaylistDetailOut:
+async def remove_track(
+    request: Request, playlist_id: int, entry_id: int, deps: ApiDeps = Depends(require_token)
+) -> PlaylistDetailOut:
     await _accessible(deps, playlist_id, edit=True)
     await deps.repo.playlist_remove_entry(playlist_id, entry_id)
-    return await _detail(deps, playlist_id)
+    return await _detail(request, deps, playlist_id)
 
 
 @router.put("/{playlist_id}/order", response_model=PlaylistDetailOut)
 async def reorder_tracks(
-    playlist_id: int, payload: PlaylistReorder, deps: ApiDeps = Depends(require_token)
+    request: Request, playlist_id: int, payload: PlaylistReorder, deps: ApiDeps = Depends(require_token)
 ) -> PlaylistDetailOut:
     await _accessible(deps, playlist_id, edit=True)
     await deps.repo.playlist_reorder(playlist_id, payload.entry_ids)
-    return await _detail(deps, playlist_id)
+    return await _detail(request, deps, playlist_id)

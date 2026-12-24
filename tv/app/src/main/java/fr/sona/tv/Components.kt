@@ -1,5 +1,11 @@
 package fr.sona.tv
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -41,6 +47,7 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +85,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -103,9 +113,10 @@ fun formatTime(ms: Long): String {
 /**
  * Élément activable à la télécommande : flèches pour s'y poser, OK (ou Entrée) pour l'activer.
  * Posé, il grossit un peu et prend un liseré clair — c'est le seul repère de l'utilisateur sur une TV.
+ * `onLongClick` : OK maintenu, ou la touche Menu.
  * À placer EN PREMIER dans la chaîne de modifiers : le grossissement ne doit pas être rogné par un `clip` parent.
  */
-fun Modifier.pressable(shape: Shape? = null, focusScale: Float = 1.05f, onClick: () -> Unit): Modifier = composed {
+fun Modifier.pressable(shape: Shape? = null, focusScale: Float = 1.05f, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
     val look = LocalLook.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -116,7 +127,7 @@ fun Modifier.pressable(shape: Shape? = null, focusScale: Float = 1.05f, onClick:
             focused -> focusScale
             else -> 1f
         },
-        spring(stiffness = 600f), label = "focus",
+        spring(dampingRatio = 0.72f, stiffness = 520f), label = "focus",
     )
     val outline = shape ?: RoundedCornerShape(look.corner)
     this
@@ -126,7 +137,52 @@ fun Modifier.pressable(shape: Shape? = null, focusScale: Float = 1.05f, onClick:
             scaleY = scale
         }
         .then(if (focused) Modifier.border(BorderStroke(3.dp, look.primary), outline) else Modifier)
+        .then(if (onLongClick != null) Modifier.holdable(onClick, onLongClick) else Modifier)
         .clickable(interactionSource = source, indication = null, onClick = onClick)
+}
+
+private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/** OK bref : `onClick` ; OK maintenu ou touche Menu : `onHold`. La touche est gérée ici de bout en bout. */
+private fun Modifier.holdable(onClick: () -> Unit, onHold: () -> Unit): Modifier = composed {
+    val click by rememberUpdatedState(onClick)
+    val hold by rememberUpdatedState(onHold)
+    val down = remember { booleanArrayOf(false) }
+    this.onPreviewKeyEvent { e ->
+        when {
+            e.key == Key.Menu -> {
+                if (e.type == KeyEventType.KeyUp) hold()
+                true
+            }
+            e.key !in OK_KEYS -> false
+            e.type == KeyEventType.KeyDown -> {
+                if (e.nativeKeyEvent.repeatCount == 0) down[0] = true
+                else if (down[0] && e.nativeKeyEvent.eventTime - e.nativeKeyEvent.downTime > 450) {
+                    down[0] = false
+                    hold()
+                }
+                true
+            }
+            e.type == KeyEventType.KeyUp -> {
+                if (down[0]) {
+                    down[0] = false
+                    click()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+}
+
+/** Fenêtre ouverte par un appui maintenu : la touche encore enfoncée, puis son relâchement, ne doivent rien y activer. */
+fun Modifier.freshKeysOnly(): Modifier = composed {
+    val fresh = remember { booleanArrayOf(false) }
+    this.onPreviewKeyEvent { e ->
+        if (e.key !in OK_KEYS) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) fresh[0] = true
+        !fresh[0]
+    }
 }
 
 /** Donne le focus à cet élément dès son apparition (fenêtres, lecteur) : on n'attend pas la première flèche. */
@@ -303,7 +359,8 @@ fun Cover(url: String?, modifier: Modifier = Modifier, round: Boolean = false, f
     ) {
         if (url.isNullOrBlank() || failed) Icon(fallback, null, tint = look.tertiary, modifier = Modifier.fillMaxSize(0.4f))
         if (!url.isNullOrBlank()) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.fillMaxSize())
+            // Fondu à l'arrivée de l'image, au lieu d'un claquement.
+            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(220).build(), contentDescription = null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -363,12 +420,20 @@ fun TrackItem(
 ) {
     val look = LocalLook.current
     val playing by Hub.playing.collectAsState()
+    val liked by Hub.liked.collectAsState()
     var focused by remember { mutableStateOf(false) }
+    // On s'attarde dessus : le serveur cherche déjà le titre.
+    LaunchedEffect(focused, track.key) {
+        if (focused) {
+            delay(400)
+            Ahead.announce(listOf(track))
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .pressable(RoundedCornerShape(look.corner), focusScale = 1.015f, onClick = onClick)
+            .pressable(RoundedCornerShape(look.corner), focusScale = 1.015f, onLongClick = { Hub.menuFor.value = track }, onClick = onClick)
             .clip(RoundedCornerShape(look.corner))
             .background(if (focused) look.surfaceStrong else if (current) look.accent.copy(alpha = 0.10f) else Color.Transparent)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -382,12 +447,47 @@ fun TrackItem(
         }
         if (showCover) Cover(track.coverUrl, Modifier.size(52.dp))
         Column(Modifier.weight(1f)) {
-            SonaText(track.title, 19.sp, FontWeight.Medium, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SonaText(track.title, 19.sp, FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                TrackTags(track)
+            }
             SonaText(listOfNotNull(track.artistLine.ifBlank { null }, track.album).joinToString(" · "), 15.sp, tone = 1, maxLines = 1)
         }
+        if (track.key in liked) Icon(Icons.Rounded.Favorite, "Dans tes titres aimés", tint = look.tertiary, modifier = Modifier.size(16.dp))
         if (current && showCover) NowBars(playing)
         track.durationSeconds?.let { SonaText(formatTime(it * 1000L), 16.sp, tone = 2) }
     }
+}
+
+/** « EXCLU · 2019 » et « LOSSLESS ». */
+@Composable
+fun TrackTags(track: Track) {
+    val look = LocalLook.current
+    track.tagLabel?.let { TagPill(it, look.surfaceStrong, look.primary) }
+    if (track.source == "exclusive" && track.lossless == true) TagPill("LOSSLESS", Color(0x2EFFC74D), Color(0xFFF0B84A))
+}
+
+@Composable
+private fun TagPill(text: String, fill: Color, color: Color) {
+    Box(Modifier.clip(RoundedCornerShape(50)).background(fill).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        SonaText(text, 11.sp, FontWeight.Bold, color = color, maxLines = 1)
+    }
+}
+
+/** Vrai seulement si l'attente dure : un chargement court ne faisait que faire clignoter le bouton. */
+@Composable
+fun longLoading(): Boolean {
+    val playing by Hub.playing.collectAsState()
+    val buffering by Hub.buffering.collectAsState()
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(buffering && !playing) {
+        long = false
+        if (buffering && !playing) {
+            delay(600)
+            long = true
+        }
+    }
+    return long
 }
 
 // ── Chargement d'une donnée de l'API ─────────────────────────────────────────────────────
@@ -473,10 +573,17 @@ fun TransportControls(modifier: Modifier = Modifier, playFocus: Modifier = Modif
                 .background(look.buttonFill),
             Alignment.Center,
         ) {
-            if (buffering && !playing) {
+            if (longLoading()) {
                 CircularProgressIndicator(Modifier.size(30.dp), color = look.buttonText, strokeWidth = 3.dp)
             } else {
-                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Lecture", tint = look.buttonText, modifier = Modifier.size(42.dp))
+                // Un titre qui se lance montre déjà « pause », comme si le son était là.
+                AnimatedContent(
+                    playing || buffering,
+                    transitionSpec = { (scaleIn(tween(180), 0.6f) + fadeIn(tween(180))) togetherWith (scaleOut(tween(140), 0.6f) + fadeOut(tween(140))) },
+                    label = "play",
+                ) { on ->
+                    Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (on) "Pause" else "Lecture", tint = look.buttonText, modifier = Modifier.size(42.dp))
+                }
             }
         }
         TvIconButton(Icons.Filled.SkipNext, "Suivant", { Hub.next() }, size = 60.dp)

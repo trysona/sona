@@ -285,6 +285,11 @@ fn parse_bool(raw: &str) -> Option<bool> {
     }
 }
 
+/// Rassemble d'avance le fichier d'un exclu, dans la qualité qui sera lue.
+pub async fn exclusive_ahead(s: &AppState, id: &str, quality: &str) -> bool {
+    exclusives_write::exclusive_file(s, id, quality, None).await.is_ok()
+}
+
 /// Le fichier d'un exclu (rapatrié au besoin), pour le karaoké.
 pub async fn exclusive_audio(s: &AppState, id: &str) -> Result<std::path::PathBuf, String> {
     exclusives_write::exclusive_file(s, id, "best", None).await.map(|f| f.0).map_err(|e| e.1.as_str().unwrap_or("Exclu introuvable.").to_owned())

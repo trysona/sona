@@ -127,6 +127,29 @@ class Api(private val settings: Settings) {
     suspend fun radios(): List<RadioGroup> = get("/browse/radios")
     suspend fun radioTracks(id: String): List<Track> = get("/radios/$id/tracks")
 
+    // ── Exclus, clips, playlists ─────────────────────────────────────────────
+
+    suspend fun exclusives(): List<Track> = get<ExclusiveList>("/exclusives").tracks
+    suspend fun personas(source: String, id: String): List<String> = get<PersonaList>("/artists/$source/$id/personas").personas
+    suspend fun archive(source: String, id: String): Archive = get("/artists/$source/$id/discography")
+
+    /** `mix` : on va le regarder, le serveur prépare le son de Sona calé sur le clip. */
+    suspend fun clip(t: Track, mix: Boolean = false): ClipInfo =
+        get("/tracks/${t.source}/${t.sourceId}/clip", if (mix) mapOf("mix" to "1") else emptyMap())
+
+    suspend fun addToPlaylist(id: Int, tracks: List<Track>) {
+        call(request("/me/playlists/$id/tracks").post(body(AddTracksIn(tracks))).build())
+    }
+
+    suspend fun createPlaylist(name: String, tracks: List<Track>) {
+        call(request("/me/playlists").post(body(NewPlaylistIn(name, tracks))).build())
+    }
+
+    /** « Ces titres vont sans doute être lancés » : le serveur cherche leur adresse d'avance, sans rien télécharger. */
+    suspend fun ahead(tracks: List<Track>) {
+        call(request("/stream/ahead").post(body(AheadIn(tracks.map { AheadTrack(it.source, it.sourceId) }))).build())
+    }
+
     // ── Sona Connect ─────────────────────────────────────────────────────────
 
     suspend fun sync(input: SyncIn): SyncOut = SonaJson.decodeFromString(

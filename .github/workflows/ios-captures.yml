@@ -15,8 +15,8 @@ jobs:
   captures:
     if: github.event.label.name == 'captures'
     name: captures (simulateur)
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     permissions:
       contents: write
     defaults:
@@ -26,19 +26,25 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Installer XcodeGen
-        run: brew install xcodegen
-
-      - name: Injecter la config serveur
-        # Comme dans ios.yml : seule l'adresse du serveur, pour que l'écran de connexion soit celui de l'app distribuée.
-        env:
-          IOS_API_BASE_URL: ${{ secrets.IOS_API_BASE_URL }}
+        # L'outil tout prêt, à une version fixe et vérifiée : sur un Mac Intel, Homebrew le recompile (12 minutes).
         run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Brancher l'app sur le faux serveur
+        # Faux serveur (ios/captures/serveur.py) : les écrans sont remplis, le son et le clip se lisent, sans aucun compte.
+        run: |
+          nohup python3 "$GITHUB_WORKSPACE/ios/captures/serveur.py" 8900 > "$RUNNER_TEMP/serveur.log" 2>&1 &
           cat > Sources/Networking/BuildSecrets.swift <<EOF2
           import Foundation
 
           enum BuildSecrets {
-              static let apiBaseURL = "${IOS_API_BASE_URL}"
-              static let apiToken = ""
+              static let apiBaseURL = "http://localhost:8900"
+              static let apiToken = "captures"
           }
           EOF2
 
@@ -87,16 +93,30 @@ jobs:
           rm -rf "$APP/PlugIns"
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
-          # Les onglets, sans compte (aperçu Debug : `-sonaTab`) : polices, titres et mise en page.
-          for tab in library home; do
+          # capture NOM ARGUMENTS… : deux prises, la seconde plus tard, pour voir si l'écran avance (clip, lecture) ou reste figé.
+          capture() {
+            NAME=$1; shift
             xcrun simctl terminate "$UDID" "$BUNDLE" || true
-            xcrun simctl launch "$UDID" "$BUNDLE" -sonaTab "$tab"
-            sleep 9
-            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/onglet-$tab.png" || true
-            # Une seconde prise, plus tard : si l'intro est encore là, on voit si l'app avance ou si elle est figée.
-            sleep 6
-            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/onglet-$tab-b.png" || true
-          done
+            BEFORE=$(wc -l < "$RUNNER_TEMP/serveur.log")
+            xcrun simctl launch "$UDID" "$BUNDLE" "$@"
+            # Sur un Mac Intel, le simulateur met parfois plus d'une minute à démarrer l'app : on attend ses premières demandes.
+            for _ in $(seq 60); do
+              [ "$(wc -l < "$RUNNER_TEMP/serveur.log")" -gt "$((BEFORE + 3))" ] && break
+              sleep 2
+            done
+            sleep 20
+            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/$NAME.png" || true
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/$NAME-b.png" || true
+          }
+          capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
+          capture exclus -sonaTab home -sonaScreen exclusives
+          capture onglet-home -sonaTab home
+          capture onglet-library -sonaTab library
+          capture exclus-artiste -sonaTab home -sonaScreen artist
+          capture lecteur-avec-clip -sonaTab home -sonaTrack 1 -sonaScreen player
+          capture lecteur-sans-clip -sonaTab home -sonaTrack 2 -sonaScreen player
+          cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
 
       - uses: actions/upload-artifact@v4
         if: always()

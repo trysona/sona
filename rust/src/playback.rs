@@ -35,8 +35,15 @@ use crate::{
 const MAX_SOURCE_ATTEMPTS: usize = 4;
 /// Court, pour qu'un souci passager (YouTube qui bride) ne bloque pas le morceau longtemps.
 const FAILURE_TTL: Duration = Duration::from_secs(120);
-/// Les adresses de flux YouTube restent valables ~6 h ; on les garde bien moins.
+/// Sans échéance lisible dans l'adresse ; sinon on la garde jusqu'à un quart d'heure de sa fin (~6 h chez YouTube).
+/// Une adresse morte plus tôt est redemandée au moment de lire (voir `/stream`).
 const URL_TTL: Duration = Duration::from_secs(20 * 60);
+const URL_TTL_MAX: Duration = Duration::from_secs(5 * 3600);
+const URL_MARGIN: u64 = 15 * 60;
+/// Titres préparés d'avance en attente, au plus : au-delà, les plus anciens sont oubliés.
+const MAX_AHEAD: usize = 12;
+/// Temps laissé au coffre pour rendre un titre avant de partir sur YouTube.
+const VAULT_HEAD_START: Duration = Duration::from_secs(8);
 const MISS_TTL: Duration = Duration::from_secs(120);
 const MAX_REPORTS: usize = 50;
 const MAX_REPORTED_RESULTS: usize = 25;
@@ -69,6 +76,22 @@ pub struct LiveSource {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub video_id: Option<String>,
+    /// Client YouTube qui l'a trouvé.
+    pub client: usize,
+}
+
+/// Durée de vie d'une adresse de flux, d'après son paramètre `expire`.
+fn url_ttl(url: &str, now: u64) -> Duration {
+    let expire = reqwest::Url::parse(url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "expire").and_then(|(_, v)| v.parse::<u64>().ok()));
+    expire.map_or(URL_TTL, |e| Duration::from_secs(e.saturating_sub(now + URL_MARGIN)).min(URL_TTL_MAX))
+}
+
+/// Titre à préparer d'avance, et pour qui.
+struct Ahead {
+    key: Key,
+    by: (i64, bool),
+    /// Seul titre annoncé : il est sous le doigt, la lecture va suivre.
+    hurry: bool,
 }
 
 pub struct Playback {
@@ -90,6 +113,8 @@ pub struct Playback {
     /// Sources dont l'audio téléchargé n'était pas le morceau, depuis le démarrage.
     unfaithful: Mutex<HashMap<Pair, HashSet<String>>>,
     warming: Mutex<HashSet<Key>>,
+    /// Titres à préparer d'avance, le plus pressé en tête ; `true` : quelqu'un s'en occupe déjà.
+    ahead: Mutex<(std::collections::VecDeque<Ahead>, bool)>,
     reports: Mutex<Vec<(Pair, Arc<Mutex<Value>>)>>,
     download_slot: Semaphore,
     analysis_slot: Semaphore,
@@ -120,10 +145,11 @@ impl Playback {
             live_locks: Default::default(),
             unfaithful: Default::default(),
             warming: Default::default(),
+            ahead: Default::default(),
             reports: Default::default(),
             download_slot: Semaphore::new(1),
             analysis_slot: Semaphore::new(1),
-            extract_slot: Semaphore::new(1),
+            extract_slot: Semaphore::new(2),
             cookies: Default::default(),
         }
     }
@@ -178,8 +204,12 @@ impl Playback {
     }
 
     fn live_put(&self, k: Key, source: Option<Arc<LiveSource>>) {
-        let ttl = if source.is_some() { URL_TTL } else { MISS_TTL };
-        self.live.lock().unwrap().insert(k, (Instant::now() + ttl, source));
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let ttl = source.as_ref().map_or(MISS_TTL, |s| url_ttl(&s.url, now));
+        let mut live = self.live.lock().unwrap();
+        // Les adresses sont gardées des heures : on jette les périmées au passage.
+        live.retain(|_, (until, _)| *until > Instant::now());
+        live.insert(k, (Instant::now() + ttl, source));
     }
 
     pub fn live_drop(&self, k: &Key) {
@@ -546,7 +576,7 @@ pub fn spawn_analysis(s: &AppState, source: &str, source_id: &str, path: PathBuf
 
 /// Flux direct de la source la plus probable (la même que le chemin complet essaie en premier), ou `None` pour se
 /// rabattre sur le chemin complet. `preferred` : source déjà connue (pas de recherche du tout).
-async fn live_resolve(s: &AppState, track: &TrackInfo, excluded: HashSet<String>, preferred: Option<String>) -> Result<Option<LiveSource>, String> {
+async fn live_resolve(s: &AppState, track: &TrackInfo, excluded: HashSet<String>, preferred: Option<String>, hurry: bool) -> Result<Option<LiveSource>, String> {
     let pb = &s.playback;
     let Some(ytdlp) = pb.ytdlp.clone() else { return Ok(None) };
     let cookies = s.playback.cookies();
@@ -560,10 +590,11 @@ async fn live_resolve(s: &AppState, track: &TrackInfo, excluded: HashSet<String>
         if candidate.platform != "youtube" {
             return Ok(None);
         }
-        // Une seule extraction à la fois : chacune lance un moteur JavaScript (plusieurs dizaines de Mo).
+        // Deux extractions à la fois au plus : chacune peut lancer un moteur JavaScript (plusieurs dizaines de Mo). Les titres
+        // préparés d'avance passent un par un (`prepare_ahead`) : il reste toujours une place pour celui qu'on attend.
         let live = {
             let _slot = pb.extract_slot.acquire().await;
-            ytdlp.live_stream(&candidate.source_url(), cookies.as_deref()).await
+            ytdlp.live_stream(&candidate.source_url(), cookies.as_deref(), hurry).await
         };
         tracing::info!(
             "Flux direct {} pour {} — {} en {:.1} s{}",
@@ -573,12 +604,13 @@ async fn live_resolve(s: &AppState, track: &TrackInfo, excluded: HashSet<String>
             started.elapsed().as_secs_f64(),
             if preferred.as_deref() == Some(candidate.video_id.as_str()) { " (source connue)" } else { "" }
         );
-        return Ok(live.map(|l| LiveSource { url: l.url, headers: l.headers, video_id: Some(candidate.video_id) }));
+        return Ok(live.map(|l| LiveSource { url: l.url, headers: l.headers, video_id: Some(candidate.video_id), client: l.client }));
     }
     Ok(None)
 }
 
-pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key) -> Option<Arc<LiveSource>> {
+/// `hurry` : quelqu'un attend le son (sinon, préparation d'avance).
+pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key, hurry: bool) -> Option<Arc<LiveSource>> {
     let pb = &s.playback;
     if let Some(cached) = pb.live_get(k) {
         return cached;
@@ -589,13 +621,21 @@ pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key) -
         return cached;
     }
     let found: Result<Option<LiveSource>, String> = async {
-        let track = track_for(s, source, source_id).await?;
         let mut excluded = repo::rejected_sources(&s.db, source, source_id).await.map_err(|e| e.to_string())?;
         if let Some(bad) = pb.unfaithful.lock().unwrap().get(&(source.to_owned(), source_id.to_owned())) {
             excluded.extend(bad.iter().cloned());
         }
         let preferred = repo::stream_source_get(&s.db, source, source_id).await.map_err(|e| e.to_string())?;
-        let found = live_resolve(s, &track, excluded, preferred).await?;
+        // Source déjà connue : la fiche du titre ne servirait qu'au journal, on ne l'attend pas si la nôtre suffit.
+        let known = match &preferred {
+            Some(p) if !excluded.contains(p) => repo::known_track(&s.db, source, source_id).await.ok().flatten(),
+            _ => None,
+        };
+        let track = match known {
+            Some(t) => t,
+            None => track_for(s, source, source_id).await?,
+        };
+        let found = live_resolve(s, &track, excluded, preferred, hurry).await?;
         if let Some(id) = found.as_ref().and_then(|f| f.video_id.as_deref()).filter(|i| !i.is_empty()) {
             repo::stream_source_set(&s.db, source, source_id, id).await.map_err(|e| e.to_string())?;
         }
@@ -610,6 +650,67 @@ pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key) -
     let found = found.map(Arc::new);
     pb.live_put(k.clone(), found.clone());
     found
+}
+
+/// Titre gardé dans le coffre Drivecord : il en revient d'ordinaire en une ou deux secondes, bien avant une extraction YouTube.
+/// `None` : pas dans le coffre, ou il tarde (il continue en arrière-plan).
+pub async fn from_vault(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool)) -> Option<(String, String)> {
+    if s.playback.live_get(&key(source, source_id, fmt, quality)).flatten().is_some() || !s.playback.vault.has(source, source_id, fmt, quality).await {
+        return None;
+    }
+    let (s, source, source_id, quality, fmt) = (s.clone(), source.to_owned(), source_id.to_owned(), quality.to_owned(), fmt.to_owned());
+    let restoring = tokio::spawn(async move { ensure_file(&s, &source, &source_id, &quality, &fmt, by).await.ok() });
+    tokio::time::timeout(VAULT_HEAD_START, restoring).await.ok()?.ok()?
+}
+
+/// Prépare des titres d'avance, le premier d'abord, un seul à la fois : adresse du flux direct (ou fichier du coffre), sans rien
+/// télécharger de YouTube. La demande la plus récente passe devant : c'est ce que la personne a sous les yeux.
+pub fn prepare_ahead(s: &AppState, keys: Vec<Key>, by: (i64, bool)) {
+    let hurry = keys.len() == 1;
+    {
+        let mut ahead = s.playback.ahead.lock().unwrap();
+        ahead.0.retain(|a| !keys.contains(&a.key));
+        for key in keys.into_iter().rev() {
+            ahead.0.push_front(Ahead { key, by, hurry });
+        }
+        ahead.0.truncate(MAX_AHEAD);
+        if ahead.1 || ahead.0.is_empty() {
+            return;
+        }
+        ahead.1 = true;
+    }
+    let s = s.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ahead { key: k, by, hurry } = {
+                let mut ahead = s.playback.ahead.lock().unwrap();
+                match ahead.0.pop_front() {
+                    Some(next) => next,
+                    None => {
+                        ahead.1 = false;
+                        return;
+                    }
+                }
+            };
+            // Une panique ne doit pas arrêter la file pour de bon.
+            let (state, key) = (s.clone(), k.clone());
+            if tokio::spawn(async move { ready_one(&state, &key, by, hurry).await }).await.is_err() {
+                tracing::warn!("Préparation d'avance de {}:{} interrompue", k.0, k.1);
+            }
+        }
+    });
+}
+
+async fn ready_one(s: &AppState, k: &Key, by: (i64, bool), hurry: bool) {
+    let (source, source_id, fmt, quality) = (&k.0, &k.1, &k.2, &k.3);
+    if source == "exclusive" {
+        let _ = crate::routes::exclusive_ahead(s, source_id, quality).await;
+        return;
+    }
+    if !matches!(cached_file(s, source, source_id, fmt, quality).await, Ok(None)) || from_vault(s, source, source_id, quality, fmt, by).await.is_some() {
+        return;
+    }
+    live_source(s, source, source_id, k, hurry).await;
 }
 
 /// Télécharge et vérifie le fichier en arrière-plan pendant la lecture directe : les écoutes suivantes partent du cache.
@@ -731,6 +832,15 @@ mod tests {
         assert_eq!(prune_cache(dir.path(), 150, Some(&dir.path().join("a"))), 2);
         assert!(dir.path().join("a").exists() && !dir.path().join("b").exists() && !dir.path().join("c").exists());
         assert_eq!(prune_cache(&dir.path().join("absent"), 0, None), 0);
+    }
+
+    #[test]
+    fn duree_de_vie_d_une_adresse() {
+        let ttl = |u: &str| url_ttl(u, 1_000_000).as_secs();
+        assert_eq!(ttl("https://x/videoplayback?expire=1010000&id=a"), 10_000 - URL_MARGIN);
+        assert_eq!(ttl("https://x/videoplayback?expire=1900000"), URL_TTL_MAX.as_secs());
+        assert_eq!(ttl("https://x/videoplayback?expire=1000100"), 0); // presque finie : pas gardée
+        assert_eq!(ttl("https://x/videoplayback"), URL_TTL.as_secs());
     }
 
     #[test]

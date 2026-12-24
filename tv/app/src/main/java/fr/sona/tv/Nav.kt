@@ -15,6 +15,10 @@ sealed interface Route {
     data class PlaylistPage(val id: Int, val title: String) : Route
     data class ArtistPage(val source: String, val id: String, val name: String, val picture: String?) : Route
     data class MixPage(val mix: Mix) : Route
+    data object Exclusives : Route
+    /** Un artiste qui n'existe que dans les exclus. */
+    data class ExclusiveArtist(val key: String, val name: String) : Route
+    data class ExclusiveRelease(val title: String, val artist: String, val year: String?, val cover: String?, val tracks: List<Track>) : Route
 }
 
 /** Un écran dans la pile : sa position de défilement (par `id`) et l'élément sur lequel on était. */

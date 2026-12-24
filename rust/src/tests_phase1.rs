@@ -90,6 +90,7 @@ async fn comptes_admin_et_lien_public() {
 async fn playlists() {
     let mut st = state(&fake_python().await).await;
     crate::app::tests::befriend(&mut st).await;
+    let db = st.db.clone();
     let app = router(st);
     // Propriétaire : Max (`tok-ok`). Son ami : Adm (`tok-admin`).
     let (own, other) = ("tok-ok", "tok-admin");
@@ -118,6 +119,20 @@ async fn playlists() {
     // « Mes fichiers » : seuls les siens.
     let (s, raw) = call(&app, "POST", own, "/me/playlists", Some(&format!(r#"{{"name":"f","tracks":[{}]}}"#, tr("absent", "upload")))).await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::NOT_FOUND, Some("Fichier introuvable.")));
+    // Exclus : acceptés avec leur fiche complète ; un inconnu est refusé ; supprimé, il quitte la playlist.
+    sqlx::query("INSERT INTO exclusives (id, title, artist, artist_source, artist_source_id, kind, mime, filename, size, chunks, created_at) VALUES ('ex1', 'Nom du jour', 'FEMTOGO', 'deezer', '42', 'inedit', 'audio/flac', 'a.flac', 1, '[]', '2026')").execute(&db).await.unwrap();
+    let (s, raw) = call(&app, "POST", own, "/me/playlists", Some(&format!(r#"{{"name":"e","tracks":[{},{}]}}"#, tr("ex1", "exclusive"), tr("9", "deezer")))).await;
+    assert_eq!(s, StatusCode::CREATED, "{raw}");
+    let x = json(&raw);
+    let t = &x["entries"][0]["track"];
+    assert_eq!((t["title"].as_str(), t["tag"].as_str(), t["exclusive"].as_bool(), t["artist_source"].as_str(), t["quality"].as_str()), (Some("Nom du jour"), Some("Inédit"), Some(true), Some("deezer"), Some("FLAC")));
+    assert!(t["cover_url"].as_str().unwrap().contains("/exclusives/cover/ex1") && x["entries"][1]["track"].get("tag").is_none());
+    let (s, raw) = call(&app, "POST", own, "/me/playlists", Some(&format!(r#"{{"name":"f","tracks":[{}]}}"#, tr("fantome", "exclusive")))).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::NOT_FOUND, Some("Exclu inconnu.")));
+    crate::repo::exclusive_delete(&db, "ex1").await.unwrap();
+    let extra = format!("/me/playlists/{}", x["id"]);
+    assert_eq!(json(&call(&app, "GET", own, &extra, None).await.1)["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(call(&app, "DELETE", own, &extra, None).await.0, StatusCode::NO_CONTENT);
     let (e1, e2) = (v["entries"][0]["entry_id"].as_i64().unwrap(), v["entries"][1]["entry_id"].as_i64().unwrap());
 
     // Validation : 422 (longueur) avant 400 (source inconnue) ; listes bornées.

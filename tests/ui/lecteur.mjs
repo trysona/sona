@@ -22,6 +22,7 @@ const track = (i) => ({ source: "deezer", source_id: String(i), title: `Titre ${
   artist_source_id: "10", album_source_id: "99", artists: [{ name: "Favé", source_id: "10", role: "main" }] });
 
 const errors = [];
+const ahead = [];   // titres annoncés d'avance au serveur
 const out = (s) => console.log(s);
 const check = (ok, what) => { out(`${what}: ${!!ok}`); if (!ok) errors.push(`échec : ${what}`); };
 
@@ -41,6 +42,7 @@ await page.route("**/*", async (route) => {
   const url = new URL(route.request().url());
   if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return route.fulfill({ status: 200, body: "" });
   if (url.pathname.startsWith("/web")) return route.continue();
+  if (url.pathname === "/stream/ahead") { ahead.push(route.request().postDataJSON().tracks.map((t) => t.source_id)); return route.fulfill({ status: 202, body: "" }); }
   if (url.pathname.startsWith("/stream/")) return ranged(route, audioBody, "audio/wav");
   const json = {
     "/auth/me": { status: "approved", username: "t", display_name: "Test", id: 1, is_owner: false, is_admin: false },
@@ -58,6 +60,11 @@ await page.goto(`http://localhost:${port}/web/#/search`);
 await page.waitForSelector(".search-hero", { timeout: 8000 });
 await page.evaluate((tracks) => { playList(tracks, 0, "Essai"); openNowPlaying("lyrics"); }, [1, 2, 3].map(track));
 await page.waitForSelector("#np.open", { timeout: 5000 });
+const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+check(await until(() => ahead.some((a) => a.join() === "2,3")), "les titres suivants sont annoncés au serveur");
+await page.evaluate((t) => { listenAhead([t]); listenAhead([t]); listenAhead([{ ...t, source: "upload" }]); }, track(2));
+await page.waitForTimeout(600);
+check(ahead.length === 1, "un titre déjà annoncé ne l'est pas deux fois");
 await page.waitForFunction(() => !audio.paused && audio.currentTime > 0.3, null, { timeout: 6000 });
 await page.evaluate(() => document.activeElement?.blur());   // la recherche garde le focus : les raccourcis l'ignorent alors, comme il se doit
 

@@ -224,6 +224,17 @@ def test_clip_is_found_and_remembered(client, monkeypatch):
     assert len(calls) == 1  # retenu en base : une seule recherche
 
 
+def test_the_app_can_ask_for_the_alignment_without_listening_to_the_clip(client, monkeypatch):
+    """L'iPhone montre l'image sur la musique : il ne demande jamais le son du clip, seul déclencheur du calage avant."""
+    found_clip(monkeypatch)
+    started = []
+    monkeypatch.setattr(clips_router, "_start_mix", lambda deps, *args: started.append(args))
+    client.get("/tracks/deezer/77/clip", headers=AUTH)
+    assert started == []
+    client.get("/tracks/deezer/77/clip", headers=AUTH, params={"mix": "1", "q": "standard"})
+    assert started == [("deezer", "77", "omv", "standard")]
+
+
 def test_no_clip_is_remembered_without_searching_again(client, monkeypatch):
     calls = []
     found_clip(monkeypatch, video_id="rien", calls=calls)

@@ -5,12 +5,22 @@ import SwiftUI
 /// piste pour rester synchrones.
 @MainActor
 final class ClipPlayback: ObservableObject {
-    enum Phase { case loading, ready, unavailable }
+    enum Phase: Equatable {
+        case loading, ready
+        /// Ce titre n'a pas de clip.
+        case unavailable
+        /// Le clip existe mais ne se charge pas (réseau, YouTube) : on propose de réessayer.
+        case failed
+    }
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var player: AVPlayer?
     @Published private(set) var progress = 0.0
     @Published private(set) var isPaused = false
+    /// L'image s'est arrêtée en route, le temps que la suite arrive.
+    @Published private(set) var buffering = false
+    /// Première attente plus longue que d'habitude : le serveur prépare le fichier.
+    @Published private(set) var slow = false
     /// Appelé quand le clip arrive au bout (on enchaîne sur le suivant).
     var onEnd: () -> Void = {}
 
@@ -18,77 +28,150 @@ final class ClipPlayback: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var mixTask: Task<Void, Never>?
+    private var watchTask: Task<Void, Never>?
     private var duration = CMTime.zero
+    private var videoPath: String?
     private var currentAudioPath: String?
+
+    private static let attempts = 3
+    /// Au-delà, l'essai est abandonné et relancé (le serveur a pu préparer le fichier entre-temps).
+    private static let composeTimeout: Duration = .seconds(35)
+    private static let stallLimit: TimeInterval = 12
+
+    private enum Failure: Error { case noVideo, noSound }
 
     func load(_ track: Track) async {
         let id = UUID()
         loadId = id
         stop()
         phase = .loading
+        slow = false
         // Sans lecture de musique avant, la session audio n'est pas encore en « lecture » : le son du clip se tairait
         // avec le mode silencieux.
         try? AVAudioSession.sharedInstance().setCategory(.playback)
-        do {
-            let info = try await APIClient.shared.clipInfo(source: track.source, id: track.sourceId)
-            guard loadId == id else { return }
-            guard info.available, let videoPath = info.videoPath else { phase = .unavailable; return }
-            let built = try await compose(videoPath: videoPath, audioPath: info.audioPath)
-            guard loadId == id else { return }
-            guard let built else { phase = .unavailable; return }
-            try? AVAudioSession.sharedInstance().setActive(true)
-            let item = AVPlayerItem(asset: built.asset)
-            let player = AVPlayer(playerItem: item)
-            self.player = player
-            duration = built.duration
-            currentAudioPath = info.audioPath
-            observeEnd(of: item)
-            timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
-                Task { @MainActor in
-                    guard let self, self.duration.seconds > 0 else { return }
-                    self.progress = min(1, max(0, time.seconds / self.duration.seconds))
-                }
-            }
-            isPaused = false
-            phase = .ready
-            player.play()
+        let patience = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self, self.loadId == id, self.phase == .loading else { return }
+            self.slow = true
+        }
+        defer { patience.cancel() }
+        for attempt in 0..<Self.attempts {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt)) }
+            guard loadId == id, !Task.isCancelled else { return }
+            guard let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId) else { continue }
+            guard loadId == id, !Task.isCancelled else { return }
+            guard info.available, let path = info.videoPath else { phase = .unavailable; return }
+            guard let built = try? await compose(videoPath: path, audioPath: info.audioPath, lastTry: attempt == Self.attempts - 1) else { continue }
+            guard loadId == id, !Task.isCancelled else { return }
+            videoPath = path
+            show(built, audioPath: info.audioPath)
+            watch(id: id)
             // Le son de Sona (à la place de celui du clip) se prépare sur le serveur pendant qu'on regarde.
-            if info.mix == "pending" { watchMix(track: track, videoPath: videoPath, id: id) }
-        } catch {
-            if loadId == id { phase = .unavailable }
+            if info.mix == "pending" { watchMix(track: track, videoPath: path, id: id) }
+            return
+        }
+        if loadId == id, !Task.isCancelled { phase = .failed }
+    }
+
+    private func show(_ built: Built, audioPath: String?) {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let item = AVPlayerItem(asset: built.asset)
+        let player = AVPlayer(playerItem: item)
+        self.player = player
+        duration = built.duration
+        currentAudioPath = audioPath
+        observeEnd(of: item)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
+            Task { @MainActor in
+                guard let self, self.duration.seconds > 0 else { return }
+                self.progress = min(1, max(0, time.seconds / self.duration.seconds))
+            }
+        }
+        isPaused = false
+        phase = .ready
+        player.play()
+    }
+
+    /// Surveille la lecture : un fichier qui échoue, ou une image arrêtée trop longtemps, est rechargé au même endroit.
+    private func watch(id: UUID) {
+        watchTask = Task { [weak self] in
+            var stalledSince: Date?
+            var rebuilds = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self, self.loadId == id, let player = self.player else { return }
+                let waiting = !self.isPaused && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                if self.buffering != waiting { self.buffering = waiting }
+                stalledSince = waiting ? (stalledSince ?? Date()) : nil
+                let stuck = stalledSince.map { Date().timeIntervalSince($0) > Self.stallLimit } ?? false
+                guard player.currentItem?.status == .failed || stuck, let path = self.videoPath else { continue }
+                guard rebuilds < Self.attempts else {
+                    self.player?.pause()
+                    self.buffering = false
+                    self.phase = .failed
+                    return
+                }
+                rebuilds += 1
+                stalledSince = nil
+                await self.replace(videoPath: path, audioPath: self.currentAudioPath, id: id)
+            }
         }
     }
 
-    /// L'image et le son du clip, réunis en une seule piste pour rester synchrones. `nil` : pas d'image lisible.
-    private func compose(videoPath: String, audioPath: String?) async throws -> (asset: AVMutableComposition, duration: CMTime)? {
+    private typealias Built = (asset: AVMutableComposition, duration: CMTime)
+
+    /// L'image et le son du clip, réunis en une seule piste pour rester synchrones. Les deux fichiers s'ouvrent en même temps.
+    /// Sans son, on préfère recommencer ; au dernier essai, un clip muet vaut mieux que rien.
+    private func compose(videoPath: String, audioPath: String?, lastTry: Bool = false) async throws -> Built {
         let video = try APIClient.shared.clipAsset(path: videoPath)
         let options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": video.headers]
         let videoAsset = AVURLAsset(url: video.url, options: options)
-        var audioAsset: AVURLAsset?
-        if let audioPath, let audio = try? APIClient.shared.clipAsset(path: audioPath) {
-            audioAsset = AVURLAsset(url: audio.url, options: options)
+        let audioAsset = audioPath.flatMap { try? APIClient.shared.clipAsset(path: $0) }.map { AVURLAsset(url: $0.url, options: options) }
+        // `loadTracks` n'a pas de délai à lui : sans ce garde-fou (l'annulation le fait échouer), une réponse qui ne vient pas
+        // laissait le sablier tourner.
+        let guardTask = Task { @MainActor in
+            try await Task.sleep(for: Self.composeTimeout)
+            videoAsset.cancelLoading()
+            audioAsset?.cancelLoading()
         }
+        defer { guardTask.cancel() }
+
+        async let videoParts = Self.parts(of: videoAsset, type: .video)
+        async let audioParts = Self.optionalParts(of: audioAsset)
+        let sourceVideo = try await videoParts
+        let sourceAudio = await audioParts
+        if audioAsset != nil, sourceAudio == nil, !lastTry { throw Failure.noSound }
 
         let composition = AVMutableComposition()
-        guard let sourceVideo = try await videoAsset.loadTracks(withMediaType: .video).first,
-              let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-        else { return nil }
-        var duration = try await videoAsset.load(.duration)
-        var sourceAudio: AVAssetTrack?
-        if let audioAsset, let found = try? await audioAsset.loadTracks(withMediaType: .audio).first,
-           let audioDuration = try? await audioAsset.load(.duration), audioDuration.isNumeric {
-            sourceAudio = found
-            duration = CMTimeMinimum(duration, audioDuration)
-        }
-        guard duration.isNumeric, duration > .zero else { return nil }
+        guard let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw Failure.noVideo }
+        var duration = sourceVideo.duration
+        if let sourceAudio { duration = CMTimeMinimum(duration, sourceAudio.duration) }
+        guard duration.isNumeric, duration > .zero else { throw Failure.noVideo }
         let range = CMTimeRange(start: .zero, duration: duration)
-        try videoTrack.insertTimeRange(range, of: sourceVideo, at: .zero)
-        videoTrack.preferredTransform = (try? await sourceVideo.load(.preferredTransform)) ?? .identity
+        try videoTrack.insertTimeRange(range, of: sourceVideo.track, at: .zero)
+        videoTrack.preferredTransform = (try? await sourceVideo.track.load(.preferredTransform)) ?? .identity
         if let sourceAudio,
            let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-            try audioTrack.insertTimeRange(range, of: sourceAudio, at: .zero)
+            try audioTrack.insertTimeRange(range, of: sourceAudio.track, at: .zero)
         }
         return (composition, duration)
+    }
+
+    private struct Part: @unchecked Sendable {
+        let track: AVAssetTrack
+        let duration: CMTime
+    }
+
+    private nonisolated static func parts(of asset: AVURLAsset, type: AVMediaType) async throws -> Part {
+        guard let track = try await asset.loadTracks(withMediaType: type).first else { throw Failure.noVideo }
+        let duration = try await asset.load(.duration)
+        guard duration.isNumeric else { throw Failure.noVideo }
+        return Part(track: track, duration: duration)
+    }
+
+    private nonisolated static func optionalParts(of asset: AVURLAsset?) async -> Part? {
+        guard let asset else { return nil }
+        return try? await parts(of: asset, type: .audio)
     }
 
     private func observeEnd(of item: AVPlayerItem) {
@@ -109,7 +192,7 @@ final class ClipPlayback: ObservableObject {
                 guard !Task.isCancelled, let self, self.loadId == id else { return }
                 guard let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId) else { continue }
                 if info.mix == "ready", let audioPath = info.audioPath, audioPath != self.currentAudioPath {
-                    await self.swapAudio(videoPath: videoPath, audioPath: audioPath, id: id)
+                    await self.replace(videoPath: videoPath, audioPath: audioPath, id: id)
                     return
                 }
                 if info.mix != "pending" { return }
@@ -117,19 +200,28 @@ final class ClipPlayback: ObservableObject {
         }
     }
 
-    private func swapAudio(videoPath: String, audioPath: String, id: UUID) async {
+    /// Recharge le clip (autre son, ou fichier en panne) sans bouger de l'endroit où l'on en est.
+    private func replace(videoPath: String, audioPath: String?, id: UUID) async {
         guard let built = try? await compose(videoPath: videoPath, audioPath: audioPath),
               loadId == id, let player else { return }
         let position = player.currentTime()
-        let wasPaused = isPaused
         let item = AVPlayerItem(asset: built.asset)
         duration = built.duration
         currentAudioPath = audioPath
         player.replaceCurrentItem(with: item)
         observeEnd(of: item)
         _ = await player.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero)
-        if !wasPaused && loadId == id { player.play() }
+        if !isPaused && loadId == id { player.play() }
     }
+
+    func seek(toFraction fraction: Double) {
+        guard let player, duration.seconds > 0 else { return }
+        let fraction = min(1, max(0, fraction))
+        progress = fraction
+        player.seek(to: CMTime(seconds: fraction * duration.seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.3, preferredTimescale: 600))
+    }
+
+    var durationSeconds: Double { duration.seconds.isFinite ? duration.seconds : 0 }
 
     func togglePause() {
         guard let player else { return }
@@ -140,6 +232,9 @@ final class ClipPlayback: ObservableObject {
     func stop() {
         mixTask?.cancel()
         mixTask = nil
+        watchTask?.cancel()
+        watchTask = nil
+        buffering = false
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }

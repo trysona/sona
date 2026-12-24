@@ -16,14 +16,17 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, KeyInit, Payload},
 };
+use futures_util::StreamExt;
 use rand::Rng;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::{io::AsyncReadExt, sync::Mutex};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, sync::Mutex};
 
 /// 10 Mio = limite d'une pièce jointe (serveur sans boost) ; marge pour le multipart.
 pub const CHUNK_SIZE: usize = (9.5 * 1024.0 * 1024.0) as usize;
+/// Morceaux téléchargés en même temps (9,5 Mo chacun, gardés en mémoire le temps de les écrire).
+const PARALLEL_READS: usize = 4;
 const RETRIES: u32 = 8;
 const BASE_DELAY: Duration = Duration::from_millis(500);
 const MAX_DELAY: Duration = Duration::from_secs(30);
@@ -235,6 +238,16 @@ impl DiscordStorage {
                 }
             }
         }
+    }
+
+    /// Rassemble les morceaux dans `out`, dans l'ordre, en en téléchargeant plusieurs à la fois : un exclu sans perte
+    /// tient en quatre ou cinq morceaux, qu'il fallait attendre l'un après l'autre avant le premier son.
+    pub async fn gather(&self, chunks: Vec<Chunk>, out: &mut tokio::fs::File) -> Result<(), StorageError> {
+        let mut parts = futures_util::stream::iter(chunks.into_iter().map(|mut c| async move { self.read(&mut c).await })).buffered(PARALLEL_READS);
+        while let Some(part) = parts.next().await {
+            out.write_all(&part?).await.map_err(|e| StorageError::Other(e.to_string()))?;
+        }
+        out.flush().await.map_err(|e| StorageError::Other(e.to_string()))
     }
 
     /// URL CDN utilisable maintenant (rafraîchie si elle expire dans moins d'une minute).

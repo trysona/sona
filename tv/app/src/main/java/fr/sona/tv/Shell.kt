@@ -2,6 +2,7 @@ package fr.sona.tv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -82,6 +84,7 @@ private val railItems = listOf(
     RailItem("Accueil", Icons.Rounded.Home, Route.Home),
     RailItem("Rechercher", Icons.Rounded.Search, Route.Search),
     RailItem("Bibliothèque", Icons.Rounded.LibraryMusic, Route.Library),
+    RailItem("Exclus", Icons.Rounded.AutoAwesome, Route.Exclusives),
     RailItem("Appareils", Icons.Rounded.Devices, Route.Devices),
     RailItem("Réglages", Icons.Rounded.Settings, Route.Settings),
 )
@@ -169,6 +172,7 @@ fun Shell() {
             enter = slideInVertically(tween(320)) { it / 3 } + fadeIn(tween(320)),
             exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(220)),
         ) { PlayerScreen() }
+        TrackDialogs()
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).width(520.dp))
     }
 }
@@ -176,7 +180,7 @@ fun Shell() {
 @Composable
 private fun Screen(entry: Entry) {
     val alpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, tween(220)) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
     // Filet de sécurité : si l'élément attendu n'existe plus (liste changée, écran vide), on en vise un autre.
     LaunchedEffect(Unit) {
         repeat(20) { i ->
@@ -186,7 +190,11 @@ private fun Screen(entry: Entry) {
         }
     }
     CompositionLocalProvider(LocalScreenFocus provides entry.focus, LocalBringIntoViewSpec provides remember { PivotSpec(0.32f) }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { RouteContent(entry.route) }
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            // La page glisse un peu en arrivant : on sent qu'on avance dans l'app.
+            this.alpha = alpha.value
+            translationX = (1f - alpha.value) * 36.dp.toPx()
+        }) { RouteContent(entry.route) }
     }
 }
 
@@ -199,6 +207,10 @@ private fun RouteContent(route: Route) {
         Route.Devices -> DevicesScreen()
         Route.Settings -> SettingsScreen()
         Route.Liked -> LikedPageScreen()
+        Route.Exclusives -> ExclusivesScreen()
+        is Route.ExclusiveArtist -> ExclusiveArtistScreen(route)
+        is Route.ExclusiveRelease ->
+            CollectionPage(route.title, listOfNotNull(route.artist, route.year).joinToString(" · "), route.cover, route.tracks, "Exclus")
         is Route.AlbumPage -> AlbumPageScreen(route)
         is Route.PlaylistPage -> PlaylistPageScreen(route)
         is Route.ArtistPage -> ArtistPageScreen(route)

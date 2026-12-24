@@ -54,6 +54,7 @@ struct DownloadsView: View {
                     player.play(tracks[index], context: tracks, name: "Téléchargements")
                 }
                 .plainDownloadRow()
+                .environment(\.rowSwipes, false)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
                         withAnimation(Motion.smooth) { downloads.remove(item.track) }

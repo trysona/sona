@@ -193,3 +193,29 @@ def test_stream_asks_for_a_fresh_address_when_the_relay_url_expired(client, tmp_
 
     got = client.get("/stream/deezer/7", headers={**AUTH, "Range": "bytes=10-13"})
     assert got.status_code == 206 and got.content == b"AUDI"
+
+
+def test_ahead_resolves_without_downloading(client, monkeypatch):
+    """Titres annoncés par l'app : leur adresse est cherchée d'avance, un par un, sans rien télécharger."""
+    asked = []
+
+    async def live(deps, source, source_id, key):
+        asked.append((source_id, key))
+        if source_id == "1":
+            raise RuntimeError("source en panne")
+
+    async def no_download(*_):
+        raise AssertionError("rien à télécharger")
+
+    monkeypatch.setattr(stream, "_live_source", live)
+    monkeypatch.setattr(stream, "_resolve_and_download", no_download)
+    tracks = [{"source": "deezer", "source_id": str(i)} for i in range(1, 9)] + [{"source": "local", "source_id": "x"}]
+    assert client.post("/stream/ahead?quality=standard", headers=AUTH, json={"tracks": tracks}).status_code == 202
+    deadline = time.monotonic() + 2
+    while len(asked) < 5 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    time.sleep(0.05)
+    assert [a[0] for a in asked] == ["1", "2", "3", "4", "5"]
+    assert asked[0][1] == stream._cache_key("deezer", "1", "auto", "standard")  # la clé que la lecture utilisera
+    assert client.post("/stream/ahead?quality=ultra", headers=AUTH, json={"tracks": []}).status_code == 400
+    assert client.post("/stream/ahead", json={"tracks": []}).status_code == 401

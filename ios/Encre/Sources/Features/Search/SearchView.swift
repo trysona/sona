@@ -18,6 +18,7 @@ struct SearchView: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .pageBackground()
+        .listensAhead(viewModel.results)
         .navigationTitle("Rechercher")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $viewModel.query, prompt: "Artistes, titres, albums ou lien")
@@ -158,6 +159,10 @@ struct SearchView: View {
             } else {
                 section("Titres", index: 1) { songPreview(songs) }
             }
+        }
+
+        if !viewModel.exclusives.isEmpty {
+            section("Exclus", index: 2) { songPreview(viewModel.exclusives) }
         }
 
         if viewModel.libraryCount > 0 {

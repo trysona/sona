@@ -29,6 +29,7 @@ use crate::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/stream/ahead", post(ahead))
         .route("/stream/{source}/{source_id}", get(stream))
         .route("/analysis/{source}/{source_id}", get(analysis))
         .route("/stream/{source}/{source_id}/prepare", post(prepare))
@@ -176,10 +177,15 @@ async fn stream(State(s): State<AppState>, Approved(c): Approved, Path((source, 
     if s.playback.ytdlp.is_none() || req.method() != axum::http::Method::GET {
         return Ok(python(s, req).await);
     }
+    if let Some((file, ctype)) = playback::from_vault(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin)).await {
+        return serve_file(s, req, file, ctype, false, Vec::new()).await;
+    }
     // Lecture directe si possible (démarrage en quelques secondes), fichier vérifié préparé en parallèle.
     let k = playback::key(&source, &source_id, format, quality);
-    if live && format != "mp3" {
-        if let Some(direct) = playback::live_source(&s, &source, &source_id, &k).await {
+    // Deux tours : une adresse gardée depuis des heures a pu mourir entre-temps, on en redemande une avant de se rabattre sur le
+    // téléchargement complet, bien plus long.
+    for _ in 0..if live && format != "mp3" { 2 } else { 0 } {
+        if let Some(direct) = playback::live_source(&s, &source, &source_id, &k, true).await {
             playback::warm(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin));
             match relay(&s, req.headers().get(header::RANGE).cloned(), &direct).await {
                 Ok(resp) => {
@@ -187,10 +193,15 @@ async fn stream(State(s): State<AppState>, Approved(c): Approved, Path((source, 
                     return Ok(resp);
                 }
                 Err(e) => {
-                    tracing::info!("Relais direct de {source}:{source_id} interrompu ({e}), repli sur le téléchargement");
+                    tracing::info!("Relais direct de {source}:{source_id} interrompu ({e})");
+                    if let Some(y) = &s.playback.ytdlp {
+                        y.demote_live(direct.client);
+                    }
                     s.playback.live_drop(&k);
                 }
             }
+        } else {
+            break;
         }
     }
     let (file, ctype) = playback::ensure_file(&s, &source, &source_id, quality, format, (c.user_id, c.is_admin)).await?;
@@ -272,6 +283,33 @@ pub(super) async fn serve_file(s: AppState, req: Request, file_path: String, con
         set(h, header::CONTENT_RANGE, &format!("bytes {start}-{}/{size}", end - 1));
     }
     Ok(resp.into_response())
+}
+
+#[derive(serde::Deserialize)]
+struct AheadIn {
+    tracks: Vec<AheadTrack>,
+}
+
+#[derive(serde::Deserialize)]
+struct AheadTrack {
+    source: String,
+    source_id: String,
+}
+
+/// Les apps annoncent les titres que la personne va sans doute lancer (suite de la file, haut de la page ouverte) : leur adresse
+/// est cherchée d'avance, sans rien télécharger, et la lecture démarre aussitôt. Répond tout de suite ; au mieux, jamais d'erreur.
+async fn ahead(State(s): State<AppState>, Approved(c): Approved, Query(q): Query<Params>, axum::Json(body): axum::Json<AheadIn>) -> Result<StatusCode, ApiError> {
+    let (quality, format) = check_params(&q)?;
+    let mut keys: Vec<playback::Key> = Vec::new();
+    for t in body.tracks.iter().take(5) {
+        let known = t.source == "exclusive" || (handled(&s, &t.source) && s.playback.ytdlp.is_some());
+        let k = playback::key(&t.source, &t.source_id, format, quality);
+        if known && !keys.contains(&k) && crate::limits::ahead(c.user_id, c.is_admin) {
+            keys.push(k);
+        }
+    }
+    playback::prepare_ahead(&s, keys, (c.user_id, c.is_admin));
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// Télécharge et vérifie le morceau sans l'envoyer : l'app l'appelle avant la lecture (iOS abandonne sur une

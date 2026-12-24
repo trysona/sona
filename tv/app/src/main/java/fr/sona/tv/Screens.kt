@@ -105,6 +105,7 @@ fun HomeScreen() {
     val recent by load("recent") { Hub.api.history(30) }
     val albums by load("lib-album") { Hub.api.library("album") }
     val playlists by load("lib-playlists") { Hub.api.playlists() }
+    val exclusives by load("exclusives") { Hub.api.exclusives() }
     val session by Hub.session.collectAsState()
     val update by Updater.state.collectAsState()
     val me = Hub.settings.deviceId
@@ -159,6 +160,9 @@ fun HomeScreen() {
         }
         shelf("mix", "Tes mix", mixList, { it.id }) { mix, m ->
             CoverCard(mix.covers.firstOrNull(), mix.title, mix.subtitle, { Nav.go(Route.MixPage(mix)) }, m, size = 140.dp)
+        }
+        shelf("exclusives", "Exclus", (exclusives as? Load.Done)?.value.orEmpty().let(ExclusiveGroups::of), { it.key }) { g, m ->
+            CoverCard(g.cover, g.label, "${g.tracks.size} exclu${if (g.tracks.size > 1) "s" else ""}", { Nav.go(g.route) }, m, size = 140.dp, round = !g.archive)
         }
         shelf("albums", "Tes albums", (albums as? Load.Done)?.value?.items.orEmpty(), { "${it.source}:${it.sourceId}" }) { a, m ->
             CoverCard(a.coverUrl, a.title, a.subtitle, { Nav.go(Route.AlbumPage(a.source, a.sourceId, a.title, a.coverUrl)) }, m, size = 140.dp)
@@ -271,7 +275,7 @@ fun LibraryScreen() {
 }
 
 @Composable
-private fun <T> Grid(items: List<T>, id: (T) -> String, size: Dp = 156.dp, card: @Composable (T, Modifier) -> Unit) {
+internal fun <T> Grid(items: List<T>, id: (T) -> String, size: Dp = 156.dp, card: @Composable (T, Modifier) -> Unit) {
     val list = remember(items) { items.distinctBy(id) }
     LazyVerticalGrid(
         GridCells.Adaptive(size), Modifier.fillMaxSize(),
@@ -298,7 +302,7 @@ private fun TrackList(tracks: List<Track>, name: String) {
 // ── Fiches : album, playlist, artiste, mix, titres aimés ─────────────────────────────────
 
 @Composable
-private fun PageHeader(
+internal fun PageHeader(
     title: String,
     sub: String?,
     cover: String?,
@@ -320,14 +324,19 @@ private fun PageHeader(
 }
 
 @Composable
-private fun PlayButtons(tracks: List<Track>, name: String) {
-    PillButton("Lecture", { play(tracks, 0, name) }, Modifier.focusKey("play", default = true), icon = Icons.Filled.PlayArrow)
+internal fun PlayButtons(tracks: List<Track>, name: String, focusFirst: Boolean = true) {
+    // Le haut de la page est le plus probable : son adresse se cherche déjà.
+    LaunchedEffect(tracks.firstOrNull()?.key) {
+        kotlinx.coroutines.delay(700)
+        Ahead.announce(tracks.take(2))
+    }
+    PillButton("Lecture", { play(tracks, 0, name) }, Modifier.focusKey("play", default = focusFirst), icon = Icons.Filled.PlayArrow)
     PillButton("Aléatoire", { play(tracks.shuffled(), 0, name) }, Modifier.focusKey("shuffle"), primary = false, icon = Icons.Filled.Shuffle)
 }
 
 /** Garder un album ou un artiste dans la bibliothèque. */
 @Composable
-private fun KeepButton(kind: String, source: String, id: String) {
+internal fun KeepButton(kind: String, source: String, id: String) {
     val scope = rememberCoroutineScope()
     var kept by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(kind, source, id) {
@@ -356,14 +365,14 @@ private fun KeepButton(kind: String, source: String, id: String) {
     )
 }
 
-private fun LazyListScope.trackRows(tracks: List<Track>, name: String, showCover: Boolean) {
+internal fun LazyListScope.trackRows(tracks: List<Track>, name: String, showCover: Boolean) {
     itemsIndexed(tracks) { i, t ->
         TrackItem(t, { play(tracks, i, name) }, Modifier.focusKey("t:$i"), number = i + 1, current = isCurrent(t), showCover = showCover)
     }
 }
 
 @Composable
-private fun PageList(content: LazyListScope.() -> Unit) {
+internal fun PageList(content: LazyListScope.() -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PagePadding, content = content)
 }
 
@@ -400,7 +409,7 @@ fun LikedPageScreen() {
 
 /** Une fiche entière en chargement ou en erreur. */
 @Composable
-private fun <T> PageLoaded(state: Load<T>, content: @Composable (T) -> Unit) {
+internal fun <T> PageLoaded(state: Load<T>, content: @Composable (T) -> Unit) {
     if (state is Load.Done) content(state.value)
     else Box(Modifier.fillMaxSize().padding(40.dp), Alignment.Center) { Loaded(state) { } }
 }
@@ -426,8 +435,16 @@ fun PlaylistPageScreen(route: Route.PlaylistPage) {
     }
 }
 
+/** Un artiste à identités (FEMTOGO…) s'ouvre sur ses archives ; les autres, sur leur page habituelle. */
 @Composable
 fun ArtistPageScreen(route: Route.ArtistPage) {
+    val s by load("personas:${route.source}:${route.id}") { runCatching { Hub.api.personas(route.source, route.id) }.getOrDefault(emptyList()) }
+    PageLoaded(s) { personas -> if (personas.isEmpty()) CatalogArtistScreen(route) else ArchiveScreen(route, personas) }
+}
+
+@Composable
+private fun CatalogArtistScreen(route: Route.ArtistPage) {
+    val exclusives by load("exclusives") { Hub.api.exclusives() }
     val top by load(route) { Hub.api.artistTopTracks(route.source, route.id) }
     val disco by load("disco:${route.source}:${route.id}") { Hub.api.artistAlbums(route.source, route.id) }
     val related by load("related:${route.source}:${route.id}") { Hub.api.related(route.source, route.id) }
@@ -456,6 +473,13 @@ fun ArtistPageScreen(route: Route.ArtistPage) {
             }
             shelf("albums", "Albums", releases?.albums.orEmpty(), { it.sourceId }, album)
             shelf("singles", "Singles", releases?.singles.orEmpty(), { it.sourceId }, album)
+            val extra = (exclusives as? Load.Done)?.value.orEmpty().filter { it.artistRouteSource == route.source && it.artistSourceId == route.id }
+            if (extra.isNotEmpty()) {
+                item(key = "h:exclus") { SectionHeader("Exclus") }
+                itemsIndexed(extra) { i, t ->
+                    TrackItem(t, { play(extra, i, "Exclus · ${route.name}") }, Modifier.focusKey("x:$i"), current = isCurrent(t))
+                }
+            }
             shelf("related", "Les fans aiment aussi", (related as? Load.Done)?.value.orEmpty(), { it.sourceId }) { a, m ->
                 CoverCard(a.pictureUrl, a.name, "Artiste", { Nav.go(Route.ArtistPage(a.source, a.sourceId, a.name, a.pictureUrl)) }, m, size = 120.dp, round = true)
             }
