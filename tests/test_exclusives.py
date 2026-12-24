@@ -443,3 +443,21 @@ def test_an_exclusive_goes_in_a_playlist_and_keeps_its_own_card(client):
     assert client.post(f"{path}/tracks", headers=AUTH, json={"tracks": [ghost]}).status_code == 404
     assert client.delete(f"/exclusives/{track['source_id']}", headers=AUTH).status_code == 204
     assert [e["track"]["title"] for e in client.get(path, headers=AUTH).json()["entries"]] == ["Normal"]
+
+
+def test_an_exclusive_can_be_liked_and_leaves_the_library_when_deleted(client):
+    track = _add(client).json()
+    body = {"source": "exclusive", "source_id": track["source_id"]}
+    assert client.post("/library/track", headers=AUTH, json=body).status_code == 204
+    saved = client.get("/library/track", headers=AUTH).json()["items"]
+    assert [(i["source"], i["source_id"], i["track"]["title"]) for i in saved] == [("exclusive", track["source_id"], "Jamais sorti")]
+    assert client.post("/library/track", headers=AUTH, json=body | {"source_id": "fantome"}).status_code == 404
+    assert client.delete(f"/exclusives/{track['source_id']}", headers=AUTH).status_code in (200, 204)
+    assert client.get("/library/track", headers=AUTH).json()["total"] == 0
+
+
+def test_an_unknown_source_is_refused_without_crashing(client):
+    for path in ("/library/track", "/library/album"):
+        answer = client.post(path, headers=AUTH, json={"source": "cd", "source_id": "D:1"})
+        assert (answer.status_code, answer.json()["detail"]) == (400, "Source inconnue : cd")
+    assert client.get("/stream/cd/D:1", headers=AUTH).status_code == 400

@@ -32,6 +32,21 @@
   let client = null;
   let current = null; // session en cours
 
+  /** Sur un réseau mobile qui décroche, une requête peut ne jamais répondre : sans délai, l'écran attendait sans fin. */
+  const NET_TIMEOUT = 15000;
+  async function timedFetch(input, init = {}, delay = NET_TIMEOUT) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new DOMException("network timeout", "TimeoutError")), delay);
+    const outer = init.signal;
+    if (outer?.aborted) ctrl.abort(outer.reason);
+    else outer?.addEventListener("abort", () => ctrl.abort(outer.reason), { once: true });
+    try { return await fetch(input, { ...init, signal: ctrl.signal }); }
+    finally { clearTimeout(timer); }
+  }
+  const NET_ERROR = /failed to fetch|networkerror|network timeout|load failed|network connection|timed? ?out|aborted/i;
+  /** Le réseau ou le service a flanché : la session reste bonne, il suffit de réessayer. */
+  const isNetwork = (error) => !!error && (error.name === "AuthRetryableFetchError" || NET_ERROR.test(String(error.message || error)));
+
   /** Adresse où Supabase nous ramène. Application Windows : lien profond
       (`sona://auth/callback`) ; sinon la page courante, sans fragment. */
   function redirectTo() {
@@ -42,6 +57,7 @@
   function init() {
     if (!configured || client) return !!client;
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      global: { fetch: timedFetch },
       auth: {
         persistSession: true, autoRefreshToken: true, flowType: "pkce",
         // Dans l'app Windows, le retour arrive par lien profond (traité plus bas).
@@ -60,6 +76,8 @@
   function friendly(error) {
     const m = String(error?.message || error || "");
     const code = error?.code || "";
+    const pause = /only request this after (\d+) second/i.exec(m);
+    if (pause) return `Un code vient d'être envoyé : attends ${pause[1]} s avant d'en redemander un (regarde aussi tes indésirables).`;
     const table = [
       [/invalid login credentials/i, "E-mail ou mot de passe incorrect."],
       [/email not confirmed/i, "Confirme d'abord ton adresse e-mail (le code ou le lien reçu)."],
@@ -73,15 +91,15 @@
       [/database error saving new user|signup_blocked/i, "Inscription impossible avec ces informations (adresse temporaire, ou accès refusé)."],
       [/identity.*(already|linked)/i, "Ce compte est déjà relié à un autre compte Sona."],
       [/last identity|at least one identity|cannot unlink/i, "Tu ne peux pas retirer ta dernière méthode de connexion."],
-      [/failed to fetch|networkerror|load failed/i, "Connexion impossible : vérifie ta connexion Internet."],
     ];
+    if (isNetwork(error)) return "Connexion impossible : vérifie ta connexion Internet.";
     for (const [re, text] of table) if (re.test(m) || re.test(code)) return text;
     return m || "Une erreur est survenue.";
   }
 
   async function run(promise) {
     const { data, error } = await promise;
-    if (error) { const e = new Error(friendly(error)); e.original = error; throw e; }
+    if (error) { const e = new Error(friendly(error)); e.original = error; e.network = isNetwork(error); throw e; }
     return data;
   }
 
@@ -120,8 +138,11 @@
       const s = document.createElement("script");
       s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       s.async = true;
-      s.onload = resolve;
-      s.onerror = () => reject(new Error("La vérification anti-robot n'a pas pu se charger."));
+      // Raté : on repart de zéro au prochain essai, sinon l'échec restait jusqu'au rechargement de la page.
+      const fail = () => { clearTimeout(timer); turnstileLoading = null; s.remove(); reject(new Error("La vérification anti-robot n'a pas pu se charger : réessaie.")); };
+      const timer = setTimeout(fail, NET_TIMEOUT);
+      s.onload = () => { clearTimeout(timer); resolve(); };
+      s.onerror = fail;
       document.head.append(s);
     });
     return turnstileLoading;
@@ -136,9 +157,12 @@
       host.style.cssText = "position:fixed;bottom:12px;right:12px;z-index:200";
       document.body.append(host);
       const done = (fn) => (v) => { clearTimeout(timer); try { window.turnstile.remove(id); } catch {} host.remove(); fn(v); };
-      const timer = setTimeout(() => done(reject)(new Error("La vérification anti-robot a pris trop de temps : réessaie.")), 25000);
+      const late = () => done(reject)(new Error("La vérification anti-robot a pris trop de temps : réessaie."));
+      let timer = setTimeout(late, 25000);
       const id = window.turnstile.render(host, {
         sitekey: TURNSTILE_KEY, appearance: "interaction-only",
+        // Une case à cocher s'affiche : on laisse le temps de la voir.
+        "before-interactive-callback": () => { clearTimeout(timer); timer = setTimeout(late, 90000); },
         callback: done(resolve), "error-callback": () => done(reject)(new Error("La vérification anti-robot a échoué : réessaie.")),
       });
     });
@@ -158,7 +182,9 @@
 
     async session() {
       if (!init()) return null;
-      const { data } = await client.auth.getSession();
+      const { data, error } = await client.auth.getSession();
+      // Jeton à renouveler et réseau coupé : la session existe toujours, ce n'est pas une déconnexion.
+      if (!data.session && isNetwork(error)) { const e = new Error(friendly(error)); e.network = true; throw e; }
       current = data.session;
       return current;
     },
@@ -367,7 +393,8 @@
       headers.Authorization = `Bearer ${t}`;
     }
     let res;
-    try { res = await fetch(ACCOUNTS_URL + path, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
+    // Exporter ou supprimer un compte peut prendre du temps.
+    try { res = await timedFetch(ACCOUNTS_URL + path, { method, headers, body: body ? JSON.stringify(body) : undefined }, raw || method === "DELETE" ? 120000 : NET_TIMEOUT); }
     catch { throw new Error("Le service de comptes est injoignable."); }
     if (raw && res.ok) return res;
     const data = await res.json().catch(() => ({}));

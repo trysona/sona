@@ -11,8 +11,10 @@ struct Turnstile: UIViewRepresentable {
     <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
     <style>html,body{margin:0;background:transparent}</style>
     <script>function send(t){window.webkit.messageHandlers.turnstile.postMessage(typeof t==="string"?t:"")}
-    function clear(){send("")}</script>
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    function clear(){send("")}
+    function load(){var s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js";s.async=true;
+    s.onerror=function(){s.remove();setTimeout(load,3000)};document.head.appendChild(s)}
+    load()</script>
     <div class="cf-turnstile" data-sitekey="0x4AAAAAAGUqT48G36H5nVLg" data-theme="dark" data-size="flexible"
          data-callback="send" data-expired-callback="clear" data-error-callback="clear"></div>
     """

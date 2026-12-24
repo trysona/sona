@@ -32,7 +32,7 @@ const MOCK_SUPABASE = `
 
   const auth = {
     onAuthStateChange(fn) { M.listeners.push(fn); return { data: { subscription: { unsubscribe() {} } } }; },
-    getSession: () => ok({ session: sess() }),
+    getSession: () => (M.sessionDown ? Promise.resolve({ data: { session: null }, error: { name: "AuthRetryableFetchError", message: "Failed to fetch" } }) : ok({ session: sess() })),
     getUserIdentities: () => ok({ identities: M.identities }),
     signInWithPassword: async (a) => { const g = gate("signIn", a); if (g) return g; if (a.password === "wrong") return fail("Invalid login credentials"); M.session = true; emit("SIGNED_IN"); return { data: { session: sess() }, error: null }; },
     signUp: async (a) => { const g = gate("signUp", a); if (g) return g; M.pendingEmail = a.email; M.profile.onboarding_completed = false; return { data: { session: null, user: { id: "u1" } }, error: null }; },
@@ -65,6 +65,7 @@ const MOCK_SUPABASE = `
         profiles: [M.profile], privacy_settings: [M.privacy], user_settings: [M.settings], sanctions: M.sanctions, notifications: M.notifications,
         connected_services: M.services, passkey_credentials: M.passkeys, appeals: M.appeals, reports: M.reports, admin_alerts: M.alerts, audit_log: M.audit, report_notes: [],
       }[table] || [];
+      if (table === "profiles" && M.profileError) return fail(M.profileError.message, M.profileError.code);
       const own = table === "sanctions" && q.filters.user_id ? rows.filter((r) => !r.user_id || r.user_id === q.filters.user_id) : rows;
       return ok(q.single ? own[0] : own).then((r) => (table === "appeals" && q.filters.sanction_id ? { data: rows, error: null } : r));
     };

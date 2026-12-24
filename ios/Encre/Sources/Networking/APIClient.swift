@@ -113,7 +113,7 @@ final class APIClient {
     private func perform(_ original: URLRequest) async throws -> (Data, URLResponse) {
         var req = original
         // Compte Sona : le jeton d'accès Supabase est court ; on le renouvelle avant de l'envoyer.
-        if req.value(forHTTPHeaderField: "Authorization") != nil, let fresh = await SupabaseAuth.shared.freshAccessToken() {
+        if req.value(forHTTPHeaderField: "Authorization") != nil, let fresh = try await SupabaseAuth.shared.freshAccessToken() {
             req.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         }
         do {
@@ -144,7 +144,9 @@ final class APIClient {
     // MARK: - Compte
 
     func authConfig() async throws -> AuthConfig {
-        try await send(try request("/auth/config", authenticated: false))
+        var req = try request("/auth/config", authenticated: false)
+        req.timeoutInterval = SupabaseAuth.timeout
+        return try await send(req)
     }
 
     func loginWithLastfm(token: String) async throws -> LoginResponse {
@@ -161,7 +163,9 @@ final class APIClient {
     }
 
     func me() async throws -> AppAccount {
-        try await send(try request("/auth/me"))
+        var req = try request("/auth/me")
+        req.timeoutInterval = SupabaseAuth.timeout
+        return try await send(req)
     }
 
     func updateMe(scrobbleToLastfm: Bool) async throws -> AppAccount {

@@ -9,6 +9,9 @@ struct LoginView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var showsServer = false
     @State private var showsToken = false
+    /// Ouvrir Mail peut fermer l'app : l'adresse et l'étape du code sont retenues le temps que le code reste valable.
+    @AppStorage("encre.login.codeEmail") private var pendingEmail = ""
+    @AppStorage("encre.login.codeAt") private var pendingAt = 0.0
     @State private var email = ""
     @State private var password = ""
     @State private var code = ""
@@ -17,6 +20,7 @@ struct LoginView: View {
     @State private var captcha = ""
     /// Le jeton anti-robot ne sert qu'une fois : changer de tour recrée le widget.
     @State private var captchaRound = 0
+    @State private var captchaLate = false
 
     var body: some View {
         ZStack {
@@ -125,8 +129,12 @@ struct LoginView: View {
             field("Adresse e-mail", text: $email, secure: false, keyboard: .emailAddress)
             if codeSent {
                 field("Code reçu par e-mail", text: $code, secure: false, keyboard: .numberPad)
+                    .textContentType(.oneTimeCode)
                 PillButton(title: "Continuer", systemImage: "person.fill", isLoading: auth.isWorking) {
-                    Task { await auth.verifyCode(email: email, code: code) }
+                    Task {
+                        await auth.verifyCode(email: email, code: code)
+                        if auth.errorMessage == nil { pendingEmail = "" }
+                    }
                 }
                 .disabled(auth.isWorking || code.isEmpty)
             } else {
@@ -136,6 +144,16 @@ struct LoginView: View {
                 Turnstile(token: $captcha)
                     .frame(height: 70)
                     .id(captchaRound)
+                    .task(id: captchaRound) {
+                        captchaLate = false
+                        try? await Task.sleep(for: .seconds(12))
+                        if !Task.isCancelled { captchaLate = true }
+                    }
+                if captchaLate && captcha.isEmpty && !auth.isWorking {
+                    Button("La vérification anti-robot tarde : réessayer") { captchaRound += 1 }
+                        .font(Typo.rowSubtitle)
+                        .foregroundStyle(Tone.secondary)
+                }
                 PillButton(title: usesPassword ? "Se connecter" : "Recevoir un code", systemImage: "person.fill", isLoading: auth.isWorking) {
                     let used = captcha
                     captcha = ""
@@ -144,16 +162,27 @@ struct LoginView: View {
                             await auth.signIn(email: email, password: password, captcha: used)
                         } else {
                             codeSent = await auth.sendCode(email: email, captcha: used)
+                            if codeSent {
+                                pendingEmail = email
+                                pendingAt = Date().timeIntervalSince1970
+                            }
                         }
                         captchaRound += 1
                     }
                 }
                 .disabled(auth.isWorking || captcha.isEmpty || email.isEmpty || (usesPassword && password.isEmpty))
             }
-            Button(codeSent ? "Changer d'adresse" : usesPassword ? "Recevoir un code (ou créer un compte)" : "J'ai un mot de passe") {
+            if codeSent {
+                Text("Rien reçu ? Regarde tes indésirables, ou reviens en arrière pour redemander un code : seul le dernier marche.")
+                    .font(Typo.rowSubtitle)
+                    .foregroundStyle(Tone.tertiary)
+                    .multilineTextAlignment(.center)
+            }
+            Button(codeSent ? "Changer d'adresse ou renvoyer" : usesPassword ? "Recevoir un code (ou créer un compte)" : "J'ai un mot de passe") {
                 if codeSent {
                     codeSent = false
                     code = ""
+                    pendingEmail = ""
                 } else {
                     usesPassword.toggle()
                 }
@@ -170,6 +199,11 @@ struct LoginView: View {
             }
         }
         .padding(.bottom, 4)
+        .onAppear {
+            guard !codeSent, !pendingEmail.isEmpty, Date().timeIntervalSince1970 - pendingAt < 55 * 60 else { return }
+            email = pendingEmail
+            codeSent = true
+        }
     }
 
     private func field(_ placeholder: String, text: Binding<String>, secure: Bool, keyboard: UIKeyboardType = .URL) -> some View {

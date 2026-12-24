@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.api.auth import get_deps, require_admin, require_owner, require_token
 from app.api.state import ApiDeps
+from app.providers.base import TrackInfo
 from app.services import exclusives
 from app.services.discord_storage import StorageError
 
@@ -44,6 +45,13 @@ def cover_url(request: Request, row: dict) -> str:
 
 def track_for(request: Request, row: dict, extras: list[dict] | None = None) -> dict:
     return exclusives.track_dict(row, cover_url(request, row), extras)
+
+
+def info_for(request: Request, row: dict) -> TrackInfo:
+    """La fiche d'un exclu telle que la bibliothèque la garde."""
+    t = track_for(request, row)
+    return TrackInfo(**{k: t[k] for k in (
+        "source", "source_id", "title", "artist", "album", "year", "duration_seconds", "cover_url", "artist_source_id", "track_number")})
 
 
 async def _tracks(request: Request, deps: ApiDeps, rows: list[dict]) -> list[dict]:

@@ -30,13 +30,15 @@ final class SupabaseAuth {
         case notConfigured
         case cancelled
         case server(String)
+        /// Service en panne ou trop de demandes : la session reste bonne, on réessaie plus tard.
+        case unavailable(String)
         case missingCode
 
         var errorDescription: String? {
             switch self {
             case .notConfigured: "La connexion par compte Sona n'est pas configurée sur ce serveur."
             case .cancelled: nil
-            case .server(let message): message
+            case .server(let message), .unavailable(let message): message
             case .missingCode: "La connexion n'a pas abouti. Réessaie."
             }
         }
@@ -55,8 +57,17 @@ final class SupabaseAuth {
     }
     private var refreshing: Task<Session?, Never>?
 
+    /// Sur un réseau mobile qui décroche, une requête pouvait attendre une minute : l'écran moulinait dans le vide.
+    nonisolated static let timeout: TimeInterval = 15
+
+    private static let configURLKey = "encre.supabase.url"
+    private static let configKeyKey = "encre.supabase.anonKey"
+
     private init() {
         session = Self.load()
+        // Réglages publics du dernier lancement : sans eux, un raté de `/auth/config` empêchait de renouveler le jeton.
+        let saved = UserDefaults.standard
+        configure(url: saved.string(forKey: Self.configURLKey), anonKey: saved.string(forKey: Self.configKeyKey))
     }
 
     var hasSession: Bool { session != nil }
@@ -64,6 +75,8 @@ final class SupabaseAuth {
     func configure(url: String?, anonKey: String?) {
         guard let url, let parsed = URL(string: url), let anonKey, !anonKey.isEmpty else { config = nil; return }
         config = Config(url: parsed, anonKey: anonKey)
+        UserDefaults.standard.set(url, forKey: Self.configURLKey)
+        UserDefaults.standard.set(anonKey, forKey: Self.configKeyKey)
     }
 
     // MARK: - Connexions
@@ -117,6 +130,7 @@ final class SupabaseAuth {
             req.httpMethod = "POST"
             req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
             req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+            req.timeoutInterval = 8
             _ = try? await URLSession.shared.data(for: req)
         }
         session = nil
@@ -126,7 +140,7 @@ final class SupabaseAuth {
     // MARK: - Fonctions de la base (notes Sonavis, signalements)
 
     func rpc(_ name: String, _ body: [String: Any]) async throws -> Data {
-        guard let config, let token = await freshAccessToken() else { throw AuthError.notConfigured }
+        guard let config, let token = try await freshAccessToken() else { throw AuthError.notConfigured }
         var req = URLRequest(url: config.url.appendingPathComponent("rest/v1/rpc/\(name)"))
         req.httpMethod = "POST"
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
@@ -142,29 +156,37 @@ final class SupabaseAuth {
 
     /// Jeton d'accès valable : renouvelé s'il expire dans moins d'une minute. Un seul renouvellement à la fois
     /// (le jeton de renouvellement de Supabase ne sert qu'une fois : deux demandes en parallèle ruineraient la session).
-    func freshAccessToken() async -> String? {
+    /// Lève une erreur si le jeton est expiré et que le réseau empêche de le renouveler : envoyé tel quel, le serveur
+    /// répondait 401 et l'app effaçait une session encore bonne.
+    func freshAccessToken() async throws -> String? {
         guard let current = session else { return nil }
         if current.expiresAt - Date().timeIntervalSince1970 > 60 { return current.accessToken }
-        if let refreshing { return await refreshing.value?.accessToken }
+        if let refreshing { return try Self.usable(await refreshing.value) }
         let task = Task { [weak self] () -> Session? in
             guard let self else { return nil }
             do {
                 let renewed = try await self.token(grant: "refresh_token", body: ["refresh_token": current.refreshToken])
                 self.apply(renewed)
                 return renewed
-            } catch AuthError.server(let message) where message.localizedCaseInsensitiveContains("refresh token") {
+            } catch AuthError.server {
                 // Jeton de renouvellement refusé (session révoquée) : on s'arrête là, l'app repasse par la connexion.
                 self.session = nil
                 APIConfig.shared.sessionToken = ""
                 return nil
             } catch {
-                return current // réseau coupé : on garde l'ancien jeton, le serveur dira s'il est expiré
+                return current // réseau coupé ou service en panne : on garde la session, `usable` dit si le jeton sert encore
             }
         }
         refreshing = task
         let result = await task.value
         refreshing = nil
-        return result?.accessToken
+        return try Self.usable(result)
+    }
+
+    private static func usable(_ session: Session?) throws -> String? {
+        guard let session else { return nil }
+        guard session.expiresAt > Date().timeIntervalSince1970 else { throw URLError(.timedOut) }
+        return session.accessToken
     }
 
     // MARK: - Interne
@@ -197,12 +219,16 @@ final class SupabaseAuth {
         guard let url = components?.url else { throw AuthError.notConfigured }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        req.timeoutInterval = Self.timeout
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw AuthError.server("Réponse invalide.") }
-        guard (200..<300).contains(http.statusCode) else { throw AuthError.server(Self.message(from: data, status: http.statusCode)) }
+        guard let http = response as? HTTPURLResponse else { throw AuthError.unavailable("Réponse invalide.") }
+        guard (200..<300).contains(http.statusCode) else {
+            let message = Self.message(from: data, status: http.statusCode)
+            throw http.statusCode == 429 || http.statusCode >= 500 ? AuthError.unavailable(message) : AuthError.server(message)
+        }
         return data
     }
 
@@ -219,7 +245,8 @@ final class SupabaseAuth {
         case let m where m.contains("invalid login credentials"): return "E-mail ou mot de passe incorrect."
         case let m where m.contains("email not confirmed"): return "Confirme d'abord ton adresse e-mail (lien reçu par courriel)."
         case let m where m.contains("captcha"): return "La vérification anti-robot a échoué : réessaie."
-        case let m where m.contains("token has expired or is invalid"): return "Code faux ou expiré."
+        case let m where m.contains("token has expired or is invalid"): return "Code faux ou expiré. Seul le dernier code reçu marche."
+        case let m where m.contains("only request this after"): return "Un code vient d'être envoyé : attends une minute avant d'en redemander un (regarde aussi tes indésirables)."
         case let m where m.contains("rate limit") || status == 429: return "Trop de tentatives. Réessaie dans quelques minutes."
         default: return raw.isEmpty ? "Connexion refusée (\(status))." : raw
         }

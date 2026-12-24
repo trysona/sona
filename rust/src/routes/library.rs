@@ -2,16 +2,19 @@ use axum::{
     Json, Router,
     body::{Body, to_bytes},
     extract::{Path, RawQuery, Request, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get},
 };
 use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashSet;
 
 use super::{
     Page,
     catalog::{album_info, artist_info, provider, src, track_info},
     decode_body, int_param,
+    share::request_base,
 };
 use crate::{
     app::AppState,
@@ -39,12 +42,33 @@ async fn list(
     Approved(c): Approved,
     Path(kind): Path<String>,
     RawQuery(q): RawQuery,
-) -> Result<Json<Page<LibraryItem>>, ApiError> {
+    headers: HeaderMap,
+) -> Result<Json<Page<Value>>, ApiError> {
     check_kind(&kind)?;
     let offset = int_param(q.as_deref(), "offset", 0, 0, None)?;
     let limit = int_param(q.as_deref(), "limit", 20, 1, Some(500))?;
     let (items, total) = repo::library_list(&s.db, c.user_id, &kind, offset, limit).await.map_err(ApiError::internal)?;
-    Ok(Json(Page { total, items }))
+    Ok(Json(Page { total, items: with_exclusives(&s, &headers, items).await? }))
+}
+
+/// Un exclu garde sa fiche complète (étiquette, qualité, pochette du jour), comme dans une playlist.
+async fn with_exclusives(s: &AppState, headers: &HeaderMap, items: Vec<LibraryItem>) -> Result<Vec<Value>, ApiError> {
+    let ids: HashSet<String> = items.iter().filter(|i| i.source == "exclusive").map(|i| i.source_id.clone()).collect();
+    let known = super::exclusives::tracks_by_id(s, &request_base(headers), &ids).await?;
+    items
+        .into_iter()
+        .map(|i| {
+            let fresh = known.get(&i.source_id).filter(|_| i.source == "exclusive").map(serde_json::to_value).transpose()?;
+            let mut out = serde_json::to_value(i)?;
+            if let Some(track) = fresh.filter(|_| out["kind"] == "track") {
+                out["title"] = track["title"].clone();
+                out["cover_url"] = track["cover_url"].clone();
+                out["track"] = track;
+            }
+            Ok(out)
+        })
+        .collect::<Result<_, serde_json::Error>>()
+        .map_err(ApiError::internal)
 }
 
 /// Clé Last.fm du compte, si les titres aimés doivent y être reportés (même réglage que le scrobbling).
@@ -91,6 +115,9 @@ async fn add(State(s): State<AppState>, Approved(c): Approved, Path(kind): Path<
     check_kind(&kind)?;
     let item = match video_item(&s, &kind, &b.source, &b.source_id).await? {
         Some(item) => item,
+        None if kind == "track" && b.source == "exclusive" => {
+            NewItem::Track(super::exclusives::api_track(&s, &parts.headers, &b.source_id).await?.into())
+        }
         None => {
             let Some(v) = src(&s, &b.source) else {
                 return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);

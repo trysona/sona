@@ -25,8 +25,19 @@ const SonaUI = (() => {
 
   const ui = { step: "form", email: "", notice: "", error: "", busy: false, reason: "" };
 
+  // Ouvrir ses e-mails ferme souvent l'app sur téléphone : l'étape du code est retenue le temps qu'il reste valable,
+  // sinon il fallait en redemander un, ce qui annule celui qu'on venait de recevoir.
+  const CODE_KEY = "sona.codeSent";
+  const CODE_TTL = 55 * 60 * 1000;
+  const rememberCode = (email) => { try { email ? localStorage.setItem(CODE_KEY, JSON.stringify({ email, at: Date.now() })) : localStorage.removeItem(CODE_KEY); } catch { /* stockage bloqué */ } };
+  function pendingCode() {
+    try { const c = JSON.parse(localStorage.getItem(CODE_KEY)); return c?.email && Date.now() - c.at < CODE_TTL ? c.email : null; } catch { return null; }
+  }
+
   function authScreen(next = {}) {
     Object.assign(ui, { step: "form", error: "", notice: "", busy: false }, next);
+    const waiting = !next.step && pendingCode();
+    if (waiting) Object.assign(ui, { step: "code", email: waiting });
     if (typeof document !== "undefined") document.body.style.overflow = "hidden";
     paintAuth();
   }
@@ -170,7 +181,7 @@ const SonaUI = (() => {
 
   function bindAuth() {
     const $r = (s) => document.querySelector(s);
-    $r("[data-back]")?.addEventListener("click", () => authScreen({ step: "form" }));
+    $r("[data-back]")?.addEventListener("click", () => { rememberCode(null); authScreen({ step: "form" }); });
     document.querySelectorAll("[data-provider]").forEach((b) => (b.onclick = () => attempt(() => auth.oauth(b.dataset.provider))));
     // Le noir part de l'endroit où la souris entre.
     $r("[data-browser]")?.addEventListener("pointerenter", (e) => {
@@ -191,7 +202,7 @@ const SonaUI = (() => {
       paintAuth();
     }));
     $r("[data-resend]")?.addEventListener("click", async () => {
-      if (await attempt(() => auth.sendCode(ui.email))) { ui.notice = "Nouveau code envoyé."; paintAuth(); }
+      if (await attempt(() => auth.sendCode(ui.email))) { rememberCode(ui.email); ui.notice = "Nouveau code envoyé : seul le dernier reçu marche."; paintAuth(); }
     });
 
     const pw = $r('#auth-newpass [name="password"]');
@@ -208,7 +219,7 @@ const SonaUI = (() => {
       const email = String(new FormData(e.target).get("email") || "").trim();
       ui.email = email;
       if (!/^\S+@\S+\.\S+$/.test(email)) { ui.error = "Adresse e-mail invalide."; return paintAuth(); }
-      if (await attempt(() => auth.sendCode(email))) { ui.step = "code"; paintAuth(); }
+      if (await attempt(() => auth.sendCode(email))) { rememberCode(email); ui.step = "code"; paintAuth(); }
     });
     $r("#auth-password")?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -223,7 +234,7 @@ const SonaUI = (() => {
     $r("#auth-code")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const code = new FormData(e.target).get("code");
-      await attempt(() => auth.verifyCode(ui.email, String(code)));
+      if (await attempt(() => auth.verifyCode(ui.email, String(code)))) rememberCode(null);
     });
     $r("#auth-forgot")?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -342,11 +353,13 @@ const SonaUI = (() => {
     let profile;
     try { profile = await social.me(); }
     catch (e) {
-      if (!navigator.onLine || /fetch|network|Failed/i.test(e.message)) throw e;
-      authScreen({ error: "Impossible de charger ton profil. Reconnecte-toi." });
+      // Seule une session refusée renvoie à la connexion ; un réseau ou un service en panne se réessaie.
+      if (e.network || !navigator.onLine || !/^PGRST(116|3\d\d)$|^(401|403)$/.test(String(e.original?.code || e.original?.status || ""))) throw e;
       await auth.signOut();
+      authScreen({ error: "Impossible de charger ton profil. Reconnecte-toi." });
       return null;
     }
+    rememberCode(null);
     const effective = profile.status === "suspended" && profile.status_until && new Date(profile.status_until) <= new Date() ? "active" : profile.status;
     if (effective === "banned" || effective === "suspended") {
       await sanctionScreen({ status: effective === "banned" ? "banned" : "suspended", reason: profile.status_reason, until: profile.status_until });
@@ -624,6 +637,27 @@ const SonaUI = (() => {
     history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
   }
 
+  /** Connecté, mais le profil ne se charge pas : on réessaie (bouton, retour du réseau, ou tout seul), sans déconnecter. */
+  function retryScreen(message, retry) {
+    document.body.style.overflow = "hidden";
+    root().innerHTML = shell(`${head("Connexion difficile", h(message))}
+      <button class="btn big wide-btn" data-retry>Réessayer</button>
+      <div class="auth-alt"><button class="pill-btn" data-out>Se déconnecter</button></div>`);
+    const stop = () => { clearTimeout(timer); window.removeEventListener("online", go); };
+    const go = () => {
+      stop();
+      const b = document.querySelector("[data-retry]");
+      if (!b) return; // un autre écran a pris la place
+      b.disabled = true;
+      b.textContent = "Connexion…";
+      retry();
+    };
+    const timer = setTimeout(go, 8000);
+    window.addEventListener("online", go);
+    document.querySelector("[data-retry]").onclick = go;
+    document.querySelector("[data-out]").onclick = () => { stop(); signOut(); };
+  }
+
   /** Après une session obtenue : lance l'app (définie dans app.js). */
   async function entry() {
     if (typeof startApp === "function") return startApp();
@@ -634,5 +668,5 @@ const SonaUI = (() => {
     return auth.signOut();
   }
 
-  return { appLinkScreen, linkingApp: () => linking, authScreen, sanctionScreen, prepare, accountFrom, guestBanner, bindGuestBanner, guestSheet, upgradeSheet, exportData, deleteAccount, providerName, PROVIDERS, cleanUrl, entry, ui };
+  return { appLinkScreen, linkingApp: () => linking, authScreen, retryScreen, sanctionScreen, prepare, accountFrom, guestBanner, bindGuestBanner, guestSheet, upgradeSheet, exportData, deleteAccount, providerName, PROVIDERS, cleanUrl, entry, ui };
 })();

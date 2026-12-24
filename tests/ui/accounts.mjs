@@ -70,6 +70,46 @@ const hasScrollX = (page) => page.evaluate(() => document.documentElement.scroll
 }
 
 {
+  // Réseau mobile qui décroche au lancement : la session n'est pas perdue, et l'app s'ouvre dès qu'il revient.
+  for (const [name, mock, repair] of [
+    ["jeton à renouveler", { sessionDown: true }, () => { window.__mock.sessionDown = false; }],
+    ["profil injoignable", { profileError: { message: "TypeError: Failed to fetch" } }, () => { window.__mock.profileError = null; }],
+    ["service en panne", { profileError: { message: "Database unavailable", code: "PGRST002" } }, () => { window.__mock.profileError = null; }],
+  ]) {
+    const t = await open({ mock: signedIn(mock) });
+    await t.page.waitForSelector("[data-retry]", { timeout: 5000 });
+    ok(`${name} : on propose de réessayer, sans déconnecter`, !(await t.mockState()).auth.some(([n]) => n === "signOut") && (await t.page.locator("#auth-form").count()) === 0);
+    await t.page.evaluate(repair);
+    await t.page.click("[data-retry]");
+    await t.page.waitForSelector("#sb", { timeout: 5000 });
+    ok(`${name} : l'app s'ouvre au nouvel essai`, true);
+    await t.close();
+  }
+  const t = await open({ mock: signedIn({ profileError: { message: "JWT expired", code: "PGRST301" } }) });
+  await t.page.waitForSelector("#auth-form", { timeout: 5000 });
+  ok("session refusée : retour à la connexion", (await t.mockState()).auth.some(([n]) => n === "signOut"));
+  await t.close();
+}
+
+{
+  // On quitte l'app pour lire l'e-mail, le téléphone la ferme : l'étape du code est toujours là au retour.
+  const t = await open();
+  await t.page.waitForSelector("#auth-form");
+  await t.page.fill('input[name="email"]', "alice@example.org");
+  await t.page.click("#auth-form button.btn");
+  await t.page.waitForSelector("#auth-code");
+  await t.page.reload();
+  await t.page.waitForSelector("#auth-code", { timeout: 5000 });
+  ok("code par e-mail : l'étape survit à la fermeture de l'app", /alice@example\.org/.test(await text(t.page, ".auth-card")));
+  await t.page.click("[data-back]");
+  await t.page.waitForSelector("#auth-form");
+  await t.page.reload();
+  await t.page.waitForSelector("#auth-form", { timeout: 5000 });
+  ok("code par e-mail : changer d'adresse l'oublie", true);
+  await t.close();
+}
+
+{
   // QR code d'une TV, pas encore connecté : la connexion (jamais la page de présentation), puis la demande de la TV.
   const t = await open({ search: "?link=abcd-efgh" });
   await t.page.waitForSelector(".auth-card");

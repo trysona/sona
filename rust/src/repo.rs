@@ -139,8 +139,8 @@ struct LibraryRow {
 #[derive(Serialize)]
 pub struct LibraryItem {
     kind: String,
-    source: String,
-    source_id: String,
+    pub source: String,
+    pub source_id: String,
     title: String,
     subtitle: Option<String>,
     cover_url: Option<String>,

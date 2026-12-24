@@ -652,6 +652,20 @@ async fn favoris_et_coeur_lastfm() {
     assert_eq!((got.len(), got[1]["method"].as_str(), got[1]["artist"].as_str()), (2, "track.unlove", "Art"));
     drop(got);
 
+    // Un exclu se range aussi dans la bibliothèque, avec sa fiche du jour ; inconnu : 404 ; supprimé, il en sort.
+    sqlx::query("INSERT INTO exclusives (id, title, artist, artist_source, artist_source_id, kind, mime, filename, size, chunks, created_at) VALUES ('ex1', 'Inconnu', 'Zeu', 'deezer', '42', 'inedit', 'audio/flac', 'a.flac', 1, '[]', '2026')").execute(&db).await.unwrap();
+    let ex = |id: &str| format!(r#"{{"source":"exclusive","source_id":"{id}"}}"#);
+    assert_eq!(call(&app, "POST", "tok-ok", "/library/track", Some(&ex("ex1"))).await.0, StatusCode::NO_CONTENT);
+    let v = json(&call(&app, "GET", "tok-ok", "/library/track", None).await.1);
+    let t = &v["items"][0]["track"];
+    assert_eq!((v["items"][0]["source"].as_str(), t["title"].as_str(), t["tag"].as_str(), t["artist_source"].as_str()), (Some("exclusive"), Some("Inconnu"), Some("Inédit"), Some("deezer")));
+    let (s, raw) = call(&app, "POST", "tok-ok", "/library/track", Some(&ex("fantome"))).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::NOT_FOUND, Some("Exclu inconnu.")));
+    crate::repo::exclusive_delete(&db, "ex1").await.unwrap();
+    assert_eq!(json(&call(&app, "GET", "tok-ok", "/library/track", None).await.1)["total"], 0);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    log.lock().unwrap().truncate(2); // le ♥ de l'exclu, hors du décompte qui suit
+
     // Sans compte Last.fm (ancien jeton) : aucun ♥. Erreurs : genre inconnu, Deezer, source non portée → Python.
     assert_eq!(call(&app, "POST", "secret", "/library/track", Some(&body("1"))).await.0, StatusCode::NO_CONTENT);
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;

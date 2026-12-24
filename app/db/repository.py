@@ -2153,6 +2153,7 @@ class Repository:
         await self._db.conn.execute("DELETE FROM exclusives WHERE id=?", (exclusive_id,))
         # Plus de fichier à lire : il sort aussi des playlists, comme un envoi supprimé.
         await self._db.conn.execute("DELETE FROM playlist_tracks WHERE source='exclusive' AND source_id=?", (exclusive_id,))
+        await self._db.conn.execute("DELETE FROM library WHERE kind='track' AND source='exclusive' AND source_id=?", (exclusive_id,))
         await self._db.conn.commit()
 
     async def exclusive_versions(self, exclusive_id: str | None = None) -> dict[str, list[dict]]:

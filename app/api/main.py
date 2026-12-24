@@ -24,7 +24,7 @@ from app.api.routers import (
 from app.api.routers import health as health_admin
 from app.api.state import ApiDeps
 from app.config import load_settings
-from app.services import alerts, audio_vault, karaoke as karaoke_service, playlist_import, sosie, stream_health, youtube_session, ytdlp_updater
+from app.services import alerts, audio_vault, karaoke as karaoke_service, lookup, playlist_import, sosie, stream_health, youtube_session, ytdlp_updater
 from app.services.backup import run_backups
 from app.services.discord_storage import DiscordStorage
 from app.services.lyrics import LyricsService
@@ -195,6 +195,11 @@ def create_app() -> FastAPI:
     @app.exception_handler(SanctionedError)
     async def _sanctioned(_request, exc: SanctionedError):
         return JSONResponse(exc.body, status_code=403)
+
+    # Une source que le catalogue ne connaît pas (un CD, qui ne se lit que sur le PC…) : demande invalide, pas une panne.
+    @app.exception_handler(lookup.UnknownSourceError)
+    async def _unknown_source(_request, exc: lookup.UnknownSourceError):
+        return JSONResponse({"detail": f"Source inconnue : {exc}"}, status_code=400)
 
     # Le premier ajouté est le plus près des routes : il lit les réponses avant leur compression.
     app.add_middleware(PrivacyMiddleware)

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from app.api.auth import require_token
-from app.api.routers import uploads
+from app.api.routers import exclusives, uploads
 from app.api.routers.stats import lastfm_link
 from app.api.schemas import LibraryAddRequest, LibraryItemOut
 from app.api.state import ApiDeps
@@ -82,7 +82,13 @@ async def add_to_library(kind: str, payload: LibraryAddRequest, request: Request
         await deps.repo.library_add(deps.user_id, kind, uploads.to_info(request, row))
         return
     try:
-        obj = await _GETTERS[kind](deps, payload.source, payload.source_id)
+        if payload.source == "exclusive" and kind == "track":  # un exclu : sa fiche est chez nous aussi
+            row = await deps.repo.exclusive_get(payload.source_id)
+            if row is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Exclu inconnu.")
+            obj = exclusives.info_for(request, row)
+        else:
+            obj = await _GETTERS[kind](deps, payload.source, payload.source_id)
     except lookup.ProviderErrors as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
     added = await deps.repo.library_add(deps.user_id, kind, obj)

@@ -461,7 +461,7 @@ async function boot() {
   if (!Sona.auth.init()) return SonaUI.authScreen();
   Sona.onSanction((info) => SonaUI.sanctionScreen(info));
   Sona.auth.onChange((event) => {
-    if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") Sona.auth.session().then((s) => { if (s) token = s.access_token; });
+    if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") Sona.auth.session().then((s) => { if (s) token = s.access_token; }).catch(() => {});
     if (event === "PASSWORD_RECOVERY") SonaUI.authScreen({ step: "newpass" });
     // Connexion obtenue (formulaire, lien, fournisseur, clé d'accès) quand l'app n'est pas encore lancée.
     if (event === "SIGNED_IN" && !account && !startApp.running) { SonaUI.cleanUrl(); startApp(); }
@@ -470,7 +470,17 @@ async function boot() {
   // Application Windows : retour d'un fournisseur par lien profond.
   desktop?.onDeepLink?.((url) => Sona.auth.handleDeepLink(url).catch((e) => toast(e.message)));
 
-  const session = await Sona.auth.session();
+  await openSession();
+}
+
+/** La session gardée sur l'appareil, ou la connexion. Réseau coupé : on réessaie, sans faire croire qu'on est déconnecté. */
+async function openSession() {
+  let session;
+  try { session = await Sona.auth.session(); }
+  catch (e) {
+    if (offline.meta.length) return startOffline();
+    return SonaUI.retryScreen(e.message, openSession);
+  }
   if (!session) return (await newLook()) || landing();
   token = session.access_token;
   startApp();
@@ -555,13 +565,13 @@ async function startApp() {
     catch (e) {
       // Serveur injoignable (pas de réseau) mais des titres téléchargés : on reste dans l'app.
       if (offline.meta.length) return startOffline();
-      return SonaUI.authScreen({ error: e.message });
+      return SonaUI.retryScreen(e.message, startApp);
     }
     if (!acc) return; // écran de sanction, d'inscription ou de bienvenue déjà affiché
     const appChallenge = !desktop && !acc.guest && sessionStorage.getItem("sona.app");
     if (appChallenge) return SonaUI.appLinkScreen(acc, appChallenge, startApp);
     account = acc;
-    token = (await Sona.auth.accessToken()) || token;
+    token = (await Sona.auth.accessToken().catch(() => null)) || token;
     document.body.style.overflow = "";
     renderShell();
     bindDrawer();
