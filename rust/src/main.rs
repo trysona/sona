@@ -42,6 +42,7 @@ mod presence;
 mod radio_mix;
 mod random_py;
 mod recap;
+mod privacy;
 mod proxy;
 mod preview;
 mod repo;
@@ -158,3 +159,5 @@ mod tests_phase2;
 
 #[cfg(test)]
 mod tests_phase3;
+#[cfg(test)]
+mod tests_privacy;

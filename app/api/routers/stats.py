@@ -9,6 +9,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.api.privacy import is_private_play
 from app.api.auth import require_token
 from app.api.state import ApiDeps
 from app.db.repository import Play
@@ -153,7 +154,9 @@ async def add_plays(payload: PlaysIn, deps: ApiDeps = Depends(require_token)) ->
     """Écoutes terminées, envoyées par lot : l'app garde celles qu'elle n'a
     pas pu envoyer (hors connexion) et les renvoie plus tard — les doublons
     sont ignorés."""
-    added = await deps.repo.plays_add(deps.user_id, [_to_play(p) for p in payload.plays])
+    plays = await deps.repo.plays_add(deps.user_id, [_to_play(p) for p in payload.plays])
+    # Un artiste privé ne part jamais vers Last.fm : le profil y est public.
+    added = [p for p in plays if not await is_private_play(deps.repo, p.source, p.source_id, p.artist)]
     account = deps.account
     if added and account is not None and account.supabase_uid and deps.accounts is not None:
         # Compte Sona : la clé Last.fm est chez le service de comptes (chiffrée) ; il garde la file et les réessais.
@@ -171,7 +174,7 @@ async def add_plays(payload: PlaysIn, deps: ApiDeps = Depends(require_token)) ->
         task = asyncio.create_task(_scrobble(deps, account.lastfm_session_key, added))
         _import_tasks.add(task)
         task.add_done_callback(_import_tasks.discard)
-    return {"added": len(added)}
+    return {"added": len(plays)}
 
 
 @router.post("/plays/now", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
@@ -192,6 +195,8 @@ async def now_playing(payload: NowPlayingIn, deps: ApiDeps = Depends(require_tok
             ),
             payload.position_seconds or 0,
         )
+    if await is_private_play(deps.repo, payload.source, payload.source_id, payload.artist):
+        return
     if account is not None and account.supabase_uid and deps.accounts is not None:
         _spawn_task(deps.accounts.scrobble(
             account.supabase_uid, "now_playing", payload.artist.strip(), payload.title.strip(), payload.album,

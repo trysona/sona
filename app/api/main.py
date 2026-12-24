@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from app.api.auth import SanctionedError
 from starlette.middleware.gzip import GZipMiddleware
 
+from app.api.privacy import PrivacyMiddleware
 from app.api.routers import (
     accounts, announcements, clips, device_login, browse, connect, exclusives, extras, catalog, friends, history, home, karaoke, library, lyrics, party,
     public, internal,
@@ -195,6 +196,8 @@ def create_app() -> FastAPI:
     async def _sanctioned(_request, exc: SanctionedError):
         return JSONResponse(exc.body, status_code=403)
 
+    # Le premier ajouté est le plus près des routes : il lit les réponses avant leur compression.
+    app.add_middleware(PrivacyMiddleware)
     app.add_middleware(GZipExceptStream)
     # Sona web hébergé ailleurs (Vercel) : appels de l'API depuis une autre
     # adresse. Sans risque ici : l'authentification passe par un jeton

@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.api.auth import get_deps, require_admin, require_token
+from app.api.auth import get_deps, require_admin, require_owner, require_token
 from app.api.state import ApiDeps
 from app.services import exclusives
 from app.services.discord_storage import StorageError
@@ -75,7 +76,43 @@ async def exclusives_status(deps: ApiDeps = Depends(require_token)) -> dict:
 
 @router.get("/exclusives")
 async def list_exclusives(request: Request, deps: ApiDeps = Depends(require_token)) -> dict:
-    return {"tracks": await _tracks(request, deps, _listed(await deps.repo.exclusive_list()))}
+    # `album_tracks` : les titres normaux rangés dans un album. Pas des exclus (ni recherche, ni accueil), mais leur
+    # artiste a sa place sur la page des exclus.
+    rows = await deps.repo.exclusive_list()
+    return {"tracks": await _tracks(request, deps, _listed(rows)),
+            "album_tracks": await _tracks(request, deps, [r for r in rows if r["kind"] == exclusives.ALBUM_TRACK])}
+
+
+# -- Artistes privés (voir app/api/privacy.py) ---------------------------------
+
+@router.get("/exclusives/privacy")
+async def list_privacy(deps: ApiDeps = Depends(require_owner)) -> dict:
+    """Pour le propriétaire : quels artistes sont privés, et pour qui."""
+    access = await deps.repo.artist_access()
+    return {"artists": [
+        {"source": a["source"], "source_id": a["source_id"], "private": True,
+         "accounts": [{"uid": x["uid"], "name": x["name"]} for x in access if (x["source"], x["source_id"]) == (a["source"], a["source_id"])]}
+        for a in await deps.repo.private_artists()
+    ]}
+
+
+class AllowedAccount(BaseModel):
+    uid: UUID
+    name: str = Field("", max_length=60)
+
+
+class PrivacyBody(BaseModel):
+    private: bool
+    accounts: list[AllowedAccount] = Field(default_factory=list, max_length=200)
+
+
+@router.put("/exclusives/privacy/{source}/{source_id}")
+async def set_privacy(source: str, source_id: str, body: PrivacyBody, deps: ApiDeps = Depends(require_owner)) -> dict:
+    """Rend un artiste privé (visible de son propriétaire et des comptes donnés, personne d'autre) ou public."""
+    if not any((r["artist_source"], r["artist_source_id"]) == (source, source_id) for r in await deps.repo.exclusive_list(source, source_id, "")):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cet artiste n'a pas d'exclu.")
+    await deps.repo.artist_privacy_set(source, source_id, body.private, [(str(a.uid).lower(), a.name) for a in body.accounts])
+    return {"private": body.private, "accounts": len(body.accounts)}
 
 
 @router.get("/artists/{source}/{source_id}/exclusives")
@@ -86,7 +123,9 @@ async def artist_exclusives(
     name: str = Query("", description="Nom de l'artiste : rattache aussi les exclus saisis sans fiche"),
     deps: ApiDeps = Depends(require_token),
 ) -> dict:
-    return {"tracks": await _tracks(request, deps, _listed(await deps.repo.exclusive_list(source, source_id, name)))}
+    rows = await deps.repo.exclusive_list(source, source_id, name)
+    return {"tracks": await _tracks(request, deps, _listed(rows)),
+            "album_tracks": await _tracks(request, deps, [r for r in rows if r["kind"] == exclusives.ALBUM_TRACK])}
 
 
 @router.get("/artists/{source}/{source_id}/personas")

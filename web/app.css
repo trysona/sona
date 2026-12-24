@@ -3218,3 +3218,10 @@ html.on-station :is(.np .np-progress, .topbar .lcd)::after { content: "● En di
 html.on-station .np .np-progress::after { display: block; text-align: center; }
 html.on-station .np .np-transport { justify-content: center; }
 
+
+/* Artistes privés : réglage du propriétaire. */
+.xa-count .icon, .xa-count svg { width: 12px; height: 12px; vertical-align: -1px; }
+.privacy-sheet .card-row { margin: 0 0 14px; padding-inline: 0; background: none; }
+.privacy-sheet .set-group { margin-bottom: 14px; }
+.privacy-sheet .set-group:empty { display: none; }
+.privacy-sheet .field { margin: 0 0 10px; }
