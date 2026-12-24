@@ -74,15 +74,15 @@ jobs:
           REPO: ${{ github.repository }}
           MESSAGE: ${{ github.event.head_commit.message }}
           # Empreinte de la clé des APK déjà installés : avec une autre clé, Android refuse la mise à jour.
-          CERT: 442cdf2beebc929f48cea19f3ed9b3c73fb82f788b263b07ffb4a80a742b2734
+          CERT: 992c23a96b008e7541ae08bc35d455b04f3dc00dc5d58bcf5e8aece278c5d9c1
         run: |
           set -euo pipefail
           signer="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
           if ! "$signer" verify --print-certs dist/Sona-android.apk 2>/dev/null | grep -q "$CERT"; then
-            echo "::error::L'APK n'est pas signé avec la clé de Sona (secrets SONA_KEYSTORE_B64, SONA_KEYSTORE_PASSWORD et SONA_KEY_ALIAS) : rien n'est publié."
+            echo "::error::L'APK n'est pas signé avec la clé de Sona (secrets SONA_KEYSTORE_B64, SONA_KEYSTORE_PASSWORD et SONA_KEY_ALIAS, voir android/creer-cle.sh) : rien n'est publié."
             exit 1
           fi
-          NOTES="Sona pour Android 0.3.${{ github.run_number }} (bêta), Android 8 ou plus récent. Télécharge Sona-android.apk, ouvre-le et autorise l'installation depuis ton navigateur. Nouveau : $(printf '%s' "${MESSAGE:-mise à jour}" | head -n 1)"
+          NOTES="Sona pour Android 0.3.${{ github.run_number }} (bêta), Android 8 ou plus récent. Télécharge Sona-android.apk, ouvre-le et autorise l'installation depuis ton navigateur. Si tu avais la version 0.1 ou 0.2, désinstalle-la d'abord (une seule fois : les suivantes s'installent par-dessus). Nouveau : $(printf '%s' "${MESSAGE:-mise à jour}" | head -n 1)"
           if ! gh release view android --repo "$REPO" >/dev/null 2>&1; then
             gh release create android --repo "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sona pour Android" --notes "$NOTES"
           else
