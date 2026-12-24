@@ -61,6 +61,7 @@ fun AppGate() {
             is AuthState.Rejected -> PendingScreen(s.account.name, rejected = true)
             is AuthState.Approved -> MainShell()
         }
+        UpdateDialog()
     }
 }
 

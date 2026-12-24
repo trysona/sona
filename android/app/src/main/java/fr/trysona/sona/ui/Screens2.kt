@@ -401,6 +401,7 @@ fun SettingsScreen(nav: Nav) {
                 Text("Version du serveur : ${(version as? Load.Done)?.value ?: "…"}  ·  appli ${BuildConfig.VERSION_NAME}", style = Typo.caption, color = Tone.tertiary)
             }
         }
+        item { UpdateRow() }
         item { PillButton("Se déconnecter", { scope.launch { AuthManager.signOut() } }, Modifier.padding(20.dp), secondary = true) }
     }
 }

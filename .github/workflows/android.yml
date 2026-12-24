@@ -57,7 +57,14 @@ jobs:
         run: chmod +x gradlew && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
 
       - name: Renommer l'APK
-        run: mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/Sona-android.apk && ls -la dist
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/Sona-android.apk
+          # Ce que l'application lit pour se mettre à jour (voir system/Updater.kt et versionCode dans build.gradle.kts).
+          printf '{"versionCode":%d,"versionName":"0.3.%d","sha256":"%s"}\n' \
+            "$((100 + ${{ github.run_number }}))" "${{ github.run_number }}" "$(sha256sum dist/Sona-android.apk | cut -d' ' -f1)" > dist/version.json
+          cat dist/version.json
+          ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -82,10 +89,12 @@ jobs:
             echo "::error::L'APK n'est pas signé avec la clé de Sona (secrets SONA_KEYSTORE_B64, SONA_KEYSTORE_PASSWORD et SONA_KEY_ALIAS, voir android/creer-cle.sh) : rien n'est publié."
             exit 1
           fi
-          NOTES="Sona pour Android 0.3.${{ github.run_number }} (bêta), Android 8 ou plus récent. Télécharge Sona-android.apk, ouvre-le et autorise l'installation depuis ton navigateur. Si tu avais la version 0.1 ou 0.2, désinstalle-la d'abord (une seule fois : les suivantes s'installent par-dessus). Nouveau : $(printf '%s' "${MESSAGE:-mise à jour}" | head -n 1)"
+          NOTES="Sona pour Android 0.3.${{ github.run_number }} (bêta), Android 8 ou plus récent. Télécharge Sona-android.apk, ouvre-le et autorise l'installation depuis ton navigateur. Si tu avais la version 0.1 ou 0.2, désinstalle-la d'abord (une seule fois : ensuite, Sona propose elle-même ses mises à jour). Nouveau : $(printf '%s' "${MESSAGE:-mise à jour}" | head -n 1)"
           if ! gh release view android --repo "$REPO" >/dev/null 2>&1; then
             gh release create android --repo "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sona pour Android" --notes "$NOTES"
           else
             gh release edit android --repo "$REPO" --notes "$NOTES"
           fi
+          # L'APK d'abord : version.json ne doit jamais annoncer une version pas encore là.
           gh release upload android dist/Sona-android.apk --repo "$REPO" --clobber
+          gh release upload android dist/version.json --repo "$REPO" --clobber
