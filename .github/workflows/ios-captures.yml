@@ -97,19 +97,25 @@ jobs:
           capture() {
             NAME=$1; shift
             xcrun simctl terminate "$UDID" "$BUNDLE" || true
+            BEFORE=$(wc -l < "$RUNNER_TEMP/serveur.log")
             xcrun simctl launch "$UDID" "$BUNDLE" "$@"
-            sleep 14
+            # Sur un Mac Intel, le simulateur met parfois plus d'une minute à démarrer l'app : on attend ses premières demandes.
+            for _ in $(seq 60); do
+              [ "$(wc -l < "$RUNNER_TEMP/serveur.log")" -gt "$((BEFORE + 3))" ] && break
+              sleep 2
+            done
+            sleep 20
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/$NAME.png" || true
             sleep 5
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/$NAME-b.png" || true
           }
+          capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
+          capture exclus -sonaTab home -sonaScreen exclusives
           capture onglet-home -sonaTab home
           capture onglet-library -sonaTab library
-          capture exclus -sonaTab home -sonaScreen exclusives
           capture exclus-artiste -sonaTab home -sonaScreen artist
           capture lecteur-avec-clip -sonaTab home -sonaTrack 1 -sonaScreen player
           capture lecteur-sans-clip -sonaTab home -sonaTrack 2 -sonaScreen player
-          capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
           cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
 
       - uses: actions/upload-artifact@v4

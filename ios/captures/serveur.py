@@ -12,7 +12,7 @@ POCHETTE = "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f
 
 
 def titre(i, nom, artiste, source="deezer", **plus):
-    return {"source": source, "source_id": str(i), "title": nom, "artist": artiste, "album": "Démo", "duration_seconds": 60,
+    return {"source": source, "source_id": str(i), "title": nom, "artist": artiste, "album": "Démo", "duration_seconds": 600,
             "cover_url": POCHETTE, "artist_source_id": "77", "album_source_id": "9", **plus}
 
 
@@ -35,7 +35,7 @@ def reponse(chemin):
     if trouve := re.fullmatch(r"/tracks/deezer/(\w+)/clip", chemin):
         if trouve[1] != "1":
             return {"available": False}
-        return {"available": True, "title": "Clip", "duration_seconds": 60, "video_path": "/clip/image", "audio_path": "/clip/son", "mix": "ready", "shift": 0}
+        return {"available": True, "title": "Clip", "duration_seconds": 600, "video_path": "/clip/image", "audio_path": "/clip/son", "mix": "ready", "shift": 0}
     return None
 
 
