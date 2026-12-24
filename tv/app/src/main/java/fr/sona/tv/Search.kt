@@ -54,7 +54,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private data class SearchResults(val query: String, val tracks: List<Track>, val artists: List<Artist>, val albums: List<Album>)
+private data class SearchResults(val query: String, val tracks: List<Track>, val artists: List<Artist>, val albums: List<Album>, val exclusives: List<Track>)
 
 private const val LETTERS = "abcdefghijklmnopqrstuvwxyz1234567890"
 private const val COLUMNS = 6
@@ -84,8 +84,11 @@ fun SearchScreen() {
             coroutineScope {
                 val tracks = async { runCatching { Hub.api.search(text) } }
                 val artists = async { runCatching { Hub.api.searchArtists(text) }.getOrDefault(emptyList()) }
+                val exclusives = async {
+                    runCatching { ExclusiveGroups.search(DataCache.get<List<Track>>("exclusives") ?: Hub.api.exclusives().also { DataCache.put("exclusives", it) }, text) }.getOrDefault(emptyList())
+                }
                 val albums = async { runCatching { Hub.api.searchAlbums(text) }.getOrDefault(emptyList()) }
-                tracks.await().map { SearchResults(text, it, artists.await(), albums.await()) }
+                tracks.await().map { SearchResults(text, it, artists.await(), albums.await(), exclusives.await()) }
             }
         }
         found.onSuccess {
@@ -132,7 +135,7 @@ fun SearchScreen() {
                     CircularProgressIndicator(color = LocalLook.current.accent, strokeWidth = 3.dp)
                 }
                 r == null -> Suggestions(recents) { q = it }
-                r.tracks.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty() ->
+                r.tracks.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty() && r.exclusives.isEmpty() ->
                     SonaText("Rien trouvé pour « ${r.query} ».", 18.sp, tone = 1, modifier = Modifier.padding(16.dp))
                 else -> Results(r, ::keep)
             }
@@ -224,6 +227,11 @@ private fun Results(r: SearchResults, keep: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 4.dp, end = 24.dp, bottom = 80.dp)) {
         if (first.isNotEmpty()) item(key = "h:tracks") { SectionHeader("Titres", Modifier.padding(start = 4.dp)) }
         itemsIndexed(first) { i, t -> TrackItem(t, { playAt(i) }, Modifier.focusKey("t:$i"), current = isCurrent(t)) }
+        if (r.exclusives.isNotEmpty()) {
+            item(key = "h:exclus") { SectionHeader("Exclus", Modifier.padding(start = 4.dp)) }
+            val found = r.exclusives.take(8)
+            itemsIndexed(found) { i, t -> TrackItem(t, { keep(); play(found, i, "Exclus : ${r.query}") }, Modifier.focusKey("x:$i"), current = isCurrent(t)) }
+        }
         shelf("artists", "Artistes", r.artists, { it.sourceId }) { a, m ->
             CoverCard(a.pictureUrl, a.name, "Artiste", { keep(); Nav.go(Route.ArtistPage(a.source, a.sourceId, a.name, a.pictureUrl)) }, m, size = 110.dp, round = true)
         }

@@ -1,6 +1,14 @@
 package fr.sona.quest
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -39,8 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,6 +74,7 @@ fun PlayerScreen() {
     var pane by remember { mutableStateOf(Pane.Lyrics) }
     var devices by remember { mutableStateOf(false) }
     var sleep by remember { mutableStateOf(false) }
+    var watching by remember { mutableStateOf(false) }
 
     // Le fond prend la couleur de la pochette (Sona), l'or d'Archive, ou le coucher de soleil de Vice City.
     val tint by animateColorAsState(coverColor?.let { Color(it) } ?: Color(0xFF1C1C24), tween(800), label = "tint")
@@ -85,8 +100,8 @@ fun PlayerScreen() {
             if (compact) {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Cover(track.coverUrl, Modifier.size(150.dp))
-                        Column(Modifier.weight(1f)) { TitleBlock(track) }
+                        LiveCover(track.coverUrl, 150.dp)
+                        Column(Modifier.weight(1f)) { TitleBlock(track) { watching = true } }
                     }
                     SeekBar()
                     TransportControls(Modifier.fillMaxWidth())
@@ -96,8 +111,8 @@ fun PlayerScreen() {
             } else {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
                     Column(Modifier.width(440.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Cover(track.coverUrl, Modifier.size(440.dp))
-                        TitleBlock(track)
+                        LiveCover(track.coverUrl, 440.dp)
+                        TitleBlock(track) { watching = true }
                         SeekBar()
                         TransportControls(Modifier.fillMaxWidth())
                     }
@@ -109,16 +124,49 @@ fun PlayerScreen() {
             }
         }
     }
+    if (watching && track != null) ClipScreen(track) { watching = false }
     if (devices) DevicePicker { devices = false }
     if (sleep) SleepDialog { sleep = false }
 }
 
 @Composable
-private fun TitleBlock(track: Track) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SonaText(track.title, 30.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
-        SonaText(track.artistLine, 19.sp, tone = 1, maxLines = 1)
+private fun TitleBlock(track: Track, onClip: () -> Unit) {
+    val look = LocalLook.current
+    val clip by Hub.clip.collectAsState()
+    val liked by Hub.liked.collectAsState()
+    val like = track.key in liked
+    val beat by animateFloatAsState(if (like) 1f else 0.86f, spring(dampingRatio = 0.35f, stiffness = 500f), label = "like")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SonaText(track.title, 30.sp, FontWeight.ExtraBold, maxLines = 2, title = true)
+            SonaText(track.artistLine, 19.sp, tone = 1, maxLines = 1)
+            TrackTags(track)
+        }
+        // Seulement quand le titre a un clip.
+        AnimatedVisibility(clip != null, enter = scaleIn(spring(dampingRatio = 0.6f)) + fadeIn(), exit = fadeOut()) {
+            IconButton(onClick = onClip) { Icon(Icons.Rounded.SmartDisplay, "Voir le clip", tint = look.primary) }
+        }
+        IconButton(onClick = { Hub.toggleLike(track) }) {
+            Icon(
+                if (like) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (like) "Retirer des titres aimés" else "Ajouter aux titres aimés",
+                tint = if (like) look.accent else look.primary, modifier = Modifier.size(28.dp * beat),
+            )
+        }
+        IconButton(onClick = { Hub.playlistFor.value = track }) { Icon(Icons.Rounded.PlaylistAdd, "Ajouter à une playlist", tint = look.primary) }
     }
+}
+
+/** La pochette respire comme dans Musique (un peu plus petite en pause) et se fond d'un titre à l'autre. */
+@Composable
+private fun LiveCover(url: String?, side: Dp) {
+    val playing by Hub.playing.collectAsState()
+    val scale by animateFloatAsState(if (playing) 1f else 0.92f, spring(dampingRatio = 0.65f, stiffness = 220f), label = "cover")
+    AnimatedContent(
+        url,
+        Modifier.size(side).graphicsLayer { scaleX = scale; scaleY = scale },
+        transitionSpec = { (fadeIn(tween(420)) + scaleIn(tween(420), 0.9f)) togetherWith fadeOut(tween(300)) },
+        label = "art",
+    ) { shown -> Cover(shown, Modifier.size(side)) }
 }
 
 @Composable

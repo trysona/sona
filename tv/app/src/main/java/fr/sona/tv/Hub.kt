@@ -17,6 +17,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CancellationException
@@ -77,7 +78,18 @@ object Hub {
     /** Fin du minuteur de sommeil (ms), s'il est réglé. */
     val sleepEndsAt = MutableStateFlow<Long?>(null)
 
+    /** Le clip du titre en cours, s'il en a un : son bouton n'apparaît qu'alors. */
+    val clip = MutableStateFlow<ClipInfo?>(null)
+
+    /** Le titre dont le menu (ou l'ajout à une playlist) est ouvert. */
+    val menuFor = MutableStateFlow<Track?>(null)
+    val playlistFor = MutableStateFlow<Track?>(null)
+
     private var player: ExoPlayer? = null
+    private var clipJob: Job? = null
+    private var aheadJob: Job? = null
+    /** Titre déjà relancé une fois après une coupure. */
+    private var retried: String? = null
     private var lyricsJob: Job? = null
     private var featsJob: Job? = null
     private var connectJob: Job? = null
@@ -114,18 +126,23 @@ object Hub {
 
     // ── Lecteur ──────────────────────────────────────────────────────────────
 
-    fun player(): ExoPlayer {
-        player?.let { return it }
+    /** Accès au serveur pour les lecteurs (musique et clips). Le jeton est relu à chaque requête : une reconnexion n'oblige pas à tout reconstruire. */
+    fun dataSource(): DataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(60_000)
             .setAllowCrossProtocolRedirects(true)
-        // Le jeton est relu à chaque requête : une reconnexion n'oblige pas à tout reconstruire.
-        val dataSource = DataSource.Factory {
+        return DataSource.Factory {
             http.createDataSource().also { it.setRequestProperty("Authorization", "Bearer ${settings.token}") }
         }
+    }
+
+    fun player(): ExoPlayer {
+        player?.let { return it }
         val p = ExoPlayer.Builder(app)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(app).setDataSourceFactory(dataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(app).setDataSourceFactory(dataSource()))
+            // Le son part dès une demi-seconde d'avance (2,5 s d'origine) ; la suite se charge bien plus vite qu'on ne l'écoute.
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 50_000, 500, 2_000).build())
             .setAudioAttributes(musicAttributes(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -142,6 +159,9 @@ object Hub {
                 loadLyrics()
                 loadCoverColor()
                 loadFeats()
+                loadClip()
+                if (current?.key != retried) retried = null
+                announceUpcoming()
                 kick.trySend(Unit)
             }
 
@@ -161,6 +181,13 @@ object Hub {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // Une coupure de passage : le même titre repart une fois d'où il en était, avant de passer au suivant.
+                val key = current?.key
+                if (key != null && retried != key && error.errorCode in 2000..2999) {
+                    retried = key
+                    p.prepare()
+                    return
+                }
                 // Sans réseau, tous les titres échouent : avec la répétition, on tournerait sans fin.
                 if (++failures >= 3 || !p.hasNextMediaItem()) {
                     message.value = "Lecture impossible : vérifie la connexion, puis appuie sur lecture."
@@ -260,6 +287,44 @@ object Hub {
         kick.trySend(Unit)
     }
 
+    /** « Lire ensuite » : juste après le titre en cours. */
+    fun playNext(t: Track) = insert(t, (player?.currentMediaItemIndex ?: 0) + 1, "Lu juste après")
+
+    /** « Ajouter à la file » : tout au bout. */
+    fun playLater(t: Track) = insert(t, queue.value.size, "Ajouté à la file")
+
+    private fun insert(t: Track, at: Int, done: String) {
+        val p = player
+        if (p == null || queue.value.isEmpty()) {
+            playQueue(listOf(t))
+            return
+        }
+        val place = at.coerceIn(0, queue.value.size)
+        queue.value = queue.value.toMutableList().also { it.add(place, t) }
+        p.addMediaItem(place, mediaItem(t))
+        index.value = p.currentMediaItemIndex
+        Ahead.announce(listOf(t))
+        message.value = done
+        kick.trySend(Unit)
+    }
+
+    /** Les trois titres suivants, annoncés une fois celui-ci lancé : il garde la priorité. */
+    private fun announceUpcoming() {
+        aheadJob?.cancel()
+        aheadJob = scope.launch {
+            delay(3_000)
+            val p = player ?: return@launch
+            val upcoming = mutableListOf<Track>()
+            var i = p.currentMediaItemIndex
+            while (upcoming.size < 3) {
+                i = p.currentTimeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+                if (i == C.INDEX_UNSET) break
+                queue.value.getOrNull(i)?.let(upcoming::add)
+            }
+            Ahead.announce(upcoming)
+        }
+    }
+
     fun toggle() {
         val p = player ?: return
         // Après une erreur ou à la fin de la file, « lecture » doit repartir.
@@ -282,6 +347,10 @@ object Hub {
         }
     }
 
+    fun pause() { player?.pause() }
+
+    fun resume() { player?.play() }
+
     fun next() { player?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem() }
 
     fun previous() {
@@ -298,8 +367,22 @@ object Hub {
         p.seekTo((p.currentPosition + deltaMs).coerceIn(0L, end))
     }
 
+    /** Clip à l'écran : les touches média le pilotent. */
+    var clipPlayer: ClipPlayer? = null
+
     /** Touches média de la télécommande (lecture/pause, suivant, précédent, avance/retour rapide). */
     fun mediaKey(keyCode: Int): Boolean {
+        clipPlayer?.let { c ->
+            when (keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> c.toggle()
+                KeyEvent.KEYCODE_MEDIA_PLAY -> c.player.play()
+                KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> c.player.pause()
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> c.seekBy(15_000)
+                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> c.seekBy(-15_000)
+                else -> return false
+            }
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> toggle()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (player?.playWhenReady != true) toggle()
@@ -345,6 +428,25 @@ object Hub {
         lyricsJob = scope.launch {
             // Rien de trouvé (ou pas de réseau) : on le dit, au lieu de laisser tourner le chargement.
             lyrics.value = withContext(Dispatchers.IO) { runCatching { api.lyrics(track) }.getOrNull() } ?: LyricsOut()
+        }
+    }
+
+    // ── Clip ─────────────────────────────────────────────────────────────────
+
+    private val clipSources = setOf("deezer", "apple", "spotify", "youtube", "soundcloud")
+
+    /** Le titre en cours a-t-il un clip ? Une panne passagère se retente ; les titres passés à la volée ne demandent rien. */
+    private fun loadClip() {
+        clipJob?.cancel()
+        clip.value = null
+        val track = current?.takeIf { it.source in clipSources } ?: return
+        clipJob = scope.launch {
+            repeat(3) { attempt ->
+                delay(if (attempt == 0) 700 else 3_000)
+                val info = withContext(Dispatchers.IO) { runCatching { api.clip(track) }.getOrNull() } ?: return@repeat
+                clip.value = info.takeIf { it.available }
+                return@launch
+            }
         }
     }
 
@@ -472,6 +574,7 @@ object Hub {
         queueName.value = ""
         lyrics.value = null
         coverColor.value = null
+        clip.value = null
         liked.value = emptySet()
         devices.value = emptyList()
         session.value = null

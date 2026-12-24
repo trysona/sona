@@ -35,6 +35,9 @@ data class Track(
     val artists: List<JsonObject> = emptyList(),
     val released: Boolean = true,
     @SerialName("release_date") val releaseDate: String? = null,
+    /** « Exclu », « Inédit »… : la pastille des titres introuvables ailleurs. */
+    val tag: String? = null,
+    val lossless: Boolean? = null,
 ) {
     /** « Favé (feat. RnBoi) » : l'artiste et ses invités, sauf ceux déjà lisibles dans son nom ou dans le titre. */
     val artistLine: String
@@ -224,6 +227,8 @@ data class Playlist(
     val covers: List<String> = emptyList(),
     @SerialName("track_count") val trackCount: Int = 0,
     @SerialName("duration_seconds") val durationSeconds: Int = 0,
+    /** Faux pour la playlist d'un ami qu'on ne peut que lire. */
+    @SerialName("can_edit") val canEdit: Boolean = true,
 )
 
 @Serializable
@@ -277,3 +282,46 @@ data class RadioStation(
 
 @Serializable
 data class RadioGroup(val title: String, val radios: List<RadioStation> = emptyList())
+
+// ── Exclus, clips, playlists ─────────────────────────────────────────────────
+
+@Serializable
+data class ExclusiveList(val tracks: List<Track> = emptyList())
+
+@Serializable
+data class PersonaList(val personas: List<String> = emptyList())
+
+/** Une sortie (album, EP, single) d'un artiste à identités, bâtie sur ses fichiers. */
+@Serializable
+data class ArchiveRelease(
+    val persona: String,
+    val album: String,
+    val kind: String = "album",
+    val year: String? = null,
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val tracks: List<Track> = emptyList(),
+)
+
+@Serializable
+data class Archive(val personas: List<String> = emptyList(), val releases: List<ArchiveRelease> = emptyList())
+
+/** Le clip d'un titre : l'image et le son arrivent séparément, on les joue ensemble. */
+@Serializable
+data class ClipInfo(
+    val available: Boolean = false,
+    val title: String? = null,
+    @SerialName("video_path") val videoPath: String? = null,
+    @SerialName("audio_path") val audioPath: String? = null,
+)
+
+@Serializable
+data class AddTracksIn(val tracks: List<Track>)
+
+@Serializable
+data class NewPlaylistIn(val name: String, val tracks: List<Track>)
+
+@Serializable
+data class AheadTrack(val source: String, @SerialName("source_id") val sourceId: String)
+
+@Serializable
+data class AheadIn(val tracks: List<AheadTrack>)

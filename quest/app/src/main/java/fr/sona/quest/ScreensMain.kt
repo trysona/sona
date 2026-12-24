@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
@@ -86,6 +88,7 @@ private val navItems = listOf(
     NavItem("Accueil", Icons.Filled.Home, Route.Home),
     NavItem("Recherche", Icons.Filled.Search, Route.Search),
     NavItem("Bibliothèque", Icons.Filled.LibraryMusic, Route.Library),
+    NavItem("Exclus", Icons.Filled.AutoAwesome, Route.Exclusives),
     NavItem("Appareils", Icons.Filled.Devices, Route.Devices),
     NavItem("Réglages", Icons.Filled.Settings, Route.Settings),
 )
@@ -95,6 +98,9 @@ fun Shell() {
     val stack by Nav.stack.collectAsState()
     val playerOpen by Nav.playerOpen.collectAsState()
     val route = stack.last()
+    // Profondeur de la page d'avant, pour le sens du glissement.
+    var depth by remember { mutableStateOf(1) }
+    LaunchedEffect(route) { depth = stack.size }
     val compact = LocalConfiguration.current.screenWidthDp < 780
     val snackbar = remember { SnackbarHostState() }
     val message by Hub.message.collectAsState()
@@ -112,7 +118,11 @@ fun Shell() {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     AnimatedContent(
                         targetState = route,
-                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(120)) },
+                        // On avance : la page arrive de la droite ; on revient : de la gauche.
+                        transitionSpec = {
+                            val side = if (stack.size >= depth) 1 else -1
+                            (fadeIn(tween(280)) + slideInHorizontally(tween(320)) { side * it / 14 }) togetherWith fadeOut(tween(120))
+                        },
                         label = "route",
                     ) { r -> RouteContent(r, stack.size > 1) }
                 }
@@ -125,6 +135,7 @@ fun Shell() {
             enter = slideInVertically(tween(380)) { it } + fadeIn(tween(380)),
             exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(300)),
         ) { PlayerScreen() }
+        TrackDialogs()
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp))
     }
 }
@@ -140,6 +151,10 @@ private fun RouteContent(route: Route, canGoBack: Boolean) {
                 Route.Library -> LibraryScreen()
                 Route.Devices -> DevicesScreen()
                 Route.Settings -> SettingsScreen()
+                Route.Exclusives -> ExclusivesScreen()
+                is Route.ExclusiveArtist -> ExclusiveArtistScreen(route)
+                is Route.ExclusiveRelease ->
+                    CollectionPage(route.title, listOfNotNull(route.artist, route.year).joinToString(" · "), route.cover, route.tracks, "Exclus")
                 is Route.AlbumPage -> AlbumPageScreen(route)
                 is Route.PlaylistPage -> PlaylistPageScreen(route)
                 is Route.ArtistPage -> ArtistPageScreen(route)
@@ -256,6 +271,9 @@ private fun greeting(): String {
 fun HomeScreen() {
     val mixes by load("mixes") { Hub.api.mixes() }
     val radios by load("radios") { Hub.api.radios() }
+    val recent by load("recent") { Hub.api.history(30) }
+    val playlists by load("lib-playlists") { Hub.api.playlists() }
+    val exclusives by load("exclusives") { Hub.api.exclusives() }
     val session by Hub.session.collectAsState()
     val me = Hub.settings.deviceId
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 30.dp, vertical = 26.dp)) {
@@ -288,6 +306,23 @@ fun HomeScreen() {
             }
         }
 
+        val recentTracks = (recent as? Load.Done)?.value?.items.orEmpty()
+            .map { Track(source = it.source, sourceId = it.sourceId, title = it.title, artist = it.subtitle.orEmpty(), coverUrl = it.coverUrl) }.distinctBy { it.key }
+        if (recentTracks.isNotEmpty()) {
+            item { SectionHeader("Écoutés récemment") }
+            item { HorizontalShelf(recentTracks) { i, t -> CoverCard(t.coverUrl, t.title, t.artist, { Hub.playQueue(recentTracks, i, "Écoutés récemment") }, size = 150.dp) } }
+        }
+        val groups = (exclusives as? Load.Done)?.value.orEmpty().let(ExclusiveGroups::of)
+        if (groups.isNotEmpty()) {
+            item { SectionHeader("Exclus") }
+            item { HorizontalShelf(groups) { _, g -> ExclusiveCard(g) } }
+        }
+        val mine = (playlists as? Load.Done)?.value.orEmpty()
+        if (mine.isNotEmpty()) {
+            item { SectionHeader("Tes playlists") }
+            item { HorizontalShelf(mine) { _, p -> CoverCard(p.coverUrl ?: p.covers.firstOrNull(), p.name, "${p.trackCount} titres", { Nav.go(Route.PlaylistPage(p.id, p.name)) }, size = 150.dp) } }
+        }
+
         item { SectionHeader("Radios") }
         item {
             Loaded(radios) { groups ->
@@ -310,7 +345,7 @@ fun HomeScreen() {
 
 // ── Recherche ────────────────────────────────────────────────────────────────────────────
 
-private data class SearchResults(val tracks: List<Track>, val artists: List<Artist>, val albums: List<Album>)
+private data class SearchResults(val tracks: List<Track>, val artists: List<Artist>, val albums: List<Album>, val exclusives: List<Track>)
 
 @Composable
 fun SearchScreen() {
@@ -329,7 +364,10 @@ fun SearchScreen() {
                     val tracks = async { runCatching { Hub.api.search(text) }.getOrElse { Hub.message.value = it.message; emptyList() } }
                     val artists = async { runCatching { Hub.api.searchArtists(text) }.getOrDefault(emptyList()) }
                     val albums = async { runCatching { Hub.api.searchAlbums(text) }.getOrDefault(emptyList()) }
-                    SearchResults(tracks.await(), artists.await(), albums.await())
+                    val exclusives = async {
+                        runCatching { ExclusiveGroups.search(DataCache.get<List<Track>>("exclusives") ?: Hub.api.exclusives().also { DataCache.put("exclusives", it) }, text) }.getOrDefault(emptyList())
+                    }
+                    SearchResults(tracks.await(), artists.await(), albums.await(), exclusives.await())
                 }
             }
             loading = false
@@ -360,8 +398,13 @@ fun SearchScreen() {
         if (loading) item { Loaded<Unit>(Load.Loading) { } }
         val r = results
         if (r != null && !loading) {
-            if (r.tracks.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty()) {
+            if (r.tracks.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty() && r.exclusives.isEmpty()) {
                 item { SonaText("Rien trouvé pour « ${q.trim()} ».", 16.sp, tone = 1, modifier = Modifier.padding(top = 20.dp)) }
+            }
+            if (r.exclusives.isNotEmpty()) {
+                val found = r.exclusives.take(8)
+                item { SectionHeader("Exclus") }
+                itemsIndexed(found) { i, t -> TrackItem(t, { Hub.playQueue(found, i, "Exclus") }, current = isCurrent(t)) }
             }
             if (r.artists.isNotEmpty()) {
                 item { SectionHeader("Artistes") }
@@ -425,7 +468,7 @@ fun LibraryScreen() {
                 LibTab.Titres -> {
                     val s by load("lib-track") { Hub.api.library("track") }
                     Loaded(s) { r ->
-                        if (r.items.isEmpty()) EmptyState("Aucun titre aimé", "Ajoute des titres à ta bibliothèque depuis l'iPhone ou le site.")
+                        if (r.items.isEmpty()) EmptyState("Aucun titre aimé", "Ajoute-en avec le cœur du lecteur.")
                         else {
                             val tracks = r.items.map { it.asTrack() }
                             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -480,8 +523,7 @@ fun CollectionPage(title: String, sub: String?, cover: String?, tracks: List<Tra
                     if (!sub.isNullOrBlank()) SonaText(sub, 16.sp, tone = 1, maxLines = 2)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillButton("Lecture", { Hub.playQueue(tracks, 0, title) }, Modifier.width(180.dp), icon = Icons.Filled.PlayArrow)
-                        PillButton("Aléatoire", { Hub.playQueue(tracks.shuffled(), 0, title) }, Modifier.width(180.dp), primary = false, icon = Icons.Filled.Shuffle)
+                        PlayButtons(tracks, title)
                     }
                 }
             }
@@ -507,13 +549,5 @@ fun PlaylistPageScreen(route: Route.PlaylistPage) {
     val s by load(route) { Hub.api.playlist(route.id) }
     Loaded(s) { p ->
         CollectionPage(p.name, p.description ?: "${p.trackCount} titres", p.coverUrl ?: p.covers.firstOrNull(), p.entries.map { it.track }, "Playlist")
-    }
-}
-
-@Composable
-fun ArtistPageScreen(route: Route.ArtistPage) {
-    val s by load(route) { Hub.api.artistTopTracks(route.source, route.id) }
-    Loaded(s) { tracks ->
-        CollectionPage(route.name, "Titres populaires", route.picture, tracks, "Artiste", round = true)
     }
 }
