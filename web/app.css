@@ -3218,3 +3218,8 @@ html.on-station :is(.np .np-progress, .topbar .lcd)::after { content: "● En di
 html.on-station .np .np-progress::after { display: block; text-align: center; }
 html.on-station .np .np-transport { justify-content: center; }
 
+
+/* Une pochette survolée monte et grossit : la rangée, qui coupe ce qui dépasse, lui laisse la place. */
+@media (hover: hover) and (min-width: 761px) {
+  .shelf { padding: 12px 8px 14px; margin: -12px -8px -4px; scroll-padding: 0 8px; }
+}
