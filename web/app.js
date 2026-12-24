@@ -400,7 +400,9 @@ const icons = {
   clock: ic("M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a1 1 0 0 1 1 1v4.6l3.2 1.9a1 1 0 1 1-1 1.7l-3.7-2.2A1 1 0 0 1 11 12V7a1 1 0 0 1 1-1z"),
   logo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10v4M9.5 6.5v11M13.5 9v6M17.5 11v2" stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none"/></svg>`,
 };
-const bars = () => `<span class="bars ${audio.paused ? "paused" : ""}"><i></i><i></i><i></i><i></i></span>`;
+/** Rien ne joue, ni ici ni sur l'écran où on diffuse (voir diffusion.js). */
+const playbackPaused = () => (cast.screen ? castNow().paused : audio.paused);
+const bars = () => `<span class="bars ${playbackPaused() ? "paused" : ""}"><i></i><i></i><i></i><i></i></span>`;
 
 // ── Connexion ──────────────────────────────────────────────────────────────
 
@@ -566,6 +568,7 @@ async function startApp() {
     if (webOnly) return startWebOnly(acc);
     restoreResume();
     startConnect();
+    castInit();
     loadSidebar();
     syncPins();
     loadLiked();
@@ -606,6 +609,7 @@ function startWebOnly(acc) {
 
 /** Déconnexion locale : le jeton est déjà invalide ou supprimé. */
 function signOutLocal(silent) {
+  castEnd({ local: true });
   token = null;
   account = null;
   heardCache = { at: 0, data: null }; // les écoutes proposées sont celles du compte qui part
@@ -3182,14 +3186,45 @@ function trackUnder(el) {
   document.addEventListener("pointerdown", (e) => { const t = trackUnder(e.target); if (t) listenAhead([t], 0); }, { passive: true });
 }
 
+/** Le titre en cours change : écoute, paroles et repères repartent de zéro. */
+function setTrack(index) {
+  state.index = index;
+  Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, lyrics: null, lastLyric: -1, startedAt: new Date().toISOString() });
+}
+
+/** Titre changé sur l'écran où on diffuse : le même affichage qu'un titre lancé ici, sans le son. */
+function trackChanged(index, position = 0) {
+  setTrack(index);
+  showTrack(index, position);
+}
+
+/** Tout ce qui montre ou annonce le titre en cours. */
+function showTrack(index, position) {
+  const t = state.queue[index];
+  reportNowPlaying(t, position);
+  setMediaMeta(t);
+  document.title = `${t.title} · ${artistsText(t)}`;
+  renderTopbar();
+  renderNowPlaying();
+  // Tiroir ouvert (PC) : son onglet reste le même et passe au nouveau titre.
+  if (!state.npOpen && state.drawer) renderDrawer();
+  refreshCurrentMarks();
+  loadLyrics(t);
+  loadFeats(t);
+  loadMoments(t);
+  singTrackChanged(t);
+  // Dernier titre de la file : la suite est préparée pendant l'écoute.
+  if (index >= state.queue.length - 2) extendQueue();
+}
+
 function playAt(index, { position = 0 } = {}) {
   const t = state.queue[index];
   if (!t) { audio.pause(); return; }
-  state.index = index;
+  if (castTakes()) { castPlayAt(index, { position }); return; }
   npClip.prepare(t);
   audioRetry.count = 0;
   audioRetry.pausedAt = 0;
-  Object.assign(state, { listened: 0, lastTick: 0, scrobbled: false, lyrics: null, lastLyric: -1, startedAt: new Date().toISOString() });
+  setTrack(index);
   // Suivre une session ou une station n'est pas un transfert : mes autres appareils continuent.
   state.connect.claim = !partyGuest();
   const seekTo = () => {
@@ -3212,20 +3247,7 @@ function playAt(index, { position = 0 } = {}) {
     seekTo();
   }
   remotePlay();
-  reportNowPlaying(t, position);
-  setMediaMeta(t);
-  document.title = `${t.title} · ${artistsText(t)}`;
-  renderTopbar();
-  renderNowPlaying();
-  // Tiroir ouvert (PC) : son onglet reste le même et passe au nouveau titre.
-  if (!state.npOpen && state.drawer) renderDrawer();
-  refreshCurrentMarks();
-  loadLyrics(t);
-  loadFeats(t);
-  loadMoments(t);
-  singTrackChanged(t);
-  // Dernier titre de la file : la suite est préparée pendant l'écoute.
-  if (index >= state.queue.length - 2) extendQueue();
+  showTrack(index, position);
   // Les suivants : un peu plus tard, le titre lancé garde la priorité.
   setTimeout(() => { if (state.index === index) listenAhead(state.queue.slice(index + 1, index + 4)); }, 4000);
   partyNotify();
@@ -3494,7 +3516,7 @@ function renderMini() {
   mp.innerHTML = `<div class="mp-inner" data-mp="open" style="--mp-cover:url('${esc(big(t.cover_url, 120))}')">
     <img ${art(t, 120)} alt="">
     <div class="mp-meta"><div class="t">${esc(t.title)}</div>
-      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : cast.screen ? `${icons.tv} Sur ${esc(cast.screen.name)}` : station.state?.track ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
+      <div class="a">${remote ? `<span class="on-device">${kindIcon(remote.kind)} Sur ${esc(remote.name)}</span>` : station.state?.track ? `${icons.radio} En direct · ${esc(station.state.name)}` : party.state ? `${icons.headphones} ${party.state.is_host ? "Ta session" : `Avec ${esc(party.state.host_name || "l'hôte")}`} · ${artistHtml(t)}` : artistHtml(t)}</div></div>
     <button class="mp-btn" data-mp="toggle" aria-label="Lecture/Pause">${paused ? icons.play : icons.pause}</button>
     <button class="mp-btn" data-mp="next" aria-label="Suivant">${icons.next}</button>
     <div class="mp-progress"><div class="fill" id="mp-fill"></div></div></div>`;
@@ -3596,6 +3618,7 @@ function bindDrawer() {
 
 function openNowPlaying(tab, toggleIfSame) {
   if (!state.queue[state.index]) return;
+  if (cast.screen) return go("#/devices"); // la télécommande de l'écran, avec les paroles et la file
   if (tab === "art" && !isMobile()) tab = state.npTab === "art" ? "lyrics" : state.npTab;
   if (toggleIfSame && state.npOpen && state.npTab === tab) return closeNowPlaying();
   state.npTab = tab || state.npTab;
@@ -5929,7 +5952,7 @@ function saveResume(force = false) {
   const start = Math.max(0, state.index - 20);
   store.set("sona.resume", JSON.stringify({
     queue: state.queue.slice(start, start + 150).map(cleanTrack), index: state.index - start, who: account?.username || null,
-    position: Math.floor(audio.currentTime || 0), name: state.name || "", at: Date.now(),
+    position: Math.floor(cast.screen ? castNow().position : audio.currentTime || 0), name: state.name || "", at: Date.now(),
   }));
 }
 audio.addEventListener("timeupdate", () => saveResume());
@@ -6001,8 +6024,9 @@ function deviceName() {
 
 const otherDevices = () => state.connect.devices.filter((d) => !d.is_me);
 
-/** L'appareil choisi dans « Appareils » s'il est allumé (pas celui-ci). */
+/** L'appareil choisi dans « Appareils » s'il est allumé (pas celui-ci) ; pendant une diffusion, c'est l'écran. */
 function chosenDevice() {
+  if (cast.screen) return castDevice();
   const id = state.connect.control;
   return (id && state.connect.devices.find((d) => d.id === id && !d.is_me)) || null;
 }
@@ -6011,6 +6035,7 @@ function chosenDevice() {
     dans « Appareils », sinon celui de la dernière lecture du compte — qu'il
     joue ou soit en pause : lecture, suivant… le pilotent à distance. */
 function remoteDevice() {
+  if (cast.screen) return castDevice();
   if (audio.src && !audio.paused) return null;
   const chosen = chosenDevice();
   if (chosen) return chosen;
@@ -6029,6 +6054,7 @@ function remotePosition() {
 /** Ce que joue un autre appareil : titre, pause, position (qui avance). */
 function deviceNow(d) {
   if (!d) return { track: null, paused: true, position: 0 };
+  if (d.id === CAST_ID) return castNow();
   const session = state.connect.session;
   if (session && session.device_id === d.id) return { track: session.track, paused: !!session.paused, position: remotePosition() };
   const drift = d.playing && !d.buffering ? (Date.now() - state.connect.receivedAt) / 1000 : 0;
@@ -6039,6 +6065,7 @@ function deviceNow(d) {
 
 /** Choisit l'appareil à piloter (null : plus aucun). Gardé d'une visite à l'autre. */
 function setControl(id) {
+  if (cast.screen) castEnd(); // un seul lecteur à la fois
   state.connect.control = id || null;
   rememberControl(id);
   renderTopbar();
@@ -6211,6 +6238,8 @@ function leaveLive() {
 }
 
 function runCommand(c) {
+  // On diffuse sur un écran : c'est lui que l'autre appareil pilote.
+  if (cast.screen && ["play", "pause", "toggle", "next", "previous", "seek", "volume", "shuffle", "repeat", "like"].includes(c.action)) return castCommand(c.action, c);
   switch (c.action) {
     case "play": holdLive(false); if (audio.src) remotePlayResume(); break;
     case "pause": state.connect.claim = false; holdLive(true); if (!audio.paused) { audio.pause(); if (c.from) toast(`Lecture passée sur ${c.from}`); } break;
@@ -6261,6 +6290,7 @@ function playFrom(queue, index, position, name) {
   if (!queue?.length) return;
   state.queue = queue;
   state.name = name || "";
+  if (castTakes()) return playAt(Math.min(index || 0, queue.length - 1), { position: position || 0 });
   playAt(Math.min(index || 0, queue.length - 1));
   if (position > 1) {
     const seek = () => { audio.currentTime = position; audio.removeEventListener("loadedmetadata", seek); };
@@ -6276,6 +6306,7 @@ function resumeHere() {
 }
 
 async function sendCommand(target, action, extra = {}) {
+  if (target === CAST_ID) return castCommand(action, extra);
   // Réponse immédiate à l'écran, confirmée par le serveur juste après.
   const session = state.connect.session;
   const dev = state.connect.devices.find((d) => d.id === target);
@@ -6315,6 +6346,7 @@ async function sendCommand(target, action, extra = {}) {
 /** « Écouter sur… » : la musique part sur cet appareil, à la même seconde. */
 async function listenOn(device) {
   if (device.is_me) {
+    if (cast.screen) { castEnd({ here: true }); closeDevices(); return; }
     if (remoteDevice() || (state.connect.session && !audio.src)) resumeHere();
     closeDevices();
     return;
@@ -6323,6 +6355,8 @@ async function listenOn(device) {
 }
 
 async function sendHere(device) {
+  // Depuis l'écran : sa file part telle quelle (la diffusion s'arrête quand l'autre appareil est choisi).
+  if (cast.screen) { await playOnDevice(device, state.queue, state.index, state.name); return !cast.screen; }
   if (!audio.paused && state.queue[state.index]?.source === "cd") { toast("Un CD ne se lit que sur ce PC"); return false; }
   await connectSync(); // position à jour avant l'envoi
   // Refusé (appareil parti, rien à envoyer) : le message d'erreur est déjà affiché.
@@ -6495,16 +6529,17 @@ function deviceRemote(d) {
   const now = deviceNow(d);
   const t = now.track;
   const session = state.connect.session;
-  const sendable = session && session.device_id !== d.id && session.track;
+  const onScreen = d.id === CAST_ID;
+  const sendable = !onScreen && session && session.device_id !== d.id && session.track;
   const volume = state.connect.pendingVolume ?? d.volume ?? 1;
   return `<div class="dev-remote">
     <div class="dev-remote-head"><span class="dev-badge">${deviceIcon(d)} ${esc(d.name)}</span>
-      <button class="dev-stop" data-dev-stop>Ne plus piloter</button></div>
+      <button class="dev-stop" data-dev-stop>${onScreen ? "Arrêter la diffusion" : "Ne plus piloter"}</button></div>
     ${t ? `<div class="dev-now"><img class="dev-art ${now.paused ? "paused" : ""}" src="${esc(big(t.cover_url, 600))}" alt="">
         <div class="dev-meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>
         <div class="dev-progress" data-dev-seek><div class="fill" id="dev-fill"></div></div>
         <div class="dev-times"><span id="dev-cur">${fmt(now.position)}</span><span id="dev-rem">-${fmt(Math.max(0, (t.duration_seconds || 0) - now.position))}</span></div></div>`
-      : `<div class="dev-idle">${icons.note}<b>Rien en lecture sur ${esc(d.name)}</b><small>Envoie-lui ta musique, ou lance un titre sur le PC.</small></div>`}
+      : `<div class="dev-idle">${icons.note}<b>Rien en lecture sur ${esc(d.name)}</b><small>${onScreen ? "Lance un titre dans Sona : il partira sur l'écran." : "Envoie-lui ta musique, ou lance un titre sur le PC."}</small></div>`}
     <div class="dev-ctl">
       <button data-dev-cmd="previous" aria-label="Précédent" ${t ? "" : "disabled"}>${icons.prev}</button>
       <button class="big" data-dev-cmd="toggle" aria-label="Lecture/Pause" ${t ? "" : "disabled"}>${now.paused ? icons.play : icons.pause}</button>
@@ -6653,6 +6688,7 @@ function deviceOptions(d) {
 
 /** « À suivre » sur l'appareil : sa file, un appui lance le titre dessus. */
 function deviceUpNext(d) {
+  if (d.id === CAST_ID) return upNextHtml(d, { queue: state.queue, index: state.index, name: state.name });
   const q = devs.queue;
   const key = `${d.id}:${trackKey(deviceNow(d).track || {})}`;
   if (!q || q.key !== key) {
@@ -6809,6 +6845,7 @@ function bindDevicesPage() {
       return sendCommand(target.id, "seek", { position: ((e.clientX - rect.left) / rect.width) * dur });
     }
     if (el("[data-dev-here]") && target) {
+      if (cast.screen) return castEnd({ here: true });
       const now = deviceNow(target);
       setControl(null);
       if (state.connect.session?.device_id === target.id) resumeHere();
@@ -7060,13 +7097,13 @@ function actionSheet(title, items, { header = "", cls = "" } = {}) {
 }
 
 /** `file` : propose aussi de choisir un fichier ; la promesse rend alors le `File`. */
-function askText({ title, placeholder = "", value = "", confirm = "OK", hint = "", file = "", fileLabel = "", link = null }) {
+function askText({ title, placeholder = "", value = "", confirm = "OK", hint = "", file = "", fileLabel = "", link = null, numeric = false }) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; resolve(v); wrap.close(); };
     const wrap = openSheet(`<h2 class="sheet-title">${esc(title)}</h2>
       ${hint ? `<p class="muted">${esc(hint)}</p>` : ""}
-      <form class="ask"><input class="field" name="v" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off" required>
+      <form class="ask"><input class="field" name="v" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"${numeric ? ' inputmode="numeric"' : ""} required>
       ${file ? `<div class="pill-row"><label class="btn ghost">${esc(fileLabel)}<input type="file" accept="${esc(file)}" hidden></label>${link ? `<a class="btn ghost" href="${esc(link[0])}" target="_blank" rel="noopener">${esc(link[1])}</a>` : ""}</div>` : ""}
       <div class="pill-row"><button type="button" class="btn ghost" data-cancel>Annuler</button><button class="btn" type="submit">${esc(confirm)}</button></div></form>`,
       { onClose: () => { if (!done) { done = true; resolve(null); } } });
@@ -7426,7 +7463,7 @@ function setSleep(minutes) {
   if (minutes === "track") { sleep.endOfTrack = true; sleep.until = Infinity; toast("Pause à la fin du titre"); return; }
   if (!minutes) { toast("Minuteur arrêté"); return; }
   sleep.until = Date.now() + minutes * 60000;
-  sleep.timer = setTimeout(() => { audio.pause(); sleep.until = null; toast("Bonne nuit"); }, minutes * 60000);
+  sleep.timer = setTimeout(() => { if (cast.screen) castCommand("pause"); audio.pause(); sleep.until = null; toast("Bonne nuit"); }, minutes * 60000);
   toast(`Pause dans ${minutes} min`);
 }
 
@@ -8203,89 +8240,6 @@ function partyPicker() {
   show();
 }
 
-// ── TV et PS5 (appli YouTube de l'écran) ──────────────────────────────────
-
-const cast = { screen: null, timer: null };
-
-async function openCast() {
-  const screens = await api("/tv").catch(() => []);
-  const t = state.queue[state.index];
-  const wrap = openSheet(`<h2 class="sheet-title">Diffuser sur un écran</h2>
-    <p class="muted">L'appli YouTube de ta TV ou de ta PS5 joue la file d'attente. Associe l'écran une fois avec le code affiché dans YouTube → Réglages → Associer à un téléphone.</p>
-    <div class="menu">${screens.map((sc) => `<button class="menu-item" data-screen="${esc(sc.screen_id)}"><span class="mi-icon">${icons.tv}</span>
-      <span class="mi-text"><span class="mi-label">${esc(sc.name || "Écran")}</span><span class="mi-sub">${cast.screen?.screen_id === sc.screen_id ? "En cours de diffusion" : "Touche pour y envoyer la musique"}</span></span>
-      <span class="mi-x" data-unpair="${esc(sc.screen_id)}" title="Oublier">${icons.trash}</span></button>`).join("")}
-      <button class="menu-item" data-pair><span class="mi-icon">${icons.plus}</span><span class="mi-text"><span class="mi-label">Associer un écran</span></span></button>
-    </div>
-    ${cast.screen ? `<div class="cast-remote" id="cast-remote"></div>` : ""}`);
-  $$("[data-unpair]", wrap).forEach((b) => (b.onclick = async (e) => {
-    e.stopPropagation();
-    await api(`/tv/${encodeURIComponent(b.dataset.unpair)}`, { method: "DELETE" }).catch(() => {});
-    if (cast.screen?.screen_id === b.dataset.unpair) stopCast();
-    wrap.close(); openCast();
-  }));
-  $$("[data-screen]", wrap).forEach((b) => (b.onclick = async () => {
-    if (!t) return toast("Lance d'abord un titre");
-    const screen = screens.find((x) => x.screen_id === b.dataset.screen);
-    toast(`Envoi sur ${screen.name}…`);
-    try {
-      await api(`/tv/${encodeURIComponent(screen.screen_id)}/play`, { method: "POST", body: JSON.stringify({ tracks: state.queue.slice(state.index, state.index + 200).map(cleanTrack) }) });
-      audio.pause();
-      cast.screen = screen;
-      renderMini();
-      wrap.close();
-      openCast();
-    } catch (e) { toast(e.message); }
-  }));
-  $("[data-pair]", wrap).onclick = async () => {
-    wrap.close();
-    const code = await askText({ title: "Associer un écran", placeholder: "Code affiché sur la TV", confirm: "Associer", hint: "YouTube sur la TV ou la PS5 → Réglages → Associer à un téléphone → Associer avec un code TV." });
-    if (!code) return;
-    try { const got = await api("/tv/pair", { method: "POST", body: JSON.stringify({ code: code.replace(/\s/g, "") }) }); toast(`${got.name} associé`); openCast(); }
-    catch (e) { toast(e.message); }
-  };
-  if (cast.screen) renderCastRemote(wrap);
-}
-
-async function renderCastRemote(wrap) {
-  const box = $("#cast-remote", wrap);
-  if (!box) return;
-  const id = encodeURIComponent(cast.screen.screen_id);
-  const control = (action, extra = {}) => api(`/tv/${id}/control`, { method: "POST", body: JSON.stringify({ action, ...extra }) }).catch((e) => toast(e.message));
-  const draw = (st) => {
-    box.innerHTML = `<div class="cr-head">${icons.tv} <b>${esc(cast.screen.name)}</b><span class="muted">${st ? esc({ playing: "Lecture", paused: "Pause", buffering: "Chargement…", ended: "Terminé", idle: "En attente" }[st.state] || "") : ""}</span></div>
-      ${st?.duration ? `<input type="range" class="slider" id="cr-seek" min="0" max="${st.duration}" value="${st.position}" style="--p:${(st.position / st.duration) * 100}%">` : ""}
-      <div class="dp-ctl"><button data-cr="previous">${icons.prev}</button><button data-cr="${st?.state === "playing" ? "pause" : "play"}">${st?.state === "playing" ? icons.pause : icons.play}</button><button data-cr="next">${icons.next}</button></div>
-      ${st?.volume != null ? `<div class="np-volume">${icons.speaker}<input type="range" class="slider" id="cr-vol" min="0" max="100" value="${st.volume}" style="--p:${st.volume}%"></div>` : ""}
-      <button class="btn ghost danger" data-cr="stop">Arrêter la diffusion</button>`;
-    $$("[data-cr]", box).forEach((b) => (b.onclick = async () => {
-      haptic();
-      if (b.dataset.cr === "stop") { await control("stop"); stopCast(); wrap.close(); return; }
-      await control(b.dataset.cr); setTimeout(refresh, 600);
-    }));
-    const seek = $("#cr-seek", box);
-    if (seek) seek.onchange = () => control("seek", { seconds: +seek.value });
-    const vol = $("#cr-vol", box);
-    if (vol) vol.onchange = () => control("volume", { volume: +vol.value });
-  };
-  const refresh = async () => {
-    if (!document.body.contains(box)) return clearInterval(cast.timer);
-    const st = await api(`/tv/${id}/state`).catch(() => null);
-    if (document.activeElement?.closest?.("#cast-remote")) return;
-    draw(st);
-  };
-  draw(null);
-  refresh();
-  clearInterval(cast.timer);
-  cast.timer = setInterval(refresh, 2500);
-}
-
-function stopCast() {
-  cast.screen = null;
-  clearInterval(cast.timer);
-  renderMini();
-}
-
 // ── Réglages ─────────────────────────────────────────────────────────────
 
 const toggleRow = (key, title, sub, on) => `<label class="switch-row"><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
@@ -8585,13 +8539,13 @@ async function publicLinkSheet() {
 
 audio.volume = volGain();
 const syncPlayState = () => {
-  $$('[data-act="toggle"]').forEach((b) => (b.innerHTML = audio.paused ? icons.play : icons.pause));
+  $$('[data-act="toggle"]').forEach((b) => (b.innerHTML = playbackPaused() ? icons.play : icons.pause));
   const npToggle = $("#np-toggle");
-  if (npToggle) npToggle.innerHTML = audio.paused ? icons.play : icons.pause;
-  $("#np")?.classList.toggle("paused", audio.paused);
-  $$(".bars").forEach((b) => b.classList.toggle("paused", audio.paused));
-  $$('[data-mp="toggle"]').forEach((b) => (b.innerHTML = audio.paused ? icons.play : icons.pause));
-  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+  if (npToggle) npToggle.innerHTML = playbackPaused() ? icons.play : icons.pause;
+  $("#np")?.classList.toggle("paused", playbackPaused());
+  $$(".bars").forEach((b) => b.classList.toggle("paused", playbackPaused()));
+  $$('[data-mp="toggle"]').forEach((b) => (b.innerHTML = playbackPaused() ? icons.play : icons.pause));
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playbackPaused() ? "paused" : "playing";
 };
 audio.addEventListener("play", syncPlayState);
 audio.addEventListener("pause", syncPlayState);
@@ -8599,7 +8553,7 @@ audio.addEventListener("pause", syncPlayState);
 let presenceTimer = null;
 audio.addEventListener("pause", () => {
   clearTimeout(presenceTimer);
-  presenceTimer = setTimeout(() => { if (audio.paused && account) api("/plays/now", { method: "DELETE" }).catch(() => {}); }, 3000);
+  presenceTimer = setTimeout(() => { if (audio.paused && account && !cast.screen) api("/plays/now", { method: "DELETE" }).catch(() => {}); }, 3000);
 });
 audio.addEventListener("play", () => {
   clearTimeout(presenceTimer);
@@ -8655,13 +8609,8 @@ audio.addEventListener("error", async () => {
   toast(`${reason} — passage au suivant`);
   setTimeout(() => next("error"), 1200);
 });
-audio.addEventListener("timeupdate", () => {
-  updateProgress();
-  const t = state.queue[state.index];
-  const dur = audio.duration && isFinite(audio.duration) ? audio.duration : t?.duration_seconds || 0;
-  const delta = audio.currentTime - state.lastTick;
-  state.lastTick = audio.currentTime;
-  if (!audio.paused && delta > 0 && delta < 1.5) state.listened += delta;
+/** Compte l'écoute (statistiques, Last.fm) une fois le titre assez entendu, ici ou sur l'écran où on diffuse. */
+function countListen(t, dur) {
   // Même règle que l'app : écoute comptée à la moitié du titre ou à 4 min.
   if (t && !state.scrobbled && dur > 30 && state.listened >= Math.min(dur / 2, 240)) {
     state.scrobbled = true;
@@ -8674,6 +8623,15 @@ audio.addEventListener("timeupdate", () => {
       }] }),
     }).catch(() => {});
   }
+}
+audio.addEventListener("timeupdate", () => {
+  updateProgress();
+  const t = state.queue[state.index];
+  const dur = audio.duration && isFinite(audio.duration) ? audio.duration : t?.duration_seconds || 0;
+  const delta = audio.currentTime - state.lastTick;
+  state.lastTick = audio.currentTime;
+  if (!audio.paused && delta > 0 && delta < 1.5) state.listened += delta;
+  countListen(t, dur);
   syncLyrics(false);
   checkMoments();
   // Position pour l'écran verrouillé (barre de progression du téléphone).
@@ -8684,12 +8642,12 @@ audio.addEventListener("timeupdate", () => {
 
 if ("mediaSession" in navigator) {
   const handlers = {
-    play: () => (partyGuest() ? liveHeld() && partyToggleLocal() : resumePlayback()),
-    pause: () => (partyGuest() ? !liveHeld() && partyToggleLocal() : audio.pause()),
+    play: () => (cast.screen ? castCommand("play") : partyGuest() ? liveHeld() && partyToggleLocal() : resumePlayback()),
+    pause: () => (cast.screen ? castCommand("pause") : partyGuest() ? !liveHeld() && partyToggleLocal() : audio.pause()),
     nexttrack: () => next(), previoustrack: () => prev(),
-    seekto: (d) => { if (!partyGuest()) audio.currentTime = d.seekTime; },
-    seekbackward: (d) => { if (!partyGuest()) audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); },
-    seekforward: (d) => { if (!partyGuest()) audio.currentTime += d.seekOffset || 10; },
+    seekto: (d) => { if (cast.screen) castCommand("seek", { position: d.seekTime }); else if (!partyGuest()) audio.currentTime = d.seekTime; },
+    seekbackward: (d) => { if (cast.screen) castCommand("seek", { position: Math.max(0, castNow().position - (d.seekOffset || 10)) }); else if (!partyGuest()) audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); },
+    seekforward: (d) => { if (cast.screen) castCommand("seek", { position: castNow().position + (d.seekOffset || 10) }); else if (!partyGuest()) audio.currentTime += d.seekOffset || 10; },
   };
   for (const [action, handler] of Object.entries(handlers)) {
     try { navigator.mediaSession.setActionHandler(action, handler); } catch {}

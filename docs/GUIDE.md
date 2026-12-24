@@ -520,6 +520,21 @@ Pas dans cette version : l'app iOS, la TV et le Quest (le web en est la seule in
 envoyés, de la musique locale et des exclus (aucun clip à retrouver), ni le 4K (YouTube ne le sert pas en H.264). Le
 serveur Rust relaie ces routes à Python (elles ne sont pas encore portées).
 
+### Diffusion sur la TV ou la PS5 (appli YouTube de l'écran)
+
+L'écran s'associe une fois avec le code affiché par YouTube (Paramètres → Associer avec un code TV). Tant qu'il est
+choisi, un titre lancé dans Sona part dessus, à la même seconde ; la barre, le mini-lecteur, la page « Appareils »
+(paroles et file comprises) et les raccourcis le pilotent. De la musique lancée ici arrête la diffusion.
+
+- Interface : `web/diffusion.js` (chargé avant `app.js`). La file de Sona fait foi : ses changements partent à l'écran
+  (`PUT /tv/{id}/queue`), et Sona suit l'écran quand il avance tout seul.
+- Serveur : `rust/src/tv_cast.rs` et `app/services/tv_cast.py`, au même comportement. Dix titres d'avance sur l'écran,
+  complétés au fil de la lecture même téléphone en veille ; écran fermé signalé au lieu d'envoyer dans le vide.
+- Les diffusions sont en mémoire : après un redémarrage du serveur, l'écran finit sa file mais il faut appuyer sur
+  lecture dans Sona pour reprendre la main.
+- Tests : `tests/test_tv_cast.py`, `cargo test tv_cast`, `node tests/ui/diffusion.mjs`. Tous contre un faux écran : le
+  protocole de YouTube n'est pas documenté, un essai sur une vraie TV reste nécessaire après un changement.
+
 ### Lecteur plein écran : immersion et raccourcis
 
 Le code est dans `web/lecteur.js` et `web/lecteur.css` (chargés avant `app.js`, comme `clips.js`).
