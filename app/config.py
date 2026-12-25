@@ -92,6 +92,9 @@ class Settings:
     # Valeurs PUBLIQUES du projet Supabase (adresse + clé « anon »), données aux apps natives via GET /auth/config.
     supabase_url: str | None = None
     supabase_anon_key: str | None = None
+    # Identifiant client Google (PUBLIC, le même que dans Supabase) : avec lui, les apps passent par trysona.fr et Google
+    # n'affiche plus l'adresse du projet Supabase. Vide : l'ancien passage par Supabase.
+    google_client_id: str | None = None
     # UUID Supabase du propriétaire : lui seul gère la lecture (vide : tous les administrateurs).
     owner_uid: str | None = None
     # Karaoké (app/services/karaoke.py) : pistes voix / instru séparées par
@@ -219,6 +222,7 @@ def load_settings() -> Settings:
         sona_internal_secret=os.getenv("INTERNAL_API_SECRET", "").strip() or None,
         supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/") or None,
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", "").strip() or None,
+        google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
         owner_uid=os.getenv("SONA_OWNER_UID", "").strip().lower() or None,
         admin_lastfm_users=frozenset(
             name.strip().casefold()

@@ -14,7 +14,7 @@ object Prefs {
         set(v) {
             val next = v.trim().trimEnd('/')
             // Un autre serveur a ses propres comptes : on oublie les réglages de connexion du précédent.
-            if (next != baseUrl) { supabaseUrl = null; supabaseKey = null }
+            if (next != baseUrl) { supabaseUrl = null; supabaseKey = null; googleClient = null }
             sp.edit().putString("baseUrl", next).apply()
         }
 
@@ -25,6 +25,9 @@ object Prefs {
     var supabaseKey: String?
         get() = sp.getString("supabaseKey", null)
         set(v) = sp.edit().putString("supabaseKey", v).apply()
+    var googleClient: String?
+        get() = sp.getString("googleClient", null)
+        set(v) = sp.edit().putString("googleClient", v).apply()
 
     /** Code envoyé par e-mail : l'étape survit à la fermeture de l'appli (on va lire ses mails). */
     fun rememberCode(kind: String, email: String) =

@@ -43,6 +43,7 @@ object SupabaseAuth {
 
     private var url: String? = null
     private var anonKey: String? = null
+    private var googleClient: String? = null
     private var session: Session? = null
     private val refreshLock = Mutex()
     private var pendingCallback: CompletableDeferred<Uri>? = null
@@ -54,14 +55,15 @@ object SupabaseAuth {
     fun restore() {
         session = Prefs.supabaseSession?.let { runCatching { Api.json.decodeFromString<Session>(it) }.getOrNull() }
         // Réglages du dernier lancement : la session se renouvelle même si le serveur tarde à les redonner.
-        url = Prefs.supabaseUrl; anonKey = Prefs.supabaseKey
+        url = Prefs.supabaseUrl; anonKey = Prefs.supabaseKey; googleClient = Prefs.googleClient
     }
 
-    fun configure(url: String?, anonKey: String?) {
+    fun configure(url: String?, anonKey: String?, googleClient: String?) {
         val ok = !url.isNullOrBlank() && !anonKey.isNullOrBlank()
         this.url = if (ok) url!!.trimEnd('/') else null
         this.anonKey = if (ok) anonKey else null
-        Prefs.supabaseUrl = this.url; Prefs.supabaseKey = this.anonKey
+        this.googleClient = googleClient?.takeIf { ok && it.isNotBlank() }
+        Prefs.supabaseUrl = this.url; Prefs.supabaseKey = this.anonKey; Prefs.googleClient = this.googleClient
     }
 
     private fun apply(s: Session?) {
@@ -142,7 +144,16 @@ object SupabaseAuth {
     suspend fun signIn(provider: String, context: Context) {
         val base = url ?: throw AuthFailure("La connexion par compte Sona n'est pas configurée sur ce serveur.")
         val verifier = randomVerifier()
-        val authorize = Uri.parse("$base/auth/v1/authorize").buildUpon()
+        val google = googleClient
+        // Google sans passer par l'adresse Supabase (que Google afficherait) : jeton d'identité lié au même secret, retour par le site.
+        val authorize = if (provider == "google" && google != null) Uri.parse("https://accounts.google.com/o/oauth2/v2/auth").buildUpon()
+            .appendQueryParameter("client_id", google)
+            .appendQueryParameter("redirect_uri", GOOGLE_RETURN)
+            .appendQueryParameter("response_type", "id_token")
+            .appendQueryParameter("scope", "openid email profile")
+            .appendQueryParameter("nonce", googleNonce(verifier))
+            .appendQueryParameter("prompt", "select_account").build()
+        else Uri.parse("$base/auth/v1/authorize").buildUpon()
             .appendQueryParameter("provider", provider)
             .appendQueryParameter("redirect_to", "sona://auth/callback")
             .appendQueryParameter("code_challenge", challenge(verifier))
@@ -156,9 +167,15 @@ object SupabaseAuth {
     /** Échange le retour du fournisseur contre une session ; le secret ne sert qu'une fois. */
     suspend fun finishOAuth(callback: Uri) {
         callback.getQueryParameter("error_description")?.let { throw AuthFailure(it) }
-        val code = callback.getQueryParameter("code") ?: throw AuthFailure("La connexion n'a pas abouti. Réessaie.")
+        if (callback.getQueryParameter("error") == "access_denied") throw AuthFailure(null, cancelled = true)
+        val idToken = callback.getQueryParameter("id_token")
+        val code = callback.getQueryParameter("code")
+        if (idToken == null && code == null) throw AuthFailure("La connexion n'a pas abouti. Réessaie.")
         val verifier = Prefs.oauthVerifier ?: throw AuthFailure("La connexion a expiré. Réessaie.")
-        apply(token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) }))
+        apply(
+            if (idToken != null) token("id_token", buildJsonObject { put("provider", "google"); put("id_token", idToken); put("nonce", verifier) })
+            else token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) })
+        )
         Prefs.oauthVerifier = null
     }
 
@@ -241,5 +258,9 @@ object SupabaseAuth {
 
     private fun randomVerifier(): String = b64(ByteArray(32).also { SecureRandom().nextBytes(it) })
     private fun challenge(v: String) = b64(MessageDigest.getInstance("SHA-256").digest(v.toByteArray()))
+    /** Ce que Supabase compare au jeton de Google : l'empreinte du secret, en hexadécimal. */
+    internal fun googleNonce(secret: String) = MessageDigest.getInstance("SHA-256").digest(secret.toByteArray()).joinToString("") { "%02x".format(it) }
+    /** Page du site qui rend la main à l'appli après Google : son domaine est celui que Google affiche. */
+    private const val GOOGLE_RETURN = "https://www.trysona.fr/retour-google"
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 }

@@ -98,6 +98,22 @@ Dans chaque console, l'**URL de rappel** est celle de **Supabase** (pas celle de
 5. **Credentials › Create credentials › OAuth client ID › Web application** ; **Authorized redirect URIs** : l'URL de rappel Supabase.
 6. Copie *Client ID* et *Client secret* → Supabase (**Providers › Google**) ou variables `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 
+#### Afficher « trysona.fr » au lieu de l'adresse Supabase (apps iPhone et Android)
+
+Google écrit sur sa page le domaine de l'adresse de retour. Par défaut c'est celle de Supabase (`<ref>.supabase.co`). Les apps savent
+revenir par notre site, sans le domaine personnalisé payant de Supabase. **Dans cet ordre** (sinon Google répond `redirect_uri_mismatch`) :
+1. Vérifie que `https://www.trysona.fr/retour-google` s'ouvre (page `web/retour-google.html`, publiée avec le site).
+2. Google Cloud › **Credentials** › le client *Web application* de l'étape 5 › **Authorized redirect URIs** : **ajoute**
+   `https://www.trysona.fr/retour-google` (garde l'adresse Supabase : le site s'en sert encore).
+3. `.env` du serveur musique : `GOOGLE_CLIENT_ID=<le même Client ID>` (public), puis `pm2 restart sona-api --update-env` (et `sona-rs` s'il tourne).
+   Pour revenir en arrière : vide la variable et redémarre.
+4. Facultatif, pour lire « Sona » et voir le logo plutôt que le domaine : **OAuth consent screen › Branding**, fais vérifier la marque
+   (gratuit ; `trysona.fr` doit être validé dans la Search Console avec le même compte Google).
+
+Comment ça marche : l'app ouvre Google elle-même (`response_type=id_token`, `nonce` = SHA-256 d'un secret gardé sur l'appareil), la page
+`retour-google` repasse le jeton à `sona://auth/callback`, et l'app l'échange chez Supabase (`grant_type=id_token` + le secret). Un jeton
+intercepté ne sert à rien sans ce secret. Les comptes existants restent les mêmes (même client, même identifiant Google).
+
 ### Discord
 1. [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application** « Sona ».
 2. **OAuth2 › Redirects** : l'URL de rappel Supabase. **Scopes demandés par Sona** : `identify` + `email` (rien d'autre).
@@ -178,7 +194,7 @@ Utilise le *pooler* Supabase (mode session) si ta connexion directe est en IPv6 
 | Vercel | *aucune requise* (site statique) | — |
 | Supabase (`config push` / tableau de bord) | `GOOGLE_CLIENT_ID/SECRET`, `DISCORD_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET`, `SMTP_HOST/USER/PASS/FROM`, `TURNSTILE_SECRET`, `AUTH_HOOK_SECRET`, `AUTH_HOOK_URL` (adresse complète : `https://<ton-accounts>/hooks/before-user-created`) | fournisseurs, e-mails, anti-robot, hook |
 | VPS `sona-accounts` | voir `rust/sona-accounts/.env.example` | base, Last.fm, chiffrement, alertes, passkeys |
-| VPS serveur musique (`.env`) | `SONA_ACCOUNTS_URL` (adresse interne de `sona-accounts`), `INTERNAL_API_SECRET` (le **même** que celui du service), `SUPABASE_URL` + `SUPABASE_ANON_KEY` (valeurs **publiques**, pour l'app iPhone) | jetons Supabase, amis, scrobbling, export / suppression |
+| VPS serveur musique (`.env`) | `SONA_ACCOUNTS_URL` (adresse interne de `sona-accounts`), `INTERNAL_API_SECRET` (le **même** que celui du service), `SUPABASE_URL` + `SUPABASE_ANON_KEY` (valeurs **publiques**, pour les apps iPhone et Android), `GOOGLE_CLIENT_ID` (public, facultatif : Google affiche « trysona.fr », voir étape 4) | jetons Supabase, amis, scrobbling, export / suppression |
 | VPS `sona-accounts` | `MUSIC_INTERNAL_URL` | adresse du serveur musique, pour l'export, la suppression et la modération |
 
 Rien de secret n'est dans le dépôt : `.gitignore` exclut `.env`, et `rust/sona-accounts/.env.example` ne contient que des gabarits.
@@ -264,7 +280,7 @@ du service. Le site visé est `https://www.trysona.fr/` ; `<meta name="sona-site
 | Symptôme | Cause probable |
 |---|---|
 | « Les comptes ne sont pas encore configurés » | les 3 balises `<meta>` de `index.html` sont vides |
-| Retour de Google sur « redirect_uri_mismatch » | l'URL de rappel de la console Google n'est pas celle de Supabase |
+| Retour de Google sur « redirect_uri_mismatch » | l'URL de rappel de la console Google n'est pas celle de Supabase, ou `https://www.trysona.fr/retour-google` n'y est pas alors que `GOOGLE_CLIENT_ID` est rempli |
 | Retour sur le site avec `error=...redirect` | adresse absente de la liste des Redirect URLs |
 | « Database error saving new user » | inscription refusée par le garde-fou (adresse jetable, banni, rafale d'IP) — voir les journaux Postgres |
 | Les actions d'admin répondent 403 | rôle absent en base (étape 3) ou compte sanctionné |

@@ -24,6 +24,7 @@ final class SupabaseAuth {
     struct Config: Equatable {
         var url: URL
         var anonKey: String
+        var googleClientID: String?
     }
 
     enum AuthError: LocalizedError {
@@ -46,10 +47,8 @@ final class SupabaseAuth {
 
     static let callbackScheme = "sona"
     static let callbackURL = "sona://auth/callback"
-    /// Les fournisseurs proposés (pas de « Se connecter avec Apple » : choix assumé, voir docs/AUTH_SETUP.md).
-    static let providers: [(id: String, name: String, icon: String)] = [
-        ("google", "Google", "g.circle.fill"), ("discord", "Discord", "bubble.left.and.bubble.right.fill"), ("github", "GitHub", "chevron.left.forwardslash.chevron.right"),
-    ]
+    /// Page du site qui rend la main à l'app après Google : son domaine est celui que Google affiche.
+    static let googleReturnURL = "https://www.trysona.fr/retour-google"
 
     private(set) var config: Config?
     private var session: Session? {
@@ -62,21 +61,24 @@ final class SupabaseAuth {
 
     private static let configURLKey = "encre.supabase.url"
     private static let configKeyKey = "encre.supabase.anonKey"
+    private static let configGoogleKey = "encre.google.clientID"
 
     private init() {
         session = Self.load()
         // Réglages publics du dernier lancement : sans eux, un raté de `/auth/config` empêchait de renouveler le jeton.
         let saved = UserDefaults.standard
-        configure(url: saved.string(forKey: Self.configURLKey), anonKey: saved.string(forKey: Self.configKeyKey))
+        configure(url: saved.string(forKey: Self.configURLKey), anonKey: saved.string(forKey: Self.configKeyKey), googleClientID: saved.string(forKey: Self.configGoogleKey))
     }
 
     var hasSession: Bool { session != nil }
 
-    func configure(url: String?, anonKey: String?) {
+    func configure(url: String?, anonKey: String?, googleClientID: String?) {
         guard let url, let parsed = URL(string: url), let anonKey, !anonKey.isEmpty else { config = nil; return }
-        config = Config(url: parsed, anonKey: anonKey)
+        let google = googleClientID.flatMap { $0.isEmpty ? nil : $0 }
+        config = Config(url: parsed, anonKey: anonKey, googleClientID: google)
         UserDefaults.standard.set(url, forKey: Self.configURLKey)
         UserDefaults.standard.set(anonKey, forKey: Self.configKeyKey)
+        UserDefaults.standard.set(google, forKey: Self.configGoogleKey)
     }
 
     // MARK: - Connexions
@@ -103,6 +105,7 @@ final class SupabaseAuth {
     /// OAuth avec PKCE : le « verifier » ne quitte jamais l'appareil ; seul son empreinte part avec la demande.
     func signIn(provider: String, using web: WebAuthenticationSession) async throws {
         guard let config else { throw AuthError.notConfigured }
+        if provider == "google", let client = config.googleClientID { return try await signInWithGoogle(client: client, using: web) }
         let verifier = Self.randomVerifier()
         var components = URLComponents(url: config.url.appendingPathComponent("auth/v1/authorize"), resolvingAgainstBaseURL: false)
         components?.queryItems = [
@@ -112,16 +115,42 @@ final class SupabaseAuth {
             URLQueryItem(name: "code_challenge_method", value: "s256"),
         ]
         guard let url = components?.url else { throw AuthError.notConfigured }
-        let callback: URL
-        do {
-            callback = try await web.authenticate(using: url, callbackURLScheme: Self.callbackScheme)
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            throw AuthError.cancelled
-        }
-        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let items = try await Self.authenticate(url, using: web)
         if let message = items.first(where: { $0.name == "error_description" })?.value { throw AuthError.server(message) }
         guard let code = items.first(where: { $0.name == "code" })?.value else { throw AuthError.missingCode }
         apply(try await token(grant: "pkce", body: ["auth_code": code, "code_verifier": verifier]))
+    }
+
+    /// Google sans passer par l'adresse Supabase (que Google afficherait) : l'app demande un jeton d'identité, le site la
+    /// rouvre avec, Supabase l'échange contre une session. Le jeton est lié à `secret`, qui ne quitte l'appareil qu'à cet échange.
+    private func signInWithGoogle(client: String, using web: WebAuthenticationSession) async throws {
+        let secret = Self.randomVerifier()
+        var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")
+        components?.queryItems = [
+            URLQueryItem(name: "client_id", value: client),
+            URLQueryItem(name: "redirect_uri", value: Self.googleReturnURL),
+            URLQueryItem(name: "response_type", value: "id_token"),
+            URLQueryItem(name: "scope", value: "openid email profile"),
+            URLQueryItem(name: "nonce", value: Self.googleNonce(for: secret)),
+            URLQueryItem(name: "prompt", value: "select_account"),
+        ]
+        guard let url = components?.url else { throw AuthError.notConfigured }
+        let items = try await Self.authenticate(url, using: web)
+        if let error = items.first(where: { $0.name == "error" })?.value {
+            throw error == "access_denied" ? AuthError.cancelled : AuthError.missingCode
+        }
+        guard let idToken = items.first(where: { $0.name == "id_token" })?.value else { throw AuthError.missingCode }
+        apply(try await token(grant: "id_token", body: ["provider": "google", "id_token": idToken, "nonce": secret]))
+    }
+
+    /// Feuille système jusqu'au retour sur `sona://auth/callback` ; ses paramètres.
+    private static func authenticate(_ url: URL, using web: WebAuthenticationSession) async throws -> [URLQueryItem] {
+        do {
+            let callback = try await web.authenticate(using: url, callbackURLScheme: callbackScheme)
+            return URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            throw AuthError.cancelled
+        }
     }
 
     func signOut() async {
@@ -263,6 +292,11 @@ final class SupabaseAuth {
 
     static func challenge(for verifier: String) -> String {
         base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+    }
+
+    /// Ce que Supabase compare au jeton de Google : l'empreinte du secret, en hexadécimal.
+    static func googleNonce(for secret: String) -> String {
+        SHA256.hash(data: Data(secret.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     static func base64URL(_ data: Data) -> String {

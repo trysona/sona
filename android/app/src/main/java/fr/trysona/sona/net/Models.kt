@@ -30,4 +30,5 @@ data class AuthConfig(
     @SerialName("api_key") val apiKey: String? = null,
     @SerialName("supabase_url") val supabaseUrl: String? = null,
     @SerialName("supabase_anon_key") val supabaseAnonKey: String? = null,
+    @SerialName("google_client_id") val googleClientId: String? = null,
 )

@@ -935,6 +935,8 @@ struct AuthConfig: Codable {
     /// Compte Sona (Supabase) : adresse du projet et clé PUBLIQUE (« anon »). Absents : seule la connexion Last.fm existe.
     var supabaseURL: String?
     var supabaseAnonKey: String?
+    /// Identifiant client Google (public) : présent, l'app ouvre Google elle-même et revient par trysona.fr.
+    var googleClientID: String?
 
     enum CodingKeys: String, CodingKey {
         case lastfmEnabled = "lastfm_enabled"
@@ -942,6 +944,7 @@ struct AuthConfig: Codable {
         case apiKey = "api_key"
         case supabaseURL = "supabase_url"
         case supabaseAnonKey = "supabase_anon_key"
+        case googleClientID = "google_client_id"
     }
 }
 

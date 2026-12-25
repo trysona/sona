@@ -100,7 +100,7 @@ final class AuthManager: ObservableObject {
         // Réglages retenus du dernier lancement : l'écran de connexion est le bon même si le serveur tarde.
         if SupabaseAuth.shared.config != nil { supabaseEnabled = true }
         guard APIConfig.shared.baseURL != nil, let config = try? await APIClient.shared.authConfig() else { return }
-        SupabaseAuth.shared.configure(url: config.supabaseURL, anonKey: config.supabaseAnonKey)
+        SupabaseAuth.shared.configure(url: config.supabaseURL, anonKey: config.supabaseAnonKey, googleClientID: config.googleClientID)
         supabaseEnabled = SupabaseAuth.shared.config != nil
     }
 

@@ -45,6 +45,7 @@ struct EncreApp: App {
                 // L'app reste telle quelle (aucune transformation ni animation sur elle : elles
                 // faisaient « zoomer » ses écrans) ; l'écran de démarrage s'ouvre par-dessus.
                 AppGate()
+                    .environment(\.launchCovered, showsSplash && !splashLeaving)
                 if showsSplash {
                     LaunchSplashView(leaving: splashLeaving, onIntroDone: { introDone = true })
                         .zIndex(1)
@@ -69,6 +70,18 @@ struct EncreApp: App {
                 showsSplash = false
             }
         }
+    }
+}
+
+/// Vrai tant que l'animation d'ouverture cache l'app : l'écran de connexion attend pour jouer son entrée.
+private struct LaunchCoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var launchCovered: Bool {
+        get { self[LaunchCoveredKey.self] }
+        set { self[LaunchCoveredKey.self] = newValue }
     }
 }
 
@@ -97,9 +110,21 @@ struct AppGate: View {
         #endif
     }
 
+    /// `-sonaLogin welcome|email|code|password` : l'écran de connexion à l'étape voulue (captures de la CI).
+    private static var previewLogin: LoginView? {
+        #if DEBUG
+        guard let value = CapturePreview.value("-sonaLogin") else { return nil }
+        return value == "password" ? LoginView(step: .email, usesPassword: true) : LoginView(step: LoginView.Step(rawValue: value) ?? .welcome)
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
-            if Self.previewTab != nil {
+            if let login = Self.previewLogin {
+                login
+            } else if Self.previewTab != nil {
                 // Aperçu pour les captures de la CI (compilation Debug seulement) : l'app sans compte, onglet au choix.
                 RootTabView(startTab: Self.previewTab ?? .home)
             } else {

@@ -54,6 +54,8 @@ class AuthConfigOut(BaseModel):
     # Compte Sona (Supabase) : adresse du projet et clé PUBLIQUE (« anon ») pour les apps natives. Jamais de clé secrète ici.
     supabase_url: str | None = None
     supabase_anon_key: str | None = None
+    # Identifiant client Google, public lui aussi : présent, les apps ouvrent Google elles-mêmes (retour par trysona.fr).
+    google_client_id: str | None = None
 
 
 class LastfmLoginIn(BaseModel):
@@ -82,7 +84,7 @@ def _legacy_account(deps: ApiDeps) -> AccountOut:
 async def auth_config(deps: ApiDeps = Depends(get_deps)) -> AuthConfigOut:
     """Publique : l'app en a besoin avant toute connexion."""
     s = deps.settings
-    public = {"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key} if s.supabase_url and s.supabase_anon_key else {}
+    public = {"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key, "google_client_id": s.google_client_id} if s.supabase_url and s.supabase_anon_key else {}
     if deps.lastfm_auth is None or not s.lastfm_api_key:
         return AuthConfigOut(lastfm_enabled=False, auth_url=None, **public)
     url = str(httpx.URL(AUTH_URL, params={"api_key": s.lastfm_api_key, "cb": APP_CALLBACK}))

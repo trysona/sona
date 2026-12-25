@@ -105,7 +105,7 @@ object AuthManager {
     /** Adresse du projet Supabase et clé publique, fournies par le serveur. */
     suspend fun loadSupabaseConfig() {
         val config = runCatching { Api.get<AuthConfig>("/auth/config", authenticated = false, client = Api.quick) }.getOrNull() ?: return
-        SupabaseAuth.configure(config.supabaseUrl, config.supabaseAnonKey)
+        SupabaseAuth.configure(config.supabaseUrl, config.supabaseAnonKey, config.googleClientId)
         supabaseEnabled.value = SupabaseAuth.configured
         lastfmEnabled.value = config.lastfmEnabled
     }

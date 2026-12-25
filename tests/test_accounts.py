@@ -71,6 +71,22 @@ def test_auth_config_gives_the_lastfm_login_url(client):
     assert config["auth_url"].startswith("https://www.last.fm/api/auth/?api_key=cle&cb=encre")
 
 
+def test_auth_config_gives_the_google_client_only_with_supabase(client):
+    import dataclasses
+
+    import app.api.main as main_module
+
+    deps = main_module.app.state.deps
+    before = deps.settings
+    try:
+        deps.settings = dataclasses.replace(before, supabase_url=None, google_client_id="g.apps.googleusercontent.com")
+        assert client.get("/auth/config").json()["google_client_id"] is None
+        deps.settings = dataclasses.replace(deps.settings, supabase_url="https://x.supabase.co", supabase_anon_key="anon")
+        assert client.get("/auth/config").json()["google_client_id"] == "g.apps.googleusercontent.com"
+    finally:
+        deps.settings = before
+
+
 def test_callback_bounces_back_to_the_app(client):
     assert client.get("/auth/config").json()["api_key"] == "cle"
     got = client.get("/auth/lastfm/callback", params={"token": "abc"}, follow_redirects=False)

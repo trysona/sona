@@ -186,20 +186,22 @@ struct AuthConfigOut {
     /// Compte Sona : adresse du projet Supabase et clé PUBLIQUE (« anon »). Jamais de clé secrète ici.
     supabase_url: Option<String>,
     supabase_anon_key: Option<String>,
+    /// Identifiant client Google, public lui aussi (retour par trysona.fr).
+    google_client_id: Option<String>,
 }
 
 /// Publique : l'app en a besoin avant toute connexion.
 async fn config(State(s): State<AppState>) -> Result<Json<AuthConfigOut>, ApiError> {
-    let (supabase_url, supabase_anon_key) = match (&s.settings.supabase_url, &s.settings.supabase_anon_key) {
-        (Some(u), Some(k)) => (Some(u.clone()), Some(k.clone())),
-        _ => (None, None),
+    let (supabase_url, supabase_anon_key, google_client_id) = match (&s.settings.supabase_url, &s.settings.supabase_anon_key) {
+        (Some(u), Some(k)) => (Some(u.clone()), Some(k.clone()), s.settings.google_client_id.clone()),
+        _ => (None, None, None),
     };
     // Le client Last.fm n'existe que si la clé ET le secret sont posés.
     let (Some(key), Some(_)) = (&s.settings.lastfm_api_key, &s.settings.lastfm_api_secret) else {
-        return Ok(Json(AuthConfigOut { lastfm_enabled: false, auth_url: None, api_key: None, supabase_url, supabase_anon_key }));
+        return Ok(Json(AuthConfigOut { lastfm_enabled: false, auth_url: None, api_key: None, supabase_url, supabase_anon_key, google_client_id }));
     };
     let url = format!("{LASTFM_AUTH_URL}?api_key={}&cb={}", url_encode(key), url_encode(APP_CALLBACK));
-    Ok(Json(AuthConfigOut { lastfm_enabled: true, auth_url: Some(url), api_key: Some(key.clone()), supabase_url, supabase_anon_key }))
+    Ok(Json(AuthConfigOut { lastfm_enabled: true, auth_url: Some(url), api_key: Some(key.clone()), supabase_url, supabase_anon_key, google_client_id }))
 }
 
 /// Retour de Last.fm après autorisation : renvoie vers l'app (`encre://lastfm?token=…`),

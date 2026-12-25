@@ -158,6 +158,7 @@ pub(crate) mod tests {
             karaoke_threads: 1,
             supabase_url: None,
             supabase_anon_key: None,
+            google_client_id: None,
             spotify_configured: false,
             local_music_dir: None,
             share_base_url: None,

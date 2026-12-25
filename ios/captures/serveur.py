@@ -25,6 +25,8 @@ EXCLUS = [titre("e1", "Nuit blanche", "Zecki", "exclusive", tag="Inédit", exclu
 
 
 def reponse(chemin):
+    if chemin == "/auth/config":
+        return {"lastfm_enabled": False, "auth_url": None, "supabase_url": "http://localhost:8900", "supabase_anon_key": "captures"}
     if chemin == "/exclusives":
         return {"tracks": EXCLUS}
     if chemin == "/library/track":

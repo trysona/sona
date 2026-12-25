@@ -26,6 +26,9 @@ class LoginTest {
         assertFalse(exists("""{"id":"x","email":"a@b.fr"}"""))
     }
 
+    @Test fun empreintePourGoogle() =
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", SupabaseAuth.googleNonce("abc"))
+
     @Test fun messagesDesCodes() {
         assertEquals(
             "Un code vient déjà de partir : attends 43 s avant d'en redemander un.",

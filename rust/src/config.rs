@@ -25,6 +25,8 @@ pub struct Settings {
     /// Valeurs PUBLIQUES du projet Supabase, données aux apps natives par `GET /auth/config`.
     pub supabase_url: Option<String>,
     pub supabase_anon_key: Option<String>,
+    /// Identifiant client Google (public) : les apps passent alors par trysona.fr au lieu de l'adresse Supabase.
+    pub google_client_id: Option<String>,
     pub api_token: Option<String>,
     pub api_user_id: i64,
     /// À partir de cette date, le Sonadump de l'année en cours est consultable.
@@ -106,6 +108,7 @@ pub fn load() -> Settings {
         owner_uid: var("SONA_OWNER_UID").map(|u| u.to_lowercase()),
         supabase_url: var("SUPABASE_URL").map(|u| u.trim_end_matches('/').to_owned()),
         supabase_anon_key: var("SUPABASE_ANON_KEY"),
+        google_client_id: var("GOOGLE_CLIENT_ID"),
         storage_key: var("STORAGE_KEY").map(|raw| {
             // Comme Python : une valeur mal formée arrête le démarrage.
             hex::decode(&raw).ok().and_then(|b| b.try_into().ok()).expect("STORAGE_KEY doit faire 64 caractères hexadécimaux (openssl rand -hex 32).")

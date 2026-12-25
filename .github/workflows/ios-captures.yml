@@ -1,11 +1,16 @@
 name: iOS captures
 
 # Des vraies captures de l'app dans le simulateur (intro, connexion…), pour voir une refonte sans Mac.
-# Ne tourne que sur demande : ajouter l'étiquette « captures » à une proposition de fusion qui touche `ios/**`.
+# Ne tourne que sur demande : ajouter l'étiquette « captures » à une proposition de fusion qui touche `ios/**`, ou, sans
+# proposition de fusion, pousser une branche où `ios/captures/DEMANDE` a changé (première ligne : `connexion` pour
+# l'écran de connexion seul, avec un film de ses animations ; `app` pour tout le reste).
 # Un job macOS coûte 10 minutes de quota par minute : à garder pour quand il y a quelque chose à regarder.
 on:
   pull_request:
     types: [labeled]
+  push:
+    branches-ignore: [master, ios-captures]
+    paths: [ios/captures/DEMANDE]
 
 concurrency:
   group: ios-captures-${{ github.ref }}
@@ -13,7 +18,7 @@ concurrency:
 
 jobs:
   captures:
-    if: github.event.label.name == 'captures'
+    if: github.event_name == 'push' || github.event.label.name == 'captures'
     name: captures (simulateur)
     runs-on: macos-26-intel
     timeout-minutes: 45
@@ -109,6 +114,22 @@ jobs:
             sleep 5
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/captures/$NAME-b.png" || true
           }
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = connexion ]; then
+            capture connexion-1-accueil -sonaLogin welcome
+            capture connexion-2-email -sonaLogin email -sonaEmail lea@trysona.fr
+            capture connexion-3-mot-de-passe -sonaLogin password -sonaEmail lea@trysona.fr
+            capture connexion-4-code -sonaLogin code -sonaEmail lea@trysona.fr -sonaCode 4821
+            # Le film : lancement, puis chaque étape ; l'écran se parcourt tout seul.
+            xcrun simctl terminate "$UDID" "$BUNDLE" || true
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "$GITHUB_WORKSPACE/captures/connexion.mp4" &
+            FILM=$!
+            sleep 3
+            xcrun simctl launch "$UDID" "$BUNDLE" -sonaLogin film
+            sleep 45
+            kill -INT "$FILM"; wait "$FILM" || true
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
           capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
           capture exclus -sonaTab home -sonaScreen exclusives
           capture onglet-home -sonaTab home
@@ -134,7 +155,7 @@ jobs:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -e
           URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
