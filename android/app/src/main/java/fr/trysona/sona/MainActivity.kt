@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import fr.trysona.sona.auth.AuthState
 import fr.trysona.sona.auth.SupabaseAuth
 import fr.trysona.sona.net.mixes
 import fr.trysona.sona.ui.AppGate
+import fr.trysona.sona.ui.LocalLaunchCovered
 import fr.trysona.sona.ui.SonaTheme
 import fr.trysona.sona.ui.SplashScreen
 import kotlinx.coroutines.delay
@@ -51,7 +53,7 @@ class MainActivity : ComponentActivity() {
                     leaving = true; delay(fr.trysona.sona.ui.EXIT_MILLIS + 50); showSplash = false
                 }
                 Box(Modifier.fillMaxSize()) {
-                    AppGate()
+                    CompositionLocalProvider(LocalLaunchCovered provides (showSplash && !leaving)) { AppGate() }
                     if (showSplash) SplashScreen(leaving)
                 }
             }
