@@ -15,7 +15,7 @@ std::string text(const char* f, double a, double b = 0, double c = 0) { char s[2
 /// Probabilité de chant par pas. Les paroles synchronisées font foi ; sinon le réseau, qui rate des voix : on garde un doute.
 struct Voice {
     std::vector<float> p; bool certain = false;
-    Voice(const Analysis& a, const std::vector<Lyric>& lyrics) : p(a.loud.size(), 0) {
+    Voice(const Analysis& a, const std::vector<Lyric>& lyrics, bool instrumental) : p(a.loud.size(), 0) {
         std::vector<std::pair<double, double>> z;
         for (size_t i = 0; i < lyrics.size(); i++) {
             if (lyrics[i].length <= 0 || lyrics[i].time < 0 || lyrics[i].time > a.duration) continue;
@@ -25,7 +25,7 @@ struct Voice {
         certain = z.size() >= 4;
         double ref = quantile(a.mid, 0.6);
         // Un réseau muet sur tout le titre ne prouve rien (instrumental, ou voix ratée) ; s'il a entendu une voix ailleurs, son silence compte.
-        int heard = 0; for (float v : a.voice) heard += v > 0.1f; const float doubt = heard > 10 ? 0.18f : 0.42f;
+        int heard = 0; for (float v : a.voice) heard += v > 0.1f; const float doubt = instrumental ? 0.05f : heard > 10 ? 0.18f : 0.42f;
         for (size_t i = 0; i < p.size(); i++) {
             float n = i < a.voice.size() ? a.voice[i] : 0, m = i < a.mid.size() ? a.mid[i] : -70;
             if (certain) p[i] = n > 0.4f ? 0.6f : n > 0.1f ? 0.3f : 0;
@@ -120,7 +120,7 @@ Plan plan(const Analysis& A, const Analysis& B, const Request& r) {
     double lenA = A.end - A.start, lenB = B.end - B.start;
     if (A.loud.empty() || B.loud.empty() || A.duration <= 0) return stop("Analyse absente : pas de mix.");
     if (lenA < 40 || lenB < 40) return stop("Titre trop court : pas de mix.");
-    const Voice va(A, r.lyricsA), vb(B, r.lyricsB);
+    const Voice va(A, r.lyricsA, r.instrumentalA), vb(B, r.lyricsB, r.instrumentalB);
     const double refA = quantile(std::vector<float>(A.loud.begin() + (int)(A.start / kStep), A.loud.end()), 0.6), refB = quantile(B.loud, 0.6);
 
     // Morceau caché : après un long silence, la musique qui revient est jouée en entier ; on ne mixe qu'à la vraie fin.
@@ -351,7 +351,7 @@ bool parse(const std::string& t, Request& r) {
     auto s = j["style"].str("normal"); r.style = s == "soft" ? Style::soft : s == "energetic" ? Style::energetic : Style::normal;
     r.sameAlbum = j["sameAlbum"].flag(); r.mixAlbums = j["mixAlbums"].flag(); r.from = j["from"].num(); r.gainA = j["gainA"].num(); r.gainB = j["gainB"].num(); r.last = techniqueNamed(j["last"].str());
     auto read = [](const Json& l) { std::vector<Lyric> v; for (auto& x : l.a) v.push_back({x["time"].num(), (int)x["length"].num()}); return v; };
-    r.lyricsA = read(j["lyricsA"]); r.lyricsB = read(j["lyricsB"]); return true;
+    r.lyricsA = read(j["lyricsA"]); r.lyricsB = read(j["lyricsB"]); r.instrumentalA = j["instrumentalA"].flag(); r.instrumentalB = j["instrumentalB"].flag(); return true;
 }
 
 }  // namespace automix

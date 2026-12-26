@@ -29,8 +29,8 @@ public:
     std::vector<int16_t> data;
     /// Dernier instant (mix) où le premier titre s'entend encore, queues d'effets comprises.
     double end() const { return frames / rate - lead; }
-    /// Additionne la fin du premier titre à partir de l'instant `t` du mix (interpolation : `t` est quelconque).
-    void add(double t, float* left, float* right, int stride, int n, float gain0, float gain1) const;
+    /// Additionne la fin du premier titre à partir de l'instant `t` du mix (interpolation : `t` est quelconque), à la vitesse `step`.
+    void add(double t, float* left, float* right, int stride, int n, float gain0, float gain1, double step = 1) const;
 };
 
 /// Protection contre la saturation : ne touche à rien sous le plafond.
@@ -43,8 +43,9 @@ struct Limiter {
 class Mixer {
 public:
     Mixer(const Plan&, std::shared_ptr<const Stem>, double rate, double gainA, double gainB);
-    /// Traite `n` échantillons du second titre dont le premier est à l'instant `t` du mix.
-    void process(double t, float* left, float* right, int stride, int n);
+    /// Traite `n` échantillons du second titre dont le premier est à l'instant `t` du mix. La fin du premier titre est lue
+    /// `shift` secondes plus loin, à la vitesse `step`, avec un gain de `gain0` à `gain1`.
+    void process(double t, float* left, float* right, int stride, int n, double shift = 0, double step = 1, float gain0 = 1, float gain1 = 1);
     double end() const { return end_; }
 private:
     Automation auto_; std::shared_ptr<const Stem> stem_; double rate_, end_, length_; float ratio_; double expected_ = -1e9;

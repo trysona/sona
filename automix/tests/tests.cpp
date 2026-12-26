@@ -2,11 +2,13 @@
 #include "../core/automix.h"
 #include "../core/analysis.hpp"
 #include "../core/json.hpp"
+#include "../core/deck.hpp"
 #include "../core/render.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <random>
+#include <thread>
 
 using namespace automix;
 static int failures = 0, checks = 0;
@@ -125,6 +127,39 @@ static void resume() {
     CHECK(Stem::render(p, A.data(), 0, 0, sr, sr) == nullptr); auto e = Stem::render(p, A.data(), 100, 0, sr, sr); CHECK(e != nullptr); std::atomic<int32_t> stop{1}; CHECK(Stem::render(p, A.data(), 200 * 44100, 0, sr, sr, &stop) == nullptr);
 }
 
+/// Deux lecteurs simulés, chacun avec sa position, ses blocs et ses erreurs, comme sur un iPhone.
+static void players() {
+    std::mt19937 g(11);
+    for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) for (double late : ra == rb ? std::vector<double>{-0.006, 0.0043} : std::vector<double>{0.0, 0.011}) {
+        // Tout est mesuré à la cadence du second ; le premier (à la sienne) est rejoué par interpolation dans la somme.
+        std::vector<float> A((size_t)(200 * ra) * 2), B((size_t)(210 * rb) * 2); for (size_t i = 0; i < A.size() / 2; i++) A[2 * i] = A[2 * i + 1] = 0.3f * (float)std::sin(2 * kPi * 150 * i / ra) + 0.1f * (float)std::sin(2 * kPi * 0.9 * i / ra * (1 + i / ra * 0.5)); for (size_t i = 0; i < B.size() / 2; i++) B[2 * i] = B[2 * i + 1] = 0.3f * (float)std::sin(2 * kPi * 210 * i / rb);
+        Request q; q.gainA = -2; q.gainB = -5; Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), q); CHECK(p.mixes() && p.beatMatched); auto sa = Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, ra), sb = ra == rb ? sa : Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, rb); auto s = std::make_shared<Session>(p, sa, sb, rb, q.gainA, q.gainB);
+        const double lagA = 0.0251, vol = fromDb(q.gainA); Deck da, db; da.setOut(s); db.setIn(s); db.setGain(q.gainB);
+        // Le premier lecteur a son volume déjà dans le son : on l'écoute pour connaître décalage et niveau.
+        const double T0 = -p.lead - 3, T1 = p.length + 3; long na = (long)((T1 - T0) * ra), nb = (long)((T1 - T0) * rb); std::vector<float> oa(na * 2, 0), ob(nb * 2, 0); const double stopA = 2.2; da.listen(); bool set = false; double seam = 0;
+        for (long i = 0; i < na;) { int n = (int)std::min<long>(na - i, 256 + g() % 1500); double t = T0 + i / ra; if (t > stopA) break; double at = p.aLead + p.lead + t; long k = std::lround(at * ra); at = k / ra; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) oa[(i + j) * 2 + c] = k + j < (long)A.size() / 2 ? A[(k + j) * 2 + c] * (float)vol : 0;
+            if (!set && da.heard()) { auto m = da.measure(A.data(), (long)A.size() / 2, 0, ra, 0.2); CHECK(m.ok); NEAR(m.lag * 1000, lagA * 1000, 0.02); NEAR(m.scale, vol, 0.01); da.setLag(m.lag); da.setScale(m.scale); set = true; }
+            // La couture est décidée une fois les deux lecteurs en route.
+            if (t > 0.6 && seam == 0) { seam = 1.2; s->handOver(seam, late); }
+            da.process(at + lagA, &oa[i * 2], &oa[i * 2 + 1], 2, n, ra); i += n; }
+        long first = (long)((-T0 + late) * rb); for (long i = first; i < nb;) { int n = (int)std::min<long>(nb - i, 300 + g() % 900); long k = std::lround(p.bStart * rb) + i - first; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) ob[(i + j) * 2 + c] = B[(k + j) * 2 + c]; db.process(k / rb, &ob[i * 2], &ob[i * 2 + 1], 2, n, rb); i += n; }
+        // Somme entendue : lisse partout, y compris au passage de relais, quel que soit le décalage de départ.
+        std::vector<float> sum = ob; for (long i = 0; i < nb; i++) { double x = i * ra / rb; long k = (long)x; float f = (float)(x - k); if (k > 1 && k + 2 < na) { const float* z = &oa[(k - 1) * 2]; float a = f * (-0.5f + f * (1 - 0.5f * f)), b = 1 + f * f * (-2.5f + 1.5f * f), c = f * (0.5f + f * (2 - 1.5f * f)), d = f * f * (-0.5f + 0.5f * f); for (int e = 0; e < 2; e++) sum[i * 2 + e] += a * z[e] + b * z[2 + e] + c * z[4 + e] + d * z[6 + e]; } }
+        auto part = [&](double t0, double t1) { return roughness(std::vector<float>(sum.begin() + (long)((t0 - T0) * rb) * 2, sum.begin() + (long)((t1 - T0) * rb) * 2)); }; double before = part(T0 + 0.1, late - 0.01), relay = part(late + 0.05, T1 - 0.1); if (before > 0.0016) for (double z = T0 + 0.1; z < late - 0.02; z += 0.01) if (part(z, z + 0.012) > 0.0016) { std::cerr << "à " << z << " lead " << -p.lead << " " << part(z, z + 0.012) << "\n"; break; } if (before > 0.0016 || relay > 0.0016) std::cerr << "rugosité " << before << " " << relay << " (" << ra << " " << rb << " " << late << ")\n"; CHECK(before < 0.0016); CHECK(relay < 0.0016);
+        // Le premier lecteur est bien muet après la couture, et le second seul ensuite, à son volume.
+        double rest = 0; for (long i = (long)((seam + 0.05 - T0) * ra); i < na; i++) rest = std::max(rest, (double)std::fabs(oa[i * 2])); CHECK(rest == 0); double peak = 0; for (long i = nb - (long)rb; i < nb; i++) peak = std::max(peak, (double)std::fabs(sum[i * 2])); NEAR(peak, 0.3 * fromDb(q.gainB), 0.003);
+    }
+    // Abandon avant l'entrée du second titre : retour lisse au titre d'origine, puis son intact.
+    { const double sr = 44100; auto A = sine(150, sr, 200, 0.3f); Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), {}); auto st = Stem::render(p, A.data(), (long)A.size() / 2, 0, sr, sr); auto s = std::make_shared<Session>(p, st, st, sr, 0, 0); Deck d; d.setOut(s); long k0 = std::lround((p.aLead - 1) * sr), n = (long)(p.lead * sr); std::vector<float> x(A.begin() + k0 * 2, A.begin() + (k0 + n) * 2);
+      for (long i = 0; i < n; i += 512) { if (i > n / 2) s->release(); d.process((k0 + i) / sr, &x[i * 2], &x[i * 2 + 1], 2, (int)std::min<long>(512, n - i), sr); } CHECK(roughness(x) < 0.0016); double w = 0; for (long i = n / 2 + 10000; i < n; i++) w = std::max(w, (double)std::fabs(x[i * 2] - A[(k0 + i) * 2])); CHECK(w < 1e-6); }
+}
+
+static void race() {
+    // Changer de mix pendant que le son tourne : rien ne doit être libéré sous le fil audio (vérifié par les sanitizers).
+    Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), {}); auto A = sine(150, 44100, 200); auto st = Stem::render(p, A.data(), 200 * 44100, 0, 44100, 44100); Deck d; std::atomic<bool> stop{false}; std::thread audio([&] { std::vector<float> x(1024); long i = 0; while (!stop) { std::fill(x.begin(), x.end(), 0.1f); d.process(p.aLead + (i++ % 1000) * 0.0116, &x[0], &x[1], 2, 512, 44100); } });
+    for (int i = 0; i < 4000; i++) { auto s = i % 3 ? std::make_shared<Session>(p, st, st, 44100, 0, 0) : nullptr; if (i & 1) d.setOut(s); else d.setIn(s); if (s && i % 5 == 0) s->handOver(1, 0.002); if (s && i % 7 == 0) s->drop(); d.setGain(-(i % 9)); } stop = true; audio.join(); CHECK(true);
+}
+
 static void analyzer() {
     // Boîte à rythmes exacte : tempo, temps et mesures retrouvés.
     const double sr = 44100, bpm = 121.3; std::vector<float> x((size_t)(sr * 60) * 2, 0); std::mt19937 g(2); std::normal_distribution<float> n(0, 1);
@@ -148,6 +183,6 @@ static void vectors(const std::string& dir, bool update) {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("players", players); run("race", race); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

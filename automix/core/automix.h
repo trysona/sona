@@ -52,6 +52,41 @@ double am_mixer_end(const am_mixer *);
 /* Fil audio : traite le second titre, dont le premier échantillon est à l'instant `t` du mix. */
 void am_mixer_process(am_mixer *, double t, float *left, float *right, int stride, int frames);
 
+/* Un mix prêt à jouer, et les branchements des lecteurs (voir core/deck.hpp). Une session et un branchement se libèrent
+   dans n'importe quel ordre : le branchement garde ce dont le fil audio a besoin. */
+typedef struct am_session am_session;
+typedef struct am_deck am_deck;
+/* `stem_a` rendu à la cadence du premier lecteur, `stem_b` à `rate_b`, celle du second. Les rendus peuvent être libérés ensuite. */
+am_session *am_session_new(const am_plan *, const am_stem *stem_a, const am_stem *stem_b, double rate_b, double gain_a_db, double gain_b_db);
+void am_session_free(am_session *);
+void am_session_hand_over(am_session *, double at, double shift, double rest);
+void am_session_drop(am_session *);
+void am_session_release(am_session *);
+double am_session_end(const am_session *);
+double am_session_last_out(const am_session *);
+double am_session_last_in(const am_session *);
+/* Android : un seul flux, les deux titres passent l'un après l'autre. `t` : instant du mix. */
+void am_session_process_out(am_session *, double t, float *left, float *right, int stride, int frames, double rate, float gain);
+void am_session_process_in(am_session *, double t, float *left, float *right, int stride, int frames);
+
+am_deck *am_deck_new(void);
+void am_deck_free(am_deck *);
+void am_deck_set_out(am_deck *, const am_session *or_null);
+void am_deck_set_in(am_deck *, const am_session *or_null);
+void am_deck_set_gain(am_deck *, double db);
+void am_deck_set_lag(am_deck *, double seconds);
+void am_deck_set_scale(am_deck *, double scale);
+double am_deck_lag(const am_deck *);
+double am_deck_position(const am_deck *);
+double am_deck_rate(const am_deck *);
+void am_deck_prepare(am_deck *, double rate);
+void am_deck_listen(am_deck *);
+bool am_deck_heard(const am_deck *);
+/* Faux si l'extrait ne ressemble pas au fichier. */
+bool am_deck_measure(const am_deck *, const float *pcm, long frames, double origin, double rate, double window, double *lag, double *scale);
+/* Fil audio. */
+void am_deck_process(am_deck *, double position, float *left, float *right, int stride, int frames, double rate);
+
 #ifdef __cplusplus
 }
 #endif

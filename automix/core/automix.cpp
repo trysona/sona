@@ -1,5 +1,6 @@
 #include "automix.h"
 #include "analysis.hpp"
+#include "deck.hpp"
 #include "planner.hpp"
 #include "render.hpp"
 #include "voice.hpp"
@@ -11,6 +12,8 @@ struct am_analyzer { Analyzer a; };
 struct am_plan { Plan p; };
 struct am_stem { std::shared_ptr<const Stem> s; };
 struct am_mixer { Mixer m; };
+struct am_session { std::shared_ptr<Session> s; };
+struct am_deck { Deck d; };
 
 static char* copy(const std::string& s) { char* c = (char*)std::malloc(s.size() + 1); if (c) std::memcpy(c, s.c_str(), s.size() + 1); return c; }
 template <class T, class F> static T guard(T fallback, F f) { try { return f(); } catch (...) { return fallback; } }
@@ -49,4 +52,31 @@ am_mixer* am_mixer_new(const am_plan* p, const am_stem* s, double rate, double g
 void am_mixer_free(am_mixer* m) { delete m; }
 double am_mixer_end(const am_mixer* m) { return m ? m->m.end() : 0; }
 void am_mixer_process(am_mixer* m, double t, float* l, float* r, int stride, int n) { if (m && n > 0) m->m.process(t, l, r, stride, n); }
+
+am_session* am_session_new(const am_plan* p, const am_stem* a, const am_stem* b, double rate, double ga, double gb) { return p && a && b && rate >= 8000 ? guard<am_session*>(nullptr, [&] { return new am_session{std::make_shared<Session>(p->p, a->s, b->s, rate, ga, gb)}; }) : nullptr; }
+void am_session_free(am_session* s) { delete s; }
+void am_session_hand_over(am_session* s, double at, double shift, double rest) { if (s) s->s->handOver(at, shift, rest); }
+void am_session_release(am_session* s) { if (s) s->s->release(); }
+void am_session_drop(am_session* s) { if (s) s->s->drop(); }
+double am_session_end(const am_session* s) { return s ? s->s->end() : 0; }
+double am_session_last_out(const am_session* s) { return s ? s->s->lastOut() : -1e9; }
+double am_session_last_in(const am_session* s) { return s ? s->s->lastIn() : -1e9; }
+void am_session_process_out(am_session* s, double t, float* l, float* r, int stride, int n, double rate, float g) { if (s && n > 0) s->s->processOut(t, l, r, stride, n, rate, g); }
+void am_session_process_in(am_session* s, double t, float* l, float* r, int stride, int n) { if (s && n > 0) s->s->processIn(t, l, r, stride, n); }
+
+am_deck* am_deck_new(void) { return guard<am_deck*>(nullptr, [] { return new am_deck; }); }
+void am_deck_free(am_deck* d) { delete d; }
+void am_deck_set_out(am_deck* d, const am_session* s) { if (d) guard(0, [&] { d->d.setOut(s ? s->s : nullptr); return 0; }); }
+void am_deck_set_in(am_deck* d, const am_session* s) { if (d) guard(0, [&] { d->d.setIn(s ? s->s : nullptr); return 0; }); }
+void am_deck_set_gain(am_deck* d, double db) { if (d) d->d.setGain(db); }
+void am_deck_set_lag(am_deck* d, double s) { if (d) d->d.setLag(s); }
+void am_deck_set_scale(am_deck* d, double s) { if (d) d->d.setScale(s); }
+double am_deck_lag(const am_deck* d) { return d ? d->d.lag() : 0; }
+double am_deck_position(const am_deck* d) { return d ? d->d.position() : std::numeric_limits<double>::quiet_NaN(); }
+double am_deck_rate(const am_deck* d) { return d ? d->d.rate() : 0; }
+void am_deck_prepare(am_deck* d, double rate) { if (d) d->d.prepare(rate); }
+void am_deck_listen(am_deck* d) { if (d) d->d.listen(); }
+bool am_deck_heard(const am_deck* d) { return d && d->d.heard(); }
+bool am_deck_measure(const am_deck* d, const float* pcm, long n, double origin, double rate, double window, double* lag, double* scale) { return d && pcm && guard(false, [&] { auto m = d->d.measure(pcm, n, origin, rate, window); if (m.ok && lag) *lag = m.lag; if (m.ok && scale) *scale = m.scale; return m.ok; }); }
+void am_deck_process(am_deck* d, double at, float* l, float* r, int stride, int n, double rate) { if (d && n > 0 && l && r) d->d.process(at, l, r, stride, n, rate); }
 }

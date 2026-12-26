@@ -105,11 +105,12 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
     return st;
 }
 
-void Stem::add(double t, float* l, float* r, int stride, int n, float g0, float g1) const {
-    double p = (t + lead) * rate; if (p >= frames || p + n < 0) return;
+void Stem::add(double t, float* l, float* r, int stride, int n, float g0, float g1, double step) const {
+    double p = (t + lead) * rate; if (p >= frames || p + n * step < 0 || (g0 == 0 && g1 == 0)) return;
     const float k = 2.0f / 32767; double near = std::round(p); const float dg = (g1 - g0) / n;
-    if (std::fabs(p - near) < 0.02) { long i = (long)near; for (int j = 0; j < n; j++, i++) if (i >= 0 && i < frames) { float g = (g0 + dg * j) * k; l[j * stride] += data[i * 2] * g; r[j * stride] += data[i * 2 + 1] * g; } return; }
+    if (std::fabs(p - near) < 0.02 && step == 1) { long i = (long)near; for (int j = 0; j < n; j++, i++) if (i >= 0 && i < frames) { float g = (g0 + dg * j) * k; l[j * stride] += data[i * 2] * g; r[j * stride] += data[i * 2 + 1] * g; } return; }
     // Décalage fractionnaire : interpolation cubique.
+    if (step != 1) { for (int j = 0; j < n; j++) { const double x = p + j * step; const long i = (long)std::floor(x); if (i < 1 || i + 2 >= frames) continue; const float f = (float)(x - i), a = f * (-0.5f + f * (1 - 0.5f * f)), b = 1 + f * f * (-2.5f + 1.5f * f), c = f * (0.5f + f * (2 - 1.5f * f)), d = f * f * (-0.5f + 0.5f * f), g = (g0 + dg * j) * k; const int16_t* q = &data[(size_t)(i - 1) * 2]; l[j * stride] += g * (a * q[0] + b * q[2] + c * q[4] + d * q[6]); r[j * stride] += g * (a * q[1] + b * q[3] + c * q[5] + d * q[7]); } return; }
     long i = (long)std::floor(p); float f = (float)(p - i), a = f * (-0.5f + f * (1 - 0.5f * f)), b = 1 + f * f * (-2.5f + 1.5f * f), c = f * (0.5f + f * (2 - 1.5f * f)), d = f * f * (-0.5f + 0.5f * f);
     for (int j = 0; j < n; j++, i++) if (i >= 1 && i + 2 < frames) { float g = (g0 + dg * j) * k; const int16_t* q = &data[(size_t)(i - 1) * 2]; l[j * stride] += g * (a * q[0] + b * q[2] + c * q[4] + d * q[6]); r[j * stride] += g * (a * q[1] + b * q[3] + c * q[5] + d * q[7]); }
 }
@@ -117,7 +118,7 @@ void Stem::add(double t, float* l, float* r, int stride, int n, float g0, float 
 Mixer::Mixer(const Plan& p, std::shared_ptr<const Stem> s, double rate, double gainA, double gainB)
     : auto_(p, 0, p.length), stem_(std::move(s)), rate_(rate), end_(std::max(p.length, stem_ ? stem_->end() : 0) + 0.02), length_(p.length), ratio_((float)fromDb(gainA - gainB)) { limiter_.set(rate); }
 
-void Mixer::process(double t, float* l, float* r, int stride, int n) {
+void Mixer::process(double t, float* l, float* r, int stride, int n, double shift, double step, float g0, float g1) {
     if (t >= end_ || t + n / rate_ < 0) return;
     if (std::fabs(t - expected_) > 0.01) { for (int c = 0; c < 2; c++) { low_[c].reset(); mid_[c].reset(); high_[c].reset(); } float d = auto_.at(bVolume, t); volume_ = d <= kMute + 0.5f ? 0 : (float)fromDb(d + auto_.at(makeUp, t)); limiter_.env = 0; }
     expected_ = t + n / rate_; const bool eL = auto_.used(bLow), eM = auto_.used(bMid), eH = auto_.used(bHigh);
@@ -126,7 +127,7 @@ void Mixer::process(double t, float* l, float* r, int stride, int n) {
         for (int c = 0; c < 2; c++) { if (eL) low_[c].lowShelf(rate_, kLowHz, auto_.at(bLow, q)); if (eM) mid_[c].peak(rate_, kMidHz, kMidQ, auto_.at(bMid, q)); if (eH) high_[c].highShelf(rate_, kHighHz, auto_.at(bHigh, q)); }
         float d = auto_.at(bVolume, q1), v1 = d <= kMute + 0.5f ? 0 : (float)fromDb(d + auto_.at(makeUp, q1)), dv = (v1 - volume_) / m;
         for (int j = 0; j < m; j++) { float x = a[j * stride], y = b[j * stride]; if (eL) { x = low_[0].run(x); y = low_[1].run(y); } if (eM) { x = mid_[0].run(x); y = mid_[1].run(y); } if (eH) { x = high_[0].run(x); y = high_[1].run(y); } float g = volume_ + dv * j; a[j * stride] = x * g; b[j * stride] = y * g; }
-        volume_ = v1; if (stem_) stem_->add(q, a, b, stride, m, ratio_, ratio_);
+        volume_ = v1; if (stem_) stem_->add(q + shift, a, b, stride, m, ratio_ * (g0 + (g1 - g0) * i / n), ratio_ * (g0 + (g1 - g0) * (i + m) / n), step);
         // Le limiteur se retire en douceur avant la fin du mix.
         float w = (float)clamp((end_ - q) / 0.2, 0.0, 1.0); for (int j = 0; j < m; j++) { float x = a[j * stride], y = b[j * stride], u = x, z = y; limiter_.run(u, z); a[j * stride] = x + w * (u - x); b[j * stride] = y + w * (z - y); }
     }

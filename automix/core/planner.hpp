@@ -21,6 +21,7 @@ struct Request {
     double gainA = 0, gainB = 0;                 // correction de sonie déjà appliquée par le lecteur (dB)
     Technique last = Technique::none;            // technique du mix précédent
     std::vector<Lyric> lyricsA, lyricsB;
+    bool instrumentalA = false, instrumentalB = false;  // le service de paroles le dit instrumental
 };
 
 struct Point { double t; float v; };
