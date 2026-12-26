@@ -23,6 +23,8 @@ targets:
         compilerFlags: ["-O3"]
       - path: ../../automix/models/yamnet-voice.bin
         buildPhase: resources
+      - path: ../../automix/models/licences-automix.txt
+        buildPhase: resources
     # Widgets et Live Activity (voir Widgets/), intégrés à l'app.
     dependencies:
       - target: SonaWidgets

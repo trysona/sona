@@ -1,0 +1,126 @@
+# AutoMix 2 : comment un enchaînement est décidé
+
+Ce document décrit ce que fait `automix/core`, le cœur compilé tel quel par iOS, Android et l'outil hors ligne. S'ils se
+contredisent, c'est le code qui dit vrai, et les vecteurs (`automix/tests/vectors`) qui tranchent : ils passent en C++, en Swift et en Kotlin.
+Même entrée, même plan : aucun hasard, aucune horloge.
+
+## 1. Repères de temps
+
+- **A** : le titre qui part. **B** : celui qui arrive. Les positions sont en secondes dans le titre.
+- **Instant du mix `t`** : 0 quand B entre. Négatif pendant le glissement de A.
+- `aLead` : position de A où notre rendu remplace sa lecture normale (`t = -lead`). `aEntry` : position de A quand B entre.
+- `bStart` : position de B à son entrée. `swap` : instant où B prend le relais (ses basses arrivent, celles de A partent).
+- `length` : durée du mix après l'entrée de B. `map` : pour chaque `t`, la seconde de A à jouer (`jump` : reprise d'une boucle).
+- **B n'est jamais étiré ni accéléré.** C'est A qui glisse vers le tempo de B avant le mix, d'au plus 0,4 % par seconde (3 à 16 s).
+
+## 2. Analyse (`Analysis`, version 1)
+
+Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Changer un résultat impose d'augmenter `kAnalysisVersion`.
+
+| Champ | Sens |
+|---|---|
+| `start`, `end` | premier et dernier son |
+| `loudness` | sonie intégrée, LUFS |
+| `beats`, `downbeat`, `meter` | temps, premier « 1 », temps par mesure (3 ou 4), chacun avec sa confiance |
+| `phrase` | première mesure, modulo 8, d'une phrase |
+| `loud`, `bass`, `mid`, `high`, `voice` | une valeur toutes les 0,5 s : dB, sauf `voice` (probabilité donnée par YAMNet) |
+| `sections` | changements de partie, avec leur netteté |
+| `ending` | `fade` (déjà fondu dans l'enregistrement), `cut` (net), `tail` (résonance), `silence` (long blanc) |
+| `opening` | `beat`, `ambient`, `voice` |
+| `key`, `introKey`, `outroKey` | position sur la roue de Camelot |
+
+### Où l'on chante
+
+1. Paroles synchronisées (au moins 4 lignes) : elles font foi. Une ligne vide arrête le chant. Une synchro devinée est ignorée.
+2. Sinon YAMNet. Il rate des voix : là où il se tait, un doute reste (0,42 s'il n'a rien entendu du titre, 0,18 s'il a entendu une voix ailleurs).
+3. Titre déclaré instrumental par le service de paroles : doute de 0,05.
+
+## 3. Refus
+
+Pas de mix (`none`), le lecteur enchaîne alors sans blanc : album écouté dans l'ordre (sauf réglage), titre de moins de 40 s de
+musique, analyse absente, moins de 2,5 s avant la fin de A.
+
+Les applications ne demandent pas de plan pendant : karaoké, répétition du titre, arrêt en fin de titre, écoute à plusieurs, station
+en direct, lecture sur un autre appareil, AirPlay (iOS), réveil (Android).
+
+## 4. Garde-fous communs
+
+- Rien avant la moitié de A, ni avant un passage qui reprend après 6 s de silence (morceau caché).
+- **Aucun passage chanté coupé** : une proposition où il resterait plus de 0,6 s de chant après la sortie de A est écartée.
+- La musique de A qu'on n'entendra pas coûte des points, selon le style et son niveau.
+- Le début de B n'est jamais sauté : seul un silence de tête l'est.
+
+## 5. Mix calés sur les temps
+
+Conditions : temps sûrs des deux côtés, même mesure, « 1 » assez sûr (0,25), écart de tempo dans la limite, y compris au double ou à la moitié.
+
+| Style | Écart de tempo | Mesures | Confiance | Techniques ajoutées |
+|---|---|---|---|---|
+| Doux | 3,5 % | 8 à 24 | 0,60 | aucune |
+| Normal | 5 % | 4 à 32 | 0,55 | filtre, écho, réverbération |
+| Énergique | 6 % | 2 à 32 | 0,50 | les mêmes, boucle, coupe, échange de drop |
+
+Un mix ne dépasse jamais 40 s. Tous les couples (début de mesure de A, début de mesure de B) placés sur des limites de phrase sont essayés, avec 0 à 16
+mesures après le relais. Le tempo est vérifié aussi sur le trajet réel, pas seulement en moyenne.
+
+Note de base, chaque critère allant de 0 à 1 :
+
+```
+0,03 + 0,26 rythme + 0,14 tonalité + 0,12 énergie + 0,20 phrases + 0,14 durée + 0,16 voix
+     - musique perdue - 0,006 × densité commune - 0,012 × secondes où B serait couvert par A
+```
+
+- **rythme** : confiance des temps, moins l'effort demandé au tempo. **tonalité** : distance sur la roue, ramenée vers 0,6 si elle est peu sûre.
+- **phrases** : un multiple de 8 mesures vaut 1, de 4 vaut 0,7, une mesure paire 0,3 ; un changement de partie ou l'entrée du titre ajoute.
+- **durée** : idéale à 16 mesures (entre 16 et 30 s), pénalisée en dessous et au-delà.
+- **voix** : 1 - 0,16 × secondes de deux voix ensemble - 0,25 × voix de B avant le relais - 0,25 × voix de A après. Sous 0,3 : écarté.
+
+| Technique | Bonus | Quand |
+|---|---|---|
+| Échange de basses | +0,02 | durée minimale du style atteinte |
+| EQ progressif | +0,10 × (0,75 - tonalité) + densité | tonalités moins proches, mix chargé |
+| Filtre | -0,05 + 0,18 × (0,75 - tonalité) | au moins 2 mesures après le relais, confiance 0,75 |
+| Boucle de sortie | -0,02 et gain de durée | « sûr », fin de A trop courte et sans voix |
+| Coupe sur le temps | +0,10 | « sûr », B commence sur son « 1 », énergie et tonalité proches |
+| Échange de drop | +0,12 | « sûr », montée de B d'au moins 7,5 mesures puis basses à +7 dB |
+
+« Sûr » : temps à 0,85, « 1 » à 0,7, phrases à 0,7 des deux côtés.
+
+## 6. Sans calage
+
+- **Fondu** : 2 à 12 s (8 s souhaitées ; 10 en doux, 6 en énergique), posé sur une mesure si possible, enveloppant la fin de la musique :
+  `0,17 + 0,10 énergie + 0,12 place + 0,10 durée + 0,16 voix - musique perdue`. A garde sa place tant qu'il chante.
+- **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
+- **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,50 à 0,57) : seulement si A se termine net. B part au temps suivant.
+
+## 7. Choix
+
+La meilleure note gagne. Si la technique est celle du mix précédent et qu'une autre est à moins de 0,05, l'autre passe devant : c'est
+la seule règle de variété. Le journal garde la note, les six critères, les raisons et les quatre meilleures autres techniques.
+
+## 8. Son
+
+- Courbes (`lanes`) : volume, trois bandes (220 Hz, 1,1 kHz, 4,2 kHz), passe-haut, écho, réverbération, correction de sonie (`makeUp`, de -3 à +2 dB).
+  Les basses de B sont baissées jusqu'au relais, celles de A à partir du relais : jamais deux lignes de basse pleines.
+- Sonie visée : `gain = min(0, -10 - loudness)` dB, la même pour les deux applications. Jamais plus fort que l'original.
+- La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets, limiteur. Sous 0,55 % d'écart, simple lecture.
+- Le fil audio filtre B, ajoute ces échantillons et passe un limiteur qui se retire avant la fin. Ni allocation, ni verrou, ni libération.
+
+## 9. Du plan au lecteur
+
+**iOS** (`MixEngine.swift`, `deck.*`) : deux `AVPlayer`. Celui de A joue la fin rendue ; celui de B démarre à une heure fixée d'avance. L'écart
+réel entre les deux est mesuré, puis B porte lui-même la fin de A après une couture de 30 ms, et l'écart se résorbe à 0,2 %. Au-delà de 45 ms, B est relancé.
+
+**Android** (`MixSink.kt`, `line.*`) : un seul `ExoPlayer`, une seule sortie. A s'arrête à l'échantillon du point d'entrée, B suit et porte la
+fin de A. Il n'y a rien à mesurer entre deux lecteurs. La position affichée vient de la correspondance tenue par `Line`.
+
+Avant de rendre, un extrait de ce que joue le lecteur est comparé au fichier (corrélation d'au moins 0,9) : s'ils diffèrent, pas de mix.
+
+Saut, « suivant », file modifiée, réglage changé : le mix prêt est abandonné, A reprend sa lecture normale en 80 ms, un nouveau plan est fait
+depuis la position actuelle (quatre fois au plus). Une pause suspend tout sans rien perdre.
+
+## 10. Modifier ces règles
+
+1. Changer le cœur, puis relancer `automix_tests` et le banc de mesure (`automix/README.md`).
+2. Si les décisions changent volontairement, régénérer les vecteurs et relire leur différence.
+3. Les tests Swift et Kotlin doivent repasser sans modification.

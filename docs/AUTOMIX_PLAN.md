@@ -61,7 +61,15 @@ position *du titre porteur* : pas de compteur à recaler après une pause, un ap
 |---|---|
 | Deux `ExoPlayer` | Deux pistes audio impossibles à caler à l'échantillon, `MediaSession` à transférer |
 | Oboe ou `AudioTrack` maison | Refaire focus audio, Bluetooth, débranchement, position |
-| **Un `ExoPlayer`, mélange dans la chaîne audio** | Le flux du premier titre est arrêté au point de mix, le suivant s'enchaîne, et la fin du premier est ajoutée dans un `AudioProcessor`. Une seule session, une seule piste, calage exact par construction |
+| **Un `ExoPlayer`, mélange dans la chaîne audio** | Le flux du premier titre est arrêté au point de mix, le suivant s'enchaîne et porte la fin du premier. Une seule session, une seule piste, calage exact par construction |
+
+Précisions apportées pendant la réalisation :
+
+- Le mélange se fait dans une sortie audio à nous (`MixSink`, posée devant celle d'ExoPlayer) et non dans un `AudioProcessor` : un processeur
+  ne connaît ni le titre qui passe, ni sa position, et est vidé entre deux formats différents.
+- Le son étudié est celui que le lecteur vient de recevoir (`SoundStore`), pas un second téléchargement : le serveur peut servir un autre
+  fichier la fois d'après. `SimpleCache` ne sait pas remarquer ce changement.
+- AutoMix coupé, le son passe tout droit : rien ne change pour qui ne l'utilise pas.
 
 ### 7. Suivi des temps
 
