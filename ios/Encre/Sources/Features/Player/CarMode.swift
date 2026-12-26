@@ -114,13 +114,15 @@ struct CarModeView: View {
 
     private func portrait(_ size: CGSize) -> some View {
         let width = size.width - 2 * Self.margin
-        let cover = min(width * 0.86, size.height * 0.36)
-        return VStack(spacing: 16) {
+        let small = size.height < 680
+        return VStack(spacing: small ? 10 : 16) {
             topBar
-            Spacer(minLength: 0)
-            artwork(cover)
-            titles(alignment: .center, size: 30)
-            Spacer(minLength: 0)
+            // La pochette prend la place qui reste : les boutons, eux, tiennent toujours, même sur un petit écran.
+            GeometryReader { room in
+                artwork(min(room.size.width * 0.86, room.size.height, 460))
+                    .frame(width: room.size.width, height: room.size.height)
+            }
+            titles(alignment: .center, size: small ? 24 : 30)
             CarProgress()
             transport(width: width, maxButton: size.height * 0.15)
             extras
@@ -136,10 +138,10 @@ struct CarModeView: View {
             VStack(spacing: 10) {
                 topBar
                 Spacer(minLength: 0)
-                titles(alignment: .leading, size: 26)
+                titles(alignment: .leading, size: 24)
                 CarProgress()
                 HStack(spacing: Self.gap) {
-                    transport(width: width - 78, maxButton: height * 0.32)
+                    transport(width: width - 78, maxButton: height * 0.22)
                     round(liked ? "heart.fill" : "heart", size: 64, label: liked ? "Retirer des favoris" : "Ajouter aux favoris", action: toggleLike)
                         .disabled(player.current == nil)
                 }

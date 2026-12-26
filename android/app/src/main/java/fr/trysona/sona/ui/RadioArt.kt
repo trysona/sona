@@ -69,6 +69,13 @@ fun RadioArt(radio: RadioStation, modifier: Modifier = Modifier) {
     val time by rememberInfiniteTransition(label = "pixels").animateFloat(0f, 1f, infiniteRepeatable(tween(4800, easing = LinearEasing), RepeatMode.Restart), label = "pixels")
     BoxWithConstraints(modifier.background(Color(0xFF0C0C0E)).clipToBounds()) {
         val side = maxWidth
+        // La taille suit le mot le plus long pour qu'aucun ne déborde ; elle ignore le réglage de taille du téléphone (c'est une image).
+        val font = with(LocalDensity.current) { (side * minOf(0.21f, 1.12f / (words.maxOfOrNull { it.length } ?: 1))).toSp() }
+        Text(
+            words.joinToString("\n") { it.uppercase() }, Modifier.padding(start = side * 0.07f, top = side * 0.07f), softWrap = false,
+            style = TextStyle(color = Color.White, fontSize = font, lineHeight = 0.92.em, letterSpacing = (-0.04).em, fontWeight = FontWeight.Black, shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 4f), 24f)),
+        )
+        // Le portrait passe devant le titre et derrière les carrés.
         AsyncImage(
             "${Prefs.baseUrl}/radios/${android.net.Uri.encode(radio.id)}/cover", null,
             Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.84f).fillMaxHeight(0.66f), alignment = Alignment.BottomCenter,
@@ -81,12 +88,6 @@ fun RadioArt(radio: RadioStation, modifier: Modifier = Modifier) {
                 layer.forEach { p -> drawRoundRect(Color.White, Offset((p.x + 0.04f) * cell, (p.y + 0.04f) * cell), Size(0.92f * cell, 0.92f * cell), CornerRadius(0.07f * cell), alpha = p.opacity * breath) }
             }
         }
-        // La taille suit le mot le plus long pour qu'aucun ne déborde ; elle ignore le réglage de taille du téléphone (c'est une image).
-        val font = with(LocalDensity.current) { (side * minOf(0.21f, 1.12f / (words.maxOfOrNull { it.length } ?: 1))).toSp() }
-        Text(
-            words.joinToString("\n") { it.uppercase() }, Modifier.padding(start = side * 0.07f, top = side * 0.07f), softWrap = false,
-            style = TextStyle(color = Color.White, fontSize = font, lineHeight = 0.92.em, letterSpacing = (-0.04).em, fontWeight = FontWeight.Black, shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 4f), 24f)),
-        )
         Canvas(Modifier.align(Alignment.BottomStart).padding(side * 0.07f).size(side * 0.13f)) { drawPath(sonaMarkPath(size.width), Color.White) }
     }
 }

@@ -120,19 +120,18 @@ fun CarScreen(onClose: () -> Unit) {
                         Titles(s, TextAlign.Start, 26)
                         Progress(s)
                         Row(horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically) {
-                            Transport(s, w - cover - 28.dp - 64.dp - GAP, h * 0.32f, play, Modifier.weight(1f))
+                            Transport(s, w - cover - 28.dp - 64.dp - GAP, h * 0.27f, play, Modifier.weight(1f))
                             Round(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, 64.dp, if (liked) "Retirer des favoris" else "Ajouter aux favoris", enabled = track != null) { track?.let(Likes::toggle) }
                         }
                         Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(if (h < 640.dp) 10.dp else 16.dp), Alignment.CenterHorizontally) {
                     TopBar(onClose) { picking = !picking }
-                    Spacer(Modifier.weight(1f))
-                    Artwork(track?.coverUrl, min(w * 0.86f, h * 0.38f), corner = 22.dp)
-                    Titles(s, TextAlign.Center, 30)
-                    Spacer(Modifier.weight(1f))
+                    // La pochette prend la place qui reste : les boutons, eux, tiennent toujours, même sur un petit écran.
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Artwork(track?.coverUrl, min(min(maxWidth * 0.86f, maxHeight), 460.dp), corner = 22.dp) }
+                    Titles(s, TextAlign.Center, if (h < 640.dp) 24 else 30)
                     Progress(s)
                     Transport(s, w, h * 0.16f, play, Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(GAP)) {

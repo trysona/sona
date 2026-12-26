@@ -13,14 +13,6 @@ struct RadioArt: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color(red: 12 / 255, green: 12 / 255, blue: 14 / 255)
-            if let cover = radio.coverURL {
-                CachedImage(url: cover, side: size, fit: true)
-                    .grayscale(1)
-                    .contrast(1.08)
-                    .frame(width: size * 0.84, height: size * 0.66, alignment: .bottom)
-                    .frame(width: size, height: size, alignment: .bottom)
-            }
-            RadioPixels(id: radio.id)
             VStack(alignment: .leading, spacing: -titleSize * 0.22) {
                 ForEach(Array(words.enumerated()), id: \.offset) { _, word in
                     Text(word.uppercased()).lineLimit(1).fixedSize()
@@ -32,6 +24,15 @@ struct RadioArt: View {
             .shadow(color: .black.opacity(0.55), radius: 9, y: 2)
             .padding(.leading, size * 0.07)
             .padding(.top, size * 0.06)
+            // Le portrait passe devant le titre et derrière les carrés.
+            if let cover = radio.coverURL {
+                CachedImage(url: cover, side: size, fit: true)
+                    .grayscale(1)
+                    .contrast(1.08)
+                    .frame(width: size * 0.84, height: size * 0.66, alignment: .bottom)
+                    .frame(width: size, height: size, alignment: .bottom)
+            }
+            RadioPixels(id: radio.id)
             SonaMark().fill(.white)
                 .frame(width: size * 0.13, height: size * 0.13)
                 .shadow(color: .black.opacity(0.7), radius: 3, y: 1)
