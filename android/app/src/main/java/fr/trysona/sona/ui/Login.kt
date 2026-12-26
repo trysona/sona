@@ -436,7 +436,7 @@ private fun Robot(round: Int, asks: Boolean, stuck: Boolean, onAsk: (Boolean) ->
     val open = asks || stuck
     val height by animateDpAsState(if (open) 72.dp else 1.dp, Motion.smooth(), label = "robot")
     if (!LocalInspectionMode.current) Turnstile(round, Modifier.fillMaxWidth().height(height).alpha(if (open) 1f else 0.02f), onAsk, onToken)
-    if (stuck) QuietLink("La vérification anti-robot tarde : réessayer", Modifier.fillMaxWidth(), retry)
+    if (stuck && !asks) QuietLink("La vérification anti-robot tarde : réessayer", Modifier.fillMaxWidth(), retry)
 }
 
 @Composable

@@ -34,9 +34,26 @@ struct EchoField: View, Animatable {
         return (0..<13).map { i in
             offset += 13 + CGFloat(i) * 1.8
             let thick = mark.cgPath.copy(strokingWithWidth: offset * 2, lineCap: .round, lineJoin: .round, miterLimit: 10)
-            return Path(thick.union(mark.cgPath, using: .winding))
+            return outline(thick.union(mark.cgPath, using: .winding))
         }
     }()
+
+    /// Le bord extérieur seul : les boucles intérieures du tracé épaissi se croiseraient.
+    private static func outline(_ path: CGPath) -> Path {
+        var parts: [Path] = []
+        Path(path).forEach { element in
+            if case .move = element { parts.append(Path()) }
+            guard let last = parts.indices.last else { return }
+            switch element {
+            case .move(let to): parts[last].move(to: to)
+            case .line(let to): parts[last].addLine(to: to)
+            case .quadCurve(let to, let control): parts[last].addQuadCurve(to: to, control: control)
+            case .curve(let to, let first, let second): parts[last].addCurve(to: to, control1: first, control2: second)
+            case .closeSubpath: parts[last].closeSubpath()
+            }
+        }
+        return parts.max { $0.boundingRect.width < $1.boundingRect.width } ?? Path(path)
+    }
 
     static func markFrame(in size: CGSize, topInset: CGFloat, k: CGFloat) -> CGRect {
         let big = min(size.width * 0.485, 230)

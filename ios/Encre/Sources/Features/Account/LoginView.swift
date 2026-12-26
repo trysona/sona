@@ -136,7 +136,7 @@ struct LoginView: View {
             }
             errorLine
             Text("En continuant, tu acceptes les [conditions](https://trysona.fr/conditions) et la [confidentialité](https://trysona.fr/confidentialite).")
-                .font(Typo.caption)
+                .font(Bricolage.font(11, .semibold)) // une seule ligne sur iPhone
                 .foregroundStyle(Color.white.opacity(0.45))
                 .tint(Color.white.opacity(0.7))
                 .multilineTextAlignment(.center)
@@ -206,7 +206,7 @@ struct LoginView: View {
                     try? await Task.sleep(for: .seconds(12))
                     if !Task.isCancelled { captchaLate = true }
                 }
-            if captchaLate && captcha.isEmpty && !auth.isWorking {
+            if captchaLate && !captchaAsks && captcha.isEmpty && !auth.isWorking {
                 quiet("La vérification anti-robot tarde : réessayer") { captchaRound += 1 }
             }
             LoginButton(title: usesPassword ? "Se connecter" : "Recevoir un code", symbol: usesPassword ? "arrow.right" : "paperplane.fill",

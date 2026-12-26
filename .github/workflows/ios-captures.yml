@@ -160,7 +160,12 @@ jobs:
           set -e
           URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
           if git ls-remote --exit-code --heads "$URL" ios-captures >/dev/null 2>&1; then
-            git clone --depth 1 --branch ios-captures "$URL" pub
+            # Sans les images déjà publiées (60 Mo) : le réseau de ces Mac coupe parfois.
+            for _ in 1 2 3; do
+              git clone --depth 1 --filter=blob:none --sparse --branch ios-captures "$URL" pub && break
+              rm -rf pub; sleep 10
+            done
+            git -C pub sparse-checkout add "run-$RUN"
           else
             mkdir pub && cd pub && git init -q -b ios-captures && git remote add origin "$URL" && cd ..
           fi
@@ -169,4 +174,5 @@ jobs:
           cd pub
           git add -A
           git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -q -m "Captures de l'exécution $RUN (${SHA:0:7})"
-          git push origin ios-captures
+          for _ in 1 2 3; do git push origin ios-captures && exit 0; sleep 10; done
+          exit 1
