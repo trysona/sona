@@ -3,6 +3,7 @@
 #include "../core/analysis.hpp"
 #include "../core/json.hpp"
 #include "../core/deck.hpp"
+#include "../core/line.hpp"
 #include "../core/render.hpp"
 #include <fstream>
 #include <iostream>
@@ -160,6 +161,45 @@ static void race() {
     for (int i = 0; i < 4000; i++) { auto s = i % 3 ? std::make_shared<Session>(p, st, st, 44100, 0, 0) : nullptr; if (i & 1) d.setOut(s); else d.setIn(s); if (s && i % 5 == 0) s->handOver(1, 0.002); if (s && i % 7 == 0) s->drop(); d.setGain(-(i % 9)); } stop = true; audio.join(); CHECK(true);
 }
 
+/// Fait passer un titre (son 16 bits, `pad` échantillons de remplissage devant et derrière) dans la sortie Android, par blocs.
+static void feed(Line& l, std::vector<int16_t>& out, std::vector<double>* place, const std::vector<int16_t>& x, double rate, double offset, double from = 0, double to = 1e9, int pad = 0) {
+    std::vector<int16_t> y(pad * 2, 9000); y.insert(y.end(), x.begin(), x.end()); y.insert(y.end(), pad * 2, 9000); long i = std::lround(from * rate), end = std::min((long)y.size() / 2, std::lround(std::min(to, 1e6) * rate));
+    while (i < end) { long n = std::min(1152L, end - i); l.push((const uint8_t*)&y[i * 2], n, offset + i / rate); i += n; if (place) for (size_t k = 0; k < l.out().size() / 2; k += 200) place->push_back(l.position(l.outTime() + k / l.rate())); out.insert(out.end(), l.out().begin(), l.out().end()); l.taken(); }
+}
+static std::vector<int16_t> pack16(const std::vector<float>& x) { std::vector<int16_t> y(x.size()); for (size_t i = 0; i < x.size(); i++) y[i] = (int16_t)std::lrintf(x[i] * 32767); return y; }
+static std::vector<float> unpack16(const std::vector<int16_t>& x) { std::vector<float> y(x.size()); for (size_t i = 0; i < x.size(); i++) y[i] = x[i] / 32768.0f; return y; }
+
+static void line() {
+    // Sans mix : deux titres se suivent sans blanc ni remplissage d'encodeur, le son est rendu tel quel.
+    { auto A = pack16(sine(200, 44100, 6, 0.4f)), B = pack16(sine(200, 44100, 5, 0.4f)); Line l(44100); std::vector<int16_t> o; std::vector<double> at; l.stream(1, 100); CHECK(l.format(44100, 2, 2, 1105, 1105)); feed(l, o, &at, A, 44100, 100, 0, 1e9, 1105); l.stream(2, 106.05); l.format(44100, 2, 2, 1105, 1105); feed(l, o, &at, B, 44100, 106.05, 0, 1e9, 1105); l.finish(); o.insert(o.end(), l.out().begin(), l.out().end());
+      auto want = A; want.insert(want.end(), B.begin(), B.end()); CHECK(o == want); for (size_t i = 1; i < at.size(); i++) CHECK(at[i] >= at[i - 1]); NEAR(at.front(), 100, 1e-6); CHECK(at.back() > 110.9); }
+    // Cadences différentes, sans mix : raccord sans trou.
+    { auto A = pack16(sine(200, 48000, 6, 0.4f)), B = pack16(sine(200, 44100, 6, 0.4f)); Line l(48000); std::vector<int16_t> o; l.stream(1, 0); l.format(48000, 2, 2, 0, 0); feed(l, o, nullptr, A, 48000, 0); l.stream(2, 6); l.format(44100, 2, 2, 0, 0); feed(l, o, nullptr, B, 44100, 6); l.finish(); o.insert(o.end(), l.out().begin(), l.out().end()); NEAR(o.size() / 2.0, 12 * 48000, 2); auto f = unpack16(o); f.erase(f.begin() + (12 * 48000 - 200) * 2, f.end()); CHECK(roughness(f) < 0.012); }
+    // Formats : 24 bits, flottant, mono, 5.1 ; formats inconnus refusés.
+    { Line l(48000); for (int e : {2, 3, 4, 21, 22}) for (int c : {1, 2, 4, 6, 8}) { CHECK(l.format(48000, c, e, 0, 0)); std::vector<uint8_t> z(4 * 8 * 500); l.stream(e * 10 + c, 0); l.push(z.data(), 500, 0); CHECK(l.out().size() == 1000); l.taken(); } CHECK(!l.format(48000, 2, 1000, 0, 0)); CHECK(!l.format(0, 2, 2, 0, 0)); CHECK(!l.format(48000, 0, 2, 0, 0)); }
+    // Mix : le flux est exactement le rendu de référence, lisse, et la position suit ce qu'on entend.
+    for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) {
+        const double sr = ra; auto a = sine(150, ra, 200, 0.3f), b = sine(210, rb, 210, 0.3f); auto A = pack16(a), B = pack16(b); Request q; q.gainB = -3; Plan p = plan(ideal(124, 200, 20, 160), ideal(130, 210, 32, 180, 8, 0.5), q); CHECK(p.mixes() && p.lead > 1); auto st = Stem::render(p, a.data(), (long)a.size() / 2, 0, ra, sr);
+        auto session = [&] { return std::make_shared<Session>(p, st, st, sr, 0, -3); }; Line l(sr); l.setGain(2, -3); std::vector<int16_t> o; std::vector<double> at; const double from = p.aLead - 6, off = 1000, offB = off + 200, stop = p.length + 8;
+        l.stream(1, off); l.format(ra, 2, 2, 0, 0); l.arm(session(), p, 1, 2, 0); CHECK(l.state() == Line::armed); CHECK(l.cut() > 0); feed(l, o, &at, A, ra, off, from, p.aLead + p.lead + 0.8); CHECK(l.state() == Line::gliding); l.stream(2, offB); l.format(rb, 2, 2, 0, 0); feed(l, o, &at, B, rb, offB, 0, stop); CHECK(l.state() == Line::finished || l.state() == Line::mixing);
+        auto f = unpack16(o);
+        // Lisse partout ; l'entrée nette du second titre (t = 0) est voulue et reste très faible.
+        const size_t in = (size_t)((6 + p.lead) * sr); CHECK(roughness({f.begin(), f.begin() + (in - 30) * 2}) < 0.003); CHECK(roughness({f.begin() + (in + 30) * 2, f.end()}) < 0.003); CHECK(roughness({f.begin() + (in - 40) * 2, f.begin() + (in + 40) * 2}) < 0.01); NEAR(o.size() / 2 / sr, 6 + p.lead + stop - p.bStart, 0.02);
+        // Le temps s'écoule sans reculer ; il passe au second titre à l'entrée, à sa vraie position.
+        bool back = false; size_t enter = 0; for (size_t i = 1; i < at.size(); i++) { back |= at[i] < at[i - 1] - 1e-6; if (!enter && at[i] >= offB) enter = i; } CHECK(!back); CHECK(enter > 0); NEAR(at[enter], offB + p.bStart, 0.006); NEAR(at[enter - 1], off + p.aEntry, 0.012);
+        double tail = 0; for (size_t i = f.size() - (size_t)sr; i < f.size(); i++) tail = std::max(tail, (double)std::fabs(f[i])); NEAR(tail, 0.3 * fromDb(-3), 0.002);
+
+        // Saut en arrière avant le mix : il reste prêt. Saut au-delà du point de mix : le titre finit normalement.
+        Line k(sr); k.stream(1, off); k.format(ra, 2, 2, 0, 0); k.arm(session(), p, 1, 2, 0); std::vector<int16_t> z; feed(k, z, nullptr, A, ra, off, p.aLead + 0.5, p.aLead + 1); k.flush(); CHECK(k.state() == Line::gliding); feed(k, z, nullptr, A, ra, off, 30, 31); CHECK(k.cut() > 0); k.flush(); z.clear(); feed(k, z, nullptr, A, ra, off, p.aLead + p.lead + 2, p.aLead + p.lead + 4); CHECK(k.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2);
+        // Saut pendant le mix : le second titre redevient intact.
+        Line m(sr); m.stream(1, off); m.format(ra, 2, 2, 0, 0); m.arm(session(), p, 1, 2, 0); feed(m, z, nullptr, A, ra, off, from, p.aLead + p.lead + 0.1); m.stream(2, offB); m.format(rb, 2, 2, 0, 0); feed(m, z, nullptr, B, rb, offB, 0, 2); CHECK(m.state() == Line::mixing); m.flush(); CHECK(m.state() == Line::dropped); z.clear(); feed(m, z, nullptr, B, rb, offB, 1, 3); double w = 0; auto g = unpack16(z); for (float v : g) w = std::max(w, (double)std::fabs(v)); NEAR(w, 0.3, 0.002);
+        // Un autre titre que prévu, ou le même qui recommence : pas de mix, pas de silence.
+        for (int64_t other : {7, 1}) { Line n(sr); n.stream(1, off); n.format(ra, 2, 2, 0, 0); n.arm(session(), p, 1, 2, 0); feed(n, z, nullptr, A, ra, off, from, p.aLead + p.lead + 0.1); n.stream(other, offB); n.format(rb, 2, 2, 0, 0); z.clear(); feed(n, z, nullptr, B, rb, offB, 0, 2); CHECK(n.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2); }
+        // Abandon en plein glissement : lisse, puis le titre continue.
+        Line r(sr); r.stream(1, off); r.format(ra, 2, 2, 0, 0); r.arm(session(), p, 1, 2, 0); z.clear(); feed(r, z, nullptr, A, ra, off, from, p.aLead + 1); r.disarm(); CHECK(r.cut() < 0); feed(r, z, nullptr, A, ra, off, p.aLead + 1, p.aLead + p.lead + 3); CHECK(r.state() == Line::dropped); CHECK(roughness(unpack16(z)) < 0.003); NEAR(z.size() / 2 / sr, 6 + p.lead + 3, 0.02);
+    }
+}
+
 static void analyzer() {
     // Boîte à rythmes exacte : tempo, temps et mesures retrouvés.
     const double sr = 44100, bpm = 121.3; std::vector<float> x((size_t)(sr * 60) * 2, 0); std::mt19937 g(2); std::normal_distribution<float> n(0, 1);
@@ -183,6 +223,6 @@ static void vectors(const std::string& dir, bool update) {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("players", players); run("race", race); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("players", players); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }
