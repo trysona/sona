@@ -291,6 +291,21 @@ static void styles() {
     CHECK(parse("{\"style\":\"auto\"}", r) && r.style == Style::automatic); CHECK(parse("{}", r) && r.style == Style::normal);
 }
 
+/// Tempos trop éloignés : la dernière mesure tourne sans voix, puis le second titre tombe sur son premier temps.
+static void apart() {
+    int echo = 0, looped = 0, total = 0;
+    for (Style s : {Style::normal, Style::energetic}) for (double ta : {84.0, 92.0, 124.0}) for (double tb : {70.0, 104.0, 174.0}) for (double d = 180; d < 190; d += 1.3) for (double v1 : {150.0, 171.0, 190.0}) for (double first : {0.0, 0.2, 1.1}) {
+        Analysis a = ideal(ta, d, 20, std::min(v1, d)), b = ideal(tb, 200, 25, 180, 8, first); Request r; r.style = s; const Plan q = plan(a, b, r); if (!q.mixes() || q.beatMatched) continue; const bool plain = v1 < 160 && s == Style::energetic; total += plain;
+        if (q.technique != Technique::echoOut) continue;
+        echo += plain; NEAR(q.bStart + q.swap, first, first < 2.6 ? 0.01 : 9); const double bar = 240 / ta;
+        CHECK(q.aAt(q.swap) > d - 12 * bar); double at = std::fmod(q.aAt(q.swap - 1e-6) - 0.2 + 1e-3, bar); if (q.loopBars) CHECK(at < 0.01 || at > bar - 0.01);
+        NEAR(q.lanes[aVolume].at(q.swap + 0.05), kMute, 1); NEAR(q.lanes[aVolume].at(q.swap - 0.05), 0, 0.1);
+        int jumps = 0; for (size_t i = 1; i < q.map.size(); i++) { CHECK(q.map[i].t >= q.map[i - 1].t); if (q.map[i].jump) { jumps++; NEAR(q.map[i - 1].a - q.map[i].a, bar, 1e-3); for (double x = q.map[i].a; x < q.map[i - 1].a - 0.5; x += kStep) CHECK(a.voice[(int)(x / kStep)] < 0.5); } else NEAR(q.map[i].a - q.map[i - 1].a, q.map[i].t - q.map[i - 1].t, 1e-3); }
+        if (q.loopBars) { looped += plain; CHECK(jumps == 2); CHECK(q.aLead + q.lead + q.swap <= a.duration + 0.01); }
+    }
+    std::cout << "tempos éloignés : " << echo << " échos dont " << looped << " sur boucle, sur " << total << " mix sans calage\n"; CHECK(echo > total * 0.6); CHECK(looped > echo * 0.4);
+}
+
 /// Départ avant la fin et boucles : paroles synchronisées, refrain repris, jamais au milieu d'une ligne.
 static void leave() {
     int left = 0, before = 0, phrase = 0, fresh = 0, echo = 0, total = 0; const double bar = 240.0 / 124;
@@ -336,6 +351,6 @@ static void splice() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

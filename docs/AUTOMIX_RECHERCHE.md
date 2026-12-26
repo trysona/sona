@@ -26,6 +26,14 @@ leurs extraits dans un moteur de recherche, pas lues en entier.
 **Ce qu'on en tire.** Le balayage de filtre ne doit jamais être l'effet par défaut : c'est le défaut qu'Apple a corrigé.
 Le reproche principal est un problème de *placement*, pas d'effet : ne jamais couper une fin chantée vaut plus que n'importe quelle technique.
 
+**Deuxième passage (décembre 2026).** Mesuré sur notre corpus : au-delà de 10 % d'écart de tempo, nous faisions presque toujours un simple fondu,
+là où iOS 27 est décrit comme ajustant le tempo et répétant une section
+([9to5Mac](https://9to5mac.com/2026/07/16/ios-27-makes-one-of-my-favorite-apple-music-features-even-better/)°, [RouteNote](https://routenote.com/blog/apple-music-automix-upgrade/)°).
+Deux changements : le glissement partagé va jusqu'à 16 % (sans voix étirée), et au-delà la dernière mesure tourne, part en écho, et le second titre tombe
+sur son premier temps. C'est la sortie en boucle et écho des DJ
+([DJ TechTools](https://djtechtools.com/2015/04/05/bpm-transition-trick-using-loop-out-move/)°, [Digital DJ Tips](https://www.digitaldjtips.com/echo-out-any-bpm/)°).
+Le choix exact d'Apple entre ces effets n'est pas publié : les seuils sont les nôtres.
+
 ## Spotify Mix
 
 - **Documenté** : modes « Auto », « Fade », « Rise », réglage du volume, de l'EQ et des effets, tempo et tonalité affichés

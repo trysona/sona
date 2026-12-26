@@ -78,20 +78,21 @@ A peut quitter la scène avant sa dernière note, sur la charnière d'une partie
 Coût : `0,0015 par seconde laissée + 0,10 × part du chant restant jamais entendue`, moins 0,10 pour deux paires sur trois. « Déjà entendu » : des suites
 d'au moins trois lignes de même longueur et de même rythme que plus tôt, donc un refrain qui revient. Un couplet nouveau ne se quitte presque jamais.
 
-Tempos trop éloignés : le même départ existe en écho, seulement si la suite a déjà été entendue à 60 %.
+Tempos trop éloignés : le même départ existe en boucle et écho (§ 6), seulement si la suite a déjà été entendue à 60 %.
 
 ## 5. Mix calés sur les temps
 
 Conditions : temps sûrs des deux côtés, même mesure, « 1 » assez sûr (0,25), écart de tempo dans la limite, y compris au double ou à la moitié.
 
-| Style | Écart de tempo | Mesures | Confiance | Techniques ajoutées |
+| Style | Écart de tempo (en partageant) | Mesures | Confiance | Techniques ajoutées |
 |---|---|---|---|---|
-| Doux | 3,5 % | 8 à 24 | 0,60 | aucune |
-| Normal | 5 % | 4 à 32 | 0,55 | filtre, écho, réverbération |
-| Énergique | 6 % | 2 à 32 | 0,50 | les mêmes, boucle, coupe, échange de drop |
+| Doux | 3,5 % (5 %) | 8 à 24 | 0,60 | aucune |
+| Normal | 5 % (12 %) | 4 à 32 | 0,55 | filtre, écho, réverbération |
+| Énergique | 6 % (16 %) | 2 à 32 | 0,50 | les mêmes, boucle, coupe, échange de drop |
 
 Un mix ne dépasse jamais 40 s. Tous les couples (début de mesure de A, début de mesure de B) placés sur des limites de phrase sont essayés, avec 0 à 16
-mesures après le relais. Le tempo est vérifié aussi sur le trajet réel, pas seulement en moyenne.
+mesures après le relais. « En partageant » : quand les deux titres font chacun une partie du chemin (`headTempo`). Au-delà de 8 % d'écart, une voix
+ralentie ou accélérée s'entend : il faut au plus 1,5 s de chant, des deux côtés, pendant le glissement. Le tempo est vérifié aussi sur le trajet réel, pas seulement en moyenne.
 
 Note de base, chaque critère allant de 0 à 1 :
 
@@ -125,6 +126,9 @@ Note de base, chaque critère allant de 0 à 1 :
   `0,17 + 0,10 énergie + 0,12 place + 0,10 durée + 0,16 voix - musique perdue`. A garde sa place tant qu'il chante.
 - **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
 - **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,50 à 0,57) : seulement si A se termine net. B part au temps suivant.
+- **Boucle et écho** (0,50 + 0,06 énergie + 0,08 phrase, +0,06 en boucle, moins la musique perdue ; +0,07 en énergique et +0,02 en normal si B frappe
+  d'entrée) : tempos trop éloignés, temps de A à 0,8 et « 1 » à 0,6. La dernière mesure de A revient deux fois en perdant ses basses, un passe-haut monte
+  à 420 Hz, tout s'arrête et part en écho **sur le premier temps de B**. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
 
 ## 7. Choix
 

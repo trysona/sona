@@ -33,20 +33,12 @@ jobs:
 
   lecteurs:
     needs: corpus
-    strategy:
-      fail-fast: false
-      matrix:
-        moteur: [actuel, avant]
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - if: matrix.moteur == 'avant'
-        run: git checkout db06189 -- ios automix/core && rm -f ios/Encre/Sources/Features/Player/AutoMix/MixPace.swift && (echo 'import Combine'; cat ios/Encre/Sources/Features/Player/AutoMix/MixEngine.swift) > m.swift && mv m.swift ios/Encre/Sources/Features/Player/AutoMix/MixEngine.swift && head -3 ios/Encre/Sources/Features/Player/AutoMix/MixEngine.swift
       - uses: actions/download-artifact@v4
         with:
           name: corpus
@@ -61,6 +53,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: essais-${{ matrix.moteur }}
+          name: essais
           path: ${{ runner.temp }}/essais/**/entendu.wav
           retention-days: 5

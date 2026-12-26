@@ -105,8 +105,8 @@ void line(Lane& l, double t, float v) { l.points.push_back({t, v}); }
 struct Limits { double tempo, wide, minBars, maxBars, minConfidence; bool filter, echo, loop, cut, drop; double leave, share; };
 Limits limits(Style s) {
     if (s == Style::soft) return {0.035, 0.05, 8, 24, 0.6, false, false, false, false, false, 0, 1};
-    if (s == Style::energetic) return {0.06, 0.10, 2, 32, 0.5, true, true, true, true, true, 75, 0.6};
-    return {0.05, 0.08, 4, 32, 0.55, true, true, true, false, false, 50, 0.68};
+    if (s == Style::energetic) return {0.06, 0.16, 2, 32, 0.5, true, true, true, true, true, 75, 0.6};
+    return {0.05, 0.12, 4, 32, 0.55, true, true, true, false, false, 50, 0.68};
 }
 
 struct Candidate {
@@ -325,6 +325,8 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                     const double length = total <= ideal ? clamp(0.25 + 0.75 * total / ideal, 0.0, 1.0) : clamp(1 - (total - ideal) / (2.2 * ideal), 0.3, 1.0);
                     const double voice = clamp(1 - 0.16 * both - 0.25 * early - 0.25 * late, -1.0, 1.0);
                     if (voice < 0.3) continue;
+                    // Au-delà de 8 %, une voix ralentie ou accélérée s'entend : seulement sur de l'instrumental.
+                    if (gap > 0.08) { double bent = 0; for (double t = 0; t < std::min(T, reach); t += kStep) bent += vb.at(bStart + t) >= 0.5 || va.at(ta + (t - sw) * rate) >= 0.5 ? kStep : 0; if (bent > 1.5) continue; }
                     double base = 0.03 + 0.26 * rhythm + 0.14 * harm + 0.12 * e + 0.20 * phrase + 0.14 * length + 0.16 * voice - price - 0.006 * dense - 0.012 * masked - 0.025 * std::max(0.0, hole - 1) + (entry1 ? (vb.certain ? 0.08 : 0.04) : 0);
                     Candidate c; c.matched = true; c.ia = ia; c.ib = ib; c.in = (int)std::lround(inBeats); c.out = (int)std::lround(outBars * M); c.factor = factorUsed; c.length = T; c.swap = sw; c.entry = entry; c.reach = reach; c.left = left;
                     c.s = {(float)rhythm, (float)harm, (float)e, (float)phrase, (float)length, (float)voice};
@@ -386,11 +388,22 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         }
         // Enchaînement direct : quand A finit vraiment, sans rien superposer.
         { Candidate c; c.entry = A.end; double tail = A.ending == Ending::cut ? 1 : A.ending == Ending::tail ? 0.8 : A.ending == Ending::silence ? 0.6 : 0.2; c.s = {0, 0, 0, 0, 0, 1}; offer(c, Technique::none, 0.42 + 0.08 * tail - (r.style == Style::energetic ? 0.08 : 0)); }
-        // Tempos trop éloignés pour superposer : partir en écho juste après une phrase, quand la suite a déjà été entendue.
-        if (lim.echo && ga && early > 0 && A.tempoConfidence >= 0.8f && A.downbeatConfidence >= 0.6f && (!grids || tempoGap > lim.wide)) {
-            for (int q = 0; q < g.bars(); q++) {
-                const double t = g.time(g.index(q)), ba = boundary(A, g, q, t), cost = leaving(t, ba, true); if (t < from + 1 || cost > 1 || heard.after(t) < 0.6 || contentEnd - t < 6) continue;
-                const double e = energyScore(t, B.start, 6), beatA = g.period(g.index(q)); Candidate c; c.entry = t; c.length = clamp(beatA * 6, 2.5, 5.0); c.s = {0, (float)harm, (float)e, (float)ba, 0.5f, 1}; c.left = true; offer(c, Technique::echoOut, 0.50 + 0.06 * e + 0.06 * ba - cost);
+        // Musique de B avant son premier temps : A tient jusque-là.
+        double one = 0; if (B.gridUsable(0.6f) && B.downbeatConfidence >= 0.4f && B.downbeat + B.meter < (int)B.beats.size()) { const double d = B.beats[B.downbeat], bar = B.beats[B.downbeat + B.meter] - d; one = d - bStart; while (one > bar - 0.05) one -= bar; }
+        const double drop = one > 0.02 && one < 2.6 ? one : 0;
+        // Tempos trop éloignés pour superposer : la dernière mesure tourne en s'allégeant, part en écho, et le second titre tombe pile sur
+        // son premier temps. Avant la fin de A, seulement si la suite a déjà été entendue.
+        if (lim.echo && ga && A.tempoConfidence >= 0.8f && A.downbeatConfidence >= 0.6f && (!grids || tempoGap > lim.wide)) {
+            // Deux batteries à des vitesses différentes l'une sur l'autre : c'est ce qu'un fondu ferait entendre entre deux titres qui frappent.
+            const double lively = B.opening == Opening::ambient ? 0 : r.style == Style::energetic ? 0.07 : 0.02;
+            for (int q = 1; q < g.bars(); q++) {
+                const double t = g.time(g.index(q)), a0 = g.time(g.index(q - 1)), bar = t - a0, ba = boundary(A, g, q, t); if (t < from + 1 + 2 * bar || t > A.end + 0.05 || a0 < from || ba < 0.3) continue;
+                const double cost = heard.after(t) >= 0.6 && contentEnd - t >= 6 ? leaving(t, ba, true) : 9, stay = after(sung, t - 0.4) > 0.6 ? 9 : after(lost, t) * perLoss * 0.6; if (std::min(cost, stay) > 1 || level(A.loud, t - 2 * bar, t) < refA - 6) continue;
+                bool clean = A.steady; for (double x = a0; x < t - 0.1 && clean; x += kStep) clean = va.at(x) < 0.5 && curve(A.loud, x) > refA - 8;
+                const double e = energyScore(t, B.start, 6), beatA = bar / g.meter; Candidate c; c.entry = t; c.swap = drop; c.length = drop + clamp(beatA * 6, 2.5, 5.0); c.s = {0, (float)harm, (float)e, (float)ba, 0.5f, 1}; c.left = cost < stay;
+                // Avant la fin, il reste de quoi faire tourner la boucle ; tout au bout, le lecteur de A n'a plus de fichier.
+                if (clean && t + 2 * bar + 0.5 < A.duration) { c.loop = g.meter; c.pre = 2 * g.meter; c.ia = g.index(q); }
+                offer(c, Technique::echoOut, 0.50 + 0.06 * e + 0.08 * ba + (c.loop ? 0.06 : 0) + lively - std::min(cost, stay));
             }
         }
         // Écho ou réverbération : A se termine net (souvent chanté jusqu'au bout) et rien ne permet de superposer.
@@ -398,7 +411,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             double e = energyScore(A.end - 1, B.start, 6), sure = ga && A.tempoConfidence >= 0.7f ? 1 : 0;
             Candidate c; c.length = 4; c.swap = 0; c.s = {0, (float)harm, (float)e, 0, 0.5f, 1};
             double beatA = ga ? g.period((int)g.beats.size() - 8) : 0.5; c.entry = A.end; if (ga) { int q = (int)g.beats.size() - 1; while (q > 0 && g.time(q) > A.end + 0.05) q--; double next = g.time(q + 1); c.entry = next - A.end < 0.6 * beatA ? next : g.time(q); if (c.entry < A.end - 0.6 * beatA) c.entry = A.end; }
-            if (c.entry > from + 1) { if (sure > 0) { c.length = clamp(beatA * 6, 2.5, 5.0); offer(c, Technique::echoOut, 0.53 + 0.06 * e); } c.length = 3.5; offer(c, Technique::reverbOut, 0.50 + 0.04 * (1 - e) + (sure > 0 ? 0 : 0.03)); }
+            if (c.entry > from + 1) { if (sure > 0) { c.swap = std::min(drop, c.entry - from - 0.6); c.length = c.swap + clamp(beatA * 6, 2.5, 5.0); offer(c, Technique::echoOut, 0.53 + 0.06 * e); c.swap = 0; } c.length = 3.5; offer(c, Technique::reverbOut, 0.50 + 0.04 * (1 - e) + (sure > 0 ? 0 : 0.03)); }
         }
     }
 
@@ -459,8 +472,15 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         if (out.aLead < r.from) return stop("Pas assez de temps pour préparer le mix.");
     } else {
         if (c.left) out.left = std::max(0.0, contentEnd - c.entry);
-        out.lead = 0.5; out.aEntry = c.entry; out.aLead = std::max(0.0, c.entry - 0.5); out.map = {{-0.5, c.entry - 0.5}, {out.length, c.entry + out.length}};
         if (A.gridUsable(0.6f)) beat = A.beats.size() > 8 ? (A.beats[A.beats.size() - 1] - A.beats[A.beats.size() - 9]) / 8 : 0.5;
+        if (c.loop && c.pre) {
+            // La dernière mesure revient `pre / loop` fois ; `swap` : le premier temps du second titre, où tout s'arrête.
+            const Grid ga = Grid::of(A, 1); const double a0 = ga.time(c.ia - c.loop), a1 = ga.time(c.ia), bar = a1 - a0; const int turns = c.pre / c.loop; double t = c.swap - turns * bar; beat = bar / ga.meter;
+            out.lead = 0.5 - t; out.map = {{-out.lead, a1 - 0.5}, {t, a1}}; for (int i = 0; i < turns; i++) { out.map.push_back({t, a0, true}); t += bar; out.map.push_back({t, a1}); }
+            out.map.push_back({out.length, a1 + out.length - c.swap}); out.aLead = a1 - 0.5; out.aEntry = out.aAt(0); out.loopBars = c.loop / ga.meter;
+        } else {
+            out.lead = 0.5; out.aEntry = c.entry - c.swap; if (c.technique == Technique::fade) out.aEntry = c.entry; out.aLead = std::max(0.0, out.aEntry - 0.5); out.map = {{-0.5, out.aEntry - 0.5}, {out.length, out.aEntry + out.length}};
+        }
     }
 
     /// Seconde du second titre (prolongé) entendue à l'instant `t`.
@@ -506,7 +526,9 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         break;
     }
     case Technique::echoOut:
-        out.echoTime = beat * 0.75; line(L[aEcho], -beat * 1.0, kMute); line(L[aEcho], -beat * 0.5, -7); line(L[aVolume], 0, 0); line(L[aVolume], 0.02, kMute); line(L[bVolume], 0, 0); break;
+        out.echoTime = beat * 0.75; line(L[aEcho], P - beat * 1.0, kMute); line(L[aEcho], P - beat * 0.5, -7); line(L[aVolume], P, 0); line(L[aVolume], P + 0.02, kMute); line(L[bVolume], 0, 0);
+        if (c.pre) { line(L[aHighPass], P - c.pre * beat, 20); line(L[aHighPass], P, 420); line(L[aLow], P - c.loop * beat, 0); line(L[aLow], P, -10); }
+        break;
     case Technique::reverbOut:
         line(L[aReverb], -0.5, kMute); line(L[aReverb], -0.1, -8); line(L[aVolume], 0, 0); line(L[aVolume], 0.03, kMute); line(L[bVolume], 0, 0); break;
     default: {  // fondu : le premier titre garde sa place tant qu'il chante
@@ -541,7 +563,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
     if (!va.certain || !vb.certain) out.reasons.push_back("Sans paroles synchronisées, la voix n'est qu'estimée.");
     // Même à vitesse égale, le début du second titre est rendu avec la fin du premier quand le fichier laisse la place : les deux
     // sont alors calés à l'échantillon, et le second lecteur a le temps de s'accorder en silence avant de prendre la suite.
-    if (out.head.empty()) if (const double h = std::min(6.5, A.duration - 2.2 - out.aEntry); h >= 3 && B.duration - bStart > h + kHold + 20) { out.hand = h; out.bHand = bStart + h; out.head = {{0, bStart}, {h, out.bHand}, {h + kHold + 0.5, out.bHand + kHold + 0.5}}; }
+    if (out.head.empty()) if (const double h = std::min(6.5, A.duration - 2.2 - (c.loop ? out.aLead + out.lead : out.aEntry)); h >= 3 && B.duration - bStart > h + kHold + 20) { out.hand = h; out.bHand = bStart + h; out.head = {{0, bStart}, {h, out.bHand}, {h + kHold + 0.5, out.bHand + kHold + 0.5}}; }
     (void)voiceIn; return out;
 }
 }  // namespace
