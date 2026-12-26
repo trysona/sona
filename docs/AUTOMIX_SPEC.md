@@ -11,7 +11,11 @@ Même entrée, même plan : aucun hasard, aucune horloge.
 - `aLead` : position de A où notre rendu remplace sa lecture normale (`t = -lead`). `aEntry` : position de A quand B entre.
 - `bStart` : position de B à son entrée. `swap` : instant où B prend le relais (ses basses arrivent, celles de A partent).
 - `length` : durée du mix après l'entrée de B. `map` : pour chaque `t`, la seconde de A à jouer (`jump` : reprise d'une boucle).
-- **B n'est jamais étiré ni accéléré.** C'est A qui glisse vers le tempo de B avant le mix, d'au plus 0,4 % par seconde (3 à 16 s).
+- **Tête de B** (`head`) : le début de B est rendu d'avance avec la fin de A, jusqu'à l'instant `hand` ; le lecteur de B prend alors la suite à sa
+  seconde `bHand`. Elle existe dès que le fichier de A laisse au moins 3 s, et continue 8 s de trop (`kHold`) pour laisser les lecteurs s'accorder.
+- **Tempo** : les deux titres font chacun une partie du chemin. A glisse avant le mix, B entre ralenti ou accéléré (`headTempo`) puis revient à sa
+  vitesse d'origine, toujours à hauteur constante. Après `hand`, B n'est plus touché.
+- **Mesures répétées** : l'intro de B (`introBars` × `introTimes`) ou la fin de A (`loopBars`) peuvent être répétées pour laisser le temps au mix.
 
 ## 2. Analyse (`Analysis`, version 1)
 
@@ -74,6 +78,7 @@ Note de base, chaque critère allant de 0 à 1 :
 - **rythme** : confiance des temps, moins l'effort demandé au tempo. **tonalité** : distance sur la roue, ramenée vers 0,6 si elle est peu sûre.
 - **phrases** : un multiple de 8 mesures vaut 1, de 4 vaut 0,7, une mesure paire 0,3 ; un changement de partie ou l'entrée du titre ajoute.
 - **durée** : idéale à 16 mesures (entre 16 et 30 s), pénalisée en dessous et au-delà.
+- **Entrée du chant** : le relais qui tombe pile sur la mesure où B commence à chanter gagne 0,08 (paroles synchronisées) ou 0,04 (voix détectée).
 - **voix** : 1 - 0,16 × secondes de deux voix ensemble - 0,25 × voix de B avant le relais - 0,25 × voix de A après. Sous 0,3 : écarté.
 
 | Technique | Bonus | Quand |
@@ -106,16 +111,20 @@ la seule règle de variété. Le journal garde la note, les six critères, les r
   de A, au plus tard aux 70 % de la fin du mix ; A garde sa place jusque-là, sauf si les deux chantent. Il se fait en un temps (deux en doux) et
   se termine pile sur le « 1 » : jamais deux lignes de basse pleines, et le premier coup de B est entier.
 - Sonie visée : `gain = min(0, -10 - loudness)` dB, la même pour les deux applications. Jamais plus fort que l'original.
-- La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets, limiteur. Sous 0,55 % d'écart, simple lecture.
-- Le fil audio filtre B, ajoute ces échantillons et passe un limiteur qui se retire avant la fin. Ni allocation, ni verrou, ni libération.
+- La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets. Sous 0,55 % d'écart, simple lecture. Raccord d'une boucle : 12 ms.
+- **Volume prévu d'avance** (`Guard`) : tout le mix est calculé une fois ; là où il dépasserait, le volume baisse lentement avant. Le limiteur ne sert qu'en
+  dernier recours, il ne bat donc pas au rythme des basses (craquements).
+- Le fil audio filtre B, ajoute ces échantillons et applique cette courbe. Ni allocation, ni verrou, ni libération.
 
 ## 9. Du plan au lecteur
 
-**iOS** (`MixEngine.swift`, `deck.*`) : deux `AVPlayer`. Celui de A joue la fin rendue ; celui de B démarre à une heure fixée d'avance. L'écart
-réel entre les deux est mesuré, puis B porte lui-même la fin de A après une couture de 30 ms, et l'écart se résorbe à 0,2 %. Au-delà de 45 ms, B est relancé.
+**iOS** (`MixEngine.swift`, `deck.*`) : deux `AVPlayer`. Celui de A joue la fin rendue et la tête de B, calées à l'échantillon.
+Celui de B démarre en silence 5 s avant `hand`. L'écart réel entre les deux est mesuré ; au-delà de 6 ms, B est relancé (trois fois au plus) sans que rien
+ne s'entende. Puis B porte lui-même la fin de A après une couture de 30 ms, et l'écart restant se résorbe à 0,2 %. Sans tête, B démarre à `t = 0` et
+n'est relancé qu'au-delà de 45 ms.
 
-**Android** (`MixSink.kt`, `line.*`) : un seul `ExoPlayer`, une seule sortie. A s'arrête à l'échantillon du point d'entrée, B suit et porte la
-fin de A. Il n'y a rien à mesurer entre deux lecteurs. La position affichée vient de la correspondance tenue par `Line`.
+**Android** (`MixSink.kt`, `line.*`) : un seul `ExoPlayer`, une seule sortie. A porte la tête de B et s'arrête à `hand`, B suit à
+`bHand` et porte ce qui reste de A. Il n'y a rien à mesurer entre deux lecteurs. La position affichée vient de la correspondance tenue par `Line`.
 
 Avant de rendre, un extrait de ce que joue le lecteur est comparé au fichier (corrélation d'au moins 0,9) : s'ils diffèrent, pas de mix.
 

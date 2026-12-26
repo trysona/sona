@@ -36,11 +36,14 @@ en Kotlin et en Swift à travers les ponts.
 
 Le serveur n'est **pas modifié**. Sa sonie sert toujours au volume. L'analyse de l'appareil est écrite sur disque et versionnée.
 
-### 3. Le titre suivant n'est jamais étiré
+### 3. Les deux titres se partagent l'écart de tempo
 
-C'est le titre qui *part* qui glisse vers le tempo du suivant, lentement, avant le mix. Le suivant joue tel quel dès sa première
-note : paroles, position, statistiques et retour au tempo d'origine n'ont plus rien à corriger, et aucune accélération n'arrive au
-début d'un titre. Contrepartie : la fin du premier titre change de tempo de quelques pour cent ; l'écart est borné, sinon on renonce au calage.
+Première version : seul le titre qui part glissait. Après essai sur iPhone, le suivant entre lui aussi au tempo du mix puis revient au sien, comme
+chez Apple. Ce début est rendu d'avance et joué par le premier lecteur, ce qui cale les deux titres à l'échantillon ; le vrai lecteur du second
+prend la suite, à vitesse normale, une fois accordé en silence. Les raisons d'origine, toujours valables après ce relais :
+
+Le lecteur du suivant joue tel quel : paroles, position, statistiques et retour au tempo d'origine n'ont plus rien à corriger, et aucune
+accélération n'arrive pendant le chant. Contrepartie : la fin du premier titre change de tempo de quelques pour cent ; l'écart est borné, sinon on renonce au calage.
 
 ### 4. La fin du premier titre est rendue à l'avance
 
