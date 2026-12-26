@@ -694,10 +694,10 @@ final class PlayerManager: ObservableObject {
         return a.caseInsensitiveCompare(b) == .orderedSame && current.artist == next.artist
     }
 
-    /// Deux pistes qui se suivent sur l'album. Un album écouté en aléatoire se mixe comme une playlist.
+    /// L'album lui-même est écouté, dans l'ordre. Dans une playlist, deux titres du même album se mixent comme les autres.
     private var nextIsAlbumOrder: Bool {
-        guard nextIsSameAlbum, let current, let next = upNext.first else { return false }
-        guard let from = current.trackNumber, let to = next.trackNumber else { return !shuffleEnabled }
+        guard !shuffleEnabled, nextIsSameAlbum, let current, let next = upNext.first, MixTiming.playsAlbum(list: contextName, album: current.album) else { return false }
+        guard let from = current.trackNumber, let to = next.trackNumber else { return true }
         let disc = current.discNumber ?? 1, nextDisc = next.discNumber ?? 1
         return disc == nextDisc ? to == from + 1 : nextDisc == disc + 1 && to == 1
     }

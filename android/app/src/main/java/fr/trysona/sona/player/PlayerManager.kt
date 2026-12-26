@@ -324,7 +324,7 @@ object PlayerManager {
         val there = MixEngine.uid(player, i + 1) ?: return null
         if (player.getMediaItemAt(i).mediaId != a.id || player.getMediaItemAt(i + 1).mediaId != b.id) return null
         fun side(t: Track, uid: Any, index: Int) = MixEngine.Side(t, uid, player.getMediaItemAt(index).localConfiguration?.uri ?: uriFor(t))
-        return MixEngine.Scene(side(a, here, i), side(b, there, i + 1), inAlbumOrder(a, b, s.shuffle))
+        return MixEngine.Scene(side(a, here, i), side(b, there, i + 1), inAlbumOrder(a, b, s.shuffle, s.contextName))
     }
 
     internal fun sameAlbum(a: Track, b: Track): Boolean {
@@ -332,10 +332,10 @@ object PlayerManager {
         return a.album != null && a.album.equals(b.album, ignoreCase = true) && a.artist == b.artist
     }
 
-    /** Deux pistes qui se suivent sur l'album. Un album écouté en aléatoire se mixe comme une playlist. */
-    internal fun inAlbumOrder(a: Track, b: Track, shuffled: Boolean): Boolean {
-        if (!sameAlbum(a, b)) return false
-        val from = a.trackNumber ?: return !shuffled; val to = b.trackNumber ?: return !shuffled
+    /** L'album lui-même est écouté ([list] porte son nom), dans l'ordre. Dans une playlist, deux titres du même album se mixent comme les autres. */
+    internal fun inAlbumOrder(a: Track, b: Track, shuffled: Boolean, list: String?): Boolean {
+        if (shuffled || !sameAlbum(a, b) || a.album.isNullOrBlank() || !a.album.trim().equals(list?.trim(), ignoreCase = true)) return false
+        val from = a.trackNumber ?: return true; val to = b.trackNumber ?: return true
         val disc = a.discNumber ?: 1; val next = b.discNumber ?: 1
         return if (disc == next) to == from + 1 else next == disc + 1 && to == 1
     }

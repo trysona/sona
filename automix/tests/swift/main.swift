@@ -91,6 +91,7 @@ check(T.seam(lastOut: 19, lastIn: 19, shift: 0, hand: 16) == 19.12, "couture : j
 check(T.next(left: -4, dirty: true) == .missed && T.next(left: -4, dirty: true, patience: 5) == .cue(late: 4.6), "retard permis sous la tête")
 check(T.start(hand: 16, bHand: 15) == 11 && T.start(hand: 6.5, bHand: 3) == 3.5 && T.start(hand: 0, bHand: 0) == 0, "départ muet")
 check(T.tight(entryA: 199, durationA: 200) && !T.tight(entryA: 190, durationA: 200), "fin de fichier proche")
+check(T.playsAlbum(list: "Exit ", album: "EXIT") && T.playsAlbum(list: "Trône", album: "Trone") && !T.playsAlbum(list: "Ma playlist", album: "EXIT") && !T.playsAlbum(list: nil, album: "EXIT") && !T.playsAlbum(list: "", album: ""), "album ou playlist")
 
 print("\(checks) vérifications Swift, \(failures) échec(s)")
 exit(failures == 0 ? 0 : 1)

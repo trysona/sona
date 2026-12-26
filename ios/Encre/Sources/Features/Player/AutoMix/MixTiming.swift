@@ -49,6 +49,13 @@ enum MixTiming {
     /// Instant du mix où le second lecteur démarre, muet : `silentLead` avant `hand`, sans remonter avant le début de son fichier.
     static func start(hand: Double, bHand: Double) -> Double { max(hand - silentLead, hand - bHand, 0) }
 
+    /// La liste en cours est-elle l'album lui-même ? Elle en porte alors le nom.
+    static func playsAlbum(list: String?, album: String?) -> Bool {
+        guard let list, let album, !album.isEmpty else { return false }
+        let clean = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        return clean(list) == clean(album)
+    }
+
     /// Le premier fichier s'arrête-t-il trop tôt pour mesurer avant de passer le relais ?
     static func tight(entryA: Double, durationA: Double) -> Bool { durationA - entryA < 1.6 }
 }
