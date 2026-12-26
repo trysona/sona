@@ -137,7 +137,7 @@ jobs:
           set -e
           cd build/Build/Products/Release-iphoneos
           mkdir Payload
-          cp -r Encre.app Payload/
+          cp -r Sona.app Payload/
           zip -qr Sona.ipa Payload
           mv Sona.ipa "$GITHUB_WORKSPACE/Sona.ipa"
 

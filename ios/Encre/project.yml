@@ -11,6 +11,8 @@ targets:
   Encre:
     type: application
     platform: iOS
+    # Le fichier installé s'appelle « Sona » ; le module Swift garde son nom.
+    productName: Sona
     # Le catalogue d'assets (icône, logo de lancement, couleurs) se déclare
     # dans `sources` : XcodeGen range lui-même les .xcassets en ressources.
     # Une clé `resources:` n'existe pas pour une cible et était ignorée en
@@ -80,11 +82,15 @@ targets:
           - FamiljenGrotesk-Bold.ttf
         # Liens `encre://` : ouverture depuis les widgets (blind test, récap…).
         CFBundleURLTypes:
-          - CFBundleURLName: com.sona.encre
+          - CFBundleURLName: Sona
             CFBundleURLSchemes:
               - encre
     settings:
       base:
+        PRODUCT_NAME: Sona
+        PRODUCT_MODULE_NAME: Encre
+        # Ne jamais le changer : pour iOS, un autre identifiant est une autre application (connexion et téléchargements
+        # perdus, mises à jour SideStore et Windows cassées). Il n'apparaît que dans les outils d'installation.
         PRODUCT_BUNDLE_IDENTIFIER: com.sona.encre
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
