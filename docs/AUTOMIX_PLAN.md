@@ -73,8 +73,22 @@ Précisions apportées pendant la réalisation :
 
 ### 7. Suivi des temps
 
-Détecteur maison d'abord, mesuré contre des grilles connues et des outils de référence. Beat This! demande un moteur d'inférence dans les deux apps et un
-modèle de 10 Mo : il n'est justifié que si les mesures montrent que notre détecteur ne suffit pas. Un score de confiance interdit le calage en cas de doute.
+Détecteur maison. Beat This! demande un moteur d'inférence dans les deux apps et un modèle d'une dizaine de Mo : il n'est justifié que si le nôtre ne suffit pas.
+
+**Beat This! n'a pas été comparé** : ni son portage Rust ni son modèle n'étaient accessibles depuis la machine de travail. La décision repose donc sur
+les seules mesures de notre détecteur :
+
+| Mesure | Résultat |
+|---|---|
+| Titres fabriqués, grille connue : temps (F) | 0,912, écart médian 4,1 ms |
+| Titres fabriqués : premiers temps (F) | 0,916 |
+| 18 mix calés de titres fabriqués, avec la grille connue | écart de 1,6 ms au plus |
+| Les mêmes, par corrélation des attaques, sans grille | 0 à 8 ms |
+| 20 titres de vraie musique : position où les attaques sont les plus fortes | sur nos temps pour 19 ; le dernier, ternaire, est ambigu |
+
+Sur la vraie musique, la corrélation entre les deux titres d'un mix ne confirme pas le calage à elle seule : leurs rythmes diffèrent trop (corrélation de
+0,1 à 0,5). Le corpus réel est surtout électronique et instrumental : rap, rock joué et chanson restent à juger à l'oreille. Un score de confiance interdit
+le calage en cas de doute, au profit d'un fondu simple.
 
 ## Ordre des travaux
 
