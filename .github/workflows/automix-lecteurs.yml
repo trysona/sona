@@ -15,12 +15,19 @@ concurrency:
 jobs:
   corpus:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      # Les paquets mettent parfois plus de dix minutes à s'installer, et les titres ne changent pas.
+      - id: titres
+        uses: actions/cache@v4
+        with:
+          path: corpus
+          key: automix-corpus-${{ hashFiles('automix/corpus/generate.py') }}
+      - if: steps.titres.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends espeak-ng ffmpeg
           pip install -q numpy scipy soundfile
           for t in rap1 rap2 house1 house2 ball1 trap2 dnb1; do python automix/corpus/generate.py corpus $t; done
