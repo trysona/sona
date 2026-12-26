@@ -18,6 +18,13 @@ class MixCoreTest {
     private val folder = File(System.getProperty("sona.automix.vectors") ?: "../../automix/tests/vectors")
     private fun bytes(name: String) = File(folder, "$name.json").readBytes()
 
+    @Test fun albumOrder() {
+        fun t(n: Int?, disc: Int? = null, album: String = "x") = fr.trysona.sona.net.Track(source = "s", sourceId = "$n", albumSourceId = album, trackNumber = n, discNumber = disc)
+        fun check(expected: Boolean, a: fr.trysona.sona.net.Track, b: fr.trysona.sona.net.Track, shuffled: Boolean = false) = org.junit.Assert.assertEquals(expected, fr.trysona.sona.player.PlayerManager.inAlbumOrder(a, b, shuffled))
+        check(true, t(3), t(4)); check(false, t(4), t(3)); check(false, t(3), t(5)); check(true, t(12, 1), t(1, 2)); check(false, t(12, 1), t(13, 2))
+        check(true, t(null), t(null)); check(false, t(null), t(null), shuffled = true); check(false, t(3), t(4, album = "y"))
+    }
+
     @Test fun decisions() {
         needCore()
         val pairs = json.decodeFromString<List<Pair>>(bytes("pairs").decodeToString())

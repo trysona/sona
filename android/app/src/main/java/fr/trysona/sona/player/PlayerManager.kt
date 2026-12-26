@@ -324,12 +324,20 @@ object PlayerManager {
         val there = MixEngine.uid(player, i + 1) ?: return null
         if (player.getMediaItemAt(i).mediaId != a.id || player.getMediaItemAt(i + 1).mediaId != b.id) return null
         fun side(t: Track, uid: Any, index: Int) = MixEngine.Side(t, uid, player.getMediaItemAt(index).localConfiguration?.uri ?: uriFor(t))
-        return MixEngine.Scene(side(a, here, i), side(b, there, i + 1), sameAlbum(a, b))
+        return MixEngine.Scene(side(a, here, i), side(b, there, i + 1), inAlbumOrder(a, b, s.shuffle))
     }
 
     internal fun sameAlbum(a: Track, b: Track): Boolean {
         if (a.albumSourceId != null && b.albumSourceId != null) return a.albumSourceId == b.albumSourceId
         return a.album != null && a.album.equals(b.album, ignoreCase = true) && a.artist == b.artist
+    }
+
+    /** Deux pistes qui se suivent sur l'album. Un album écouté en aléatoire se mixe comme une playlist. */
+    internal fun inAlbumOrder(a: Track, b: Track, shuffled: Boolean): Boolean {
+        if (!sameAlbum(a, b)) return false
+        val from = a.trackNumber ?: return !shuffled; val to = b.trackNumber ?: return !shuffled
+        val disc = a.discNumber ?: 1; val next = b.discNumber ?: 1
+        return if (disc == next) to == from + 1 else next == disc + 1 && to == 1
     }
 
     // MARK: - Fondu enchaîné (ancien AutoMix), karaoké

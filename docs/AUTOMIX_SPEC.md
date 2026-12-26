@@ -37,7 +37,7 @@ Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Change
 
 ## 3. Refus
 
-Pas de mix (`none`), le lecteur enchaîne alors sans blanc : album écouté dans l'ordre (sauf réglage), titre de moins de 40 s de
+Pas de mix (`none`), le lecteur enchaîne alors sans blanc : pistes qui se suivent sur leur album (sauf réglage ; un album en aléatoire se mixe comme une playlist), titre de moins de 40 s de
 musique, analyse absente, moins de 2,5 s avant la fin de A.
 
 Les applications ne demandent pas de plan pendant : karaoké, répétition du titre, arrêt en fin de titre, écoute à plusieurs, station

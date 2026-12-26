@@ -487,7 +487,7 @@ final class PlayerManager: ObservableObject {
             scene = .init(
                 a: mixSide(current), b: mixSide(next), player: player, deck: deck,
                 gainA: current.id == leveledInDeck ? deckGain : 20 * log10(Double(max(0.05, gain(for: current)))),
-                sameAlbum: nextIsSameAlbum
+                sameAlbum: nextIsAlbumOrder
             )
         }
         mix.tick(scene, position: position)
@@ -692,6 +692,14 @@ final class PlayerManager: ObservableObject {
         if let a = current.albumSourceId, let b = next.albumSourceId { return a == b }
         guard let a = current.album, let b = next.album else { return false }
         return a.caseInsensitiveCompare(b) == .orderedSame && current.artist == next.artist
+    }
+
+    /// Deux pistes qui se suivent sur l'album. Un album écouté en aléatoire se mixe comme une playlist.
+    private var nextIsAlbumOrder: Bool {
+        guard nextIsSameAlbum, let current, let next = upNext.first else { return false }
+        guard let from = current.trackNumber, let to = next.trackNumber else { return !shuffleEnabled }
+        let disc = current.discNumber ?? 1, nextDisc = next.discNumber ?? 1
+        return disc == nextDisc ? to == from + 1 : nextDisc == disc + 1 && to == 1
     }
 
     /// Fondu de sortie sur les 20 dernières secondes du titre où le minuteur arrête la musique.
