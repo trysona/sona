@@ -12,7 +12,7 @@
   --fill-strong: rgba(0, 0, 0, 0.09);
   --text: #1d1d1f;
   --text-2: rgba(29, 29, 31, 0.62);
-  --text-3: rgba(29, 29, 31, 0.4);
+  --text-3: rgba(29, 29, 31, 0.56);
   --accent: #fa2d6c;
   --accent-2: #8b5cf6;
   --accent-soft: rgba(250, 45, 108, 0.12);
@@ -37,7 +37,7 @@
     --fill-strong: rgba(255, 255, 255, 0.12);
     --text: #f5f5f7;
     --text-2: rgba(245, 245, 247, 0.62);
-    --text-3: rgba(245, 245, 247, 0.38);
+    --text-3: rgba(245, 245, 247, 0.5);
     --accent-soft: rgba(250, 45, 108, 0.18);
     --shadow-art: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
     --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.6);
@@ -1292,7 +1292,7 @@ span.chip { cursor: default; }
   :root {
     --bg: #000; --bg-elevated: #1c1c1e; --sidebar: #000; --glass: rgba(28, 28, 30, 0.7);
     --hairline: rgba(255, 255, 255, 0.08); --fill: rgba(255, 255, 255, 0.07); --fill-strong: rgba(255, 255, 255, 0.12);
-    --text: #fff; --text-2: rgba(255, 255, 255, 0.6); --text-3: rgba(255, 255, 255, 0.35);
+    --text: #fff; --text-2: rgba(255, 255, 255, 0.6); --text-3: rgba(255, 255, 255, 0.5);
     --accent: #fff; --accent-soft: rgba(255, 255, 255, 0.16); --on-accent: #000;
     --shadow-art: 0 8px 24px rgba(0, 0, 0, 0.5); --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.7);
     --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -1603,7 +1603,7 @@ span.chip { cursor: default; }
   --fill-strong: rgba(255, 255, 255, 0.085);
   --text: #f2f5fb;
   --text-2: rgba(242, 245, 251, 0.62);
-  --text-3: rgba(242, 245, 251, 0.38);
+  --text-3: rgba(242, 245, 251, 0.5);
   --accent: #f5f5f7;
   --accent-2: #f5f5f7;
   --accent-soft: rgba(255, 255, 255, 0.1);
@@ -2727,7 +2727,7 @@ html.archive:root {
   --font: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --canvas: #0b0b0e; --bg: #0b0b0e; --bg-elevated: #0f0f13; --sidebar: transparent; --glass: rgba(15, 15, 19, .96);
   --hairline: #24242e; --fill: rgba(255, 255, 255, .03); --fill-strong: rgba(255, 255, 255, .06);
-  --text: #d8d8d8; --text-2: #888894; --text-3: #5c5c68;
+  --text: #d8d8d8; --text-2: #888894; --text-3: #7c7c88;
   --accent: #c8b890; --accent-2: #c8b890; --accent-soft: rgba(200, 184, 144, .12); --on-accent: #0b0b0e;
   --shadow-art: none; --shadow-pop: none;
   --r-panel: 0; --r-card: 0; --r-art: 0; --r-ctl: 0; --radius-art: 0;
@@ -3244,3 +3244,11 @@ html.on-station .np .np-transport { justify-content: center; }
 .privacy-sheet .set-group { margin-bottom: 14px; }
 .privacy-sheet .set-group:empty { display: none; }
 .privacy-sheet .field { margin: 0 0 10px; }
+
+/* Téléphone : petits boutons et curseurs, une zone à toucher plus grande que le dessin. */
+@media (max-width: 860px) {
+  .lyr-tools button { position: relative; }
+  .lyr-tools button::after { content: ""; position: absolute; inset: -8px; }
+  .section-head .more, .section-head .link-btn, .bio-foot .link-btn, .bio-foot .bio-src { padding-block: 10px; margin-block: -10px; }
+  input[type="range"].slider { background-clip: content-box !important; box-sizing: content-box; border-radius: 4px / 15px; padding-block: 11px; margin-block: -11px; }
+}
