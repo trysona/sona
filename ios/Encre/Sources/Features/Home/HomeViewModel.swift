@@ -46,10 +46,17 @@ final class HomeViewModel: ObservableObject {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("home.json")
     }
 
+    /// L'accueil gardé, pour les widgets : l'app lancée en arrière-plan n'affiche aucune page.
+    static var saved: (recent: [Track], mixes: [Mix]) {
+        guard let data = try? Data(contentsOf: snapshotURL), let kept = try? JSONDecoder().decode(Snapshot.self, from: data) else { return ([], []) }
+        return (kept.recent, kept.mixes)
+    }
+
     /// Déconnexion : l'accueil gardé n'est pas montré au compte suivant.
     static func forget() {
         try? FileManager.default.removeItem(at: snapshotURL)
         MixStore.shared.mixes = []
+        WidgetFeed.shared.changed()
     }
 
     init() {
@@ -68,6 +75,7 @@ final class HomeViewModel: ObservableObject {
         let snapshot = Snapshot(recent: recentTracks, library: libraryTracks, mixes: mixes, playlists: playlists, radios: radios)
         if let data = try? JSONEncoder().encode(snapshot) {
             try? data.write(to: Self.snapshotURL, options: .atomic)
+            WidgetFeed.shared.changed()
         }
     }
 

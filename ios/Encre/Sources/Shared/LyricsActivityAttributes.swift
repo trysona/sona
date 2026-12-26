@@ -14,6 +14,7 @@ struct LyricsActivityAttributes: ActivityAttributes {
         /// Début théorique du titre (barre qui avance toute seule) et durée.
         var startedAt: Date?
         var duration: Double?
+        var liked = false
     }
 
     var id: String

@@ -52,6 +52,11 @@ final class LyricsActivity {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
+        LikeStore.shared.$ids
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
@@ -113,10 +118,11 @@ final class LyricsActivity {
             nextLine: nextLine,
             paused: !player.isPlaying,
             startedAt: player.isPlaying ? Date().addingTimeInterval(-player.positionSeconds) : nil,
-            duration: duration
+            duration: duration,
+            liked: LikeStore.shared.contains(track)
         )
         if let lastState, lastState.title == state.title, lastState.artist == state.artist,
-           lastState.line == state.line, lastState.nextLine == state.nextLine, lastState.paused == state.paused,
+           lastState.line == state.line, lastState.nextLine == state.nextLine, lastState.paused == state.paused, lastState.liked == state.liked,
            abs((lastState.startedAt ?? .distantPast).timeIntervalSince(state.startedAt ?? .distantPast)) < 3 {
             return
         }

@@ -27,6 +27,8 @@ struct EncreApp: App {
             _ = await ConnectManager.shared.intentCommand(command)
         }
         LikeIntentBridge.handler = { await PlayerManager.shared.likeFromControl() }
+        // Après l'ouverture : préparer les widgets ne retarde pas le premier écran.
+        Task { @MainActor in WidgetFeed.shared.bind(PlayerManager.shared) }
     }
 
     /// Les titres des barres de navigation (« Bibliothèque », « Stats »…) prennent la police de Sona : Bricolage
@@ -157,6 +159,7 @@ struct AppGate: View {
         .environmentObject(auth)
         .task {
             LyricsActivity.shared.bind(PlayerManager.shared)
+            SleepActivity.shared.bind(PlayerManager.shared)
             ReleaseActivity.resume()
             await auth.refresh()
             // La qualité audio du compte (Réglages) : le serveur en dépend pour choisir le fichier.

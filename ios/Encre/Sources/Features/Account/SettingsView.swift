@@ -44,6 +44,9 @@ struct SettingsView: View {
                             Label("Services (Last.fm)", systemImage: "link.circle")
                         }
                     }
+                    NavigationLink { WidgetsGuideView() } label: {
+                        Label("Widgets et Dynamic Island", systemImage: "square.grid.2x2")
+                    }
                     NavigationLink { NotificationSettingsView() } label: {
                         Label("Notifications", systemImage: "bell")
                     }

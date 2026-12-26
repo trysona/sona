@@ -33,6 +33,9 @@ def reponse(chemin):
         return {"lastfm_enabled": False, "auth_url": None, "supabase_url": "http://localhost:8900", "supabase_anon_key": "captures"}
     if chemin == "/exclusives":
         return {"tracks": EXCLUS}
+    if chemin == "/home/mixes":
+        return [{"id": f"mix{i}", "title": nom, "subtitle": "Artiste, Zecki, Ademo", "covers": [POCHETTE], "tracks": TITRES}
+                for i, nom in enumerate(("Mix du jour", "Découvertes", "Énergie", "Ce soir"))]
     if chemin == "/browse/radios":
         return [{"title": "Genres", "radios": [{"id": str(i), "title": nom, "picture_url": None} for i, nom in RADIOS]}]
     if chemin == "/albums/deezer/9":

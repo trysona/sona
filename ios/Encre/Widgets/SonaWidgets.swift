@@ -3,17 +3,17 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Widgets de Sona : raccourcis (écran d'accueil), accès rapide (écran
-/// verrouillé), Live Activities de l'écoute ensemble, des paroles et du
-/// compte à rebours d'une sortie d'album.
+/// Widgets de Sona : titre en cours, dernières écoutes, mixes du jour, raccourcis (accueil et écran verrouillé), Live
+/// Activities de l'écoute ensemble, des paroles, du minuteur et du compte à rebours d'une sortie.
 ///
-/// Les widgets n'affichent pas le titre en cours : il faudrait partager des
-/// données avec l'app (« App Group »), ce que l'installation sans compte
-/// développeur ne permet pas. La Live Activity, elle, reçoit ses données
-/// directement de l'app.
+/// Sans compte développeur, pas de données partagées avec l'app (« App Group ») : le widget les lui demande (`WidgetWire`).
+/// Les vues sont dans `Sources/Shared/WidgetViews.swift`.
 @main
 struct SonaWidgetBundle: WidgetBundle {
     var body: some Widget {
+        NowPlayingWidget()
+        RecentWidget()
+        MixesWidget()
         ShortcutsWidget()
         RemotePCWidget()
         LockScreenWidget()
@@ -22,6 +22,7 @@ struct SonaWidgetBundle: WidgetBundle {
         RemoteNextControl()
         PartyLiveActivity()
         LyricsLiveActivity()
+        SleepLiveActivity()
         ReleaseLiveActivity()
     }
 }
@@ -57,53 +58,85 @@ private let sonaGradient = LinearGradient(
 struct ShortcutsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "sona.shortcuts", provider: StaticProvider()) { _ in
-            ShortcutsView()
+            WidgetFamilyReader { ShortcutsWidgetView(family: $0) }
                 .containerBackground(for: .widget) { sonaGradient }
         }
-        .configurationDisplayName("Raccourcis Sona")
-        .description("Ton récap et l'écoute ensemble en un geste.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .configurationDisplayName("Raccourcis")
+        .description("Recherche, exclus, reconnaissance, mode voiture… en un geste.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
-private struct ShortcutsView: View {
+/// Donne sa taille à une vue partagée avec l'app (qui, elle, la choisit).
+private struct WidgetFamilyReader<Content: View>: View {
     @Environment(\.widgetFamily) private var family
+    @ViewBuilder let content: (WidgetFamily) -> Content
 
-    var body: some View {
-        if family == .systemSmall {
-            VStack(alignment: .leading, spacing: 6) {
-                LogoShape().fill(.white).frame(width: 34, height: 34)
-                Spacer(minLength: 0)
-                Text("Écoute ensemble").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                Text("Le même son, au même moment")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(URL(string: "encre://party"))
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    LogoShape().fill(.white).frame(width: 22, height: 22)
-                    Text("Sona").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
-                }
-                HStack(spacing: 8) {
-                    shortcut("Ensemble", "person.2.wave.2.fill", "encre://party")
-                    shortcut("Récap", "sparkles", "encre://recap")
-                }
-            }
-        }
+    var body: some View { content(family) }
+}
+
+// MARK: - Titre en cours, dernières écoutes, mixes
+
+private struct SnapshotEntry: TimelineEntry {
+    let date: Date
+    let snapshot: WidgetSnapshot
+}
+
+private struct SnapshotProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: .now, snapshot: WidgetSnapshot()) }
+
+    func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
+        Task { completion(SnapshotEntry(date: .now, snapshot: await WidgetWire.load())) }
     }
 
-    private func shortcut(_ title: String, _ icon: String, _ url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
+        Task {
+            let snapshot = await WidgetWire.load()
+            var entries = [SnapshotEntry(date: .now, snapshot: snapshot)]
+            // L'app prévient à chaque changement ; sans nouvelle après la fin du titre, c'est qu'elle a été fermée.
+            if snapshot.playing, let start = snapshot.startedAt, let duration = snapshot.duration {
+                let end = start.addingTimeInterval(duration + 10)
+                if end > .now { entries.append(SnapshotEntry(date: end, snapshot: snapshot.stopped)) }
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.15)))
+            completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(3_600))))
         }
+    }
+}
+
+struct NowPlayingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "sona.nowplaying", provider: SnapshotProvider()) { entry in
+            WidgetFamilyReader { NowPlayingWidgetView(snapshot: entry.snapshot, family: $0) }
+                .containerBackground(for: .widget) { WidgetBackdrop(tint: entry.snapshot.tint) }
+                .widgetURL(URL(string: "encre://player"))
+        }
+        .configurationDisplayName("En lecture")
+        .description("Le titre en cours, ses commandes et la suite.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct RecentWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "sona.recent", provider: SnapshotProvider()) { entry in
+            WidgetFamilyReader { TilesWidgetView(title: "Écoutés récemment", items: entry.snapshot.recent, family: $0) }
+                .containerBackground(for: .widget) { WidgetBackdrop() }
+        }
+        .configurationDisplayName("Écoutés récemment")
+        .description("Touche une pochette pour la relancer.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+struct MixesWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "sona.mixes", provider: SnapshotProvider()) { entry in
+            WidgetFamilyReader { TilesWidgetView(title: "Faits pour toi", items: entry.snapshot.mixes, family: $0, single: true) }
+                .containerBackground(for: .widget) { sonaGradient }
+        }
+        .configurationDisplayName("Faits pour toi")
+        .description("Tes mixes du jour, à lancer d'un doigt.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -364,21 +397,65 @@ struct LyricsLiveActivity: Widget {
                         if let next = context.state.nextLine {
                             Text(next).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                         }
+                        ActivityControls(paused: context.state.paused, liked: context.state.liked)
                     }
                     .frame(maxWidth: .infinity)
                     .contentTransition(.opacity)
                 }
             } compactLeading: {
-                Image(systemName: "quote.bubble.fill").foregroundStyle(lyricsAccent)
+                TrackRing(state: context.state)
             } compactTrailing: {
                 Text(context.state.line ?? context.state.title)
                     .font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     .frame(maxWidth: 110)
             } minimal: {
-                Image(systemName: "quote.bubble.fill").foregroundStyle(lyricsAccent)
+                TrackRing(state: context.state)
             }
             .widgetURL(URL(string: "encre://player"))
         }
+    }
+}
+
+/// L'avancée du titre en anneau, autour du logo : lisible dans la plus petite forme de la Dynamic Island.
+private struct TrackRing: View {
+    let state: LyricsActivityAttributes.ContentState
+
+    var body: some View {
+        ZStack {
+            if let start = state.startedAt, let duration = state.duration, duration > 0, !state.paused,
+               start.addingTimeInterval(duration) > .now {
+                ProgressView(timerInterval: start...start.addingTimeInterval(duration), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                    .progressViewStyle(.circular).tint(lyricsAccent)
+                LogoShape().fill(lyricsAccent).frame(width: 9, height: 9)
+            } else {
+                Image(systemName: "pause.fill").foregroundStyle(lyricsAccent)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+/// Précédent, lecture, suivant, favori : sans ouvrir l'app.
+private struct ActivityControls: View {
+    let paused: Bool
+    let liked: Bool
+
+    var body: some View {
+        HStack(spacing: 26) {
+            button("backward.fill", "previous", "Titre précédent")
+            button(paused ? "play.fill" : "pause.fill", "toggle", paused ? "Lecture" : "Pause", size: 21)
+            button("forward.fill", "next", "Titre suivant")
+            button(liked ? "heart.fill" : "heart", "like", liked ? "Retirer des favoris" : "Ajouter aux favoris")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func button(_ icon: String, _ command: String, _ label: String, size: CGFloat = 17) -> some View {
+        Button(intent: WidgetPlayerIntent(command)) {
+            Image(systemName: icon).font(.system(size: size, weight: .bold)).foregroundStyle(.white).frame(width: 36, height: 30)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -415,11 +492,97 @@ private struct LyricsLockScreenView: View {
                 }
                 .tint(.white)
             }
+            ActivityControls(paused: state.paused, liked: state.liked)
         }
         .padding(16)
     }
 }
 
+
+// MARK: - Live Activity : minuteur de sommeil
+
+private let sleepAccent = Color(red: 0.55, green: 0.62, blue: 1)
+
+/// Le temps qui reste, dessiné par le système : il avance seul.
+private struct SleepTime: View {
+    let state: SleepActivityAttributes.ContentState
+
+    var body: some View {
+        if let deadline = state.deadline, deadline > .now {
+            Text(timerInterval: Date.now...deadline, countsDown: true).monospacedDigit()
+        } else {
+            Text(state.label)
+        }
+    }
+}
+
+private struct SleepButtons: View {
+    let extendable: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if extendable { button("+15 min", "plus", "sleep-more") }
+            button("Annuler", "xmark", "sleep-stop")
+        }
+    }
+
+    private func button(_ title: String, _ icon: String, _ command: String) -> some View {
+        Button(intent: WidgetPlayerIntent(command)) {
+            Label(title, systemImage: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Capsule().fill(.white.opacity(0.16)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SleepLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: SleepActivityAttributes.self) { context in
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "moon.zzz.fill").foregroundStyle(sleepAccent)
+                    Text("La musique s'arrête").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                    Spacer()
+                    LogoShape().fill(.white.opacity(0.8)).frame(width: 16, height: 16)
+                }
+                SleepTime(state: context.state)
+                    .font(.system(size: context.state.deadline == nil ? 22 : 38, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                SleepButtons(extendable: context.state.deadline != nil)
+            }
+            .padding(16)
+            .activityBackgroundTint(Color(red: 0.05, green: 0.06, blue: 0.16))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(URL(string: "encre://player"))
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: "moon.zzz.fill").font(.system(size: 20)).foregroundStyle(sleepAccent).padding(.leading, 4)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    SleepTime(state: context.state).font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.5).padding(.trailing, 4)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.state.title ?? "Minuteur de sommeil").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                DynamicIslandExpandedRegion(.bottom) { SleepButtons(extendable: context.state.deadline != nil) }
+            } compactLeading: {
+                Image(systemName: "moon.zzz.fill").foregroundStyle(sleepAccent)
+            } compactTrailing: {
+                if context.state.deadline != nil {
+                    SleepTime(state: context.state).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.trailing).frame(width: 48)
+                } else {
+                    Text("Fin").font(.system(size: 13, weight: .bold))
+                }
+            } minimal: {
+                Image(systemName: "moon.zzz.fill").foregroundStyle(sleepAccent)
+            }
+            .widgetURL(URL(string: "encre://player"))
+        }
+    }
+}
 
 // MARK: - Live Activity : sortie d'un album
 

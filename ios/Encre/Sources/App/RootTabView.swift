@@ -38,6 +38,9 @@ struct RootTabView: View {
     @State private var showingParty = false
     @State private var recap: RecapLaunch?
     @State private var showingRecognize = false
+    /// Réglages › Widgets, ouverte par les captures.
+    @State private var showingWidgets = false
+    @State private var widgetsPart = 1
     @ObservedObject private var carMode = CarMode.shared
     @Namespace private var zoomNamespace
     @Namespace private var playerNamespace
@@ -119,6 +122,7 @@ struct RootTabView: View {
             CarModeView()
         }
         .onChange(of: carMode.opening) { Task { await openCarMode() } }
+        .sheet(isPresented: $showingWidgets) { NavigationStack { WidgetsGuideView(part: widgetsPart) } }
         .sheet(isPresented: $showingRecognize) {
             RecognizeView()
         }
@@ -162,6 +166,9 @@ struct RootTabView: View {
             case "exclusives": homePath.append(Route.exclusives)
             case "album": homePath.append(Route.album(source: "deezer", id: "9"))
             case "car": carMode.requested = true
+            case "widgets", "widgets-2", "widgets-3":
+                widgetsPart = CapturePreview.screen?.last?.wholeNumberValue ?? 1
+                showingWidgets = true
             case "artist": homePath.append(Route.exclusiveArtist(key: "exclusive:77"))
             default: break
             }
@@ -241,6 +248,8 @@ struct RootTabView: View {
             }
         case "car":
             CarMode.shared.enter(play: query.first { $0.name == "play" }?.value == "1")
+        case "search":
+            selectedTab = .search
         case "shazam":
             showingRecognize = true
         case "devices":

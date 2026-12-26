@@ -2,7 +2,7 @@
 import Foundation
 
 /// Aperçus pour les captures de la CI (`-sonaTab …`, voir ios-captures.yml), absents des compilations de distribution :
-/// `-sonaTrack 1` lance le premier titre du faux serveur, `-sonaScreen player|clip|exclusives|artist` ouvre un écran.
+/// `-sonaTrack 1` lance le premier titre du faux serveur, `-sonaScreen player|clip|exclusives|artist|widgets` ouvre un écran.
 /// `-sonaLogin welcome|email|password|code` montre la connexion à cette étape (`-sonaEmail`, `-sonaCode` la remplissent).
 enum CapturePreview {
     static func value(_ name: String) -> String? {

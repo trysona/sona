@@ -130,6 +130,16 @@ jobs:
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = widgets ]; then
+            capture widgets -sonaTab home -sonaTrack 1 -sonaScreen widgets
+            # Ce que l'app répond à ses widgets : le simulateur partage le réseau du Mac.
+            nc -w 4 127.0.0.1 47613 < /dev/null > "$GITHUB_WORKSPACE/captures/widgets.json" || true
+            capture widgets-2 -sonaTab home -sonaTrack 1 -sonaScreen widgets-2
+            capture widgets-3 -sonaTab home -sonaTrack 1 -sonaScreen widgets-3
+            capture lecteur -sonaTab home -sonaTrack 1 -sonaScreen player
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
           if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = nouveautes ]; then
             capture ecouter -sonaTab home
             capture voiture -sonaTab home -sonaTrack 1 -sonaScreen car
