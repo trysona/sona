@@ -4,7 +4,7 @@ import asyncio
 import logging
 import shutil
 import time
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict, defaultdict, deque
 from contextlib import aclosing
 from pathlib import Path
 
@@ -524,6 +524,16 @@ async def prepare(
 
 _live = live_stream.LiveCache()
 _warming: set[tuple[str, str, str, str]] = set()
+# Un titre suivi de deux autres avant ce délai a été passé : il n'est pas téléchargé.
+SKIPPED_S = 12.0
+# Les deux derniers titres ouverts par chaque compte.
+_listening: dict[int, deque[tuple[str, str, str, str]]] = {}
+
+
+def _opened(user_id: int, key: tuple[str, str, str, str]) -> None:
+    last = _listening.setdefault(user_id, deque(maxlen=2))
+    if not last or last[-1] != key:
+        last.append(key)
 _proxy_client: httpx.AsyncClient | None = None
 
 
@@ -570,7 +580,10 @@ def _warm(deps: ApiDeps, source: str, source_id: str, quality: str, fmt: str) ->
 
     async def run() -> None:
         try:
-            await ensure_file(deps, source, source_id, quality, fmt)
+            # Une personne qui zappe n'occupe pas le serveur.
+            await asyncio.sleep(SKIPPED_S)
+            if key in _listening.get(deps.user_id, ()):
+                await ensure_file(deps, source, source_id, quality, fmt)
         except Exception as exc:
             logger.info("Mise en cache de %s:%s après lecture directe impossible : %s", source, source_id, exc)
         finally:
@@ -667,6 +680,8 @@ async def stream(
     deps: ApiDeps = Depends(require_token),
 ):
     _check_params(quality, format)
+    if live:  # `live=false` : le titre suivant, chargé d'avance
+        _opened(deps.user_id, _cache_key(source, source_id, format, quality))
     if source == uploads.SOURCE:
         path, content_type = await uploads.own_file(deps, source_id)
         return FileResponse(path, media_type=content_type, headers={"X-Content-Type-Options": "nosniff"})

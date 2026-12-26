@@ -811,3 +811,18 @@ async fn flux_depuis_le_cache() {
     assert_eq!(call(&app, "POST", "secret", "/stream/ahead?quality=hifi", Some(ahead)).await.0, StatusCode::BAD_REQUEST);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Une personne qui zappe : seuls les deux derniers titres comptent encore comme écoutés.
+#[tokio::test]
+async fn titres_passes_oublies() {
+    let st = state(&fake_python().await).await;
+    let k = |i: usize| crate::playback::key("deezer", &i.to_string(), "auto", "best");
+    for i in 0..30 {
+        st.playback.opened(7, &k(i));
+    }
+    st.playback.opened(7, &k(29)); // reprise du même titre (saut dans le morceau)
+    st.playback.opened(8, &k(3));
+    let on: Vec<usize> = (0..30).filter(|i| st.playback.still_on(7, &k(*i))).collect();
+    assert_eq!(on, [28, 29]);
+    assert!(st.playback.still_on(8, &k(3)));
+}

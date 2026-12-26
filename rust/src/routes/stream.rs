@@ -154,6 +154,10 @@ async fn stream(State(s): State<AppState>, Approved(c): Approved, Path((source, 
             None => return Err(invalid(["query", "live"], "bool_parsing", "Input should be a valid boolean, unable to interpret input".into(), raw.clone().into(), serde_json::Value::Null)),
         }
     }
+    // `live=false` : le titre suivant, chargé d'avance, pas celui qu'on écoute.
+    if live {
+        s.playback.opened(c.user_id, &playback::key(&source, &source_id, format, quality));
+    }
     if source == "exclusive" && req.method() == axum::http::Method::GET {
         let (file, ctype) = super::exclusives_write::exclusive_file(&s, &source_id, quality, q.get("version").map(String::as_str)).await?;
         return serve_file(s, req, file.to_string_lossy().into_owned(), ctype, false, Vec::new()).await;

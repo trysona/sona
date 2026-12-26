@@ -7,7 +7,10 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -66,6 +69,17 @@ impl From<Fail> for ApiError {
     }
 }
 
+type Locks = Mutex<HashMap<Key, Arc<tokio::sync::Mutex<()>>>>;
+
+/// Le verrou de ce titre. Ceux dont plus personne ne se sert sont jetés de temps en temps.
+fn lock_in(locks: &Locks, k: &Key) -> Arc<tokio::sync::Mutex<()>> {
+    let mut all = locks.lock().unwrap();
+    if all.len() > 2_000 {
+        all.retain(|_, l| Arc::strong_count(l) > 1);
+    }
+    all.entry(k.clone()).or_default().clone()
+}
+
 fn internal(e: impl std::fmt::Display) -> Fail {
     tracing::error!("erreur interne : {e}");
     Fail(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne.".into())
@@ -85,6 +99,47 @@ fn url_ttl(url: &str, now: u64) -> Duration {
     let expire = reqwest::Url::parse(url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "expire").and_then(|(_, v)| v.parse::<u64>().ok()));
     expire.map_or(URL_TTL, |e| Duration::from_secs(e.saturating_sub(now + URL_MARGIN)).min(URL_TTL_MAX))
 }
+
+/// La place des travaux lourds : un seul à la fois (petit serveur). Ce que quelqu'un attend passe devant ce qui peut attendre.
+struct HeavySlot {
+    slot: Semaphore,
+    awaited: AtomicUsize,
+}
+
+impl HeavySlot {
+    fn new() -> Self {
+        HeavySlot { slot: Semaphore::new(1), awaited: AtomicUsize::new(0) }
+    }
+
+    /// Quelqu'un attend le résultat.
+    async fn now(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        struct Waiting<'a>(&'a AtomicUsize);
+        impl Drop for Waiting<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        self.awaited.fetch_add(1, Ordering::SeqCst);
+        // Retiré du compte même si la personne passe au titre suivant pendant l'attente.
+        let _waiting = Waiting(&self.awaited);
+        self.slot.acquire().await.ok()
+    }
+
+    /// Personne n'attend : cède son tour (en se remettant au bout de la file) tant qu'il reste une demande pressée.
+    async fn later(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        loop {
+            let permit = self.slot.acquire().await.ok()?;
+            if self.awaited.load(Ordering::SeqCst) == 0 {
+                return Some(permit);
+            }
+            drop(permit);
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+/// Un titre ouvert puis suivi de deux autres avant ce délai est un titre passé : il n'est pas téléchargé.
+const SKIPPED: Duration = Duration::from_secs(12);
 
 /// Titre à préparer d'avance, et pour qui.
 struct Ahead {
@@ -113,10 +168,12 @@ pub struct Playback {
     /// Sources dont l'audio téléchargé n'était pas le morceau, depuis le démarrage.
     unfaithful: Mutex<HashMap<Pair, HashSet<String>>>,
     warming: Mutex<HashSet<Key>>,
+    /// Les deux derniers titres ouverts par chaque compte.
+    listening: Mutex<HashMap<i64, [Option<Key>; 2]>>,
     /// Titres à préparer d'avance, le plus pressé en tête ; `true` : quelqu'un s'en occupe déjà.
     ahead: Mutex<(std::collections::VecDeque<Ahead>, bool)>,
     reports: Mutex<Vec<(Pair, Arc<Mutex<Value>>)>>,
-    download_slot: Semaphore,
+    download_slot: HeavySlot,
     analysis_slot: Semaphore,
     extract_slot: Semaphore,
     /// Fichier de cookies YouTube ; remplaçable depuis l'app (`/admin/youtube-cookies`).
@@ -126,7 +183,7 @@ pub struct Playback {
 impl Playback {
     /// La place des travaux lourds, partagée avec les téléchargements.
     pub async fn heavy_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
-        self.download_slot.acquire().await.ok()
+        self.download_slot.later().await
     }
 
     pub fn new(ytdlp: Option<Ytdlp>, ytmusic: YtMusic, soundcloud: media::Soundcloud, vault: Vault, version: String) -> Self {
@@ -145,9 +202,10 @@ impl Playback {
             live_locks: Default::default(),
             unfaithful: Default::default(),
             warming: Default::default(),
+            listening: Default::default(),
             ahead: Default::default(),
             reports: Default::default(),
-            download_slot: Semaphore::new(1),
+            download_slot: HeavySlot::new(),
             analysis_slot: Semaphore::new(1),
             extract_slot: Semaphore::new(2),
             cookies: Default::default(),
@@ -163,7 +221,21 @@ impl Playback {
     }
 
     fn lock_for(&self, k: &Key) -> Arc<tokio::sync::Mutex<()>> {
-        self.locks.lock().unwrap().entry(k.clone()).or_default().clone()
+        lock_in(&self.locks, k)
+    }
+
+    /// Ce compte vient d'ouvrir ce titre.
+    pub fn opened(&self, user_id: i64, k: &Key) {
+        let mut all = self.listening.lock().unwrap();
+        let last = all.entry(user_id).or_default();
+        if last[0].as_ref() != Some(k) {
+            last[1] = last[0].replace(k.clone());
+        }
+    }
+
+    /// Ouvert en dernier, ou juste avant : Android charge le titre suivant pendant l'écoute de celui-ci.
+    pub fn still_on(&self, user_id: i64, k: &Key) -> bool {
+        self.listening.lock().unwrap().get(&user_id).is_some_and(|last| last.iter().flatten().any(|l| l == k))
     }
 
     fn recent_failure(&self, k: &Key) -> Option<Fail> {
@@ -504,6 +576,12 @@ fn max_cache_bytes(s: &AppState) -> u64 {
 /// (un seul à la fois par morceau).
 /// `by` : (compte, admin) qui demande ; un compte ne déclenche que 40 téléchargements par tranche de 10 minutes.
 pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool)) -> Result<(String, String), Fail> {
+    make_file(s, source, source_id, quality, fmt, by, None).await
+}
+
+/// `slot` : la place déjà obtenue par un travail d'arrière-plan. Il la prend avant le verrou du titre, pour ne pas le garder
+/// pendant toute la file ; si ce titre est déjà en préparation, il n'a plus rien à faire.
+async fn make_file(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool), slot: Option<tokio::sync::SemaphorePermit<'_>>) -> Result<(String, String), Fail> {
     let pb = &s.playback;
     if let Some(c) = cached_file(s, source, source_id, fmt, quality).await? {
         return Ok(c);
@@ -516,7 +594,11 @@ pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &
         }
     }
     let lock = pb.lock_for(&k);
-    let _guard = lock.lock().await;
+    let _guard = if slot.is_none() {
+        lock.lock().await
+    } else {
+        lock.try_lock().map_err(|_| Fail(StatusCode::CONFLICT, "déjà en préparation".into()))?
+    };
     // Une requête concurrente a peut-être fini (ou échoué) pendant qu'on attendait le verrou.
     if let Some(c) = cached_file(s, source, source_id, fmt, quality).await? {
         return Ok(c);
@@ -534,13 +616,18 @@ pub async fn ensure_file(s: &AppState, source: &str, source_id: &str, quality: &
     }
     crate::limits::download(by.0, by.1).map_err(|m| Fail(StatusCode::TOO_MANY_REQUESTS, m.to_owned()))?;
     let result = {
-        let _slot = pb.download_slot.acquire().await;
+        let _slot = match slot {
+            Some(slot) => Some(slot),
+            None => pb.download_slot.now().await,
+        };
         resolve_and_download(s, source, source_id, quality, fmt).await
     };
     let dest = match result {
         Ok(d) => d,
         Err(f) => {
-            pb.failures.lock().unwrap().insert(k, (Instant::now(), f.clone()));
+            let mut failures = pb.failures.lock().unwrap();
+            failures.retain(|_, (at, _)| at.elapsed() < FAILURE_TTL);
+            failures.insert(k, (Instant::now(), f.clone()));
             return Err(f);
         }
     };
@@ -615,7 +702,7 @@ pub async fn live_source(s: &AppState, source: &str, source_id: &str, k: &Key, h
     if let Some(cached) = pb.live_get(k) {
         return cached;
     }
-    let lock = pb.live_locks.lock().unwrap().entry(k.clone()).or_default().clone();
+    let lock = lock_in(&pb.live_locks, k);
     let _guard = lock.lock().await;
     if let Some(cached) = pb.live_get(k) {
         return cached;
@@ -713,7 +800,8 @@ async fn ready_one(s: &AppState, k: &Key, by: (i64, bool), hurry: bool) {
     live_source(s, source, source_id, k, hurry).await;
 }
 
-/// Télécharge et vérifie le fichier en arrière-plan pendant la lecture directe : les écoutes suivantes partent du cache.
+/// Télécharge et vérifie le fichier en arrière-plan pendant la lecture directe : les écoutes suivantes partent du cache. Rien pour
+/// un titre passé au bout de quelques secondes : une personne qui zappe n'occupe pas le serveur.
 pub fn warm(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &str, by: (i64, bool)) {
     let k = key(source, source_id, fmt, quality);
     if !s.playback.warming.lock().unwrap().insert(k.clone()) {
@@ -721,8 +809,12 @@ pub fn warm(s: &AppState, source: &str, source_id: &str, quality: &str, fmt: &st
     }
     let (s, source, source_id, quality, fmt) = (s.clone(), source.to_owned(), source_id.to_owned(), quality.to_owned(), fmt.to_owned());
     tokio::spawn(async move {
-        if let Err(f) = ensure_file(&s, &source, &source_id, &quality, &fmt, by).await {
-            tracing::info!("Mise en cache de {source}:{source_id} après lecture directe impossible : {}", f.1);
+        tokio::time::sleep(SKIPPED).await;
+        if s.playback.still_on(by.0, &k) {
+            let slot = s.playback.download_slot.later().await;
+            if let Err(f) = make_file(&s, &source, &source_id, &quality, &fmt, by, slot).await {
+                tracing::info!("Mise en cache de {source}:{source_id} après lecture directe impossible : {}", f.1);
+            }
         }
         s.playback.warming.lock().unwrap().remove(&k);
     });
@@ -818,6 +910,38 @@ mod tests {
         assert_eq!(download_failure(&e("Téléchargement audio impossible.", Some("ERROR: [youtube] abc: Video unavailable\nsuite"), false)), "Téléchargement audio impossible : [youtube] abc: Video unavailable");
         assert_eq!(download_failure(&e("Fichier audio introuvable après téléchargement.", None, false)), "Téléchargement audio impossible : Fichier audio introuvable après téléchargement.");
         assert_eq!(download_failure(&e("m", Some(&"é".repeat(300)), false)).chars().count(), "Téléchargement audio impossible : ".chars().count() + 200);
+    }
+
+    /// Une longue file de téléchargements d'arrière-plan ne fait pas attendre quelqu'un.
+    #[tokio::test]
+    async fn ce_qu_on_attend_passe_devant() {
+        let slot = Arc::new(HeavySlot::new());
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let first = slot.now().await;
+        let mut tasks = Vec::new();
+        for i in 0..20 {
+            let (slot, order) = (slot.clone(), order.clone());
+            tasks.push(tokio::spawn(async move {
+                let _p = slot.later().await;
+                order.lock().unwrap().push(i);
+            }));
+        }
+        tokio::task::yield_now().await;
+        // Une demande pressée abandonnée (titre passé) ne bloque pas la suite.
+        assert!(tokio::time::timeout(Duration::from_millis(20), slot.now()).await.is_err());
+        let (s, o) = (slot.clone(), order.clone());
+        let awaited = tokio::spawn(async move {
+            let _p = s.now().await;
+            o.lock().unwrap().push(100);
+        });
+        tokio::task::yield_now().await;
+        drop(first);
+        awaited.await.unwrap();
+        for t in tasks {
+            tokio::time::timeout(Duration::from_secs(5), t).await.unwrap().unwrap();
+        }
+        let order = order.lock().unwrap();
+        assert_eq!((order[0], order.len()), (100, 21));
     }
 
     #[test]

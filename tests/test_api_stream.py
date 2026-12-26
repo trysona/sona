@@ -100,6 +100,7 @@ def test_stream_relays_youtube_directly_and_caches_in_background(client, tmp_pat
         assert request.headers["user-agent"] == "yt"
         return httpx.Response(206, content=b"AUDI", headers={"Content-Range": "bytes 0-3/1000", "Content-Length": "4"})
 
+    monkeypatch.setattr(stream, "SKIPPED_S", 0.2)
     monkeypatch.setattr(stream, "_resolve_and_download", fake_download)
     monkeypatch.setattr(stream, "_live_source", live)
     monkeypatch.setattr(stream, "_proxy_client", httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
@@ -115,6 +116,13 @@ def test_stream_relays_youtube_directly_and_caches_in_background(client, tmp_pat
     while not downloads and time.monotonic() < deadline:
         time.sleep(0.05)
     assert downloads == ["5"]
+
+    # Dix titres zappés à la suite : seuls les deux derniers valent un téléchargement.
+    downloads.clear()
+    for i in range(10, 20):
+        assert client.get(f"/stream/deezer/{i}", headers={**AUTH, "Range": "bytes=0-3"}).status_code == 206
+    time.sleep(1)
+    assert downloads == ["18", "19"]
 
 
 def test_stream_falls_back_to_download_when_relay_fails(client, tmp_path, monkeypatch):
