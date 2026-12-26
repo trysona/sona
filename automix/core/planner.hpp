@@ -5,7 +5,8 @@
 
 namespace automix {
 
-enum class Style { soft, normal, energetic };
+enum class Style { soft, normal, energetic, automatic };  // `automatic` : d'après les deux titres, voir `suited`
+const char* name(Style);
 enum class Technique { none, fade, bassSwap, eq, filter, echoOut, reverbOut, loopOut, cut, dropSwap };
 const char* name(Technique);
 const char* label(Technique);  // en français, pour le journal de mix
@@ -37,6 +38,7 @@ constexpr double kHold = 8;    // la tête du second titre continue autant aprè
 
 struct Plan {
     Technique technique = Technique::none;
+    Style style = Style::normal;   // style suivi, jamais `automatic`
     bool beatMatched = false;
     // Temps du mix : 0 = première seconde audible du second titre (`bStart` dans ce titre).
     double aLead = 0;     // position du premier titre où notre rendu remplace la lecture normale
@@ -69,6 +71,12 @@ struct Plan {
 
 /// Demande lue depuis du JSON (ponts Swift et Kotlin, vecteurs de test).
 bool parse(const std::string&, Request&);
+/// Élan d'un titre, sur tout le titre et surtout du côté du mix. `punch` : attaques, graves et niveau, de 0 à 1. `life` : pareil, tempo
+/// compris (un rock dense a peu d'attaques nettes sans être calme pour autant).
+struct Drive { double punch, life; };
+Drive drive(const Analysis&, bool outgoing);
+/// Doux si l'un des deux titres est calme, énergique si les deux frappent, normal sinon.
+Style suited(const Analysis& a, const Analysis& b);
 Plan plan(const Analysis& a, const Analysis& b, const Request& r);
 
 }  // namespace automix

@@ -42,8 +42,8 @@ object MixJournal {
 
     private fun load(): List<Entry> = _entries.value ?: (runCatching { Api.json.decodeFromString(serializer, Prefs.getString("mix.journal", "[]")) }.getOrDefault(emptyList())).also { _entries.value = it }
 
-    fun add(from: Track, to: Track, style: String, plan: MixPlan?, outcome: String) {
-        val all = (listOf(Entry(System.currentTimeMillis(), "${from.title} · ${from.artist}", "${to.title} · ${to.artist}", style, outcome, plan)) + load()).take(50)
+    fun add(from: Track, to: Track, plan: MixPlan?, outcome: String) {
+        val all = (listOf(Entry(System.currentTimeMillis(), "${from.title} · ${from.artist}", "${to.title} · ${to.artist}", when (plan?.style) { "soft" -> "doux"; "energetic" -> "énergique"; else -> "normal" }, outcome, plan)) + load()).take(50)
         _entries.value = all; Prefs.putString("mix.journal", Api.json.encodeToString(serializer, all))
     }
 

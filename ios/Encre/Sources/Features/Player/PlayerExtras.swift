@@ -158,19 +158,12 @@ struct SoundSettingsSheet: View {
                     Toggle(isOn: Binding(get: { player.crossfadeEnabled }, set: { _ in player.toggleCrossfade() })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Label("AutoMix", systemImage: "arrow.triangle.merge")
-                            Text("Les titres se mêlent comme sur une platine : même tempo, sans couper le chant.")
+                            Text("Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.")
                                 .font(Typo.caption).foregroundStyle(Tone.secondary)
                         }
                     }
                     if player.crossfadeEnabled {
                         if mix.enabled {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Picker("Style", selection: $mix.style) {
-                                    ForEach(MixEngine.Style.allCases) { Text($0.title).tag($0) }
-                                }
-                                .pickerStyle(.segmented)
-                                Text(mix.style.detail).font(Typo.caption).foregroundStyle(Tone.secondary)
-                            }
                             Toggle(isOn: $mix.mixAlbums) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Label("Mixer aussi les albums", systemImage: "square.stack")

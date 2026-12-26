@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mixe deux titres avec le vrai cœur d'AutoMix et explique le choix.
 
-    python3 automix/mixer.py premier.mp3 second.m4a [-o mix.wav] [--style soft|normal|energetic] [--paroles premier.lrc second.lrc]
+    python3 automix/mixer.py premier.mp3 second.m4a [-o mix.wav] [--style auto|soft|normal|energetic] [--paroles premier.lrc second.lrc]
 
 Le résultat contient les 12 s avant et les 12 s après la transition. Il faut ffmpeg, cmake et un compilateur C++.
 Tout reste sur l'ordinateur ; rien n'est envoyé ni gardé.
@@ -33,7 +33,7 @@ def lyrics(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("premier"); ap.add_argument("second"); ap.add_argument("-o", default="mix.wav")
-    ap.add_argument("--style", default="normal", choices=["soft", "normal", "energetic"]); ap.add_argument("--paroles", nargs=2, metavar=("A.lrc", "B.lrc"))
+    ap.add_argument("--style", default="auto", choices=["auto", "soft", "normal", "energetic"]); ap.add_argument("--paroles", nargs=2, metavar=("A.lrc", "B.lrc"))
     o = ap.parse_args()
     for need in ("ffmpeg", "cmake"):
         if not shutil.which(need): sys.exit(f"Il manque {need}.")

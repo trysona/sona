@@ -36,7 +36,7 @@ import kotlin.coroutines.coroutineContext
 
 /** Façon d'enchaîner choisie par le cœur. Mêmes noms que `Plan::json` (docs/AUTOMIX_SPEC.md). */
 @Serializable data class MixPlan(
-    val technique: String, val label: String = "", val beatMatched: Boolean = false, val score: Double = 0.0,
+    val technique: String, val label: String = "", val style: String = "normal", val beatMatched: Boolean = false, val score: Double = 0.0,
     val aLead: Double = 0.0, val aEntry: Double = 0.0, val bStart: Double = 0.0, val lead: Double = 0.0, val length: Double = 0.0,
     val swap: Double = 0.0, val tempo: Double = 1.0, val bars: Double = 0.0, val scores: Map<String, Double> = emptyMap(),
     val reasons: List<String> = emptyList(), val others: List<Other> = emptyList(),

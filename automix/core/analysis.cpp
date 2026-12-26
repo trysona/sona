@@ -298,6 +298,7 @@ Analysis Analyzer::Impl::finish() {
     Frames f = frames(mono);
     auto curve = [&](const std::vector<float>& p) { std::vector<float> c(steps, -70); for (int i = 0; i < steps; i++) { double s = 0; int n = 0; for (int k = i * 50; k < (i + 1) * 50 && k < f.n; k++) { s += p[k]; n++; } if (n) c[i] = std::max(-70.0f, dB(s / n)); } return c; };
     a.bass = curve(f.pBass); a.mid = curve(f.pMid); a.high = curve(f.pHigh);
+    a.attack.assign(steps, 0); for (int i = 0; i < steps; i++) { double s = 0; int n = 0; for (int k = i * 50; k < (i + 1) * 50 && k < f.n; k++) { s += f.flux[k]; n++; } if (n) a.attack[i] = (float)(s / n); }
     if (voice) { a.voice = voice->curve(mono, steps); a.voiceKnown = true; } else a.voice.assign(steps, 0);
 
     Grid g = track(f, a.start, a.end); a.beats = g.beats; a.bpm = g.bpm; a.tempoConfidence = g.confidence; a.steady = g.steady;
@@ -389,7 +390,7 @@ std::string Analysis::json() const {
     w.num("version", version, 0).num("duration", duration).num("start", start, 2).num("end", end, 2).num("loudness", loudness, 2);
     w.num("bpm", bpm).num("tempoConfidence", tempoConfidence, 2).flag("steady", steady).num("meter", meter, 0).num("downbeat", downbeat, 0).num("downbeatConfidence", downbeatConfidence, 2);
     w.num("phrase", phrase, 0).num("phraseConfidence", phraseConfidence, 2).nums("beats", beats, 4);
-    w.nums("loud", loud, 1).nums("bass", bass, 1).nums("mid", mid, 1).nums("high", high, 1).flag("voiceKnown", voiceKnown).nums("voice", voice, 2);
+    w.nums("loud", loud, 1).nums("bass", bass, 1).nums("mid", mid, 1).nums("high", high, 1).nums("attack", attack, 2).flag("voiceKnown", voiceKnown).nums("voice", voice, 2);
     w.openArray("sections"); for (auto& s : sections) w.open().num("time", s.time).num("strength", s.strength, 2).close(); w.closeArray();
     w.str("ending", name(ending)).num("endingStart", endingStart, 2).num("endingConfidence", endingConfidence, 2).str("opening", name(opening));
     write(w, "key", key); write(w, "introKey", introKey); write(w, "outroKey", outroKey);
@@ -401,7 +402,7 @@ bool Analysis::parse(const std::string& t, Analysis& a) {
     a = Analysis(); a.version = (int)j["version"].num(); a.duration = j["duration"].num(); a.start = j["start"].num(); a.end = j["end"].num(a.duration); a.loudness = j["loudness"].num(-14);
     a.bpm = j["bpm"].num(); a.tempoConfidence = (float)j["tempoConfidence"].num(); a.steady = j["steady"].flag(); a.meter = std::max(1, (int)j["meter"].num(4)); a.downbeat = std::max(0, (int)j["downbeat"].num()); a.downbeatConfidence = (float)j["downbeatConfidence"].num();
     a.phrase = (int)j["phrase"].num(); a.phraseConfidence = (float)j["phraseConfidence"].num(); a.beats = j["beats"].nums<double>();
-    a.loud = j["loud"].nums<float>(); a.bass = j["bass"].nums<float>(); a.mid = j["mid"].nums<float>(); a.high = j["high"].nums<float>(); a.voiceKnown = j["voiceKnown"].flag(); a.voice = j["voice"].nums<float>();
+    a.loud = j["loud"].nums<float>(); a.bass = j["bass"].nums<float>(); a.mid = j["mid"].nums<float>(); a.high = j["high"].nums<float>(); a.attack = j["attack"].nums<float>(); a.voiceKnown = j["voiceKnown"].flag(); a.voice = j["voice"].nums<float>();
     for (auto& s : j["sections"].a) a.sections.push_back({s["time"].num(), (float)s["strength"].num()});
     auto find = [](const std::string& v, const char* const* l, int n) { for (int i = 0; i < n; i++) if (v == l[i]) return i; return 0; };
     a.ending = (Ending)find(j["ending"].str(), kEndings, 5); a.endingStart = j["endingStart"].num(a.end); a.endingConfidence = (float)j["endingConfidence"].num(); a.opening = (Opening)find(j["opening"].str(), kOpenings, 4);

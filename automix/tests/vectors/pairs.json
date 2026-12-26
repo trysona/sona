@@ -178,5 +178,29 @@
 "a": "dnb1",
 "b": "dnb2",
 "request": "dnb1-dnb2-energetic.request"
+},
+{
+"name": "house1-house2-auto",
+"a": "house1",
+"b": "house2",
+"request": "house1-house2-auto.request"
+},
+{
+"name": "rap1-rap2-auto",
+"a": "rap1",
+"b": "rap2",
+"request": "rap1-rap2-auto.request"
+},
+{
+"name": "pop4-pop3-auto",
+"a": "pop4",
+"b": "pop3",
+"request": "pop4-pop3-auto.request"
+},
+{
+"name": "waltz1-pop1-auto",
+"a": "waltz1",
+"b": "pop1",
+"request": "waltz1-pop1-auto.request"
 }
 ]

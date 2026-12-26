@@ -17,7 +17,7 @@ Même entrée, même plan : aucun hasard, aucune horloge.
   vitesse d'origine, toujours à hauteur constante. Après `hand`, B n'est plus touché.
 - **Mesures répétées** : l'intro de B (`introBars` × `introTimes`) ou la fin de A (`loopBars`) peuvent être répétées pour laisser le temps au mix.
 
-## 2. Analyse (`Analysis`, version 1)
+## 2. Analyse (`Analysis`, version 2)
 
 Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Changer un résultat impose d'augmenter `kAnalysisVersion`.
 
@@ -28,6 +28,7 @@ Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Change
 | `beats`, `downbeat`, `meter` | temps, premier « 1 », temps par mesure (3 ou 4), chacun avec sa confiance |
 | `phrase` | première mesure, modulo 8, d'une phrase |
 | `loud`, `bass`, `mid`, `high`, `voice` | une valeur toutes les 0,5 s : dB, sauf `voice` (probabilité donnée par YAMNet) |
+| `attack` | force des attaques (batterie, basse frappée), une valeur toutes les 0,5 s |
 | `sections` | changements de partie, avec leur netteté |
 | `ending` | `fade` (déjà fondu dans l'enregistrement), `cut` (net), `tail` (résonance), `silence` (long blanc) |
 | `opening` | `beat`, `ambient`, `voice` |
@@ -46,6 +47,18 @@ musique, analyse absente, moins de 2,5 s avant la fin de A.
 
 Les applications ne demandent pas de plan pendant : karaoké, répétition du titre, arrêt en fin de titre, écoute à plusieurs, station
 en direct, lecture sur un autre appareil, AirPlay (iOS), réveil (Android).
+
+### Le style est choisi tout seul
+
+Les applis demandent toujours `auto` ; il n'y a plus de réglage. `suited` mesure l'élan de chaque titre (`drive`), moitié sur tout le titre, moitié sur la minute
+qui borde le mix : `(attaques - 0,7) / 1,3`, plus 0,25 si le titre est masterisé fort (de -14 à -8 LUFS), le tout réduit à un quart sans graves (une guitare
+grattée attaque aussi fort qu'une batterie).
+
+- **Énergique** : les deux titres à 0,6 au moins et 1,4 à eux deux (rap, trap, reggaeton, house).
+- **Doux** : l'un des deux sous 0,3, tempo compris (jusqu'à 0,25 entre 75 et 120 BPM, pour ne pas prendre un rock dense pour une ballade).
+- **Normal** : le reste, et les titres sans mesure des attaques.
+
+Le style retenu est écrit dans le plan (`style`) et dans le journal de mix.
 
 ## 4. Garde-fous communs
 

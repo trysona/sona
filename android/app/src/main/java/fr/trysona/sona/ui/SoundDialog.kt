@@ -46,7 +46,6 @@ import fr.trysona.sona.player.mix.MixJournal
 fun SoundDialog(onDismiss: () -> Unit) {
     var fade by remember { mutableStateOf(PlayerManager.fadeSeconds) }
     val mix by MixEngine.on.collectAsState()
-    var style by remember { mutableStateOf(MixEngine.style) }
     var albums by remember { mutableStateOf(MixEngine.mixAlbums) }
     var journal by remember { mutableStateOf(false) }
     val karaoke by Karaoke.on.collectAsState()
@@ -58,12 +57,8 @@ fun SoundDialog(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = Color(0xFF1C1C1E), title = { Text("Son", color = Color.White) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (MixEngine.available) Setting("AutoMix", "Les titres se mêlent comme sur une platine : même tempo, sans couper le chant.", mix) { MixEngine.setOn(it) }
+                if (MixEngine.available) Setting("AutoMix", "Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.", mix) { MixEngine.setOn(it) }
                 if (mix) {
-                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MixEngine.Style.entries.forEach { s -> FilterChip(style == s, { style = s; MixEngine.style = s }, { Text(s.title) }, colors = chip) }
-                    }
-                    Text(style.detail, style = Typo.rowSubtitle, color = Tone.secondary)
                     Setting("Mixer aussi les albums", "Sinon, un album écouté dans l'ordre s'enchaîne tel qu'il a été fait.", albums, Modifier.padding(top = 12.dp)) { albums = it; MixEngine.mixAlbums = it }
                     Text("Journal de mix ›", style = Typo.rowTitle, color = Color.White, modifier = Modifier.fillMaxWidth().clickable { journal = true }.padding(vertical = 12.dp))
                     Text("AutoMix n'agit pas pendant le mode chant, la répétition d'un titre ou l'écoute à plusieurs.", style = Typo.rowSubtitle, color = Tone.tertiary)

@@ -68,6 +68,9 @@ class MixEngineTest {
         throw AssertionError("bloqué : titre ${player.currentMediaItemIndex} à ${player.currentPosition} ms, ${out.describe()}, journal :\n${MixJournal.text}")
     }
 
+    /** Bien entré dans le second titre, et le journal écrit (au battement qui suit l'entrée, où le lecteur peut déjà être loin). */
+    private fun inSecond() = player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 && !MixJournal.entries.value.isNullOrEmpty()
+
     private fun tick() {
         val i = player.currentMediaItemIndex; val here = MixEngine.uid(player, i); val there = MixEngine.uid(player, i + 1)
         val scene = if (allowed && i == 0 && here != null && there != null) MixEngine.Scene(MixEngine.Side(a, here, Uri.fromFile(songA)), MixEngine.Side(b, there, Uri.fromFile(songB)), false) else null
@@ -112,7 +115,7 @@ class MixEngineTest {
     @Test fun seekThenMix() {
         until { MixEngine.ready }
         player.seekTo(10_000)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
+        until { inSecond() }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
     }
 
@@ -123,7 +126,7 @@ class MixEngineTest {
         assertEquals(0, MixEngine.outputRate)
         MixEngine.setOn(true); until { player.currentPosition > 21_000 && player.isPlaying }
         assertEquals(44_100, MixEngine.outputRate)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
+        until { inSecond() }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
     }
 
@@ -145,7 +148,7 @@ class MixEngineTest {
             assertEquals(null, player.playerError)
         }
         allowed = true; MixEngine.setOn(true); player.play(); player.seekTo(0, 20_000)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
+        until { inSecond() }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
         assertEquals(null, player.playerError)
     }

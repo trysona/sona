@@ -142,6 +142,7 @@ Analysis extend(const Analysis& b, const Extended& e, int first) {
 }
 
 Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extended& ext);
+Plan planned(const Analysis& A, const Analysis& B, const Request& r);
 
 /// Avance donnée aux effets (0 mesures répétées, 1 départ avant la fin) quand ils valent presque le mix simple : deux paires sur trois environ,
 /// toujours les mêmes, pour qu'ils surprennent sans devenir une habitude. Les conditions de propreté, elles, ne changent jamais.
@@ -151,6 +152,7 @@ double taste(const Analysis& A, const Analysis& B, Style s, int effect) { const 
 
 const char* const kParamNames[kParams] = {"aVolume", "aLow", "aMid", "aHigh", "aHighPass", "aEcho", "aReverb", "bVolume", "bLow", "bMid", "bHigh", "makeUp"};
 const char* name(Technique t) { return kNames[(int)t]; }
+const char* name(Style s) { return s == Style::soft ? "soft" : s == Style::energetic ? "energetic" : s == Style::automatic ? "auto" : "normal"; }
 const char* label(Technique t) { return kLabels[(int)t]; }
 Technique techniqueNamed(const std::string& s) { for (int i = 0; i < 10; i++) if (s == kNames[i]) return (Technique)i; return Technique::none; }
 
@@ -178,7 +180,35 @@ double Plan::bAt(double t) const {
     auto& p = head[i - 1]; auto& q = head[i]; return q.t > p.t ? p.a + (q.a - p.a) * (t - p.t) / (q.t - p.t) : q.a;
 }
 
-Plan plan(const Analysis& A, const Analysis& B, const Request& r) {
+Drive drive(const Analysis& a, bool outgoing) {
+    const int n = (int)std::min({a.attack.size(), a.loud.size(), a.bass.size()}), i0 = clamp((int)(a.start / kStep), 0, n), i1 = clamp((int)(a.end / kStep), i0, n);
+    if (i1 - i0 < 40) return {0.5, 0.5};
+    const double ref = quantile(std::vector<float>(a.loud.begin() + i0, a.loud.begin() + i1), 0.6);
+    auto mean = [&](int from, int to) { double s = 0; int k = 0; for (int i = from; i < to; i++) if (a.loud[i] > ref - 12) { s += a.attack[i]; k++; } return k ? s / k : -1; };
+    std::vector<float> low; for (int i = i0; i < i1; i++) if (a.loud[i] > ref - 12) low.push_back(a.bass[i] - a.loud[i]);
+    const int near = std::min(i1 - i0, (int)(60 / kStep)); const double all = mean(i0, i1), side = outgoing ? mean(i1 - near, i1) : mean(i0, i0 + near);
+    const double hit = clamp(((side < 0 ? all : 0.5 * (all + side)) - 0.7) / 1.3, 0.0, 1.0), level = 0.25 * clamp((a.loudness + 14) / 6, 0.0, 1.0);
+    // Une guitare grattée attaque aussi fort qu'une batterie, mais sans graves.
+    const double deep = 0.25 + 0.75 * clamp((quantile(low, 0.5) + 16) / 8, 0.0, 1.0), pace = a.tempoConfidence >= 0.6f ? 0.25 * clamp((a.bpm - 75) / 45, 0.0, 1.0) : 0;
+    return {std::min(1.0, hit + level) * deep, (hit + level + pace) * deep};
+}
+
+Style suited(const Analysis& A, const Analysis& B) {
+    const Drive a = drive(A, true), b = drive(B, false);
+    return std::min(a.life, b.life) < 0.3 ? Style::soft : std::min(a.punch, b.punch) >= 0.6 && a.punch + b.punch >= 1.4 ? Style::energetic : Style::normal;
+}
+
+Plan plan(const Analysis& A, const Analysis& B, const Request& asked) {
+    if (asked.style == Style::automatic) {
+        Request q = asked; q.style = suited(A, B); Plan p = plan(A, B, q);
+        if (p.mixes()) p.reasons.push_back(q.style == Style::soft ? "Style doux : l'un des deux titres est calme." : q.style == Style::energetic ? "Style énergique : les deux titres frappent fort." : "Style normal.");
+        return p;
+    }
+    Plan p = planned(A, B, asked); p.style = asked.style; return p;
+}
+
+namespace {
+Plan planned(const Analysis& A, const Analysis& B, const Request& r) {
     Plan best = solve(A, B, r, {});
     // Intro trop courte pour un vrai mix : ses premières mesures, sans voix, tournent en boucle avant que le titre ne démarre.
     const Limits lim = limits(r.style); const int first = B.downbeat;
@@ -202,7 +232,6 @@ Plan plan(const Analysis& A, const Analysis& B, const Request& r) {
     return best;
 }
 
-namespace {
 Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extended& ext) {
     Plan out; const Limits lim = limits(r.style);
     auto stop = [&](const std::string& why) { out = Plan(); out.aLead = out.aEntry = A.duration; out.reasons.push_back(why); return out; };
@@ -518,7 +547,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
 }  // namespace
 
 std::string Plan::json() const {
-    JsonWriter w; w.open(); w.str("technique", name(technique)).str("label", label(technique)).flag("beatMatched", beatMatched).num("score", score);
+    JsonWriter w; w.open(); w.str("technique", name(technique)).str("label", label(technique)).str("style", name(style)).flag("beatMatched", beatMatched).num("score", score);
     w.num("aLead", aLead, 4).num("aEntry", aEntry, 4).num("bStart", bStart, 4).num("lead", lead, 4).num("length", length, 4).num("swap", swap, 4).num("tempo", tempo, 5).num("echoTime", echoTime, 4).num("bars", bars, 1);
     if (!head.empty()) { w.num("hand", hand, 5).num("bHand", bHand, 5).num("headTempo", headTempo, 5).num("introBars", introBars, 0).num("introTimes", introTimes, 0); w.openArray("head"); for (auto& p : head) { w.open().num("t", p.t, 5).num("a", p.a, 5); if (p.jump) w.flag("jump", true); w.close(); } w.closeArray(); }
     if (loopBars) w.num("loopBars", loopBars, 0);
@@ -533,7 +562,7 @@ std::string Plan::json() const {
 
 bool parse(const std::string& t, Request& r) {
     Json j; if (!Json::parse(t, j) || j.type != Json::object) return false;
-    auto s = j["style"].str("normal"); r.style = s == "soft" ? Style::soft : s == "energetic" ? Style::energetic : Style::normal;
+    auto s = j["style"].str("normal"); r.style = s == "soft" ? Style::soft : s == "energetic" ? Style::energetic : s == "auto" ? Style::automatic : Style::normal;
     r.sameAlbum = j["sameAlbum"].flag(); r.mixAlbums = j["mixAlbums"].flag(); r.from = j["from"].num(); r.gainA = j["gainA"].num(); r.gainB = j["gainB"].num(); r.last = techniqueNamed(j["last"].str());
     auto read = [](const Json& l) { std::vector<Lyric> v; for (auto& x : l.a) v.push_back({x["time"].num(), (int)x["length"].num()}); return v; };
     r.lyricsA = read(j["lyricsA"]); r.lyricsB = read(j["lyricsB"]); r.instrumentalA = j["instrumentalA"].flag(); r.instrumentalB = j["instrumentalB"].flag(); return true;

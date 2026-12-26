@@ -7,7 +7,7 @@
 namespace automix {
 
 /// À augmenter quand le résultat change : les analyses déjà enregistrées sont refaites.
-constexpr int kAnalysisVersion = 1;
+constexpr int kAnalysisVersion = 2;
 /// Pas des courbes (secondes).
 constexpr double kStep = 0.5;
 
@@ -26,6 +26,7 @@ struct Analysis {
     int meter = 4; std::vector<double> beats; int downbeat = 0; float downbeatConfidence = 0;  // `downbeat` : indice du premier « 1 »
     int phrase = 0; float phraseConfidence = 0;  // `phrase` : première mesure (modulo 8) d'une phrase
     std::vector<float> loud, bass, mid, high, voice;  // une valeur par kStep ; dB sauf voix (0…1)
+    std::vector<float> attack;                // force des attaques (batterie, basse frappée), une valeur par kStep
     bool voiceKnown = false;
     std::vector<Section> sections;
     Ending ending = Ending::unknown; double endingStart = 0; float endingConfidence = 0;

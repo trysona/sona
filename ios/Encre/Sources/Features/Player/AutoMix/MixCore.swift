@@ -10,6 +10,8 @@ struct MixPlanInfo: Decodable, Equatable {
 
     var technique: String
     var label: String
+    /// Style choisi d'après les deux titres : soft, normal ou energetic.
+    var style: String?
     var beatMatched: Bool
     var score: Double
     var aLead: Double

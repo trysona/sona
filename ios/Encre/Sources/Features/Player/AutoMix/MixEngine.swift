@@ -11,33 +11,11 @@ import AVFoundation
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
 
-    enum Style: String, CaseIterable, Identifiable {
-        case soft, normal, energetic
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .soft: "Doux"
-            case .normal: "Normal"
-            case .energetic: "Énergique"
-            }
-        }
-        var detail: String {
-            switch self {
-            case .soft: "Fondus et échanges de basses, sans aucun effet."
-            case .normal: "Des transitions calées, avec des effets discrets quand ils servent la musique."
-            case .energetic: "Plus de calages et de coupes franches, comme en soirée."
-            }
-        }
-    }
-
     // MARK: Réglages
 
     /// Nouveau moteur, ou l'ancien AutoMix.
     @Published var enabled = UserDefaults.standard.object(forKey: "encre.mix.v2") as? Bool ?? true {
         didSet { UserDefaults.standard.set(enabled, forKey: "encre.mix.v2") }
-    }
-    @Published var style = Style(rawValue: UserDefaults.standard.string(forKey: "encre.mix.style") ?? "") ?? .normal {
-        didSet { UserDefaults.standard.set(style.rawValue, forKey: "encre.mix.style") }
     }
     @Published var mixAlbums = UserDefaults.standard.bool(forKey: "encre.mix.albums") {
         didSet { UserDefaults.standard.set(mixAlbums, forKey: "encre.mix.albums") }
@@ -132,7 +110,7 @@ final class MixEngine: ObservableObject {
             cancel()
             return
         }
-        let key = "\(scene.a.key)>\(scene.b.key)|\(style.rawValue)|\(mixAlbums)"
+        let key = "\(scene.a.key)>\(scene.b.key)|\(mixAlbums)"
         if let job, job.key == key, job.scene.player === scene.player, job.scene.deck === scene.deck { return }
         if job != nil, launched { return }
         if abandoned == key { return }
@@ -243,7 +221,7 @@ final class MixEngine: ObservableObject {
             try await mix(job)
         } catch Stop.because(let reason) {
             guard self.job?.id == job.id else { return }
-            MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, style: style.rawValue, plan: plan, outcome: "Pas de mix : \(reason)")
+            MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: plan, outcome: "Pas de mix : \(reason)")
             abandoned = job.key
             cancel()
         } catch Stop.again {
@@ -264,7 +242,7 @@ final class MixEngine: ObservableObject {
         try alive(job)
 
         let gainB = host.gain(b.track, studyB.loudness)
-        var request = MixRequest(style: style.rawValue)
+        var request = MixRequest(style: "auto")
         request.sameAlbum = scene.sameAlbum
         request.mixAlbums = mixAlbums
         request.gainA = scene.gainA
@@ -463,7 +441,7 @@ final class MixEngine: ObservableObject {
             seam = if let hand = ready.hand, !now { MixTiming.seam(lastOut: session.lastOut, lastIn: session.lastIn, shift: shift, hand: hand) } else { MixTiming.seam(lastOut: now ? 0 : session.lastOut, lastIn: session.lastIn, shift: shift) }
             session.handOver(at: seam, shift: shift, rest: ready.restB)
         }
-        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, style: style.rawValue, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : "Enchaîné sans mix")
+        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : "Enchaîné sans mix")
         lastTechnique = info?.mixes == true ? info?.technique ?? "" : ""
         self.job = nil
         self.ready = nil

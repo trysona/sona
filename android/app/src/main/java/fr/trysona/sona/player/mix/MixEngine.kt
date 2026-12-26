@@ -28,12 +28,6 @@ import java.io.File
  */
 @OptIn(UnstableApi::class)
 object MixEngine {
-    enum class Style(val id: String, val title: String, val detail: String) {
-        SOFT("soft", "Doux", "Fondus et échanges de basses, sans aucun effet."),
-        NORMAL("normal", "Normal", "Des transitions calées, avec des effets discrets quand ils servent la musique."),
-        ENERGETIC("energetic", "Énergique", "Plus de calages et de coupes franches, comme en soirée."),
-    }
-
     // MARK: Réglages
 
     private val _on = MutableStateFlow(false)
@@ -41,9 +35,6 @@ object MixEngine {
     val on: StateFlow<Boolean> = _on
     @Volatile private var wanted = false
     val available: Boolean get() = MixCore.available
-    var style: Style
-        get() = Style.entries.firstOrNull { it.id == Prefs.getString("mix.style", "normal") } ?: Style.NORMAL
-        set(v) = Prefs.putString("mix.style", v.id)
     var mixAlbums: Boolean
         get() = Prefs.getBool("mix.albums", false)
         set(v) = Prefs.putBool("mix.albums", v)
@@ -124,7 +115,7 @@ object MixEngine {
         if (work?.armed != true && current != null && sink?.hole == current) reread()
         if (scene == null || !wanted) { cancel(); SoundStore.kept = emptySet(); return }
         SoundStore.kept = setOf(scene.a.uri.toString(), scene.b.uri.toString())
-        val key = "${scene.a.uid.hashCode()}>${scene.b.uid.hashCode()}|${scene.a.track.id}>${scene.b.track.id}|${style.id}|$mixAlbums"
+        val key = "${scene.a.uid.hashCode()}>${scene.b.uid.hashCode()}|${scene.a.track.id}>${scene.b.track.id}|$mixAlbums"
         if (work?.key == key || abandoned == key) return
         cancel()
         val made = Work(key, scene)
@@ -142,7 +133,7 @@ object MixEngine {
         work = null; w.job?.cancel()
         val plan = w.plan
         val mixed = plan?.mixes == true && w.armed && sink?.state.let { it == MixSink.State.MIXING || it == MixSink.State.FINISHED }
-        if (plan != null) MixJournal.add(w.scene.a.track, w.scene.b.track, style.title, plan, if (mixed) "Joué" else if (plan.mixes) "Pas de mix : le titre a changé avant" else "Enchaîné sans mix")
+        if (plan != null) MixJournal.add(w.scene.a.track, w.scene.b.track, plan, if (mixed) "Joué" else if (plan.mixes) "Pas de mix : le titre a changé avant" else "Enchaîné sans mix")
         last = if (mixed) plan!!.technique else ""
         if (mixed) { tail = Tail(w.scene.b.uid, plan!!.origin + plan.length); _playing.value = plan }
     }
@@ -174,7 +165,7 @@ object MixEngine {
         try { mix(w) } catch (e: Stop) {
             if (work !== w) return
             if (e.reason != null) {
-                MixJournal.add(w.scene.a.track, w.scene.b.track, style.title, w.plan, "Pas de mix : ${e.reason}"); abandoned = w.key
+                MixJournal.add(w.scene.a.track, w.scene.b.track, w.plan, "Pas de mix : ${e.reason}"); abandoned = w.key
             } else {
                 // La position a changé : on refait un plan depuis là, quelques fois au plus.
                 retries = if (retries.first == w.key) w.key to retries.second + 1 else w.key to 1
@@ -197,7 +188,7 @@ object MixEngine {
 
         val lag = calibrate(fileA)
         val request = MixRequest(
-            style.id, w.scene.sameAlbum, mixAlbums, now() + 8, gainA, gainB, last,
+            "auto", w.scene.sameAlbum, mixAlbums, now() + 8, gainA, gainB, last,
             studyA.lyrics, studyB.lyrics, studyA.instrumental, studyB.instrumental,
         )
         var native = 0L; var tailPcm = 0L; var headPcm = 0L; var session = 0L

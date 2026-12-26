@@ -28,8 +28,10 @@ final class MixJournal: ObservableObject {
         return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
     }()
 
-    func add(from: Track, to: Track, style: String, plan: MixPlanInfo?, outcome: String) {
-        var entry = Entry(from: "\(from.title) · \(from.artist)", to: "\(to.title) · \(to.artist)", style: style, outcome: outcome)
+    static let styles = ["soft": "doux", "normal": "normal", "energetic": "énergique"]
+
+    func add(from: Track, to: Track, plan: MixPlanInfo?, outcome: String) {
+        var entry = Entry(from: "\(from.title) · \(from.artist)", to: "\(to.title) · \(to.artist)", style: Self.styles[plan?.style ?? ""] ?? "normal", outcome: outcome)
         if let plan {
             entry.label = plan.label
             entry.score = plan.score

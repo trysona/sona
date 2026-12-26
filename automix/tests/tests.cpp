@@ -277,6 +277,20 @@ static void vectors(const std::string& dir, bool update) {
     CHECK(n >= 10);
 }
 
+/// Style choisi d'après les deux titres : `hit` attaques, `deep` graves sous le niveau (dB).
+static void styles() {
+    auto song = [](double bpm, float hit, float deep, double loudness = -9) { Analysis a = ideal(bpm, 200, 20, 180); a.attack.assign(a.loud.size(), hit); a.bass = a.loud; for (auto& v : a.bass) v -= deep; a.loudness = loudness; return a; };
+    const Analysis trap = song(70, 2.5f, 2), rap = song(92, 1.7f, 2), house = song(124, 2.4f, 2), pop = song(105, 1.2f, 3, -12), rock = song(125, 0.95f, 3, -13), ballad = song(66, 0.8f, 3, -14), guitar = song(96, 1.8f, 20, -14);
+    CHECK(suited(trap, rap) == Style::energetic); CHECK(suited(house, trap) == Style::energetic); CHECK(suited(pop, rap) == Style::normal); CHECK(suited(rap, rock) == Style::normal);
+    for (auto* q : {&trap, &pop, &ballad, &guitar}) { CHECK(suited(ballad, *q) == Style::soft); CHECK(suited(*q, guitar) == Style::soft); }
+    // Rap qui finit au piano : c'est la fin qu'on entend dans le mix.
+    Analysis fade = rap; for (size_t i = fade.attack.size() - 130; i < fade.attack.size(); i++) fade.attack[i] = 0.5f; CHECK(drive(fade, true).punch < drive(rap, true).punch - 0.3); NEAR(drive(fade, false).punch, drive(rap, false).punch, 0.25); CHECK(suited(fade, trap) != Style::energetic);
+    // Une analyse sans attaques reste au milieu ; le plan suit le style annoncé.
+    Analysis bare = rap; bare.attack.clear(); CHECK(suited(bare, trap) == Style::normal);
+    Request r; r.style = Style::automatic; for (auto* q : {&rap, &pop, &ballad}) for (auto* n : {&trap, &house, &rock}) { Request s = r; s.style = suited(*q, *n); Plan p = plan(*q, *n, r), w = plan(*q, *n, s); CHECK(p.style == s.style); CHECK(p.technique == w.technique && p.aEntry == w.aEntry && p.length == w.length && p.score == w.score); CHECK(!p.mixes() || p.reasons.size() == w.reasons.size() + 1); }
+    CHECK(parse("{\"style\":\"auto\"}", r) && r.style == Style::automatic); CHECK(parse("{}", r) && r.style == Style::normal);
+}
+
 /// Départ avant la fin et boucles : paroles synchronisées, refrain repris, jamais au milieu d'une ligne.
 static void leave() {
     int left = 0, before = 0, phrase = 0, fresh = 0, echo = 0, total = 0; const double bar = 240.0 / 124;
@@ -322,6 +336,6 @@ static void splice() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }
