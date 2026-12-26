@@ -149,6 +149,9 @@ la seule règle de variété. Le journal garde la note, les six critères, les r
 
 ## 9. Du plan au lecteur
 
+**Jamais de blanc** (iOS). Un album écouté dans l'ordre s'enchaîne sans analyse. Si l'analyse n'est pas prête 14 s avant la fin, ou si la préparation
+échoue pour de bon, B part quand même à la dernière note de A. Le journal dit pourquoi il n'y a pas eu de mix.
+
 **iOS** (`MixEngine.swift`, `deck.*`) : deux `AVPlayer`. Celui de A joue la fin rendue et la tête de B, calées à l'échantillon.
 Celui de B démarre en silence 5 s avant `hand`. L'écart réel entre les deux est mesuré ; au-delà de 6 ms, B est relancé (trois fois au plus) sans que rien
 ne s'entende. Puis B porte lui-même la fin de A après une couture de 30 ms, et l'écart restant se résorbe à 0,2 %. Sans tête, B démarre à `t = 0` et

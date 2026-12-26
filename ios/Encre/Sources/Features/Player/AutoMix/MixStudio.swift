@@ -135,6 +135,13 @@ actor MixStudio {
         }
     }
 
+    /// Durée exacte du son d'un fichier.
+    func length(_ file: URL) async -> Double? {
+        let asset = AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let time = try? await asset.load(.duration), time.isNumeric, time.seconds > 1 else { return nil }
+        return time.seconds
+    }
+
     /// Un passage du fichier, en mémoire.
     func pcm(_ file: URL, rate: Double, from: Double, to: Double) async -> PCM? {
         let from = max(0, from)

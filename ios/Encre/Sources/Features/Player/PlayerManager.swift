@@ -492,7 +492,8 @@ final class PlayerManager: ObservableObject {
         }
         mix.tick(scene, position: position)
         // Les titres d'après, s'ils sont déjà sur l'iPhone : leur analyse sera prête bien avant leur tour.
-        if position > 20 { mix.study(([current].compactMap { $0 } + upNext.prefix(3)).map(mixSide)) }
+        // Un album écouté dans l'ordre n'en a pas besoin.
+        if position > 20, mix.mixAlbums || !nextIsAlbumOrder { mix.study(([current].compactMap { $0 } + upNext.prefix(3)).map(mixSide)) }
     }
 
     /// Le titre suivant joue déjà, mêlé à la fin de celui-ci : il devient le titre en cours.

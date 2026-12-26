@@ -112,7 +112,7 @@ struct MixJournalView: View {
                     if let reasons = entry.reasons, !reasons.isEmpty {
                         Text(reasons.joined(separator: "\n")).font(Typo.caption).foregroundStyle(Tone.secondary)
                     }
-                    if entry.outcome.hasPrefix("Pas de mix") { Text(entry.outcome).font(Typo.caption).foregroundStyle(Tone.secondary) }
+                    if entry.label != nil, entry.outcome.hasPrefix("Pas de mix") { Text(entry.outcome).font(Typo.caption).foregroundStyle(Tone.secondary) }
                 }
                 .padding(.vertical, 4)
             }

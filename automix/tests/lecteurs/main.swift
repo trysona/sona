@@ -1,11 +1,11 @@
 import AVFoundation
 
-// Le vrai moteur de l'app iPhone (`MixEngine`), avec de vrais lecteurs d'Apple, sur un Mac : `banc DOSSIER A B [C…] [--avant s] [--attente]`.
+// Le vrai moteur de l'app iPhone (`MixEngine`), avec de vrais lecteurs d'Apple, sur un Mac : `banc DOSSIER A B [C…] [--avant s] [--attente] [--album] [--tard]`.
 // Joue les titres à la suite comme le ferait l'app et garde tout ce qui sort ; `mesure.py` cherche ensuite les blancs.
 
 @MainActor
 final class Bench {
-    let files: [URL], out: URL, before: Double, waits: Bool
+    let files: [URL], out: URL, before: Double, waits: Bool, album: Bool, late: Bool
     var index = 0
     var player: AVPlayer!
     var observer: Any?
@@ -17,11 +17,13 @@ final class Bench {
     var stopAt = Double.infinity
     let engine = MixEngine.shared
 
-    init(_ files: [URL], out: URL, before: Double, waits: Bool) {
+    init(_ files: [URL], out: URL, before: Double, waits: Bool, album: Bool, late: Bool) {
         self.files = files
         self.out = out
         self.before = before
         self.waits = waits
+        self.album = album
+        self.late = late
     }
 
     func note(_ text: String) { events.append("\(Recorder.now) \(text)"); print(text) }
@@ -53,7 +55,7 @@ final class Bench {
             mixing: { [unowned self] in note("mix audible : \($0)") }
         )
         // Le temps de l'analyse ne compte pas ici.
-        for i in files.indices { _ = await MixStudio.shared.study(side(i).track, key: side(i).key, file: files[i]) }
+        if !late { for i in files.indices { _ = await MixStudio.shared.study(side(i).track, key: side(i).key, file: files[i]) } }
         note("analyses prêtes")
         await play(0)
     }
@@ -78,7 +80,7 @@ final class Bench {
                 guard let self, self.player === mine else { return }
                 var scene: MixEngine.Scene?
                 if self.index + 1 < self.files.count, let item = mine.currentItem, let deck = self.decks.object(forKey: item) {
-                    scene = .init(a: self.side(self.index), b: self.side(self.index + 1), player: mine, deck: deck, gainA: 0, sameAlbum: false)
+                    scene = .init(a: self.side(self.index), b: self.side(self.index + 1), player: mine, deck: deck, gainA: 0, sameAlbum: self.album)
                 }
                 self.engine.tick(scene, position: time.seconds)
             }
@@ -109,13 +111,13 @@ final class Bench {
 }
 
 var words = Array(CommandLine.arguments.dropFirst()), before = 60.0
-let waits = words.contains("--attente")
-words.removeAll { $0 == "--attente" }
+let waits = words.contains("--attente"), album = words.contains("--album"), late = words.contains("--tard")
+words.removeAll { ["--attente", "--album", "--tard"].contains($0) }
 if let i = words.firstIndex(of: "--avant") { before = Double(words[i + 1])!; words.removeSubrange(i...i + 1) }
 let out = URL(fileURLWithPath: words.removeFirst(), isDirectory: true)
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let files = words.map { URL(fileURLWithPath: $0) }, lead = before
-let bench = MainActor.assumeIsolated { Bench(files, out: out, before: lead, waits: waits) }, limit = Recorder.now + 200
+let bench = MainActor.assumeIsolated { Bench(files, out: out, before: lead, waits: waits, album: album, late: late) }, limit = Recorder.now + 200
 Task { @MainActor in
     await bench.start()
     while Recorder.now < min(bench.stopAt, limit) {

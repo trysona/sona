@@ -82,6 +82,8 @@ final class MixEngine: ObservableObject {
         var tight: Bool { hand == nil && MixTiming.tight(entryA: entryA, durationA: durationA) }
     }
     private var job: Job?
+    /// Pourquoi l'enchaînement en préparation se fait sans mix.
+    private var reason: String?
     /// Où en est la préparation (pour le journal).
     private var step = ""
     private var task: Task<Void, Never>?
@@ -94,6 +96,10 @@ final class MixEngine: ObservableObject {
     /// Enchaînement auquel on a renoncé : on ne réessaie pas en boucle.
     private var abandoned: String?
     private var retries = (key: "", count: 0)
+    /// Mix impossible : on enchaîne au moins les deux titres sans blanc (l'enchaînement, et pourquoi).
+    private var plain: (key: String, reason: String)?
+    /// Titres dont le fichier n'est pas encore sur l'iPhone (pour le journal).
+    private var missing: (from: Track, to: Track, reason: String)?
     /// Veille sur le titre qui vient de prendre la suite : personne d'autre ne sait encore qu'il doit jouer.
     private var watch: Task<Void, Never>?
     /// A, qui joue encore quelques dixièmes de seconde après que B est devenu le titre en cours.
@@ -123,9 +129,12 @@ final class MixEngine: ObservableObject {
         if abandoned == key { return }
         guard scene.a.file != nil, scene.b.file != nil else {
             cancel()
+            missing = (scene.a.track, scene.b.track, scene.a.file == nil ? "titre en cours pas encore téléchargé en entier" : "titre suivant pas encore téléchargé")
             return
         }
         cancel()
+        missing = nil
+        if plain?.key != key { plain = nil }
         let made = Job(key: key, scene: scene)
         job = made
         task = Task { [weak self] in await self?.run(made) }
@@ -182,6 +191,8 @@ final class MixEngine: ObservableObject {
     func trackEnded() -> Bool {
         guard let ready, cued != nil else {
             if let job { MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: plan, outcome: "Pas de mix : pas prêt à temps (\(step))") }
+            else if let missing { MixJournal.shared.add(from: missing.from, to: missing.to, plan: nil, outcome: "Pas de mix : \(missing.reason)") }
+            missing = nil
             return false
         }
         if ready.player.timeControlStatus == .playing, ready.player.currentTime().seconds > ready.startB + 0.01 {
@@ -241,6 +252,12 @@ final class MixEngine: ObservableObject {
                 cancel()
                 return
             }
+            // Plus de mix possible : le titre suivant partira quand même à la dernière note, sans blanc.
+            if plain?.key != job.key, left > 4 {
+                plain = (job.key, "Pas de mix : \(reason)")
+                cancel()
+                return
+            }
             MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: plan, outcome: "Pas de mix : \(reason)")
             abandoned = job.key
             cancel()
@@ -255,12 +272,13 @@ final class MixEngine: ObservableObject {
     private func mix(_ job: Job) async throws {
         let scene = job.scene, a = scene.a, b = scene.b, player = scene.player, studio = MixStudio.shared
         guard let fileA = a.file, let fileB = b.file, let host else { return }
-        // B d'abord : il servira aussi au mix d'après.
+        // Un album écouté dans l'ordre s'enchaîne tel quel : rien à analyser.
+        if scene.sameAlbum, !mixAlbums { return try await follow(job, "Album écouté dans l'ordre : enchaîné sans mix") }
+        if let plain, plain.key == job.key { return try await follow(job, plain.reason) }
         step = Pace.hidden ? "analyse, app en arrière-plan" : "analyse"
-        guard let studyB = await studio.study(b.track, key: b.key, file: fileB) else { throw Stop.because("le titre suivant n'a pas pu être analysé") }
-        try alive(job)
-        guard let studyA = await studio.study(a.track, key: a.key, file: fileA) else { throw Stop.because("le titre en cours n'a pas pu être analysé") }
-        try alive(job)
+        guard let studies = try await studies(job, a, fileA, b, fileB) else { return try await follow(job, "Pas de mix : pas prêt à temps (\(step))") }
+        guard let studyB = studies.b else { throw Stop.because("le titre suivant n'a pas pu être analysé") }
+        guard let studyA = studies.a else { throw Stop.because("le titre en cours n'a pas pu être analysé") }
 
         let gainB = host.gain(b.track, studyB.loudness)
         var request = MixRequest(style: "auto")
@@ -321,6 +339,43 @@ final class MixEngine: ObservableObject {
         } while try await !relay(job, file: fileB)
     }
 
+    /// Les deux analyses. `nil` : elles ne seront pas prêtes avant la fin du titre (elles continuent, pour la prochaine fois).
+    private func studies(_ job: Job, _ a: Side, _ fileA: URL, _ b: Side, _ fileB: URL) async throws -> Studies? {
+        let found = Studies(), player = job.scene.player
+        Task {
+            // B d'abord : il servira aussi au mix d'après.
+            found.b = await MixStudio.shared.study(b.track, key: b.key, file: fileB)
+            if found.b != nil { found.a = await MixStudio.shared.study(a.track, key: a.key, file: fileA) }
+            found.done = true
+        }
+        while !found.done {
+            let length = player.currentItem?.duration.seconds ?? 0
+            if length > 0, length - player.currentTime().seconds < 14 { return nil }
+            try await pause(0.1, job)
+        }
+        return found
+    }
+    private final class Studies { var a: MixStudio.Study?, b: MixStudio.Study?, done = false }
+
+    /// Sans mix : B part à la dernière note de A, sans blanc et sans rien analyser.
+    private func follow(_ job: Job, _ reason: String) async throws {
+        let scene = job.scene, player = scene.player
+        guard let fileA = scene.a.file, let fileB = scene.b.file, let host else { return }
+        step = "enchaînement sans mix"
+        self.reason = reason
+        guard let length = await MixStudio.shared.length(fileA) else { throw Stop.because("durée du titre inconnue") }
+        try alive(job)
+        while length - player.currentTime().seconds > 45 { try await pause(1, job) }
+        do { lagA = try await calibrate(scene.deck, file: fileA, player: player, job: job, within: length - 8) } catch Stop.because { lagA = 0 }
+        // Sonie inconnue ici : sans celle du serveur, le titre garde son volume, comme hors AutoMix.
+        ready = try await load(scene.b, file: fileB, start: 0, gain: host.gain(scene.b.track, -100), entry: length + lagA, duration: length + lagA, from: 0, hand: nil, job: job)
+        var again = false
+        repeat {
+            try await launch(job, dirty: again)
+            again = true
+        } while try await !relay(job, file: fileB)
+    }
+
     /// Lecteur de B, en tampon, placé sur son point d'entrée.
     private func load(_ side: Side, file: URL, start: Double, gain: Double, entry: Double, duration: Double, from: Double, hand: Double?, job: Job) async throws -> Ready {
         let item = AVPlayerItem(asset: AVURLAsset(url: file)), deck = CoreDeck()
@@ -344,8 +399,8 @@ final class MixEngine: ObservableObject {
     }
 
     /// Mesure le décalage entre ce que joue le lecteur et ce que lit l'atelier, sur un court extrait.
-    private func calibrate(_ deck: CoreDeck, file: URL, player: AVPlayer, job: Job) async throws -> Double {
-        for _ in 0..<6 {
+    private func calibrate(_ deck: CoreDeck, file: URL, player: AVPlayer, job: Job, within limit: Double = .infinity) async throws -> Double {
+        for _ in 0..<6 where player.currentTime().seconds < limit {
             while player.timeControlStatus != .playing { try await pause(0.5, job) }
             let from = player.currentTime().seconds
             deck.listen()
@@ -465,11 +520,12 @@ final class MixEngine: ObservableObject {
             seam = if let hand = ready.hand, !now { MixTiming.seam(lastOut: session.lastOut, lastIn: session.lastIn, shift: shift, hand: hand) } else { MixTiming.seam(lastOut: now ? 0 : session.lastOut, lastIn: session.lastIn, shift: shift) }
             session.handOver(at: seam, shift: shift, rest: ready.restB)
         }
-        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : "Enchaîné sans mix")
+        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : reason ?? "Enchaîné sans mix")
         lastTechnique = info?.mixes == true ? info?.technique ?? "" : ""
         self.job = nil
         self.ready = nil
         plan = nil
+        reason = nil
         cued = nil
         lagA = 0
         // Ce fil appartient au mix terminé : rien ne l'interrompt, il n'a plus rien à faire.
@@ -533,6 +589,7 @@ final class MixEngine: ObservableObject {
         job = nil
         ready = nil
         plan = nil
+        reason = nil
         lagA = 0
     }
 

@@ -8,7 +8,7 @@ namespace {
 const char* const kNames[] = {"none", "fade", "bassSwap", "eq", "filter", "echoOut", "reverbOut", "loopOut", "cut", "dropSwap"};
 const char* const kLabels[] = {"Enchaînement direct", "Fondu", "Échange de basses", "EQ progressif", "Filtre", "Sortie en écho", "Sortie en réverbération", "Boucle de sortie", "Coupe sur le temps", "Échange de drop"};
 
-std::string text(const char* f, double a, double b = 0, double c = 0) { char s[200]; std::snprintf(s, sizeof s, f, a, b, c); for (char* p = s; *p; p++) if (*p == ',' && p > s && p[-1] >= '0' && p[-1] <= '9' && p[1] >= '0' && p[1] <= '9') *p = '.'; return s; }
+std::string text(const char* f, double a, double b = 0, double c = 0, double d = 0) { char s[200]; std::snprintf(s, sizeof s, f, a, b, c, d); for (char* p = s; *p; p++) if (*p == ',' && p > s && p[-1] >= '0' && p[-1] <= '9' && p[1] >= '0' && p[1] <= '9') *p = '.'; return s; }
 
 // MARK: - Voix
 
@@ -425,7 +425,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
     std::stable_sort(out.others.begin(), out.others.end(), [](auto& x, auto& y) { return x.second > y.second; }); if (out.others.size() > 4) out.others.resize(4);
     out.technique = c.technique; out.score = c.score; out.scores = c.s; out.beatMatched = c.matched; out.bStart = bStart;
     if (pick != top) out.reasons.push_back(std::string("Varié : « ") + kLabels[top] + " » vient déjà de servir.");
-    if (!grids) out.reasons.push_back(A.meter != B.meter ? "Mesures différentes : pas de calage." : "Temps pas assez sûrs : pas de calage.");
+    if (!grids) out.reasons.push_back(A.meter != B.meter ? std::string("Mesures différentes : pas de calage.") : text("Temps pas assez sûrs (%.0f BPM à %.0f %%, %.0f BPM à %.0f %%) : pas de calage.", A.bpm, A.tempoConfidence * 100, B.bpm, B.tempoConfidence * 100));
     else if (tempoGap > lim.wide) out.reasons.push_back(text("Tempos trop éloignés (%.1f et %.1f) : pas de calage.", A.bpm, B.bpm));
     if (va.certain && voiceEnd > 0) out.reasons.push_back(text("Dernier mot chanté à %.0f s sur %.0f.", voiceEnd, A.duration));
     if (c.technique == Technique::none) { out.aLead = out.aEntry = A.duration; out.bStart = bStart; out.reasons.push_back("Le premier titre se termine tout seul : rien à ajouter."); return out; }
