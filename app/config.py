@@ -24,6 +24,18 @@ def _parse_ids(raw: str | None) -> frozenset[int]:
     return frozenset(ids)
 
 
+# Le client Google (PUBLIC) du projet Supabase de Sona ; un autre projet donne le sien dans `GOOGLE_CLIENT_ID`.
+SONA_SUPABASE_URL = "https://gllporndfbxalznddgfz.supabase.co"
+SONA_GOOGLE_CLIENT_ID = "493672404640-pkii7a1i7aah1tee0spftlv5hsh19793.apps.googleusercontent.com"
+
+
+def google_client(value: str | None, supabase_url: str | None) -> str | None:
+    """`GOOGLE_CLIENT_ID`, sinon celui de Sona pour son projet Supabase. Variable présente mais vide : pas de client."""
+    if value is None and (supabase_url or "").strip().rstrip("/") == SONA_SUPABASE_URL:
+        return SONA_GOOGLE_CLIENT_ID
+    return (value or "").strip() or None
+
+
 @dataclass(frozen=True)
 class Settings:
     bot_token: str | None
@@ -93,7 +105,7 @@ class Settings:
     supabase_url: str | None = None
     supabase_anon_key: str | None = None
     # Identifiant client Google (PUBLIC, le même que dans Supabase) : avec lui, les apps passent par trysona.fr et Google
-    # n'affiche plus l'adresse du projet Supabase. Vide : l'ancien passage par Supabase.
+    # n'affiche plus l'adresse du projet Supabase. Déjà connu pour le projet de Sona (`google_client`) ; vide : Supabase.
     google_client_id: str | None = None
     # UUID Supabase du propriétaire : lui seul gère la lecture (vide : tous les administrateurs).
     owner_uid: str | None = None
@@ -222,7 +234,7 @@ def load_settings() -> Settings:
         sona_internal_secret=os.getenv("INTERNAL_API_SECRET", "").strip() or None,
         supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/") or None,
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", "").strip() or None,
-        google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
+        google_client_id=google_client(os.getenv("GOOGLE_CLIENT_ID"), os.getenv("SUPABASE_URL")),
         owner_uid=os.getenv("SONA_OWNER_UID", "").strip().lower() or None,
         admin_lastfm_users=frozenset(
             name.strip().casefold()

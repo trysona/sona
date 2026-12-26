@@ -78,6 +78,18 @@ fn var(name: &str) -> Option<String> {
     env::var(name).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
+/// Le client Google (PUBLIC) du projet Supabase de Sona ; un autre projet donne le sien dans `GOOGLE_CLIENT_ID`.
+const SONA_SUPABASE_URL: &str = "https://gllporndfbxalznddgfz.supabase.co";
+const SONA_GOOGLE_CLIENT_ID: &str = "493672404640-pkii7a1i7aah1tee0spftlv5hsh19793.apps.googleusercontent.com";
+
+/// `GOOGLE_CLIENT_ID`, sinon celui de Sona pour son projet Supabase. Variable présente mais vide : pas de client.
+fn google_client(value: Option<String>, supabase_url: Option<String>) -> Option<String> {
+    match value {
+        None if supabase_url.is_some_and(|u| u.trim_end_matches('/') == SONA_SUPABASE_URL) => Some(SONA_GOOGLE_CLIENT_ID.into()),
+        value => value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+    }
+}
+
 /// Interrupteur « actif sauf 0 / false / non / no ».
 fn flag(name: &str) -> bool {
     !matches!(var(name).map(|v| v.to_lowercase()).as_deref(), Some("0" | "false" | "non" | "no"))
@@ -108,7 +120,7 @@ pub fn load() -> Settings {
         owner_uid: var("SONA_OWNER_UID").map(|u| u.to_lowercase()),
         supabase_url: var("SUPABASE_URL").map(|u| u.trim_end_matches('/').to_owned()),
         supabase_anon_key: var("SUPABASE_ANON_KEY"),
-        google_client_id: var("GOOGLE_CLIENT_ID"),
+        google_client_id: google_client(env::var("GOOGLE_CLIENT_ID").ok(), var("SUPABASE_URL")),
         storage_key: var("STORAGE_KEY").map(|raw| {
             // Comme Python : une valeur mal formée arrête le démarrage.
             hex::decode(&raw).ok().and_then(|b| b.try_into().ok()).expect("STORAGE_KEY doit faire 64 caractères hexadécimaux (openssl rand -hex 32).")
@@ -164,5 +176,19 @@ pub fn load() -> Settings {
             .unwrap_or_else(|| "http://127.0.0.1:8001".into())
             .trim_end_matches('/')
             .to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_google_connu_pour_le_projet_de_sona() {
+        let sona = Some(format!("{SONA_SUPABASE_URL}/"));
+        assert_eq!(google_client(None, sona.clone()).as_deref(), Some(SONA_GOOGLE_CLIENT_ID));
+        assert_eq!(google_client(Some(" ".into()), sona.clone()), None);
+        assert_eq!(google_client(Some("autre".into()), sona).as_deref(), Some("autre"));
+        assert_eq!(google_client(None, Some("https://x.supabase.co".into())), None);
     }
 }

@@ -106,7 +106,8 @@ revenir par notre site, sans le domaine personnalisé payant de Supabase. **Dans
 2. Google Cloud › **Credentials** › le client *Web application* de l'étape 5 › **Authorized redirect URIs** : **ajoute**
    `https://www.trysona.fr/retour-google` (garde l'adresse Supabase : le site s'en sert encore).
 3. `.env` du serveur musique : `GOOGLE_CLIENT_ID=<le même Client ID>` (public), puis `pm2 restart sona-api --update-env` (et `sona-rs` s'il tourne).
-   Pour revenir en arrière : vide la variable et redémarre.
+   Inutile pour le projet Supabase de Sona, dont le client est déjà connu (`app/config.py`, `rust/src/config.rs`).
+   Pour revenir en arrière : mets `GOOGLE_CLIENT_ID=` (vide) et redémarre.
 4. Facultatif, pour lire « Sona » et voir le logo plutôt que le domaine : **OAuth consent screen › Branding**, fais vérifier la marque
    (gratuit ; `trysona.fr` doit être validé dans la Search Console avec le même compte Google).
 

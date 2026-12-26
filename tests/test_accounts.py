@@ -87,6 +87,15 @@ def test_auth_config_gives_the_google_client_only_with_supabase(client):
         deps.settings = before
 
 
+def test_google_client_is_known_for_the_sona_project():
+    from app.config import SONA_GOOGLE_CLIENT_ID, SONA_SUPABASE_URL, google_client
+
+    assert google_client(None, SONA_SUPABASE_URL + "/") == SONA_GOOGLE_CLIENT_ID
+    assert google_client(" ", SONA_SUPABASE_URL) is None
+    assert google_client("autre", SONA_SUPABASE_URL) == "autre"
+    assert google_client(None, "https://x.supabase.co") is None
+
+
 def test_callback_bounces_back_to_the_app(client):
     assert client.get("/auth/config").json()["api_key"] == "cle"
     got = client.get("/auth/lastfm/callback", params={"token": "abc"}, follow_redirects=False)
