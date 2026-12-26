@@ -10,7 +10,7 @@ un fond taskpolicy -b "$BANC" "$O/fond" "$C/rap1.m4a" "$C/rap2.m4a" --avant 60 &
 un boucle "$BANC" "$O/boucle" "$C/dnb1.m4a" "$C/house2.m4a" --avant 60 &
 # Album dans l'ordre, puis analyse pas prête à temps : le second titre doit partir à la dernière note, sans blanc.
 un album "$BANC" "$O/album" "$C/rap1.m4a" "$C/rap2.m4a" --avant 25 --album & wait
-un tard "$BANC" "$O/tard" "$C/house1.m4a" "$C/rap2.m4a" --avant 16 --tard
+un tard "$BANC" "$O/tard" "$C/house1.m4a" "$C/rap2.m4a" --avant 13 --tard
 for n in normal attente fond fondu boucle album tard; do cat "$O/$n.log"; "$PY" - "$n" "$O/$n.log" <<'P'
 import sys
 t = open(sys.argv[2]).read()[-3500:]
