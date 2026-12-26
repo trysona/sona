@@ -1,0 +1,31 @@
+name: AutoMix
+
+# Cœur AutoMix (automix/), commun aux applis iOS et Android : tests C++ et pont Swift. Ne publie rien.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "automix/**"
+      - "ios/Encre/Sources/Features/Player/AutoMix/**"
+      - ".github/workflows/automix.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: automix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coeur:
+    name: Cœur AutoMix
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: cmake -S automix -B build/automix && cmake --build build/automix -j 4
+      - name: Tests du cœur
+        run: ./build/automix/automix_tests automix/tests/vectors
+      - name: Pont Swift
+        run: CXX=clang++ sh automix/tests/swift/run.sh "$RUNNER_TEMP/pont"

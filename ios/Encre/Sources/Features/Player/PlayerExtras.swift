@@ -97,6 +97,7 @@ struct SoundSettingsSheet: View {
     @ObservedObject var player: PlayerManager
     @ObservedObject private var gestures = HeadGestures.shared
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var mix = MixEngine.shared
     @State private var gains: [Float] = AudioEffects.eqGains
     @AppStorage("encre.autoResume") private var autoResume = true
     @AppStorage("encre.reactiveBackground") private var reactiveBackground = false
@@ -154,25 +155,52 @@ struct SoundSettingsSheet: View {
                                 .font(Typo.caption).foregroundStyle(Tone.secondary)
                         }
                     }
-                    Picker(selection: $player.fadeSeconds) {
-                        Text("Automatique").tag(0.0)
-                        ForEach([2.0, 4.0, 6.0, 8.0, 10.0, 12.0], id: \.self) { Text("\(Int($0)) s").tag($0) }
-                    } label: {
-                        Label("Fondu enchaîné", systemImage: "arrow.triangle.merge")
-                    }
-                    Toggle(isOn: $player.mixEffects) {
+                    Toggle(isOn: Binding(get: { player.crossfadeEnabled }, set: { _ in player.toggleCrossfade() })) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("Effets d'enchaînement", systemImage: "waveform.path")
-                            Text("Échange des basses, filtre ou écho selon le tempo et la tonalité des deux titres.")
+                            Label("AutoMix", systemImage: "arrow.triangle.merge")
+                            Text("Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.")
                                 .font(Typo.caption).foregroundStyle(Tone.secondary)
+                        }
+                    }
+                    if player.crossfadeEnabled {
+                        if mix.enabled {
+                            Toggle(isOn: $mix.mixAlbums) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label("Mixer aussi les albums", systemImage: "square.stack")
+                                    Text("Sinon, un album écouté dans l'ordre s'enchaîne tel qu'il a été fait.")
+                                        .font(Typo.caption).foregroundStyle(Tone.secondary)
+                                }
+                            }
+                            NavigationLink {
+                                MixJournalView()
+                            } label: {
+                                Label("Journal de mix", systemImage: "list.bullet.rectangle")
+                            }
+                        } else {
+                            Picker(selection: $player.fadeSeconds) {
+                                Text("Automatique").tag(0.0)
+                                ForEach([2.0, 4.0, 6.0, 8.0, 10.0, 12.0], id: \.self) { Text("\(Int($0)) s").tag($0) }
+                            } label: {
+                                Label("Fondu enchaîné", systemImage: "arrow.triangle.merge")
+                            }
+                            Toggle(isOn: $player.mixEffects) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label("Effets d'enchaînement", systemImage: "waveform.path")
+                                    Text("Échange des basses, filtre ou écho selon le tempo et la tonalité des deux titres.")
+                                        .font(Typo.caption).foregroundStyle(Tone.secondary)
+                                }
+                            }
+                        }
+                        Toggle(isOn: Binding(get: { !mix.enabled }, set: { player.useOldMix($0) })) {
+                            Label("Ancien AutoMix", systemImage: "clock.arrow.circlepath")
                         }
                     }
                 } header: {
                     Text("Enchaînement")
                 } footer: {
-                    Text(player.crossfadeEnabled
-                         ? "AutoMix est activé : Sona mesure le tempo et la tonalité de chaque titre, cale les deux sur les mêmes temps et choisit la meilleure façon de les enchaîner."
-                         : "Le fondu s'applique quand AutoMix est activé (bouton ⇄ du lecteur).")
+                    Text(!player.crossfadeEnabled || mix.enabled
+                         ? "AutoMix n'agit pas pendant le karaoké, la répétition d'un titre, l'écoute à plusieurs ou en AirPlay."
+                         : "Ancien AutoMix : Sona mesure le tempo et la tonalité de chaque titre, cale les deux sur les mêmes temps et choisit la meilleure façon de les enchaîner.")
                 }
 
                 Section {

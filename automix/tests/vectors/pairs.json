@@ -1,0 +1,206 @@
+[
+{
+"name": "house1-house2-soft",
+"a": "house1",
+"b": "house2",
+"request": "house1-house2-soft.request"
+},
+{
+"name": "house1-house2-normal",
+"a": "house1",
+"b": "house2",
+"request": "house1-house2-normal.request"
+},
+{
+"name": "house1-house2-energetic",
+"a": "house1",
+"b": "house2",
+"request": "house1-house2-energetic.request"
+},
+{
+"name": "rap1-rap2-soft",
+"a": "rap1",
+"b": "rap2",
+"request": "rap1-rap2-soft.request"
+},
+{
+"name": "rap1-rap2-normal",
+"a": "rap1",
+"b": "rap2",
+"request": "rap1-rap2-normal.request"
+},
+{
+"name": "rap1-rap2-energetic",
+"a": "rap1",
+"b": "rap2",
+"request": "rap1-rap2-energetic.request"
+},
+{
+"name": "pop4-pop3-soft",
+"a": "pop4",
+"b": "pop3",
+"request": "pop4-pop3-soft.request"
+},
+{
+"name": "pop4-pop3-normal",
+"a": "pop4",
+"b": "pop3",
+"request": "pop4-pop3-normal.request"
+},
+{
+"name": "pop4-pop3-energetic",
+"a": "pop4",
+"b": "pop3",
+"request": "pop4-pop3-energetic.request"
+},
+{
+"name": "trap1-trap2-soft",
+"a": "trap1",
+"b": "trap2",
+"request": "trap1-trap2-soft.request"
+},
+{
+"name": "trap1-trap2-normal",
+"a": "trap1",
+"b": "trap2",
+"request": "trap1-trap2-normal.request"
+},
+{
+"name": "trap1-trap2-energetic",
+"a": "trap1",
+"b": "trap2",
+"request": "trap1-trap2-energetic.request"
+},
+{
+"name": "rap3-trap1-soft",
+"a": "rap3",
+"b": "trap1",
+"request": "rap3-trap1-soft.request"
+},
+{
+"name": "rap3-trap1-normal",
+"a": "rap3",
+"b": "trap1",
+"request": "rap3-trap1-normal.request"
+},
+{
+"name": "rap3-trap1-energetic",
+"a": "rap3",
+"b": "trap1",
+"request": "rap3-trap1-energetic.request"
+},
+{
+"name": "rock1-rock2-soft",
+"a": "rock1",
+"b": "rock2",
+"request": "rock1-rock2-soft.request"
+},
+{
+"name": "rock1-rock2-normal",
+"a": "rock1",
+"b": "rock2",
+"request": "rock1-rock2-normal.request"
+},
+{
+"name": "rock1-rock2-energetic",
+"a": "rock1",
+"b": "rock2",
+"request": "rock1-rock2-energetic.request"
+},
+{
+"name": "silence1-pop2-soft",
+"a": "silence1",
+"b": "pop2",
+"request": "silence1-pop2-soft.request"
+},
+{
+"name": "silence1-pop2-normal",
+"a": "silence1",
+"b": "pop2",
+"request": "silence1-pop2-normal.request"
+},
+{
+"name": "silence1-pop2-energetic",
+"a": "silence1",
+"b": "pop2",
+"request": "silence1-pop2-energetic.request"
+},
+{
+"name": "waltz1-pop1-soft",
+"a": "waltz1",
+"b": "pop1",
+"request": "waltz1-pop1-soft.request"
+},
+{
+"name": "waltz1-pop1-normal",
+"a": "waltz1",
+"b": "pop1",
+"request": "waltz1-pop1-normal.request"
+},
+{
+"name": "waltz1-pop1-energetic",
+"a": "waltz1",
+"b": "pop1",
+"request": "waltz1-pop1-energetic.request"
+},
+{
+"name": "house1-house3-soft",
+"a": "house1",
+"b": "house3",
+"request": "house1-house3-soft.request"
+},
+{
+"name": "house1-house3-normal",
+"a": "house1",
+"b": "house3",
+"request": "house1-house3-normal.request"
+},
+{
+"name": "house1-house3-energetic",
+"a": "house1",
+"b": "house3",
+"request": "house1-house3-energetic.request"
+},
+{
+"name": "dnb1-dnb2-soft",
+"a": "dnb1",
+"b": "dnb2",
+"request": "dnb1-dnb2-soft.request"
+},
+{
+"name": "dnb1-dnb2-normal",
+"a": "dnb1",
+"b": "dnb2",
+"request": "dnb1-dnb2-normal.request"
+},
+{
+"name": "dnb1-dnb2-energetic",
+"a": "dnb1",
+"b": "dnb2",
+"request": "dnb1-dnb2-energetic.request"
+},
+{
+"name": "house1-house2-auto",
+"a": "house1",
+"b": "house2",
+"request": "house1-house2-auto.request"
+},
+{
+"name": "rap1-rap2-auto",
+"a": "rap1",
+"b": "rap2",
+"request": "rap1-rap2-auto.request"
+},
+{
+"name": "pop4-pop3-auto",
+"a": "pop4",
+"b": "pop3",
+"request": "pop4-pop3-auto.request"
+},
+{
+"name": "waltz1-pop1-auto",
+"a": "waltz1",
+"b": "pop1",
+"request": "waltz1-pop1-auto.request"
+}
+]

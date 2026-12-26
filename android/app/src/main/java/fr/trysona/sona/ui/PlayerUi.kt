@@ -2,7 +2,6 @@
 
 package fr.trysona.sona.ui
 
-import androidx.compose.ui.graphics.lerp
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -103,6 +102,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,9 +136,10 @@ import fr.trysona.sona.net.clip
 import fr.trysona.sona.player.Likes
 import fr.trysona.sona.player.PlayerManager
 import fr.trysona.sona.player.SleepTimer
+import fr.trysona.sona.player.mix.MixEngine
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** Position de lecture, rafraîchie 4 fois par seconde. */
 @Composable
@@ -327,11 +328,12 @@ fun FullPlayer(
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(38.dp, 5.dp).background(Color.White.copy(alpha = 0.35f), CircleShape))
                 s.sleep?.let { SleepBadge(it) }
+                MixBadge()
             }
             TrackMenu(
                 track, onArtist = { onClose(); onOpenArtist(it) }, onAlbum = { onClose(); onOpenAlbum(it) },
                 extras = listOf(
-                    MenuExtra(Icons.Rounded.Tune, "Son : fondu et mode chant") { showSound = true },
+                    MenuExtra(Icons.Rounded.Tune, "Son : AutoMix et mode chant") { showSound = true },
                     MenuExtra(Icons.Rounded.Bedtime, if (s.sleep == null) "Minuteur de sommeil" else "Minuteur activé") { showSleep = true },
                     MenuExtra(Icons.Rounded.AddReaction, "Réagir à ce moment") { onClose(); onOpenMoments() },
                     MenuExtra(Icons.Rounded.DirectionsCar, "Mode voiture") { onClose(); onOpenCar() },
@@ -517,6 +519,22 @@ private fun VolumeBar() {
 
 private fun fmt(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
+/** Le temps d'une transition AutoMix : sa façon, en petit. */
+@Composable
+private fun MixBadge() {
+    val plan by MixEngine.playing.collectAsStateCompat()
+    // Garde le dernier nom pendant que la pastille s'efface.
+    var label by remember { mutableStateOf("") }
+    plan?.let { label = it.label }
+    AnimatedVisibility(plan != null, enter = scaleIn(Motion.smooth()) + fadeIn(), exit = scaleOut(tween(300)) + fadeOut(tween(300))) {
+        Text(
+            label, style = Typo.caption, color = Color.White, maxLines = 1,
+            modifier = Modifier.padding(top = 4.dp).background(Color.White.copy(alpha = 0.15f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)
+                .semantics { contentDescription = "AutoMix, $label" },
+        )
+    }
+}
+
 @Composable
 private fun SleepBadge(timer: SleepTimer) {
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(1000); value = System.currentTimeMillis() } }
@@ -550,12 +568,14 @@ private fun QueuePage() {
     val start = s.index.coerceAtLeast(0)
     val listState = rememberLazyListState(start)
     var fade by remember { mutableIntStateOf(PlayerManager.fadeSeconds) }
+    val mix by MixEngine.on.collectAsStateCompat()
     LaunchedEffect(s.current?.id) { listState.animateScrollToItem(s.index.coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
             QueueToggle(Icons.Rounded.Shuffle, "Aléatoire", s.shuffle, Modifier.weight(1f)) { haptic(); PlayerManager.toggleShuffle() }
             QueueToggle(if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Répéter", s.repeat != Player.REPEAT_MODE_OFF, Modifier.weight(1f)) { haptic(); PlayerManager.cycleRepeat() }
-            QueueToggle(Icons.Rounded.Waves, "Fondu enchaîné", fade > 0, Modifier.weight(1f)) { haptic(); fade = if (fade > 0) 0 else 6; PlayerManager.fadeSeconds = fade }
+            if (MixEngine.available) QueueToggle(Icons.Rounded.Waves, "AutoMix", mix, Modifier.weight(1f)) { haptic(); MixEngine.setOn(!mix) }
+            else QueueToggle(Icons.Rounded.Waves, "Fondu enchaîné", fade > 0, Modifier.weight(1f)) { haptic(); fade = if (fade > 0) 0 else 6; PlayerManager.fadeSeconds = fade }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadingEdges(), state = listState) {
             itemsIndexed(s.queue, key = { _, t -> t.id }) { i, t ->

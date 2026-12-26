@@ -148,6 +148,7 @@ final class PlayerManager: ObservableObject {
 
     func pause() {
         if mixTask != nil { promoteMix() }
+        mix.willPause()
         player?.pause()
     }
 
@@ -249,6 +250,8 @@ final class PlayerManager: ObservableObject {
 
     /// Volume qui ramène le titre à la sonie visée (jamais au-dessus de 1).
     private func gain(for track: Track?) -> Float {
+        // Titre arrivé par le nouvel AutoMix : sa sonie est déjà corrigée dans son traitement audio.
+        if let track, track.id == leveledInDeck { return 1 }
         guard levelsVolume, let loudness = analysis(of: track)?.loudness else { return 1 }
         return Float(min(1, pow(10, (targetLoudness - loudness) / 20)))
     }
@@ -447,7 +450,100 @@ final class PlayerManager: ObservableObject {
         }
     }
 
+    // MARK: Nouvel AutoMix (voir `AutoMix/MixEngine.swift`)
+
+    private let mix = MixEngine.shared
+    /// Branchement de chaque item sur le cœur AutoMix.
+    private let decks = NSMapTable<AVPlayerItem, CoreDeck>.weakToStrongObjects()
+    /// Titre dont la sonie est corrigée par son branchement et non par le volume du lecteur.
+    private var leveledInDeck: String?
+    private var deckGain = 0.0
+    private var usesNewMix: Bool { crossfadeEnabled && mix.enabled }
+
+    /// AirPlay garde plusieurs secondes d'avance : un mix calé n'y est pas possible.
+    private var onAirPlay: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
+
+    private func mixSide(_ track: Track) -> MixEngine.Side {
+        let version = ExclusiveVersionChoice.shared.version(source: track.source, id: track.sourceId) ?? ""
+        return .init(track: track, key: version.isEmpty ? track.id : "\(track.id)|\(version)", file: localFile(for: track))
+    }
+
+    private func newMixTick(position: Double) {
+        if mix.host == nil {
+            mix.host = .init(
+                prepare: { [weak self] item, deck in await self?.attach(deck, to: item) ?? false },
+                gain: { [weak self] track, measured in
+                    guard let self else { return 0 }
+                    self.fetchAnalysis(track)
+                    return min(0, self.targetLoudness - (self.analysis(of: track)?.loudness ?? measured))
+                },
+                take: { [weak self] player, track, _, gain in self?.takeMixed(player, track: track, gain: gain) },
+                mixing: { [weak self] in self?.isMixing = $0 }
+            )
+        }
+        var scene: MixEngine.Scene?
+        if !followsParty, PartyManager.shared.state == nil, !onStation, repeatMode != .one, !sleepStopsAfterCurrent, !singAlong, stemsItem == nil, remotePlayback == nil, !onAirPlay,
+           let current, let next = upNext.first, next.released != false, let player, let item = player.currentItem, let deck = decks.object(forKey: item) {
+            scene = .init(
+                a: mixSide(current), b: mixSide(next), player: player, deck: deck,
+                gainA: current.id == leveledInDeck ? deckGain : 20 * log10(Double(max(0.05, gain(for: current)))),
+                sameAlbum: nextIsAlbumOrder
+            )
+        }
+        mix.tick(scene, position: position)
+        // Les titres d'après, s'ils sont déjà sur l'iPhone : leur analyse sera prête bien avant leur tour.
+        if position > 20 { mix.study(([current].compactMap { $0 } + upNext.prefix(3)).map(mixSide)) }
+    }
+
+    /// Le titre suivant joue déjà, mêlé à la fin de celui-ci : il devient le titre en cours.
+    private func takeMixed(_ incoming: AVPlayer, track next: Track, gain: Double) {
+        if let previous = current, previous.id != next.id { remember(previous) }
+        incoming.automaticallyWaitsToMinimizeStalling = true
+        // L'ancien lecteur finit seul : détaché, il n'est pas coupé par `teardown`.
+        stopObserving()
+        player = nil
+        teardown()
+        // Retiré de la file au dernier moment : il joue, il y revient.
+        if !context.contains(where: { $0.id == next.id }) {
+            let at = context.firstIndex(where: { $0.id == current?.id }).map { $0 + 1 } ?? context.count
+            context.insert(next, at: at)
+        }
+        current = next
+        leveledInDeck = next.id
+        deckGain = gain
+        if refill != nil && upNext.count < 3 {
+            Task { await self.topUpStation() }
+        } else if refill == nil && autoplayEnabled && upNext.count < 2 {
+            requestAutoplay()
+        }
+        errorMessage = nil
+        updateNowPlayingInfo(for: next)
+        fetchArtwork(for: next)
+        recoveryAttempts = 0
+        beginPlayback(next, prepared: incoming)
+    }
+
+    /// Réglage « Ancien AutoMix ».
+    func useOldMix(_ old: Bool) {
+        cancelMix()
+        mix.enabled = !old
+        if usesNewMix, !singAlong, let item = player?.currentItem, decks.object(forKey: item) == nil {
+            Task { await attach(CoreDeck(), to: item) }
+        }
+    }
+
+    /// Pose le traitement audio et son branchement AutoMix sur un item.
+    @discardableResult
+    private func attach(_ deck: CoreDeck, to item: AVPlayerItem) async -> Bool {
+        applySpatial(item)
+        guard let made = await AudioEffects.audioMix(for: item, deck: deck) else { return false }
+        item.audioMix = made
+        decks.setObject(deck, forKey: item)
+        return true
+    }
+
     private func cancelMix() {
+        mix.reset()
         mixTask?.cancel()
         mixTask = nil
         mixIncoming?.pause()
@@ -464,6 +560,7 @@ final class PlayerManager: ObservableObject {
     // MARK: Fin du titre
 
     private func handleTrackEnd() {
+        if usesNewMix, mix.trackEnded() { return }
         if mixTask != nil {
             // Fin de A pendant l'enchaînement : B prend la main.
             promoteMix()
@@ -595,6 +692,14 @@ final class PlayerManager: ObservableObject {
         if let a = current.albumSourceId, let b = next.albumSourceId { return a == b }
         guard let a = current.album, let b = next.album else { return false }
         return a.caseInsensitiveCompare(b) == .orderedSame && current.artist == next.artist
+    }
+
+    /// Deux pistes qui se suivent sur l'album. Un album écouté en aléatoire se mixe comme une playlist.
+    private var nextIsAlbumOrder: Bool {
+        guard nextIsSameAlbum, let current, let next = upNext.first else { return false }
+        guard let from = current.trackNumber, let to = next.trackNumber else { return !shuffleEnabled }
+        let disc = current.discNumber ?? 1, nextDisc = next.discNumber ?? 1
+        return disc == nextDisc ? to == from + 1 : nextDisc == disc + 1 && to == 1
     }
 
     /// Fondu de sortie sur les 20 dernières secondes du titre où le minuteur arrête la musique.
@@ -739,7 +844,13 @@ final class PlayerManager: ObservableObject {
     func toggleCrossfade() {
         crossfadeEnabled.toggle()
         UserDefaults.standard.set(crossfadeEnabled, forKey: "encre.crossfade")
-        if !crossfadeEnabled { player?.volume = gain(for: current) }
+        if !crossfadeEnabled {
+            mix.reset()
+            player?.volume = gain(for: current)
+        } else if usesNewMix, !singAlong, let item = player?.currentItem, decks.object(forKey: item) == nil {
+            // Activé en cours de titre : son traitement audio reçoit un branchement.
+            Task { await attach(CoreDeck(), to: item) }
+        }
     }
 
     /// Volume égalisé : tous les titres au même niveau sonore (la sonie
@@ -957,6 +1068,7 @@ final class PlayerManager: ObservableObject {
             if connect.handlesRemoteCommands { connect.remote("pause"); return .success }
             guard let self, self.player != nil else { return .noSuchContent }
             if self.mixTask != nil { self.promoteMix() }
+            self.mix.willPause()
             if self.followsParty { self.liveHeld = true }
             self.player?.pause()
             self.isPlaying = false
@@ -1244,7 +1356,7 @@ final class PlayerManager: ObservableObject {
                 item = stems
                 stemsItem = stems
                 player = AVPlayer(playerItem: item)
-                player.volume = crossfadeEnabled ? 0 : gain(for: track)
+                player.volume = crossfadeEnabled && !usesNewMix ? 0 : gain(for: track)
             } else {
                 if preferLocal, let local = localFile(for: track) {
                     preloaded = nil
@@ -1263,7 +1375,7 @@ final class PlayerManager: ObservableObject {
                 // boutons physiques et le curseur du Centre de contrôle (voir
                 // `SystemVolumeView` dans `NowPlayingSheet`), pas un curseur
                 // interne à l'app désynchronisé du reste de l'iPhone.
-                player.volume = crossfadeEnabled ? 0 : gain(for: track)
+                player.volume = crossfadeEnabled && !usesNewMix ? 0 : gain(for: track)
             }
             if levelsVolume { fetchAnalysis(track) }
             // Titre qui sort d'un AutoMix : déjà préparé (audio, effets) avant de jouer.
@@ -1275,7 +1387,7 @@ final class PlayerManager: ObservableObject {
                 // pour chanter aussi sans réseau.
                 Task { await KaraokeStore.shared.prefetch(track) }
             }
-            if crossfadeEnabled && prepared == nil {
+            if crossfadeEnabled && !usesNewMix && prepared == nil {
                 // Fondu entrant sur 1,5 s, jusqu'au volume égalisé du titre.
                 isFadingIn = true
                 Task { [weak self, weak player] in
@@ -1378,6 +1490,8 @@ final class PlayerManager: ObservableObject {
             guard loaded - position > 25 || loaded >= (referenceDuration() ?? .infinity) - 1 else { return }
         }
         UpcomingStore.shared.load(next)
+        // AutoMix : la fin du titre en cours est rendue d'avance, il faut donc son fichier entier aussi.
+        if usesNewMix, let current, localFile(for: next) != nil, localFile(for: current) == nil { UpcomingStore.shared.load(current) }
     }
 
     /// Entre deux titres, plus aucun son ne sort : iOS endormirait l'app avant que le suivant ait démarré.
@@ -1399,7 +1513,7 @@ final class PlayerManager: ObservableObject {
     /// Charge le début du titre suivant dans un lecteur à l'arrêt, peu avant la fin de celui-ci. L'AutoMix et le karaoké
     /// préparent le leur à leur façon.
     private func preloadNext() {
-        guard !crossfadeEnabled, !singAlong, !onStation, repeatMode != .one, !sleepStopsAfterCurrent,
+        guard !crossfadeEnabled || usesNewMix, !singAlong, !onStation, repeatMode != .one, !sleepStopsAfterCurrent,
               let next = upNext.first, preloaded?.trackId != next.id, localFile(for: next) == nil,
               let asset = try? streamAsset(next) else { return }
         let item = AVPlayerItem(asset: asset)
@@ -1509,7 +1623,9 @@ final class PlayerManager: ObservableObject {
             // `@Published` de ce `@MainActor final class`.
             Task { @MainActor in
                 guard let self, let duration = self.referenceDuration() else { return }
-                if self.crossfadeEnabled {
+                if self.usesNewMix {
+                    self.newMixTick(position: time.seconds)
+                } else if self.crossfadeEnabled {
                     self.autoMixTick(position: time.seconds, duration: duration)
                 }
                 if self.sleepTimer != nil {
@@ -1521,9 +1637,9 @@ final class PlayerManager: ObservableObject {
                 }
                 self.lastTick = time.seconds
                 // D'un coup : une seule annonce par battement.
-                self.clock.time = PlaybackClock.Time(
-                    position: time.seconds, duration: duration, progress: min(1, time.seconds / duration)
-                )
+                // Pendant un mix, la fin du titre glisse vers le tempo du suivant : on affiche ce qu'on entend.
+                let heard = self.mix.heard(time.seconds)
+                self.clock.time = PlaybackClock.Time(position: heard, duration: duration, progress: min(1, heard / duration))
                 // Écoute comptée dès la moitié du titre (ou 4 min), comme
                 // Last.fm : elle apparaît sur le profil pendant qu'on
                 // écoute encore, pas seulement au titre suivant.
@@ -1540,7 +1656,7 @@ final class PlayerManager: ObservableObject {
                 }
                 // Durée du catalogue dépassée : le flux joue du vide ou
                 // n'annoncera jamais sa fin — on enchaîne.
-                if time.seconds >= duration + 1.5 {
+                if time.seconds >= duration + 1.5, !(self.usesNewMix && self.mix.isReady) {
                     self.handleTrackEnd()
                 }
                 if !self.nextPrepared && self.progress >= 0.6 {
@@ -1598,6 +1714,7 @@ final class PlayerManager: ObservableObject {
         }
         if startRestored() { return }
         if mixTask != nil { promoteMix() }
+        if player?.timeControlStatus == .playing { mix.willPause() }
         guard let player else { return }
         if followsParty { liveHeld = player.timeControlStatus == .playing }
         if player.timeControlStatus == .playing {
@@ -2084,6 +2201,9 @@ final class PlayerManager: ObservableObject {
         incoming.volume = 0
         guard await Self.waitUntilReady(item), player === old, current?.id == track.id, !isMixing else { return false }
         let volume = old.volume
+        // Titre arrivé par un mix : sa correction de sonie était dans l'ancien traitement, elle passe dans le volume.
+        let leveled = leveledInDeck == track.id
+        let goal = leveled ? Float(pow(10, deckGain / 20)) * volume : volume
         let resume = old.timeControlStatus == .waitingToPlayAtSpecifiedRate
         if old.timeControlStatus == .playing {
             var target = CMTime.zero
@@ -2107,14 +2227,16 @@ final class PlayerManager: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(20))
                 let t = Float(step) / 10
                 old.volume = volume * (1 - t)
-                incoming.volume = volume * t
+                incoming.volume = goal * t
             }
         } else {
             _ = await incoming.seek(to: old.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
             guard player === old, current?.id == track.id else { return false }
             atSwitch()
-            incoming.volume = volume
+            incoming.volume = goal
         }
+        mix.reset()
+        if leveled { leveledInDeck = nil }
         old.pause()
         incoming.automaticallyWaitsToMinimizeStalling = true
         stopObserving()
@@ -2138,6 +2260,9 @@ final class PlayerManager: ObservableObject {
     /// lecteur en cours et revient à la même position.
     private func hardSwap(to item: AVPlayerItem, track: Track, at position: CMTime? = nil) {
         guard let player, current?.id == track.id else { return }
+        mix.reset()
+        leveledInDeck = nil
+        player.volume = gain(for: track)
         let position = position ?? player.currentTime()
         let wasPlaying = player.timeControlStatus != .paused
         prepareItem(item)
@@ -2156,6 +2281,13 @@ final class PlayerManager: ObservableObject {
     @discardableResult
     private func prepareItem(_ item: AVPlayerItem, mixControl wantsControl: Bool = false) -> MixControl? {
         applySpatial(item)
+        if usesNewMix, !singAlong, item.audioMix == nil {
+            Task { [weak self, weak item] in
+                guard let self, let item else { return }
+                await self.attach(CoreDeck(), to: item)
+            }
+            return nil
+        }
         let control = (wantsControl && crossfadeEnabled && mixEffects && !singAlong) ? MixControl() : nil
         if (singAlong || AudioEffects.isEQActive || AudioEffects.reactiveBackground
             || control != nil),
@@ -2259,7 +2391,7 @@ final class PlayerManager: ObservableObject {
     /// `positionSeconds` n'est publiée que deux fois par seconde.
     var exactPositionSeconds: Double {
         guard let seconds = player?.currentTime().seconds, seconds.isFinite else { return positionSeconds }
-        return seconds
+        return mix.heard(seconds)
     }
 
     /// Saut à une position absolue — une ligne de paroles synchronisées
@@ -2283,6 +2415,7 @@ final class PlayerManager: ObservableObject {
             return
         }
         endHandled = false  // retour en arrière : la fin pourra de nouveau enchaîner
+        mix.sought()
         player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
         positionSeconds = max(0, seconds)
         if durationSeconds > 0 { progress = min(1, positionSeconds / durationSeconds) }
@@ -2307,6 +2440,7 @@ final class PlayerManager: ObservableObject {
         guard let player, let duration = referenceDuration() else { return }
         let clamped = min(1, max(0, fraction))
         endHandled = false  // retour en arrière : la fin pourra de nouveau enchaîner
+        mix.sought()
         player.seek(to: CMTime(seconds: clamped * duration, preferredTimescale: 600))
         // Mis à jour tout de suite : sans ça, la barre revient une demi-seconde
         // à l'ancienne position (prochain tick) avant de sauter à la nouvelle.
@@ -2330,6 +2464,7 @@ final class PlayerManager: ObservableObject {
 
     private func teardown() {
         cancelMix()
+        leveledInDeck = nil
         mixControl = nil
         finishListening()
         stopObserving()

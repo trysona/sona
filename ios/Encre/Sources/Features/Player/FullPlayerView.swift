@@ -13,6 +13,7 @@ struct FullPlayerView: View {
     var onOpenRoute: (Route) -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var artistsCache = TrackArtistsCache.shared
+    @ObservedObject private var mix = MixEngine.shared
 
     private enum Panel: Equatable { case artwork, lyrics, queue, clip }
     @State private var panel: Panel = .artwork
@@ -291,7 +292,16 @@ struct FullPlayerView: View {
             VStack(spacing: 6) {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
                 sleepBadge
-                if player.isMixing {
+                if let plan = mix.playing {
+                    Label(plan.label, systemImage: "arrow.triangle.merge")
+                        .font(Typo.caption)
+                        .foregroundStyle(Tone.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(0.15)))
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityLabel("AutoMix, \(plan.label)")
+                } else if player.isMixing {
                     // Enchaînement AutoMix en cours : sa façon (harmonique, filtre, écho) et le
                     // tempo calé s'il a fallu l'ajuster.
                     Label(
@@ -309,6 +319,7 @@ struct FullPlayerView: View {
                 }
             }
             .animation(Motion.smooth, value: player.isMixing)
+            .animation(Motion.smooth, value: mix.playing)
             Spacer()
             actionsMenu
         }
