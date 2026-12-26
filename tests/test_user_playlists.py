@@ -257,11 +257,21 @@ class FakeDeezer:
 class FakeRepo:
     def __init__(self):
         self.updates = []
+        self.created = []
+        self.deleted = []
         self.tracks = []
         self.items = []
 
     async def playlist_update(self, playlist_id, **fields):
         self.updates.append(fields)
+
+    async def playlist_create(self, user_id, name, **fields):
+        self.created.append(name)
+        return len(self.created)
+
+    async def playlist_delete_if_empty(self, playlist_id):
+        self.deleted.append(playlist_id)
+        return True
 
     async def playlist_add_tracks(self, playlist_id, tracks):
         self.tracks = tracks
@@ -325,9 +335,31 @@ def test_run_import_reports_failure():
 
     deps = Deps()
     asyncio.run(playlist_import.run_import(deps, 1, PlaylistLink("spotify", "abc", "https://x")))
+    # Neuve et vide : retirée, la raison reste à dire à l'app.
+    assert (deps.repo.deleted, deps.repo.updates) == ([1], [])
+    assert playlist_import.given_up(1) == "Playlist Spotify introuvable (privée ou supprimée ?)"
+    # Déjà importée : elle garde ses titres, avec l'erreur.
+    asyncio.run(playlist_import.run_import(deps, 1, PlaylistLink("spotify", "abc", "https://x"), replace=True))
     assert deps.repo.updates == [
         {"import_status": "failed", "import_error": "Playlist Spotify introuvable (privée ou supprimée ?)"}
     ]
+
+
+def test_unreadable_link_creates_nothing():
+    class Spotify:
+        async def get_playlist(self, playlist_id):
+            from app.providers.spotify import SpotifyError
+
+            raise SpotifyError("privée")
+
+    class Deps:
+        spotify = Spotify()
+        repo = FakeRepo()
+
+    deps = Deps()
+    with pytest.raises(playlist_import.PlaylistImportError, match="privée"):
+        asyncio.run(playlist_import.start_import(deps, 1, "spotify:playlist:3cEYpjA9oz9GiPac4AsH4n"))
+    assert deps.repo.created == []
 
 
 # -- Apple Music : au-delà des 300 titres de la page ---------------------

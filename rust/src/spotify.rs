@@ -97,6 +97,22 @@ impl Spotify {
 
     /// Playlist publique lue dans le lecteur intégrable (sans identifiants d'API) : les 100 premiers titres, sans ISRC.
     pub async fn playlist(&self, id: &str) -> Result<crate::import_playlist::ExternalPlaylist, SpotifyError> {
+        let mut last = SpotifyError(String::new());
+        // Coupure ou refus passager : un autre essai suffit presque toujours.
+        for pause in [0u64, 700, 1800] {
+            tokio::time::sleep(Duration::from_millis(pause)).await;
+            match self.embed_page(id).await {
+                Ok(page) => return parse_embed_playlist(&page),
+                Err((e, true)) => last = e,
+                Err((e, false)) => return Err(e),
+            }
+        }
+        Err(last)
+    }
+
+    /// Page du lecteur intégrable ; l'erreur dit si un nouvel essai a une chance.
+    async fn embed_page(&self, id: &str) -> Result<String, (SpotifyError, bool)> {
+        let unreachable = |e: reqwest::Error| (SpotifyError(format!("Spotify injoignable : {}", e.without_url())), true);
         let resp = self
             .http
             .get(format!("{}/embed/playlist/{id}", self.base))
@@ -105,14 +121,12 @@ impl Spotify {
             .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8")
             .send()
             .await
-            .map_err(|e| SpotifyError(format!("Spotify injoignable : {}", e.without_url())))?;
+            .map_err(unreachable)?;
         match resp.status().as_u16() {
-            404 => return Err(SpotifyError("Playlist Spotify introuvable (privée ou supprimée ?)".into())),
-            code if code >= 400 => return Err(SpotifyError(format!("Spotify : HTTP {code}"))),
-            _ => {}
+            404 => Err((SpotifyError(PRIVATE_PLAYLIST.into()), false)),
+            code if code >= 400 => Err((SpotifyError(format!("Spotify ne répond pas pour le moment (HTTP {code}) : réessaie dans une minute")), code == 429 || code >= 500)),
+            _ => resp.text().await.map_err(unreachable),
         }
-        let page = resp.text().await.map_err(|e| SpotifyError(e.to_string()))?;
-        parse_embed_playlist(&page)
     }
 
     pub async fn track(&self, id: &str) -> Result<TrackInfo, SpotifyError> {
@@ -145,6 +159,8 @@ impl Spotify {
 }
 
 
+const PRIVATE_PLAYLIST: &str = "Spotify ne montre pas cette playlist : elle est privée, supprimée ou faite rien que pour toi (Mix du jour, Découvertes…). \
+    Dans Spotify, ajoute ses titres à une playlist publique, puis colle son lien.";
 const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
 /// Le lecteur intégrable public ne liste que les 100 premiers titres d'une playlist.
 const EMBED_PLAYLIST_LIMIT: usize = 100;
@@ -191,7 +207,7 @@ pub fn parse_embed_playlist(page: &str) -> Result<crate::import_playlist::Extern
             break;
         }
     }
-    let entity = entity.ok_or_else(|| SpotifyError("Spotify n'a pas renvoyé cette playlist (privée ou supprimée ?)".into()))?;
+    let entity = entity.ok_or_else(|| SpotifyError(PRIVATE_PLAYLIST.into()))?;
     let list = entity["trackList"].as_array().cloned().unwrap_or_default();
     let mut tracks = Vec::new();
     for item in &list {

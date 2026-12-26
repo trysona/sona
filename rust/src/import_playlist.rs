@@ -52,6 +52,7 @@ pub struct ExternalPlaylist {
     pub note: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct PlaylistLink {
     pub source: &'static str,
     pub reference: String,
@@ -352,6 +353,66 @@ pub async fn detect_link(text: &str, spotify_without_api: bool) -> Option<Playli
     native_link(&target, spotify_without_api).map(|l| PlaylistLink { url: if host.starts_with("spotify") { target.clone() } else { url.to_owned() }, ..l })
 }
 
+/// Le temps laissé à la lecture d'une playlist avant de répondre à l'app : au-delà, elle continue en tâche de fond.
+const READ_FIRST: Duration = Duration::from_secs(9);
+
+/// Playlist à importer, lue avant d'être créée : une source illisible ne laisse rien derrière elle.
+pub enum FirstRead {
+    Ready(PlaylistLink, ExternalPlaylist),
+    Failed(String),
+    /// Trop long pour faire attendre l'app.
+    Slow(PlaylistLink, tokio::task::JoinHandle<Result<ExternalPlaylist, (String, bool)>>),
+}
+
+fn shown((message, user_facing): (String, bool), what: &str) -> String {
+    if user_facing {
+        return message;
+    }
+    tracing::error!("Import de playlist {what} échoué : {message}");
+    format!("Import impossible : {message}")
+}
+
+pub async fn read_first(s: &AppState, link: PlaylistLink) -> FirstRead {
+    let (state, reading) = (s.clone(), link.clone());
+    let mut task = tokio::spawn(async move { read_source(&state, &reading).await });
+    match tokio::time::timeout(READ_FIRST, &mut task).await {
+        Ok(Ok(Ok(playlist))) => FirstRead::Ready(link, playlist),
+        Ok(Ok(Err(e))) => FirstRead::Failed(shown(e, &link.url)),
+        Ok(Err(e)) => FirstRead::Failed(shown((e.to_string(), false), &link.url)),
+        Err(_) => FirstRead::Slow(link, task),
+    }
+}
+
+/// Suite d'une lecture longue (`FirstRead::Slow`).
+pub fn spawn_slow_import(s: AppState, playlist_id: i64, link: PlaylistLink, reading: tokio::task::JoinHandle<Result<ExternalPlaylist, (String, bool)>>) {
+    tokio::spawn(async move {
+        match reading.await.unwrap_or_else(|e| Err((e.to_string(), false))) {
+            Ok(playlist) => run_import(s, playlist_id, Some(link), false, Some(playlist)).await,
+            Err(e) => give_up(&s, playlist_id, shown(e, &link.url), false).await,
+        }
+    });
+}
+
+/// Imports ratés dont la playlist a été retirée : la raison, le temps que l'app la demande.
+static GIVEN_UP: LazyLock<std::sync::Mutex<HashMap<i64, String>>> = LazyLock::new(Default::default);
+
+pub fn given_up(playlist_id: i64) -> Option<String> {
+    GIVEN_UP.lock().unwrap().get(&playlist_id).cloned()
+}
+
+/// Import raté : une playlist neuve et vide disparaît (la raison reste à disposition de l'app) ; une autre garde ses titres et l'erreur.
+async fn give_up(s: &AppState, playlist_id: i64, error: String, replace: bool) {
+    if !replace && repo::playlist_delete_if_empty(&s.db, playlist_id).await.unwrap_or(false) {
+        let mut gone = GIVEN_UP.lock().unwrap();
+        if gone.len() > 200 {
+            gone.clear();
+        }
+        gone.insert(playlist_id, error);
+        return;
+    }
+    let _ = repo::playlist_update_fields(&s.db, playlist_id, vec![("import_status", Val::Text(Some("failed".into()))), ("import_error", Val::Text(Some(error)))]).await;
+}
+
 pub fn spawn_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>) {
     tokio::spawn(async move { run_import(s, playlist_id, link, replace, playlist).await });
 }
@@ -365,13 +426,7 @@ async fn run_import(s: AppState, playlist_id: i64, link: Option<PlaylistLink>, r
     let origin = link.as_ref().map_or("appareil", |l| l.source);
     match import(&s, playlist_id, link.as_ref(), replace, playlist, origin).await {
         Ok(()) => {}
-        Err((message, user_facing)) => {
-            if !user_facing {
-                tracing::error!("Import de playlist {} échoué : {message}", link.as_ref().map_or(origin, |l| l.url.as_str()));
-            }
-            let error = if user_facing { message } else { format!("Import impossible : {message}") };
-            let _ = repo::playlist_update_fields(&s.db, playlist_id, vec![("import_status", Val::Text(Some("failed".into()))), ("import_error", Val::Text(Some(error)))]).await;
-        }
+        Err(e) => give_up(&s, playlist_id, shown(e, link.as_ref().map_or(origin, |l| l.url.as_str())), replace).await,
     }
 }
 
@@ -379,25 +434,34 @@ fn db_err(e: sqlx::Error) -> (String, bool) {
     (e.to_string(), false)
 }
 
-async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>, origin: &str) -> Result<(), (String, bool)> {
-    let playlist = match playlist {
-        Some(p) => p,
-        None => {
-            let link = link.ok_or_else(|| ("Lien d'import manquant.".to_owned(), false))?;
-            let user_facing = |e: String| (e, true);
-            match (link.source, link.kind.as_str()) {
-                ("deezer", _) => s.deezer.playlist_for_import(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                ("spotify", _) => s.spotify.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                ("soundcloud", "likes") => s.playback.soundcloud.likes(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                ("soundcloud", _) => s.playback.soundcloud.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                ("youtube", _) => crate::media::youtube_playlist_for_import(&s.playback.ytmusic, s.playback.ytdlp.as_deref(), &link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                ("apple", _) => crate::apple_playlist::playlist(&s.apple, &link.reference).await.map_err(|e| user_facing(e.to_string()))?,
-                (other, _) => return Err((format!("Source non prise en charge : {other}"), false)),
-            }
-        }
+/// Lit la playlist à sa source ; vide, c'est un échec. L'erreur dit si elle se montre telle quelle.
+async fn read_source(s: &AppState, link: &PlaylistLink) -> Result<ExternalPlaylist, (String, bool)> {
+    let user_facing = |e: String| (e, true);
+    let playlist = match (link.source, link.kind.as_str()) {
+        ("deezer", _) => s.deezer.playlist_for_import(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        ("spotify", _) => s.spotify.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        ("soundcloud", "likes") => s.playback.soundcloud.likes(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        ("soundcloud", _) => s.playback.soundcloud.playlist(&link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        ("youtube", _) => crate::media::youtube_playlist_for_import(&s.playback.ytmusic, s.playback.ytdlp.as_deref(), &link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        ("apple", _) => crate::apple_playlist::playlist(&s.apple, &link.reference).await.map_err(|e| user_facing(e.to_string()))?,
+        (other, _) => return Err((format!("Source non prise en charge : {other}"), false)),
     };
     if playlist.tracks.is_empty() {
-        return Err(("Cette playlist est vide.".into(), true));
+        return Err((EMPTY_PLAYLIST.into(), true));
+    }
+    Ok(playlist)
+}
+
+const EMPTY_PLAYLIST: &str = "Cette playlist est vide.";
+
+async fn import(s: &AppState, playlist_id: i64, link: Option<&PlaylistLink>, replace: bool, playlist: Option<ExternalPlaylist>, origin: &str) -> Result<(), (String, bool)> {
+    let playlist = match (playlist, link) {
+        (Some(p), _) => p,
+        (None, Some(link)) => read_source(s, link).await?,
+        (None, None) => return Err(("Lien d'import manquant.".into(), false)),
+    };
+    if playlist.tracks.is_empty() {
+        return Err((EMPTY_PLAYLIST.into(), true));
     }
     let mut known: Vec<ImportItem> = if replace { repo::import_items(&s.db, playlist_id, None).await.map_err(db_err)? } else { Vec::new() };
     if replace && known.is_empty() {

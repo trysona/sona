@@ -142,7 +142,10 @@ pub(super) async fn owned(db: &SqlitePool, user_id: i64, id: i64) -> Result<Play
 
 /// Lisible (à soi, ou partagée par un ami), ou modifiable (à soi, ou « à plusieurs » d'un ami) quand `edit`.
 async fn accessible(s: &AppState, c: &Caller, id: i64, edit: bool) -> Result<Playlist, ApiError> {
-    let p = repo::playlist_by_id(&s.db, id).await.map_err(ApiError::internal)?.ok_or_else(not_found)?;
+    let Some(p) = repo::playlist_by_id(&s.db, id).await.map_err(ApiError::internal)? else {
+        // Import raté, playlist retirée : l'app qui la suivait apprend pourquoi.
+        return Err(crate::import_playlist::given_up(id).map_or_else(not_found, |reason| ApiError::new(StatusCode::NOT_FOUND, &reason)));
+    };
     if p.user_id == c.user_id {
         return Ok(p);
     }

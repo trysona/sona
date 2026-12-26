@@ -59,7 +59,8 @@ async def _accessible(deps: ApiDeps, playlist_id: int, *, edit: bool = False) ->
     soi, ou « à plusieurs » d'un ami) quand `edit`."""
     playlist = await deps.repo.playlist_by_id(playlist_id)
     if playlist is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Playlist introuvable.")
+        # Import raté, playlist retirée : l'app qui la suivait apprend pourquoi.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, playlist_import.given_up(playlist_id) or "Playlist introuvable.")
     if playlist.user_id == deps.user_id:
         return playlist
     allowed = ("collaborative",) if edit else ("friends", "collaborative")

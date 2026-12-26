@@ -17,6 +17,11 @@ TOKEN_URL = "https://accounts.spotify.com/api/token"
 API_BASE = "https://api.spotify.com/v1"
 OEMBED_URL = "https://open.spotify.com/oembed"
 TRACK_PAGE_URL = "https://open.spotify.com/track/{track_id}"
+PRIVATE_PLAYLIST = (
+    "Spotify ne montre pas cette playlist : elle est privée, supprimée ou faite rien que pour toi (Mix du jour, Découvertes…). "
+    "Dans Spotify, ajoute ses titres à une playlist publique, puis colle son lien."
+)
+EMBED_PAUSES_SECONDS = (0, 0.7, 1.8)
 EMBED_PLAYLIST_URL = "https://open.spotify.com/embed/playlist/{playlist_id}"
 # Au-delà, un import prendrait plusieurs minutes pour une playlist qu'on
 # n'écoutera jamais en entier.
@@ -189,7 +194,7 @@ def parse_embed_playlist(page: str) -> ExternalPlaylist:
         if entity is not None:
             break
     if entity is None:
-        raise SpotifyError("Spotify n'a pas renvoyé cette playlist (privée ou supprimée ?)")
+        raise SpotifyError(PRIVATE_PLAYLIST)
     tracks = []
     for item in entity["trackList"]:
         uri = item.get("uri") or ""
@@ -439,19 +444,26 @@ class SpotifyClient:
                 # Refus, ou playlist éditoriale fermée aux nouvelles apps
                 # (404) : le lecteur intégrable, lui, la sert.
                 logger.info("Playlist Spotify %s via l'API impossible (%s) : lecteur intégrable", playlist_id, exc)
-        try:
-            resp = await self._client.get(
-                EMBED_PLAYLIST_URL.format(playlist_id=playlist_id),
-                headers=BROWSER_HEADERS,
-                follow_redirects=True,
-            )
-        except httpx.HTTPError as exc:
-            raise SpotifyError(f"Spotify injoignable : {exc}") from exc
-        if resp.status_code == 404:
-            raise SpotifyError("Playlist Spotify introuvable (privée ou supprimée ?)")
-        if resp.is_error:
-            raise SpotifyError(f"Spotify : HTTP {resp.status_code}")
-        return parse_embed_playlist(resp.text)
+        # Coupure ou refus passager : un autre essai suffit presque toujours.
+        for pause in EMBED_PAUSES_SECONDS:
+            await asyncio.sleep(pause)
+            try:
+                resp = await self._client.get(
+                    EMBED_PLAYLIST_URL.format(playlist_id=playlist_id),
+                    headers=BROWSER_HEADERS,
+                    follow_redirects=True,
+                )
+            except httpx.HTTPError as exc:
+                last = SpotifyError(f"Spotify injoignable : {exc}")
+                continue
+            if resp.status_code == 404:
+                raise SpotifyError(PRIVATE_PLAYLIST)
+            if not resp.is_error:
+                return parse_embed_playlist(resp.text)
+            last = SpotifyError(f"Spotify ne répond pas pour le moment (HTTP {resp.status_code}) : réessaie dans une minute")
+            if resp.status_code != 429 and resp.status_code < 500:
+                break
+        raise last
 
     async def _get_playlist_via_api(self, playlist_id: str) -> ExternalPlaylist:
         meta = await self._get(f"/playlists/{playlist_id}", {"fields": "name,description,images"})

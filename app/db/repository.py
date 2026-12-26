@@ -1839,7 +1839,22 @@ class Repository:
                import_error='Import interrompu (redémarrage du serveur) : relance-le.'
                WHERE import_status='importing'"""
         )
+        # Les playlists neuves qu'un import raté a laissées vides sont retirées.
+        cursor = await self._db.conn.execute("SELECT id FROM playlists WHERE import_status='failed'")
+        for row in await cursor.fetchall():
+            await self.playlist_delete_if_empty(row["id"])
         await self._db.conn.commit()
+
+    async def playlist_delete_if_empty(self, playlist_id: int) -> bool:
+        """Retire une playlist dont l'import n'a jamais abouti et n'a rien donné ; `False` si elle est gardée."""
+        gone = await self._db.conn.execute(
+            """DELETE FROM playlists WHERE id=? AND import_status IN ('importing', 'failed') AND synced_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM playlist_tracks t WHERE t.playlist_id=playlists.id)
+               AND NOT EXISTS (SELECT 1 FROM playlist_import_items i WHERE i.playlist_id=playlists.id)""",
+            (playlist_id,),
+        )
+        await self._db.conn.commit()
+        return gone.rowcount > 0
 
     # -- Moments (réactions à un instant d'un titre) -------------------------
 

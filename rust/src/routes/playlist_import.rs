@@ -23,7 +23,7 @@ use crate::{
     app::AppState,
     limits,
     auth::{ApiError, Approved},
-    import_playlist::{self, ExternalPlaylist},
+    import_playlist::{self, ExternalPlaylist, FirstRead},
     models::{Track, TrackInfo},
     proxy,
     routes::admin_youtube::source_from_url,
@@ -69,12 +69,13 @@ struct ImportReq {
 async fn import(State(s): State<AppState>, Approved(c): Approved, req: Request) -> Result<Response, ApiError> {
     limits::heavy(&c, "import", 6)?;
     let (parts, bytes) = read_body(req).await?;
-    let body: ImportReq = decode_body(&bytes)?;
+    let mut body: ImportReq = decode_body(&bytes)?;
     // Large : liens de titres Spotify collés d'un coup, ou fichier Exportify, lus chez Python.
     check_len("url", &body.url, 1, 3_000_000)?;
     if body.url.contains("spotify") && body.url.matches("/track/").count() + body.url.matches("spotify:track:").count() >= 2 {
         return Ok(proxy::fallback(State(s), Request::from_parts(parts, Body::from(bytes))).await);
     }
+    body.url = crate::links::spotify_uris_to_links(&body.url).into_owned();
     let Some(link) = import_playlist::detect_link(&body.url, !s.settings.spotify_configured).await else {
         let Some(url) = crate::links::extract_first_url(&body.url) else {
             return Err(bad("Colle le lien de partage d'une playlist Deezer, Spotify, Apple Music, YouTube ou SoundCloud."));
@@ -88,8 +89,21 @@ async fn import(State(s): State<AppState>, Approved(c): Approved, req: Request) 
             None => "Lien non reconnu : seules les playlists Deezer, Spotify, Apple Music, YouTube (Music) et SoundCloud (playlists et likes) s'importent.",
         }));
     };
-    let id = repo::playlist_create_import(&s.db, c.user_id, "Import en cours…", link.source, Some(&link.url)).await.map_err(internal)?;
-    import_playlist::spawn_import(s.clone(), id, Some(link), false, None);
+    // Lue d'abord, créée ensuite : un lien illisible répond par sa raison, sans playlist vide.
+    let id = match import_playlist::read_first(&s, link).await {
+        FirstRead::Failed(reason) => return Err(bad(&reason)),
+        FirstRead::Ready(link, playlist) => {
+            let name: String = playlist.name.chars().take(200).collect();
+            let id = repo::playlist_create_import(&s.db, c.user_id, &name, link.source, Some(&link.url)).await.map_err(internal)?;
+            import_playlist::spawn_import(s.clone(), id, Some(link), false, Some(playlist));
+            id
+        }
+        FirstRead::Slow(link, reading) => {
+            let id = repo::playlist_create_import(&s.db, c.user_id, "Import en cours…", link.source, Some(&link.url)).await.map_err(internal)?;
+            import_playlist::spawn_slow_import(s.clone(), id, link, reading);
+            id
+        }
+    };
     Ok(accepted(out(&s.db, c.user_id, owned(&s.db, c.user_id, id).await?).await?))
 }
 
@@ -310,6 +324,25 @@ mod tests {
         assert_eq!((entries.len(), entries[0].0, entries[1].1.as_str()), (2, 7, "Autre"));
         let (cover, status): (Option<String>, String) = sqlx::query_as("SELECT cover_url, import_status FROM playlists WHERE id=52").fetch_one(&s.db).await.unwrap();
         assert_eq!((cover.as_deref(), status.as_str()), (Some("https://p"), "done"));
+    }
+
+    /// Import raté : une playlist neuve et vide disparaît, l'app apprend pourquoi ; une playlist remplie garde ses titres.
+    #[tokio::test]
+    async fn import_rate_sans_playlist_vide() {
+        use crate::import_playlist::{ExternalPlaylist, run_import_now};
+        let s = crate::app::tests::state("http://127.0.0.1:1").await;
+        for id in [61, 62] {
+            sqlx::query("INSERT INTO playlists (id, user_id, name, origin, import_status, created_at, updated_at) VALUES (?, 80, 'Import en cours…', 'spotify', 'importing', 'x', 'x')").bind(id).execute(&s.db).await.unwrap();
+        }
+        sqlx::query("INSERT INTO playlist_tracks (playlist_id, position, source, source_id, title, artist, added_at) VALUES (62, 0, 'apple', '1', 'T', 'A', 'x')").execute(&s.db).await.unwrap();
+        for id in [61, 62] {
+            run_import_now(s.clone(), id, None, false, Some(ExternalPlaylist { name: "P".into(), description: None, cover_url: None, tracks: Vec::new(), note: None })).await;
+        }
+        let left: Vec<(i64, String)> = sqlx::query_as("SELECT id, import_status FROM playlists WHERE id IN (61, 62)").fetch_all(&s.db).await.unwrap();
+        assert_eq!(left, [(62, "failed".to_owned())]);
+        let app = crate::app::router(s.clone());
+        let (status, body) = crate::app::tests::call(&app, "GET", "tok-ok", "/me/playlists/61", None).await;
+        assert_eq!((status.as_u16(), body.contains("Cette playlist est vide.")), (404, true));
     }
 
     /// Admin, titre du catalogue : le lien collé devient la source audio du titre, sans le remplacer.

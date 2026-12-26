@@ -41,7 +41,7 @@ from app.providers import youtube
 from app.providers.apple import AppleMusicError
 from app.providers.base import ExternalPlaylist, TrackInfo
 from app.providers.deezer import DeezerError
-from app.providers.link_detect import resolve_link
+from app.providers.link_detect import resolve_link, spotify_uris_to_links
 from app.providers.soundcloud import SoundcloudError, shared_client as soundcloud_client
 from app.providers.spotify import PLAYLIST_MAX_TRACKS, SpotifyError
 
@@ -64,6 +64,8 @@ SURE_DURATION_GAP = 3
 # Resynchronisation automatique des playlists importées.
 AUTO_SYNC_EVERY = timedelta(hours=24)
 AUTO_SYNC_CHECK_SECONDS = 3600
+# Le temps laissé à la lecture d'une playlist avant de répondre à l'app : au-delà, elle continue en tâche de fond.
+READ_FIRST_SECONDS = 9
 
 SOURCE_LABELS = {
     "deezer": "Deezer", "spotify": "Spotify", "apple": "Apple Music",
@@ -130,6 +132,7 @@ def parse_exportify(text: str) -> list[TrackInfo]:
 
 async def detect_playlist_link(text: str) -> PlaylistLink:
     """Lien de playlist (ou de likes SoundCloud) dans un texte collé."""
+    text = text if _is_exportify(text or "") else spotify_uris_to_links(text or "")
     if _is_exportify(text or ""):
         return PlaylistLink("spotify", text, "", kind="csv")
     pasted = _SPOTIFY_TRACK_RE.findall(text or "")
@@ -424,11 +427,47 @@ async def start_import(deps, user_id: int, text: str, name: str | None = None, p
         )
         _spawn(run_import(deps, playlist_id, link, replace=True))
         return playlist_id
+    # Lue d'abord, créée ensuite : un lien illisible répond par sa raison, sans playlist vide.
+    reading = asyncio.create_task(_read_source(deps, link))
+    done, _ = await asyncio.wait({reading}, timeout=READ_FIRST_SECONDS)
+    playlist = reading.result() if done else None
     playlist_id = await deps.repo.playlist_create(
-        user_id, "Import en cours…", origin=link.source, origin_url=link.url or None, import_status="importing"
+        user_id, playlist.name[:200] if playlist else "Import en cours…",
+        origin=link.source, origin_url=link.url or None, import_status="importing",
     )
-    _spawn(run_import(deps, playlist_id, link))
+    _spawn(run_import(deps, playlist_id, link, playlist=playlist, reading=None if playlist else reading))
     return playlist_id
+
+
+async def _read_source(deps, link: PlaylistLink) -> ExternalPlaylist:
+    try:
+        playlist = await fetch_playlist(deps, link)
+    except PlaylistImportError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — la raison doit arriver jusqu'à l'app
+        logger.exception("Import de playlist %s échoué", link.url or link.source)
+        raise PlaylistImportError(f"Import impossible : {exc}") from exc
+    if not playlist.tracks:
+        raise PlaylistImportError("Cette playlist est vide.")
+    return playlist
+
+
+# Imports ratés dont la playlist a été retirée : la raison, le temps que l'app la demande.
+_given_up: dict[int, str] = {}
+
+
+def given_up(playlist_id: int) -> str | None:
+    return _given_up.get(playlist_id)
+
+
+async def _give_up(repo, playlist_id: int, error: str, replace: bool) -> None:
+    """Import raté : une playlist neuve et vide disparaît ; une autre garde ses titres et l'erreur."""
+    if not replace and await repo.playlist_delete_if_empty(playlist_id):
+        if len(_given_up) > 200:
+            _given_up.clear()
+        _given_up[playlist_id] = error
+        return
+    await repo.playlist_update(playlist_id, import_status="failed", import_error=error)
 
 
 async def start_reimport(deps, playlist) -> None:
@@ -517,18 +556,19 @@ def _now() -> str:
 
 async def run_import(
     deps, playlist_id: int, link: PlaylistLink | None, *, replace: bool = False,
-    playlist: ExternalPlaylist | None = None,
+    playlist: ExternalPlaylist | None = None, reading: asyncio.Task | None = None,
 ) -> None:
     """`replace` : resynchronisation d'une playlist déjà importée — seuls
     les nouveaux titres sont rapprochés et ajoutés à la fin, son nom (peut-
     être changé dans l'app) est gardé. Une playlist importée avant le
     rapport d'import est reprise entièrement.
-    `playlist` : déjà lue (envoyée par l'app), rien à aller chercher."""
+    `playlist` : déjà lue (envoyée par l'app), rien à aller chercher.
+    `reading` : lecture commencée, trop longue pour faire attendre l'app."""
     repo = deps.repo
     origin = link.source if link else "appareil"
     try:
         if playlist is None:
-            playlist = await fetch_playlist(deps, link)
+            playlist = await (reading or fetch_playlist(deps, link))
         if not playlist.tracks:
             raise PlaylistImportError("Cette playlist est vide.")
 
@@ -604,10 +644,10 @@ async def run_import(
             counts.get("uncertain", 0),
         )
     except PlaylistImportError as exc:
-        await repo.playlist_update(playlist_id, import_status="failed", import_error=str(exc))
+        await _give_up(repo, playlist_id, str(exc), replace)
     except Exception as exc:  # noqa: BLE001 — l'échec doit s'afficher dans l'app, pas disparaître
         logger.exception("Import de playlist %s échoué", link.url if link else origin)
-        await repo.playlist_update(playlist_id, import_status="failed", import_error=f"Import impossible : {exc}")
+        await _give_up(repo, playlist_id, f"Import impossible : {exc}", replace)
 
 
 # -- Corrections ------------------------------------------------------------

@@ -212,6 +212,25 @@ pub async fn playlists_to_sync(db: &SqlitePool, synced_before: &str) -> Result<V
 }
 
 /// Au démarrage : un import resté « en cours » a été coupé par un redémarrage du serveur, il ne reprendra pas.
+/// Les playlists neuves qu'un import raté a laissées vides sont retirées.
 pub async fn playlists_fail_interrupted_imports(db: &SqlitePool) -> Result<()> {
-    sqlx::query("UPDATE playlists SET import_status='failed', import_error='Import interrompu (redémarrage du serveur) : relance-le.' WHERE import_status='importing'").execute(db).await.map(|_| ())
+    sqlx::query("UPDATE playlists SET import_status='failed', import_error='Import interrompu (redémarrage du serveur) : relance-le.' WHERE import_status='importing'").execute(db).await?;
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM playlists WHERE import_status='failed'").fetch_all(db).await?;
+    for id in ids {
+        playlist_delete_if_empty(db, id).await?;
+    }
+    Ok(())
+}
+
+/// Retire une playlist dont l'import n'a jamais abouti et n'a rien donné ; `false` si elle est gardée.
+pub async fn playlist_delete_if_empty(db: &SqlitePool, id: i64) -> Result<bool> {
+    let gone = sqlx::query(
+        "DELETE FROM playlists WHERE id=? AND import_status IN ('importing', 'failed') AND synced_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM playlist_tracks t WHERE t.playlist_id=playlists.id)
+         AND NOT EXISTS (SELECT 1 FROM playlist_import_items i WHERE i.playlist_id=playlists.id)",
+    )
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(gone.rows_affected() > 0)
 }

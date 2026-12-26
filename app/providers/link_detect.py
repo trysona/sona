@@ -17,9 +17,10 @@ _DEEZER_RE = re.compile(
     r"deezer\.com/(?:[a-z]{2}/)?(track|album|artist|playlist)/(\d+)", re.IGNORECASE
 )
 _SPOTIFY_RE = re.compile(
-    r"open\.spotify\.com/(?:intl-[a-z]{2}/)?(track|album|artist|playlist)/([A-Za-z0-9]+)",
+    r"(?:open|play)\.spotify\.com/(?:intl-[a-z]{2}/)?(?:embed/)?(?:user/[^/\s]+/)?(track|album|artist|playlist)/([A-Za-z0-9]+)",
     re.IGNORECASE,
 )
+_SPOTIFY_URI_RE = re.compile(r"\bspotify:(?:user:[^:\s]+:)?(track|album|artist|playlist):([A-Za-z0-9]+)", re.IGNORECASE)
 _APPLE_RE = re.compile(
     r"music\.apple\.com/([a-z]{2})/(album|artist|playlist)/[^/?]+/([A-Za-z0-9.]+)",
     re.IGNORECASE,
@@ -51,6 +52,11 @@ class DetectedLink:
     source: str  # "deezer" | "spotify" | "apple" | "youtube" | "soundcloud"
     kind: str  # "track" | "album" | "artist" | "playlist" | "likes" (SoundCloud)
     ref: str  # id, or for apple: "<store>:<id>", for youtube video id, for soundcloud the canonical URL
+
+
+def spotify_uris_to_links(text: str) -> str:
+    """Adresses de l'appli Spotify (`spotify:playlist:…`) écrites comme des liens du site."""
+    return _SPOTIFY_URI_RE.sub(lambda m: f"https://open.spotify.com/{m[1].lower()}/{m[2]}", text)
 
 
 def extract_first_url(text: str) -> str | None:

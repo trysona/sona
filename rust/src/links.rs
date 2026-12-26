@@ -21,7 +21,8 @@ fn re(pattern: &str) -> Regex {
 
 static URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https?://\S+").unwrap());
 static DEEZER: LazyLock<Regex> = LazyLock::new(|| re(r"deezer\.com/(?:[a-z]{2}/)?(track|album|artist|playlist)/(\d+)"));
-static SPOTIFY: LazyLock<Regex> = LazyLock::new(|| re(r"open\.spotify\.com/(?:intl-[a-z]{2}/)?(track|album|artist|playlist)/([A-Za-z0-9]+)"));
+static SPOTIFY: LazyLock<Regex> = LazyLock::new(|| re(r"(?:open|play)\.spotify\.com/(?:intl-[a-z]{2}/)?(?:embed/)?(?:user/[^/\s]+/)?(track|album|artist|playlist)/([A-Za-z0-9]+)"));
+static SPOTIFY_URI: LazyLock<Regex> = LazyLock::new(|| re(r"\bspotify:(?:user:[^:\s]+:)?(track|album|artist|playlist):([A-Za-z0-9]+)"));
 static APPLE: LazyLock<Regex> = LazyLock::new(|| re(r"music\.apple\.com/([a-z]{2})/(album|artist|playlist)/[^/?]+/([A-Za-z0-9.]+)"));
 static APPLE_TRACK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[?&]i=(\d+)").unwrap());
 static YT_WATCH: LazyLock<Regex> = LazyLock::new(|| re(r"(?:music\.)?youtube\.com/watch\?[^ ]*\bv=([A-Za-z0-9_-]{6,})"));
@@ -58,6 +59,11 @@ pub async fn expand(url: &str) -> Option<DetectedLink> {
         None if SHORT_HOSTS.contains(&host_of(url).as_str()) => parse(&follow(url).await?),
         None => None,
     }
+}
+
+/// Adresses de l'appli Spotify (`spotify:playlist:…`) écrites comme des liens du site.
+pub fn spotify_uris_to_links(text: &str) -> std::borrow::Cow<'_, str> {
+    SPOTIFY_URI.replace_all(text, |c: &regex::Captures| format!("https://open.spotify.com/{}/{}", c[1].to_lowercase(), &c[2]))
 }
 
 pub fn extract_first_url(text: &str) -> Option<&str> {
@@ -129,6 +135,8 @@ mod tests {
             ("https://deezer.com/en/album/9", Some(("deezer", "album", "9"))),
             ("https://open.spotify.com/intl-fr/track/AbC123?si=x", Some(("spotify", "track", "AbC123"))),
             ("https://open.spotify.com/playlist/37i9dQ", Some(("spotify", "playlist", "37i9dQ"))),
+            ("https://open.spotify.com/user/moi/playlist/37i9dQ?si=x", Some(("spotify", "playlist", "37i9dQ"))),
+            ("https://open.spotify.com/embed/playlist/37i9dQ", Some(("spotify", "playlist", "37i9dQ"))),
             ("https://music.apple.com/fr/album/foo/123?i=456", Some(("apple", "track", "456"))),
             ("https://music.apple.com/us/artist/x/789", Some(("apple", "artist", "789"))),
             ("https://music.apple.com/fr/playlist/mix/pl.u-abc", Some(("apple", "playlist", "pl.u"))),
