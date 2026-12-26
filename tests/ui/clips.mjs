@@ -134,7 +134,9 @@ await page.route("**/*", handler);
 const tab = () => page.evaluate(() => state.npTab);
 const src = () => page.evaluate(() => audio.src);
 const onSound = (n) => page.waitForFunction((n) => audio.src.includes(`/stream/deezer/${n}/clip-audio?token=`), n, { timeout: 6000 }).then(() => true, () => false);
-const onTrack = (n) => page.waitForFunction((n) => new RegExp(`/stream/deezer/${n}\\?token=`).test(audio.src), n, { timeout: 6000 }).then(() => true, () => false);
+// Le morceau vient du serveur, ou de la mémoire s'il a été chargé pendant le titre d'avant (40 s : ni le clip ni son ensemble).
+const onTrack = (n) => page.waitForFunction((n) => new RegExp(`/stream/deezer/${n}\\?token=`).test(audio.src)
+  || (playsUpcoming() && state.queue[state.index].source_id === String(n) && Math.round(audio.duration) === 40), n, { timeout: 6000 }).then(() => true, () => false);
 
 await page.goto(`http://localhost:${port}/web/#/search`);
 await page.waitForSelector(".search-hero", { timeout: 8000 });
@@ -363,6 +365,12 @@ check(await onSound(1), "téléphone : le titre démarre sur son clip");
 await page.waitForFunction(() => state.index === 0 && state.npTab === "clip", null, { timeout: 6000 });
 await page.waitForSelector("#np.mobile .np-stage .np-clip video", { timeout: 4000 });
 check(true, "téléphone : le lecteur s'ouvre sur le clip");
+await page.evaluate(() => { playAt(1); openNowPlaying("art"); });
+check(await onTrack(2), "téléphone : le titre suivant, sans clip, joue normalement");
+await page.waitForFunction(() => state.npTab === "art", null, { timeout: 3000 });
+await page.evaluate(() => { playAt(0); openNowPlaying("art"); });
+check(await onSound(1) && await page.waitForFunction(() => state.npTab === "clip", null, { timeout: 3000 }).then(() => true, () => false), "téléphone : lecteur déjà ouvert, un titre relancé revient sur son clip");
+await page.waitForSelector("#np.mobile .np-stage .np-clip video", { timeout: 4000 });
 check(await page.waitForFunction(() => { const v = document.querySelector(".np-clip video"); return !!v && v.src.endsWith("&h=1080"); }, null, { timeout: 3000 }).then(() => true, () => false), "téléphone : 1080p aussi");
 const box = await page.$eval(".np-stage .np-clip", (e) => { const r = e.getBoundingClientRect(); return { w: r.width, ratio: r.width / r.height }; });
 check(box.w > 300 && Math.abs(box.ratio - 16 / 9) < 0.05, `téléphone : vidéo 16:9 dans la scène (${box.w.toFixed(0)} px)`);

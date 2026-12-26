@@ -915,8 +915,10 @@ for (const [role, want, title] of [
   await t.page.waitForSelector(".hero [data-play]");
   // Le héros d'une autre page peut encore être à l'écran : on attend que ce soit bien celui du CD (son bouton Éjecter).
   await t.page.waitForSelector("#cd-eject");
+  // La page arrive en fondu : ses pistes se lisent un instant après le bouton.
+  await t.page.waitForFunction(() => /3 pistes/.test(document.body.innerText) && /Trois/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
   const cd = await text(t.page, ".content, main, body");
-  ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd.slice(0, 200));
+  ok("CD : l'album, ses pistes et les boutons", /Comme prévu/.test(cd) && /Un/.test(cd) && /Trois/.test(cd) && /3 pistes/.test(cd) && /Éjecter/.test(cd), cd);
   await t.page.click("#cd-eject");
   ok("CD : « Éjecter » demande le bon lecteur", (await t.page.evaluate(() => window.__ejected))[0] === "E");
   await t.close();

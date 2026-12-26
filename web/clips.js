@@ -754,6 +754,7 @@ const npClip = (() => {
     const k = t ? trackKey(t) : "";
     if (k !== key) {
       key = k;
+      shown = "";
       srcFor = "";
       if (video) resetVideo();
     }
@@ -773,8 +774,9 @@ const npClip = (() => {
       return renderNowPlaying();
     }
     if (state.npTab === "clip" && engaged !== k && available(t) && may()) return engage(t);
-    if (engaged === k && shown !== k && available(t)) {
-      // Le clip joue pour ce titre : la vue s'ouvre dessus, une seule fois (on peut ensuite aller voir les paroles).
+    if (engaged === k && (shown !== k || (isMobile() && state.npTab === "art")) && available(t)) {
+      // Le clip joue pour ce titre : la vue s'ouvre dessus, une seule fois (on peut ensuite aller voir les paroles). Sur
+      // téléphone, il est à la place de la pochette : revenir à elle, c'est revenir à lui.
       shown = k;
       if (state.npTab !== "clip") { state.npTab = "clip"; return renderNowPlaying(); }
     }
