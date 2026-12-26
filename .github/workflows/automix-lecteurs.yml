@@ -1,0 +1,58 @@
+name: AutoMix (lecteurs)
+
+# Le moteur AutoMix de l'iPhone avec de vrais lecteurs d'Apple, sur un Mac : cherche les blancs au passage d'un titre à l'autre. Ne publie rien.
+# Pousser une branche où `automix/tests/lecteurs/**` a changé, ou lancer à la main.
+on:
+  push:
+    branches-ignore: [master]
+    paths: ["automix/tests/lecteurs/**", ".github/workflows/automix-lecteurs.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: automix-lecteurs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends espeak-ng ffmpeg
+          pip install -q numpy scipy
+          for t in rap1 rap2 house1 house2 ball1 trap2 dnb1; do python automix/corpus/generate.py corpus $t; done
+          for f in corpus/*.wav; do ffmpeg -v error -i "$f" -c:a aac -b:a 192k "${f%.wav}.m4a"; done; ls -la corpus
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus
+          path: corpus/*.m4a
+          retention-days: 3
+
+  lecteurs:
+    needs: corpus
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: corpus
+          path: corpus
+      - name: Compiler
+        run: sh automix/tests/lecteurs/run.sh "$RUNNER_TEMP/banc" 2>&1 | grep -v warning | tail -30; test -x "$RUNNER_TEMP/banc/banc"
+      - name: Jouer et mesurer
+        run: |
+          system_profiler SPAudioDataType | head -30
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q numpy
+          sh automix/tests/lecteurs/essais.sh "$RUNNER_TEMP/banc/banc" corpus "$RUNNER_TEMP/essais" "$RUNNER_TEMP/py/bin/python"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essais
+          path: ${{ runner.temp }}/essais/**/entendu.wav
+          retention-days: 5

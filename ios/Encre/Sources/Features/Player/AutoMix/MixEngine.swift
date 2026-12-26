@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 
 /// Le nouvel AutoMix : décide, prépare et joue le passage d'un titre au suivant.
 ///
