@@ -56,6 +56,11 @@ def test_songs_of_the_wanted_artist_come_first():
     assert lead_artist("music sounds", [artist("m", "Music Sounds", 40)]) is None
     found = rank_tracks("autre chose", None, [track("A", "a", 900), track("B", "b", 10), track("C", "c", 500)])
     assert [t.title for t in found] == ["A", "C", "B"]
+    # Un album écrit en entier : ses titres d'abord, puis ce qui s'en approche.
+    songs = [track("La mélo du quartier", "x", 500), track("Lady Mélody", "x", 500), track("SOBAD", "x", 500)]
+    for song, album in zip(songs, ("Mon berger", "Mon paradis", "LA MELO EST GANGX")):
+        song.album = album
+    assert [t.title for t in rank_tracks("la melo est gangx", None, songs)] == ["SOBAD", "La mélo du quartier"]
 
 
 def test_albums_of_the_wanted_artist_come_first():
@@ -70,3 +75,12 @@ def test_albums_of_the_wanted_artist_come_first():
         album("School", "Madonna", "m", 2), album("Perdu", "Sch", "inconnu", 3), album("A7", "SCH", "s", 14), album("A7", "SCH", "s", 16),
     ])
     assert [(a.title, a.track_count) for a in found] == [("A7", 16), ("School", 2), ("Perdu", 3)]
+    # Un album écrit en entier : les albums sans rapport ne sortent plus.
+    everything = [
+        album("LA MELO EST GANGX", "Gazo", "g", 13), album("LA MELO EST DANS LA BOUNCE", "Genezio", "n", 1),
+        album("Estação Melodia", "Luiz Melodia", "l", 12), album("Megőrülök Érted", "Mystery Gang", "y", 9),
+    ]
+    assert [a.title for a in rank_albums("la melo est gangx", None, everything)] == [
+        "LA MELO EST GANGX", "LA MELO EST DANS LA BOUNCE",
+    ]
+    assert len(rank_albums("la mello est gangz", None, everything)) == 4

@@ -322,6 +322,30 @@ struct SearchView: View {
         switch top {
         case .artist(let artist): topArtistCard(artist)
         case .track(let track): topTrackCard(track)
+        case .album(let album): topAlbumCard(album)
+        }
+    }
+
+    private func topAlbumCard(_ album: Album) -> some View {
+        let route = Route.album(source: album.source, id: album.sourceId)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Meilleur résultat").font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22)
+            Button { path.append(route) } label: {
+                HStack(spacing: 16) {
+                    Artwork(url: album.coverURL, cornerRadius: 12, symbol: "square.stack")
+                        .frame(width: 88, height: 88)
+                        .zoomSource(route)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(album.title).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(2)
+                        Text("Album · \(album.artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Tone.tertiary)
+                }
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tone.surface))
+            }
+            .buttonStyle(.pressable(scale: 0.98))
         }
     }
 

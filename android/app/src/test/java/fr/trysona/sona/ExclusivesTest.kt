@@ -1,5 +1,6 @@
 package fr.trysona.sona
 
+import fr.trysona.sona.net.Album
 import fr.trysona.sona.net.ExclusiveGroups
 import fr.trysona.sona.net.Track
 import fr.trysona.sona.net.TrackArtist
@@ -20,6 +21,14 @@ class ExclusivesTest {
         assertEquals("Favé", t.copy(artists = null).artistLine)
         // « Naps » n'est pas « Napson » : seul un nom entier compte.
         assertEquals("Napson (feat. Naps)", t.copy(artist = "Napson", artists = listOf(TrackArtist("Naps"))).artistLine)
+    }
+
+    @Test fun albumEnMeilleurResultat() {
+        val albums = listOf(Album("deezer", "9", "LA MELO EST GANGX", "Gazo & Tiakola"))
+        val best = { q: String, title: String -> fr.trysona.sona.ui.bestAlbum(q, albums, Track("deezer", "1", title, "Tiakola"))?.title }
+        assertEquals("LA MELO EST GANGX", best("la melo est", "Mode AV"))
+        assertEquals(null, best("la melo est", "La mélo est là"))
+        assertEquals(null, best("mode av", "Mode AV"))
     }
 
     @Test fun titreEnCommun() {

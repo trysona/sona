@@ -146,7 +146,10 @@ fun SearchScreen(nav: Nav) {
                 val res = SonaApi.search(q)
                 val people = foundArtists.await()
                 if (submitted != q) return@launch
-                tracks.clear(); tracks += res.tracks; queryId = res.queryId; total = res.total; artists = people; albums = emptyList()
+                // Aucun titre ni artiste de ce nom : c'est peut-être un album, on l'attend pour ne pas changer la carte sous le doigt.
+                val early = if (bestArtist(q, people, res.tracks.firstOrNull()) == null && res.tracks.firstOrNull()?.let { named(q, it.title) } != true) foundAlbums.await() else emptyList()
+                if (submitted != q) return@launch
+                tracks.clear(); tracks += res.tracks; queryId = res.queryId; total = res.total; artists = people; albums = early
                 Ahead.announce(res.tracks.take(2))
                 val records = foundAlbums.await()
                 if (submitted == q) albums = records
@@ -203,6 +206,7 @@ fun SearchScreen(nav: Nav) {
                 if (busy && tracks.isEmpty()) Loaded(Load.Loading) {}
                 val all = filter == "Tout"
                 val top = remember(submitted, artists, tracks.firstOrNull()) { bestArtist(submitted, artists, tracks.firstOrNull()) }
+                val disc = remember(submitted, top, albums, tracks.firstOrNull()) { if (top == null) bestAlbum(submitted, albums, tracks.firstOrNull()) else null }
                 // Joue seul, puis la radio du titre prend le relais.
                 fun alone(t: Track) { scope.launch { runCatching { PlayerManager.playStation(null) { played -> if (played.isEmpty()) listOf(t) else SonaApi.djRadio(t, played) } } } }
                 if (!busy && error == null && tracks.isEmpty() && artists.isEmpty() && albums.isEmpty() && exclusives.isEmpty()) EmptyState("Aucun résultat", "Rien pour « $submitted ». Vérifie l'orthographe ou essaie avec moins de mots.")
@@ -210,8 +214,9 @@ fun SearchScreen(nav: Nav) {
                     if (all) {
                         // Comme Musique : le meilleur résultat en grand, les titres juste dessous, puis le reste.
                         if (top != null) item { BestResult(top.name, "Artiste", top.pictureUrl, true) { nav.artist(top.source, top.sourceId) } }
+                        else if (disc != null) item { BestResult(disc.title, "Album · ${disc.artist}", disc.coverUrl, false) { nav.album(disc.source, disc.sourceId) } }
                         else tracks.firstOrNull()?.let { t -> item { BestResult(t.title, "Titre · ${t.artistLine}", t.coverUrl, false) { alone(t) } } }
-                        val first = tracks.drop(if (top == null) 1 else 0).take(5)
+                        val first = tracks.drop(if (top == null && disc == null) 1 else 0).take(5)
                         if (first.isNotEmpty()) item { SectionTitle("Titres") }
                         items(first) { t -> TrackRow(t, onClick = { alone(t) }, onArtist = nav::artist, onAlbum = nav::album) }
                         if (tracks.size > first.size + 1) item { LinkButton("Tous les titres", { filter = "Titres" }, Modifier.padding(horizontal = 8.dp)) }
@@ -255,6 +260,16 @@ internal fun bestArtist(query: String, artists: List<Artist>, first: Track?): Ar
     val ofFirst = first == null || fold(first.artist.substringBefore(',')) == name
     return artist.takeIf { (name == wanted && ((it.fans ?: 0) >= 20_000 || ofFirst)) || (ofFirst && wanted.length <= name.length) }
 }
+
+/** Le titre commence par la saisie. */
+private fun named(query: String, title: String): Boolean {
+    val wanted = words(query).replace(" ", "")
+    return wanted.length >= 4 && words(title).replace(" ", "").startsWith(wanted)
+}
+
+/** L'album cherché par son nom, quand aucun titre ne le porte aussi (« la melo est gangx »). */
+internal fun bestAlbum(query: String, albums: List<Album>, first: Track?): Album? =
+    albums.firstOrNull()?.takeIf { named(query, it.title) && (first == null || !named(query, first.title)) }
 
 /** « Meilleur résultat » : une grande carte, comme dans Musique. */
 @Composable

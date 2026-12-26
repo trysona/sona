@@ -99,11 +99,31 @@ def lead_artist(query: str, ranked: list[ArtistInfo]) -> ArtistInfo | None:
     return first if _whole_words(query, first.name) or name_similarity(query, first.name) >= ARTIST_MATCH_RATIO else None
 
 
+def _on_topic(query: str, lead: ArtistInfo | None, items: list, text) -> list:
+    """Une saisie de plusieurs mots dont un résultat au moins les porte tous (« la melo est gangx ») : ceux qui n'en ont
+    pas la moitié sont hors sujet et sortent, les complets passent devant. Sans résultat complet (faute de frappe) ou
+    avec un artiste visé, rien ne bouge."""
+    wanted = _words(query)
+    if lead is not None or len(wanted) < 2:
+        return items
+    hits = []
+    for item in items:
+        have = _words(text(item))
+        # Le dernier mot est peut-être en cours de frappe : son début suffit. Les autres comptent entiers (« est » n'est
+        # pas « Estação »).
+        hits.append(sum(w in have for w in wanted[:-1]) + any(h.startswith(wanted[-1]) for h in have))
+    if len(wanted) not in hits:
+        return items
+    kept = [(item, n) for item, n in zip(items, hits) if 2 * n >= len(wanted)]
+    return [item for item, n in kept if n == len(wanted)] + [item for item, n in kept if n < len(wanted)]
+
+
 def rank_tracks(query: str, lead: ArtistInfo | None, tracks: list[TrackInfo]) -> list[TrackInfo]:
     """Les titres de l'artiste visé d'abord, puis les autres (ses featurings, les homonymes), et les titres presque jamais
     écoutés à la fin. Un tube qui porte exactement le nom cherché (« Genesis » de Justice, plus écouté que ceux du
     groupe) reste devant."""
     wanted = _key(query)
+    tracks = _on_topic(query, lead, tracks, lambda t: f"{t.title} {t.artist} {t.album or ''}")
 
     def own(t: TrackInfo) -> bool:
         return lead is not None and t.artist_source_id == lead.source_id
@@ -131,6 +151,7 @@ def rank_albums(query: str, lead: ArtistInfo | None, albums: list[AlbumInfo]) ->
     """Les albums de l'artiste visé et ceux qui portent le nom cherché d'abord ; une même édition publiée deux fois ne sort
     qu'une fois (la plus complète) ; les homonymes inconnus de l'artiste visé passent à la fin."""
     wanted = _key(query)
+    albums = _on_topic(query, lead, albums, lambda a: f"{a.title} {a.artist}")
     kept: dict[tuple[str, str, str | None], AlbumInfo] = {}
     for a in albums:
         key = (_key(a.title), _key(a.artist), a.record_type)

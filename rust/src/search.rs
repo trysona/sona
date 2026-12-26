@@ -175,10 +175,38 @@ pub fn lead_artist<'a>(query: &str, ranked: &'a [ArtistInfo]) -> Option<&'a Arti
     (whole_words(query, &first.name) || name_similarity(query, &first.name) >= ARTIST_MATCH_RATIO).then_some(first)
 }
 
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric()).map(artist_key).filter(|w| !w.is_empty()).collect()
+}
+
+/// Une saisie de plusieurs mots dont un résultat au moins les porte tous (« la melo est gangx ») : ceux qui n'en ont pas la
+/// moitié sont hors sujet et sortent, les complets passent devant. Sans résultat complet (faute de frappe) ou avec un artiste visé, rien ne bouge.
+fn on_topic<T>(query: &str, lead: Option<&ArtistInfo>, items: Vec<T>, text: impl Fn(&T) -> String) -> Vec<T> {
+    let wanted = words(query);
+    if lead.is_some() || wanted.len() < 2 {
+        return items;
+    }
+    let hits: Vec<usize> = items
+        .iter()
+        .map(|item| {
+            let have = words(&text(item));
+            // Le dernier mot est peut-être en cours de frappe : son début suffit. Les autres comptent entiers (« est » n'est pas « Estação »).
+            wanted.iter().enumerate().filter(|(i, w)| have.iter().any(|h| h == *w || (i + 1 == wanted.len() && h.starts_with(w.as_str())))).count()
+        })
+        .collect();
+    if !hits.contains(&wanted.len()) {
+        return items;
+    }
+    let mut kept: Vec<(T, usize)> = items.into_iter().zip(hits).filter(|(_, n)| 2 * n >= wanted.len()).collect();
+    kept.sort_by_key(|(_, n)| *n < wanted.len());
+    kept.into_iter().map(|(item, _)| item).collect()
+}
+
 /// Les titres de l'artiste visé d'abord, puis les autres (ses featurings, les homonymes), et les titres presque jamais écoutés
 /// à la fin. Un tube qui porte exactement le nom cherché
 /// (« Genesis » de Justice, plus écouté que ceux du groupe) reste devant.
 pub fn rank_tracks(query: &str, lead: Option<&ArtistInfo>, tracks: Vec<TrackInfo>) -> Vec<TrackInfo> {
+    let tracks = on_topic(query, lead, tracks, |t| format!("{} {} {}", t.title, t.artist, t.album.as_deref().unwrap_or("")));
     let wanted = artist_key(query);
     let heard = |t: &TrackInfo| t.popularity.unwrap_or(0);
     let own = |t: &TrackInfo| lead.is_some_and(|a| t.artist_source_id.as_deref() == Some(a.source_id.as_str()));
@@ -208,6 +236,7 @@ pub fn rank_tracks(query: &str, lead: Option<&ArtistInfo>, tracks: Vec<TrackInfo
 /// Les albums de l'artiste visé et ceux qui portent le nom cherché d'abord ; une même édition publiée deux fois ne sort
 /// qu'une fois (la plus complète) ; les homonymes inconnus de l'artiste visé passent à la fin.
 pub fn rank_albums(query: &str, lead: Option<&ArtistInfo>, albums: Vec<AlbumInfo>) -> Vec<AlbumInfo> {
+    let albums = on_topic(query, lead, albums, |a| format!("{} {}", a.title, a.artist));
     let wanted = artist_key(query);
     let mut kept: Vec<AlbumInfo> = Vec::new();
     for a in albums {
@@ -452,6 +481,10 @@ mod tests {
         assert_eq!(titles(rank_tracks("genesis", lead_artist("genesis", &genesis), found())), ["Genesis", "Mama", "Autre", "Genesis"]);
         assert!(lead_artist("music sounds", &[artist("m", "Music Sounds", 40)]).is_none());
         assert_eq!(titles(rank_tracks("autre chose", None, vec![own("A", "a", 900), own("B", "b", 10), own("C", "c", 500)])), ["A", "C", "B"]);
+        // Un album écrit en entier : ses titres d'abord, puis ce qui s'en approche.
+        let on = |title: &str, album: &str| TrackInfo { album: Some(album.into()), ..own(title, "x", 500) };
+        let songs = vec![on("La mélo du quartier", "Mon berger"), on("Lady Mélody", "Mon paradis"), on("SOBAD", "LA MELO EST GANGX")];
+        assert_eq!(titles(rank_tracks("la melo est gangx", None, songs)), ["SOBAD", "La mélo du quartier"]);
     }
 
     #[test]
@@ -467,6 +500,16 @@ mod tests {
             album("School", "Madonna", "m", 2), album("Perdu", "Sch", "inconnu", 3), album("A7", "SCH", "s", 14), album("A7", "SCH", "s", 16),
         ]);
         assert_eq!(out.iter().map(|a| (a.title.as_str(), a.track_count.unwrap())).collect::<Vec<_>>(), [("A7", 16), ("School", 2), ("Perdu", 3)]);
+        // Un album écrit en entier : les albums sans rapport ne sortent plus.
+        let found = |q: &str| {
+            let all = vec![
+                album("LA MELO EST GANGX", "Gazo", "g", 13), album("LA MELO EST DANS LA BOUNCE", "Genezio", "n", 1),
+                album("Estação Melodia", "Luiz Melodia", "l", 12), album("Megőrülök Érted", "Mystery Gang", "y", 9),
+            ];
+            rank_albums(q, None, all).into_iter().map(|a| a.title).collect::<Vec<_>>()
+        };
+        assert_eq!(found("la melo est gangx"), ["LA MELO EST GANGX", "LA MELO EST DANS LA BOUNCE"]);
+        assert_eq!(found("la mello est gangz").len(), 4);
     }
 
     #[test]

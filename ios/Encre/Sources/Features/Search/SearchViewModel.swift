@@ -17,10 +17,11 @@ enum SearchFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// Le « Meilleur résultat » de « Tout » : un titre ou un artiste.
+/// Le « Meilleur résultat » de « Tout » : un titre, un artiste ou un album.
 enum SearchTop {
     case track(Track)
     case artist(Artist)
+    case album(Album)
 }
 
 @MainActor
@@ -78,6 +79,9 @@ final class SearchViewModel: ObservableObject {
             let nearName = ofFirstTrack && wanted.count <= name.count
             if typedName || nearName { return .artist(artist) }
         }
+        // Un album cherché par son nom, quand aucun titre ne le porte aussi (« la melo est gangx »).
+        let named = { (title: String) in wanted.count >= 4 && Self.fold(title).hasPrefix(wanted) }
+        if let album = albums.first, named(album.title), !(first.map { named($0.title) } ?? false) { return .album(album) }
         if let first { return .track(first) }
         if let artist = artists.first { return .artist(artist) }
         return nil

@@ -2102,8 +2102,12 @@ function drawResults(box) {
     const a0 = artists[0], nm = a0 ? fold(a0.name) : "", wanted = fold(q);
     const ofFirst = !!(a0 && songs[0] && fold(songs[0].artist.split(",")[0]) === nm);
     const top = a0 && ((nm === wanted && ((a0.fans || 0) >= 20000 || ofFirst)) || (ofFirst && wanted.length <= nm.length)) ? a0 : null;
+    // Un album cherché par son nom, quand aucun titre ne le porte aussi (« la melo est gangx »).
+    const named = (x) => !!x && wanted.length >= 4 && fold(x.title).startsWith(wanted);
+    const disc = !top && named(albums[0]) && !named(songs[0]) ? albums[0] : null;
     const topHtml = top
       ? `<a class="top-card" href="#/artist/${top.source}/${top.source_id}"><img class="round" src="${esc(top.picture_url || "")}" alt=""><div class="t">${hlHtml(top.name, q)}</div><div class="s">Artiste</div></a>`
+      : disc ? `<a class="top-card" href="#/album/${disc.source}/${disc.source_id}"><img src="${esc(big(disc.cover_url, 300))}" alt=""><div class="t">${hlHtml(disc.title, q)}</div><div class="s">Album · ${esc(disc.artist)}</div></a>`
       : songs[0] ? `<button class="top-card" data-top><img src="${esc(big(songs[0].cover_url, 300))}" alt=""><div class="t">${hlHtml(songs[0].title, q)}</div><div class="s">Titre · ${esc(songs[0].artist)}</div></button>` : "";
     body = (songs.length ? section("Meilleur résultat", `<div class="top-result">${topHtml}<div>${trackTable(songs.slice(0, 5), name, { numbers: false, showAlbum: false, ...songOpts })}</div></div>`) : "")
       + (special.length ? section("Exclus", trackTable(special, "Exclus", { numbers: false, showAlbum: false, ...songOpts })) : "")
