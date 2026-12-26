@@ -250,7 +250,7 @@ Key keyOf(const Frames& f, double from, double to) {
 // MARK: - Assemblage
 
 struct Analyzer::Impl {
-    double rate; int channels; const VoiceNet* voice;
+    double rate; int channels; const VoiceNet* voice; std::function<void()> rest;
     Resampler rs; std::vector<float> mono, tmp;
     // Sonie BS.1770 sur le signal d'origine.
     Biquad pre[2], rlb[2]; double acc = 0; int count = 0, block; std::vector<double> blocks; long total = 0; bool tooLong = false;
@@ -275,6 +275,7 @@ Analyzer::Analyzer(double r, int c, const VoiceNet* v) : p_(new Impl(r, c, v)) {
 Analyzer::~Analyzer() = default;
 void Analyzer::push(const float* x, int n) { p_->push(x, n); }
 Analysis Analyzer::finish() { return p_->finish(); }
+void Analyzer::rest(std::function<void()> f) { p_->rest = std::move(f); }
 
 static double integrated(const std::vector<double>& b) {
     std::vector<double> z; for (size_t i = 0; i + 4 <= b.size(); i++) z.push_back((b[i] + b[i + 1] + b[i + 2] + b[i + 3]) / 4);
@@ -299,7 +300,7 @@ Analysis Analyzer::Impl::finish() {
     auto curve = [&](const std::vector<float>& p) { std::vector<float> c(steps, -70); for (int i = 0; i < steps; i++) { double s = 0; int n = 0; for (int k = i * 50; k < (i + 1) * 50 && k < f.n; k++) { s += p[k]; n++; } if (n) c[i] = std::max(-70.0f, dB(s / n)); } return c; };
     a.bass = curve(f.pBass); a.mid = curve(f.pMid); a.high = curve(f.pHigh);
     a.attack.assign(steps, 0); for (int i = 0; i < steps; i++) { double s = 0; int n = 0; for (int k = i * 50; k < (i + 1) * 50 && k < f.n; k++) { s += f.flux[k]; n++; } if (n) a.attack[i] = (float)(s / n); }
-    if (voice) { a.voice = voice->curve(mono, steps); a.voiceKnown = true; } else a.voice.assign(steps, 0);
+    if (voice) { a.voice = voice->curve(mono, steps, rest); a.voiceKnown = true; } else a.voice.assign(steps, 0);
 
     Grid g = track(f, a.start, a.end); a.beats = g.beats; a.bpm = g.bpm; a.tempoConfidence = g.confidence; a.steady = g.steady;
     a.key = keyOf(f, a.start, a.end);

@@ -55,6 +55,8 @@ final class MixEngine: ObservableObject {
     }
     var host: Host?
 
+    private init() { Pace.watch() }
+
     // MARK: État
 
     private struct Job {
@@ -80,6 +82,8 @@ final class MixEngine: ObservableObject {
         var tight: Bool { hand == nil && MixTiming.tight(entryA: entryA, durationA: durationA) }
     }
     private var job: Job?
+    /// Où en est la préparation (pour le journal).
+    private var step = ""
     private var task: Task<Void, Never>?
     private var ready: Ready?
     private var plan: MixPlanInfo?
@@ -90,6 +94,8 @@ final class MixEngine: ObservableObject {
     /// Enchaînement auquel on a renoncé : on ne réessaie pas en boucle.
     private var abandoned: String?
     private var retries = (key: "", count: 0)
+    /// Veille sur le titre qui vient de prendre la suite : personne d'autre ne sait encore qu'il doit jouer.
+    private var watch: Task<Void, Never>?
     /// A, qui joue encore quelques dixièmes de seconde après que B est devenu le titre en cours.
     private var outgoing: (player: AVPlayer, session: CoreSession?, shift: Double, rest: Double, entryA: Double, seam: Double)?
     private var lagA = 0.0
@@ -147,6 +153,7 @@ final class MixEngine: ObservableObject {
 
     /// Le lecteur va être mis en pause. Si B joue déjà, il prend la main tout de suite.
     func willPause() {
+        watch?.cancel()
         if let out = outgoing {
             // Pause pendant la couture : A s'arrête, B porte la suite dès la reprise.
             if let session = out.session, out.player.currentTime().seconds - out.entryA < out.seam {
@@ -162,6 +169,7 @@ final class MixEngine: ObservableObject {
 
     /// Saut dans le titre en cours.
     func sought() {
+        watch?.cancel()
         moved = true
         outgoing?.player.pause()
         outgoing = nil
@@ -172,7 +180,10 @@ final class MixEngine: ObservableObject {
 
     /// Fin du fichier de A. Vrai si B joue ou va jouer dans l'instant : rien d'autre à faire.
     func trackEnded() -> Bool {
-        guard let ready, cued != nil else { return false }
+        guard let ready, cued != nil else {
+            if let job { MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: plan, outcome: "Pas de mix : pas prêt à temps (\(step))") }
+            return false
+        }
         if ready.player.timeControlStatus == .playing, ready.player.currentTime().seconds > ready.startB + 0.01 {
             finish(now: true)
             return true
@@ -190,6 +201,7 @@ final class MixEngine: ObservableObject {
 
     /// Le titre en cours s'arrête ou change pour une autre raison.
     func reset() {
+        watch?.cancel()
         cancel()
         outgoing?.player.pause()
         outgoing = nil
@@ -222,6 +234,13 @@ final class MixEngine: ObservableObject {
             try await mix(job)
         } catch Stop.because(let reason) {
             guard self.job?.id == job.id else { return }
+            // Un raté passager (fichier occupé, son pas encore là) mérite un second essai s'il reste du temps.
+            retries = retries.key == job.key ? (job.key, retries.count + 1) : (job.key, 1)
+            let player = job.scene.player, left = (player.currentItem?.duration.seconds ?? 0) - player.currentTime().seconds
+            if retries.count < 3, left > 40 {
+                cancel()
+                return
+            }
             MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: plan, outcome: "Pas de mix : \(reason)")
             abandoned = job.key
             cancel()
@@ -237,6 +256,7 @@ final class MixEngine: ObservableObject {
         let scene = job.scene, a = scene.a, b = scene.b, player = scene.player, studio = MixStudio.shared
         guard let fileA = a.file, let fileB = b.file, let host else { return }
         // B d'abord : il servira aussi au mix d'après.
+        step = Pace.hidden ? "analyse, app en arrière-plan" : "analyse"
         guard let studyB = await studio.study(b.track, key: b.key, file: fileB) else { throw Stop.because("le titre suivant n'a pas pu être analysé") }
         try alive(job)
         guard let studyA = await studio.study(a.track, key: a.key, file: fileA) else { throw Stop.because("le titre en cours n'a pas pu être analysé") }
@@ -259,6 +279,7 @@ final class MixEngine: ObservableObject {
         try alive(job)
 
         // Position des titres : calée sur le son lui-même, pas sur ce qu'annonce le fichier.
+        step = "calage"
         lagA = try await calibrate(scene.deck, file: fileA, player: player, job: job)
         if chosen.info.aLead < player.currentTime().seconds + 3 {
             request.from = player.currentTime().seconds + 6
@@ -268,6 +289,7 @@ final class MixEngine: ObservableObject {
         }
         plan = chosen.info
         let info = chosen.info
+        step = "rendu"
         // Sans mix (album, titres trop courts…) : B part à la dernière note de A, sans blanc.
         let entry = info.mixes ? info.aLead + info.lead : studyA.duration
         while (info.mixes ? info.aLead : entry) - player.currentTime().seconds > 45 { try await pause(1, job) }
@@ -290,6 +312,7 @@ final class MixEngine: ObservableObject {
             scene.deck.setOut(session)
         }
         ready = made
+        step = "départ du second titre"
         // Mis en pause pendant que B était encore muet : il repart avec A.
         var again = false
         repeat {
@@ -457,6 +480,7 @@ final class MixEngine: ObservableObject {
             playing = info
             host.mixing(true)
         }
+        keep(ready.player, for: max(8, (ready.session?.end ?? 0) + 3))
         guard !now else {
             a.pause()
             return
@@ -471,6 +495,23 @@ final class MixEngine: ObservableObject {
             }
             a.pause()
             if self?.outgoing?.player === a { self?.outgoing = nil }
+        }
+    }
+
+    /// Sans attente « intelligente », un lecteur dont le tampon se vide (disque lent, app en arrière-plan) s'arrête et ne repart
+    /// jamais. On le relance, puis on lui rend son réglage normal une fois le mix fini. Une vraie pause annule cette veille.
+    private func keep(_ player: AVPlayer, for seconds: Double) {
+        watch?.cancel()
+        watch = Task {
+            var still = 0
+            for _ in 0..<Int(seconds / 0.1) {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+                still = player.timeControlStatus == .playing ? 0 : still + 1
+                // Le temps qu'une interruption (appel) s'annonce.
+                if still == 6 { player.play() } else if still > 20 { return }
+            }
+            player.automaticallyWaitsToMinimizeStalling = true
         }
     }
 

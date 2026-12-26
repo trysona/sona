@@ -1,5 +1,6 @@
 // Analyse musicale d'un titre : temps, mesures, phrases, énergie, voix, tonalité, début et fin.
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,6 +53,8 @@ public:
     ~Analyzer();
     void push(const float* interleaved, int frames);
     Analysis finish();
+    /// Appelé régulièrement pendant `finish`, sur le même fil : à lui de dormir s'il le faut.
+    void rest(std::function<void()>);
 private:
     struct Impl; std::unique_ptr<Impl> p_;
 };

@@ -12,13 +12,17 @@ actor MixStudio {
         var duration: Double
         var lyrics: [MixRequest.Line]
         var instrumental: Bool
+        /// Les paroles ont été cherchées pour de bon (sinon on réessaiera).
+        var complete = true
     }
     private struct Words: Codable { var lines: [MixRequest.Line]; var instrumental: Bool }
     private struct Summary: Decodable { var loudness: Double; var duration: Double }
 
     private var studies: [String: Study] = [:]
     private var running: [String: Task<Study?, Never>] = [:]
-    private let queue = DispatchQueue(label: "sona.automix", qos: .utility)
+    /// L'analyse d'un titre dure plusieurs secondes : à part, pour ne jamais faire attendre un mix qui se prépare.
+    private let slow = DispatchQueue(label: "sona.automix.analyse", qos: .utility)
+    private let queue = DispatchQueue(label: "sona.automix", qos: .userInitiated)
     private let directory: URL = {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AutoMix", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -37,7 +41,7 @@ actor MixStudio {
         running[key] = task
         let study = await task.value
         running[key] = nil
-        if let study {
+        if let study, study.complete {
             if studies.count > 60 { studies.removeAll() }
             studies[key] = study
         }
@@ -61,25 +65,36 @@ actor MixStudio {
             return nil
         }
         let words = await words(for: track, file: wordsFile)
-        return Study(json: json, loudness: summary.loudness, duration: summary.duration, lyrics: words.lines, instrumental: words.instrumental)
+        return Study(json: json, loudness: summary.loudness, duration: summary.duration, lyrics: words?.lines ?? [], instrumental: words?.instrumental ?? false, complete: words != nil)
     }
 
-    private func words(for track: Track, file: URL) async -> Words {
+    private func words(for track: Track, file: URL) async -> Words? {
         if let data = try? Data(contentsOf: file), let known = try? JSONDecoder().decode(Words.self, from: data) { return known }
         var words = Words(lines: [], instrumental: false)
         do {
-            if let found = try await Self.lyrics(track) {
+            if let found = try await Self.lyrics(track, within: 6) {
                 words.instrumental = found.instrumental
                 // Synchro devinée : trop imprécise pour décider où couper.
                 if found.synced, found.approximate != true { words.lines = Self.lines(found) }
             }
             // Gardé même vide : inutile de redemander à chaque écoute. Un échec réseau, lui, n'est pas gardé.
             if let data = try? JSONEncoder().encode(words) { try? data.write(to: file, options: .atomic) }
-        } catch {}
-        return words
+            return words
+        } catch { return nil }
     }
 
-    @MainActor private static func lyrics(_ track: Track) async throws -> Lyrics? { try await APIClient.shared.lyrics(for: track) }
+    /// Un serveur lent ne doit pas faire rater le mix : au bout de `seconds`, on s'en passe.
+    private static func lyrics(_ track: Track, within seconds: Double) async throws -> Lyrics? {
+        try await withThrowingTaskGroup(of: Lyrics?.self) { group in
+            group.addTask { try await APIClient.shared.lyrics(for: track) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                throw CancellationError()
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? nil
+        }
+    }
 
     static func lines(_ lyrics: Lyrics) -> [MixRequest.Line] {
         var out: [MixRequest.Line] = []
@@ -102,7 +117,8 @@ actor MixStudio {
     }
 
     private func analyze(_ file: URL) async -> String? {
-        await decode(file, rate: 44_100, from: 0, to: nil) { reader in
+        await decode(file, rate: 44_100, from: 0, to: nil, on: slow) { reader in
+            let pace = Pace()
             guard let analyzer = CoreAnalyzer(rate: 44_100, channels: 2, voice: CoreVoice.shared) else { return nil }
             var at = 0.0
             let complete = reader { samples, frames, time in
@@ -113,8 +129,9 @@ actor MixStudio {
                 }
                 at = time + Double(frames) / 44_100
                 analyzer.push(samples, frames: frames)
+                pace.rest()
             }
-            return complete ? analyzer.finish() : nil
+            return complete ? analyzer.finish(pace) : nil
         }
     }
 
@@ -148,14 +165,14 @@ actor MixStudio {
 
     func plan(_ a: Study, _ b: Study, _ request: MixRequest) async -> CorePlan? { await onQueue { CorePlan(a.json, b.json, request) } }
 
-    private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { done in queue.async { done.resume(returning: work()) } }
+    private func onQueue<T: Sendable>(_ other: DispatchQueue? = nil, _ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { done in (other ?? queue).async { done.resume(returning: work()) } }
     }
 
     private typealias Sink = (UnsafePointer<Float>, Int, Double) -> Void
 
     /// Ouvre le fichier et donne à `body` de quoi le lire du début à la fin ; la lecture renvoie faux si elle s'est arrêtée avant.
-    private func decode<T: Sendable>(_ file: URL, rate: Double, from: Double, to: Double?, _ body: @escaping @Sendable ((Sink) -> Bool) -> T?) async -> T? {
+    private func decode<T: Sendable>(_ file: URL, rate: Double, from: Double, to: Double?, on queue: DispatchQueue? = nil, _ body: @escaping @Sendable ((Sink) -> Bool) -> T?) async -> T? {
         let asset = AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first, let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
@@ -167,7 +184,7 @@ actor MixStudio {
         reader.add(output)
         if let to { reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 48_000), end: CMTime(seconds: to, preferredTimescale: 48_000)) }
         let box = Reading(reader: reader, output: output)
-        return await onQueue {
+        return await onQueue(queue) {
             guard box.reader.startReading() else { return nil }
             defer { if box.reader.status == .reading { box.reader.cancelReading() } }
             return body { sink in

@@ -24,6 +24,7 @@ void am_free(char* t) { std::free(t); }
 am_voice* am_voice_load(const void* d, size_t n) { return guard<am_voice*>(nullptr, [&]() -> am_voice* { auto v = VoiceNet::load(d, n); return v ? new am_voice{std::move(v)} : nullptr; }); }
 void am_voice_free(am_voice* v) { delete v; }
 am_analyzer* am_analyzer_new(double r, int c, const am_voice* v) { return r < 8000 || r > 400000 || c < 1 || c > 8 ? nullptr : guard<am_analyzer*>(nullptr, [&] { return new am_analyzer{Analyzer(r, c, v ? v->net.get() : nullptr)}; }); }
+void am_analyzer_set_rest(am_analyzer* a, void (*f)(void*), void* c) { if (a) guard(0, [&] { a->a.rest(f ? std::function<void()>([f, c] { f(c); }) : std::function<void()>()); return 0; }); }
 void am_analyzer_push(am_analyzer* a, const float* x, int n) { if (a && x && n > 0) guard(0, [&] { a->a.push(x, n); return 0; }); }
 char* am_analyzer_finish(am_analyzer* a, bool cancelled) { std::unique_ptr<am_analyzer> own(a); return !a || cancelled ? nullptr : guard<char*>(nullptr, [&] { return copy(a->a.finish().json()); }); }
 

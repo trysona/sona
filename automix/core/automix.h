@@ -22,6 +22,8 @@ am_voice *am_voice_load(const void *data, size_t size);
 void am_voice_free(am_voice *);
 
 am_analyzer *am_analyzer_new(double rate, int channels, const am_voice *voice_or_null);
+/* `rest(context)` est appelé régulièrement pendant `am_analyzer_finish` (plusieurs secondes de calcul), sur le même fil : il peut dormir. */
+void am_analyzer_set_rest(am_analyzer *, void (*rest)(void *), void *context);
 void am_analyzer_push(am_analyzer *, const float *interleaved, int frames);
 /* Termine et libère. NULL si `cancelled` ou en cas d'erreur. */
 char *am_analyzer_finish(am_analyzer *, bool cancelled);

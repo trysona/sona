@@ -65,7 +65,7 @@ std::vector<float> VoiceNet::scores(const float* wave) const {
     return y;
 }
 
-std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps) const {
+std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps, const std::function<void()>& rest) const {
     std::vector<float> out(steps, 0), wave(kPatch);
     for (int i = 0; i < steps; i++) {
         long s = (long)((i + 0.5) * 8000) - kPatch / 2; float e = 0;
@@ -73,6 +73,7 @@ std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps) co
         if (e < 1e-3f) continue;
         // Ordre des classes : voir automix/tool/models.md. Les huit premières et suivantes sont vocales, la dernière est « Music ».
         auto p = scores(wave.data()); float v = 0; for (int c = 0; c + 1 < classes_; c++) v = std::max(v, p[c]); out[i] = v;
+        if (rest) rest();
     }
     return out;
 }

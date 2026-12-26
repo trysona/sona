@@ -114,7 +114,8 @@ words.removeAll { $0 == "--attente" }
 if let i = words.firstIndex(of: "--avant") { before = Double(words[i + 1])!; words.removeSubrange(i...i + 1) }
 let out = URL(fileURLWithPath: words.removeFirst(), isDirectory: true)
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-let bench = Bench(words.map { URL(fileURLWithPath: $0) }, out: out, before: before, waits: waits), limit = Recorder.now + 200
+let files = words.map { URL(fileURLWithPath: $0) }, lead = before
+let bench = MainActor.assumeIsolated { Bench(files, out: out, before: lead, waits: waits) }, limit = Recorder.now + 200
 Task { @MainActor in
     await bench.start()
     while Recorder.now < min(bench.stopAt, limit) {

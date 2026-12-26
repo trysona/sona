@@ -498,7 +498,6 @@ final class PlayerManager: ObservableObject {
     /// Le titre suivant joue déjà, mêlé à la fin de celui-ci : il devient le titre en cours.
     private func takeMixed(_ incoming: AVPlayer, track next: Track, gain: Double) {
         if let previous = current, previous.id != next.id { remember(previous) }
-        incoming.automaticallyWaitsToMinimizeStalling = true
         // L'ancien lecteur finit seul : détaché, il n'est pas coupé par `teardown`.
         stopObserving()
         player = nil

@@ -105,9 +105,11 @@ final class CoreAnalyzer {
     }
     deinit { if let pointer { _ = take(am_analyzer_finish(pointer, true)) } }
     func push(_ samples: UnsafePointer<Float>, frames: Int) { am_analyzer_push(pointer, samples, Int32(frames)) }
-    func finish() -> String? {
+    /// `pace` : le calcul se fait en plusieurs fois quand l'app n'est pas à l'écran.
+    func finish(_ pace: Pace) -> String? {
         defer { pointer = nil }
-        return take(am_analyzer_finish(pointer, false))
+        am_analyzer_set_rest(pointer, { Unmanaged<Pace>.fromOpaque($0!).takeUnretainedValue().rest() }, Unmanaged.passUnretained(pace).toOpaque())
+        return withExtendedLifetime(pace) { take(am_analyzer_finish(pointer, false)) }
     }
 }
 
