@@ -171,8 +171,12 @@ function featuredOf(t) {
 function featHtml(t, links = false) {
   const f = featuredOf(t);
   if (!f.length) return "";
-  return ` <span class="feat">(feat. ${f.map((a) => links ? goArtist(t, a.source_id, a.name) : esc(a.name)).join(", ")})</span>`;
+  const name = (a) => links ? goArtist(t, a.source_id, a.name) : esc(a.name);
+  const [mains, guests] = [f.filter((a) => a.role === "main"), f.filter((a) => a.role !== "main")];
+  return withMains("", mains.map(name), " &amp; ") + (guests.length ? ` <span class="feat">(feat. ${guests.map(name).join(", ")})</span>` : "");
 }
+/** Titre en commun : « Gazo & Tiakola », « Werenoi, Damso & Ninho » ; les invités, eux, restent en « feat. ». */
+const withMains = (first, others, and = " & ") => first + others.map((n, i) => (i === others.length - 1 ? and : ", ") + n).join("");
 /** Nom d'artiste qui ouvre sa fiche au clic (voir l'écouteur `data-goartist`, plus bas). */
 const goArtist = (t, id, name) => id ? `<span class="link" data-goartist="${esc(artistSrc(t))}/${esc(id)}">${esc(name)}</span>` : esc(name);
 /** Source de la fiche artiste : celle du titre, sauf pour un exclu (sa source est « exclusive », sa fiche vient de Deezer…). */
@@ -186,7 +190,10 @@ const artistHtml = (t) => goArtist(t, t.artist_source_id, t.artist) + featHtml(t
 /** Nom de l'album, cliquable quand on connaît son identifiant. */
 const albumHtml = (t) => t.album_source_id
   ? `<span class="link" data-goalbum="${esc(t.source)}/${esc(t.album_source_id)}">${esc(t.album)}</span>` : esc(t.album);
-const artistsText = (t) => t.artist + (featuredOf(t).length ? ` (feat. ${featuredOf(t).map((a) => a.name).join(", ")})` : "");
+const artistsText = (t) => {
+  const names = (main) => featuredOf(t).filter((a) => (a.role === "main") === main).map((a) => a.name);
+  return withMains(t.artist, names(true)) + (names(false).length ? ` (feat. ${names(false).join(", ")})` : "");
+};
 /** Un téléphone, debout ou couché (couché, il est plus large que 760 px mais bas et tactile). Même condition que les
     `@media` « téléphone » des feuilles de style ; la disposition couchée est dans paysage.css. */
 const phoneScreen = matchMedia("(max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse)");
@@ -1168,7 +1175,7 @@ function trackGrid(tracks, name, { solo = false } = {}) {
       <span></span></button>`).join("")}</div>`;
 }
 
-function hero({ cover, covers, kind, title, by, byHref, info, list, round, extra = "" }) {
+function hero({ cover, covers, kind, title, by, byHref, byHtml, info, list, round, extra = "" }) {
   const art = covers && covers.length >= 4 && !cover
     ? `<div class="hero-art mosaic">${covers.slice(0, 4).map((c) => `<img src="${esc(big(c, 300))}" alt="">`).join("")}</div>`
     : `<img class="hero-art ${round ? "round" : ""}" src="${esc(big(cover || covers?.[0], 600))}" alt="">`;
@@ -1176,7 +1183,7 @@ function hero({ cover, covers, kind, title, by, byHref, info, list, round, extra
     <div class="hero-glow"><img src="${esc(big(cover || covers?.[0], 300))}" alt=""></div>
     ${art}
     <div class="hero-text"><div class="kind">${esc(kind)}</div><h1>${esc(title)}</h1>
-      ${by ? (byHref ? `<a class="by link" href="${esc(byHref)}">${esc(by)}</a>` : `<div class="by">${esc(by)}</div>`) : ""}
+      ${byHtml ? `<div class="by">${byHtml}</div>` : by ? (byHref ? `<a class="by link" href="${esc(byHref)}">${esc(by)}</a>` : `<div class="by">${esc(by)}</div>`) : ""}
       ${info ? `<div class="info">${esc(info)}</div>` : ""}
       ${list || extra ? `<div class="actions">${list ? `<button class="btn" data-play="${list}">${icons.play} Lecture</button>
         <button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button>` : ""}${extra}</div>` : ""}
@@ -1288,15 +1295,18 @@ async function viewHome() {
     shelf("Nouvelles sorties", releases.map((r) => card({
       href: `#/album/${r.source}/${r.source_id}`, cover: r.cover_url, title: r.title, subtitle: `${r.artist} · ${r.kind}`,
     }))),
-    shelf("Exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
+    exclusivesPoster(exclusivesAll) + shelf("Derniers exclus", songs("excl"), { more: `<a class="more" href="#/exclusives">Tout voir</a>` }),
   ];
+  // Les exclus tout de suite après les mix : ils ne sont nulle part ailleurs.
+  rows.splice(2, 0, rows.pop());
   const quiet = rows.every((r) => !r);
-  rows.splice(3, 0, SonaBox.homeBlock());
+  rows.splice(4, 0, SonaBox.homeBlock());
   setTimeout(() => {
     $("[data-sonadump]")?.addEventListener("click", (e) => openRecap("year", Number(e.currentTarget.dataset.sonadump)));
     $("[data-install]")?.addEventListener("click", installApp);
     $("[data-install-close]")?.addEventListener("click", () => { store.set("sona.installDismissed", "1"); $("#install").replaceChildren(); });
     $("[data-recognize]")?.addEventListener("click", (e) => { e.preventDefault(); recognizeSheet(); });
+    $("[data-car-open]")?.addEventListener("click", Voiture.open);
     $$("[data-song]").forEach((b) => (b.onclick = () => {
       const [key, i] = b.dataset.song.split(":");
       playList(lists[key], +i, key === "recent" ? "Écoutés récemment" : "Exclus");
@@ -1312,7 +1322,8 @@ async function viewHome() {
   // Accueil « Classique » (v2.5) : des rangées, rien à apprendre.
   return page(`<header class="home-head"><h1 class="page-title">${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
       <div class="home-actions"><a class="btn ghost" href="#/party">${icons.headphones} Écoute ensemble</a>
-        ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}</div></header>
+        ${canRecognize() ? `<button class="btn ghost" data-recognize>${icons.wave} Reconnaître un titre</button>` : ""}
+        ${desktop ? "" : `<button class="btn ghost" data-car-open>${Voiture.icon()} Mode voiture</button>`}</div></header>
     ${banners}
     ${quiet ? empty(icons.note, "Rien encore ici", "Lance une radio ou cherche un titre : ton historique et tes mix apparaîtront ici.") : ""}
     ${rows.join("")}`);
@@ -1407,6 +1418,26 @@ const ARTIST_IMAGE = { "exclusive:zecki": "img/zecki.jpg", "deezer:252768072": "
 const ARTIST_NOTE = { "exclusive:zecki": "Exclu spécial Sona · Prod, écriture : tout fait en solo" };
 const artistImage = (g) => ARTIST_IMAGE[g.key] || g.tracks[0].cover_url;
 
+/** Artiste d'une plateforme (Saïf, Pato, Chems…) : sa vraie page, où ses exclus sont en haut ; les autres ont leur fiche d'exclus. */
+const exclusiveHref = (g) => (!g.pnl && g.id && (g.source === "deezer" || g.archive) ? `#/artist/${esc(g.source)}/${esc(g.id)}` : `#/exclusives/${encodeURIComponent(g.key)}`);
+const exclusiveCard = (g, privacy) => `<a class="xa ${g.archive ? "xa-archive" : g.pnl ? "xa-pnl" : ""}" href="${exclusiveHref(g)}">
+      <div class="xa-pic"><img src="${esc(g.pnl ? pnlCover(PNL_ART, 500) : g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
+      <div class="xa-name">${esc(g.label)}${g.archive ? `<small>(archives)</small>` : ""}</div>
+      <div class="xa-count">${exclusiveCount(g.tracks)}${isPrivateArtist(g, privacy) ? ` · ${icons.lock} Privé` : ""}</div></a>`;
+
+/** Les exclus dans « Écouter » : une affiche (tout lire, tout voir), puis les artistes qui en ont le plus. */
+function exclusivesPoster(tracks) {
+  if (!tracks.length) return "";
+  const covers = [...new Set(tracks.map((t) => t.cover_url).filter(Boolean))].slice(0, 10);
+  const wall = covers.length ? Array.from({ length: 18 }, (_, i) => `<img src="${esc(big(covers[(i + Math.floor(i / 6)) % covers.length], 300))}" alt="" loading="lazy">`).join("") : "";
+  const s = tracks.length > 1 ? "s" : "";
+  const artists = exclusiveGroups([...tracks]).sort((a, b) => b.tracks.length - a.tracks.length).slice(0, 12);
+  return `<section class="section xh-section"><div class="xh"><div class="xh-wall" aria-hidden="true">${wall}</div>
+      <div class="xh-text"><small>${icons.sparkles} Seulement sur Sona</small><h2>Exclus</h2><p>${tracks.length} titre${s} inédit${s}, introuvable${s} ailleurs</p>
+        <div><button class="btn" data-play="${register(tracks, "Exclus")}">${icons.play} Tout lire</button><a class="btn ghost" href="#/exclusives">Tout voir</a></div></div></div>
+    <div class="shelf xh-artists">${artists.map((g) => exclusiveCard(g)).join("")}</div></section>`;
+}
+
 async function viewExclusives(artistKey, album) {
   $("#content").innerHTML = skeleton("Exclus");
   const [{ tracks, album_tracks: albumTracks = [] }, status, privacy] = await Promise.all([api("/exclusives"), api("/exclusives/status").catch(() => ({})), artistPrivacy()]);
@@ -1423,11 +1454,7 @@ async function viewExclusives(artistKey, album) {
   const playAll = tracks.length ? register(tracks, "Exclus") : "";
   const ui = { q: "", sort: "az" };
   // Artiste d'une plateforme (Saïf, Pato, Chems…) : sa vraie page, où ses exclus sont en haut ; les autres ont leur fiche d'exclus.
-  const hrefOf = (g) => (!g.pnl && g.id && (g.source === "deezer" || g.archive) ? `#/artist/${esc(g.source)}/${esc(g.id)}` : `#/exclusives/${encodeURIComponent(g.key)}`);
-  const cardHtml = (g) => `<a class="xa ${g.archive ? "xa-archive" : g.pnl ? "xa-pnl" : ""}" href="${hrefOf(g)}">
-      <div class="xa-pic"><img src="${esc(g.pnl ? pnlCover(PNL_ART, 500) : g.archive ? SPK_LOGO : artistImage(g))}" alt="" loading="lazy"></div>
-      <div class="xa-name">${esc(g.label)}${g.archive ? `<small>(archives)</small>` : ""}</div>
-      <div class="xa-count">${exclusiveCount(g.tracks)}${isPrivateArtist(g, privacy) ? ` · ${icons.lock} Privé` : ""}</div></a>`;
+  const cardHtml = (g) => exclusiveCard(g, privacy);
   const draw = () => {
     const q = fold(ui.q);
     const shown = artists.filter((g) => !q || fold(g.name).includes(q) || fold(g.label).includes(q))
@@ -2264,6 +2291,8 @@ async function viewAlbum(source, id, isPlaylist = false) {
   });
   return page(hero({
     cover: album.cover_url, kind: isPlaylist ? "Playlist" : "Album", title: album.title, by: album.artist,
+    // Album en commun : chaque nom mène à sa page.
+    byHtml: album.artists?.length > 1 ? withMains("", album.artists.slice(0, -1).map((a) => goArtist(album, a.source_id, a.name)), ", ").slice(2) + " &amp; " + goArtist(album, album.artists.at(-1).source_id, album.artists.at(-1).name) : "",
     byHref: album.artist_source_id && !isPlaylist ? `#/artist/${album.source}/${album.artist_source_id}` : "",
     info: [album.year?.slice(0, 4), plural(tracks.length, "titre"), !isPlaylist && discOf(tracks) > 1 ? `${discOf(tracks)} disques` : "", total ? minutesLabel(total / 60) : ""].filter(Boolean).join(" · "), list,
     extra: (isPlaylist ? "" : likeButton("album", album.source, album.source_id, state.likedAlbums))
@@ -3295,8 +3324,16 @@ function takeUpcoming(t) {
 /** Ce que lit <audio> est un titre chargé d'avance (et non un téléchargement hors ligne). */
 const playsUpcoming = () => !!upcoming.played && audio.src === upcoming.played;
 
+/** En arrière-plan, Supabase ne renouvelle plus le jeton du compte : au bout d'une heure, les flux suivants seraient refusés. */
+let tokenAt = Date.now();
+async function keepToken() {
+  tokenAt = Date.now();
+  token = (await Sona.auth.accessToken().catch(() => null)) || token;
+}
+
 /** Appelé pendant la lecture : charge le suivant dès que le titre en cours a pris assez d'avance. */
 async function loadUpcoming() {
+  if (token && Date.now() - tokenAt > 60000) keepToken();
   const t = state.repeat || cast.screen || sleep.endOfTrack || partyGuest() ? null : state.queue[state.index + 1];
   if (!t || !t.source_id || t.local_url || t.source === "local" || npClip.sound(t) || navigator.connection?.saveData) return;
   const key = upcomingKey(t);
@@ -7322,6 +7359,7 @@ function trackMenu(t, ctx = null, index = -1, queued = -1) {
     "|",
     playing && { icon: icons.sparkles, label: "Réagir à cet instant", sub: "Tes amis verront ta réaction à ce moment du titre", run: () => addMoment(t) },
     playing && { icon: icons.moon, label: sleep.until ? `Minuteur : ${sleepLabel()}` : "Minuteur de sommeil", run: sleepMenu },
+    playing && !desktop && { icon: Voiture.icon(), label: "Mode voiture", sub: "De très gros boutons, l'écran reste allumé", run: Voiture.open },
     playing && { icon: icons.tv, label: "Diffuser sur la TV ou la PS5", run: openCast },
     party.state && { icon: icons.headphones, label: party.state.is_host ? "Jouer ensuite dans la session" : "Proposer à la session", run: () => partyPropose(t) },
     ...otherDevices().filter((d) => d.kind !== "iphone" || d.id === state.connect.control).map((d) => ({
@@ -8759,7 +8797,7 @@ audio.addEventListener("error", async () => {
   if (current && (!audio.src.startsWith("blob:") || playsUpcoming()) && audioRetry.count < (guest ? 5 : 2)) {
     audioRetry.count++;
     const at = audio.currentTime, playing = guest || !audio.paused;
-    await new Promise((r) => setTimeout(r, (guest ? 2000 : 600) * audioRetry.count));
+    await Promise.all([new Promise((r) => setTimeout(r, (guest ? 2000 : 600) * audioRetry.count)), token && keepToken()]);
     if (state.queue[state.index] !== current) return; // le titre a changé entre-temps
     reloadAudio(at, playing);
     return;

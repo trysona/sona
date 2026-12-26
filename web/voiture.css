@@ -1,0 +1,78 @@
+/* Mode voiture (voiture.js) : tout se mesure sur l'écran, rien ne peut en dépasser. */
+.car { --gap: 14px; --unit: min(calc((100vw - 40px - 2 * var(--gap)) / 3.2), 15dvh, 132px); position: fixed; inset: 0; z-index: 9500; overflow: hidden; background: #000; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; animation: car-in .22s ease-out; }
+.car.out { opacity: 0; transition: opacity .2s; }
+@keyframes car-in { from { opacity: 0; } }
+/* Un voile de la pochette : l'écran reste sombre, rien n'éblouit la nuit. */
+.car-back { position: absolute; inset: -80px; width: calc(100% + 160px); height: calc(100% + 160px); object-fit: cover; filter: blur(60px); opacity: .38; }
+.car::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .8)); }
+.car-page { position: relative; z-index: 1; box-sizing: border-box; height: 100%; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.car-side { display: contents; }
+.car-page { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+.car header { order: 0; display: flex; align-items: center; justify-content: space-between; }
+.car header b { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: rgb(255 255 255 / .7); }
+.car header b svg { width: 22px; height: 22px; }
+.car header i { width: 56px; }
+/* La pochette prend la place qui reste : les boutons, eux, tiennent toujours. */
+.car-art { order: 1; flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: center; }
+.car-art div { position: relative; width: min(86cqw, 100cqh, 460px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 22px; overflow: hidden; background: rgb(255 255 255 / .08); box-shadow: 0 10px 40px rgb(0 0 0 / .5); }
+.car-art img { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.car-art svg { width: 30%; height: 30%; opacity: .4; }
+.car-text { order: 2; text-align: center; min-width: 0; }
+.car-title { margin: 0; font-size: clamp(22px, 7.6vw, 32px); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.car-artist, .car-next { margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car-artist { font-size: 21px; font-weight: 600; color: rgb(255 255 255 / .7); }
+.car.empty .car-artist { white-space: normal; font-size: 17px; }
+.car-next { font-size: 15px; color: rgb(255 255 255 / .45); min-height: 1.3em; }
+.car-bar { order: 3; flex: none; height: 8px; border-radius: 4px; background: rgb(255 255 255 / .18); overflow: hidden; }
+.car-bar i { display: block; height: 100%; background: #fff; transform-origin: 0 0; }
+.car-times { order: 4; display: flex; justify-content: space-between; margin-top: -10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .6); }
+.car-main { order: 5; display: flex; justify-content: center; align-items: center; gap: var(--gap); }
+.car-extra { order: 6; display: flex; gap: var(--gap); }
+.car button { display: grid; place-items: center; padding: 0; border: 0; color: #fff; background: rgb(255 255 255 / .16); cursor: pointer; font: inherit; transition: transform .15s, opacity .15s; -webkit-tap-highlight-color: transparent; }
+.car button:active { transform: scale(.93); }
+.car button:disabled { opacity: .4; }
+.car:focus { outline: none; }
+.car button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.car header button { width: 56px; height: 56px; border-radius: 50%; }
+.car header button svg { width: 26px; height: 26px; }
+.car-main button { flex: none; width: var(--unit); height: var(--unit); border-radius: 50%; }
+.car-main button svg { width: 46%; height: 46%; }
+.car-main [data-car="play"] { width: calc(var(--unit) * 1.2); height: calc(var(--unit) * 1.2); background: #fff; color: #000; }
+.car-extra button { flex: 1; min-width: 0; height: 68px; grid-auto-flow: column; justify-content: center; gap: 10px; border-radius: 22px; font-size: 19px; font-weight: 700; }
+.car-extra button svg { width: 24px; height: 24px; }
+.car-extra .on { background: #fff; color: #000; }
+
+@media (orientation: landscape) {
+  .car { --side: min(calc(100dvh - 40px), 38vw); --unit: min(calc((100vw - 68px - var(--side) - 2 * var(--gap)) / 3.6), 24dvh, 132px); }
+  .car-page { flex-direction: row; align-items: center; gap: 28px; }
+  .car-art { order: 0; flex: none; width: var(--side); height: var(--side); }
+  .car-art div { width: 100%; }
+  .car header { margin-bottom: auto; }
+  .car-text { margin-bottom: auto; }
+  .car-side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .car-side > * { order: 0 !important; }
+  .car-text { text-align: left; }
+  .car-title { font-size: clamp(20px, 6dvh, 32px); }
+  .car-times { margin-top: -4px; }
+  .car-extra button { height: min(52px, 13dvh); }
+}
+@media (orientation: portrait) and (max-height: 700px) { .car-page { gap: 10px; } .car-times { margin-top: -5px; } .car-extra button { height: 56px; } }
+@media (orientation: landscape) and (max-height: 430px) { .car header { margin-bottom: 0; } .car header button { width: 44px; height: 44px; } .car-title { -webkit-line-clamp: 1; } .car-next { display: none; } .car-artist { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .car, .car button { animation: none; transition: none; } }
+
+/* Exclus dans « Écouter » (accueil) : une affiche sur un mur de pochettes en biais, les artistes, les derniers arrivés. */
+.xh { position: relative; display: block; min-height: 248px; margin: 8px 0 18px; border-radius: 22px; overflow: hidden; background: #111; color: #fff; isolation: isolate; }
+.xh-wall { position: absolute; z-index: -2; left: 50%; top: 50%; width: max(130%, 900px); display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; transform: translate(-50%, -50%) rotate(-9deg); }
+.xh-wall img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #222; }
+.xh::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(0 0 0 / .3), rgb(0 0 0 / .88)); }
+.xh-text { box-sizing: border-box; min-height: 248px; padding: 20px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; }
+.xh-text small { display: flex; align-items: center; gap: 6px; margin-bottom: auto; font-size: 12px; font-weight: 700; color: rgb(255 255 255 / .78); }
+.xh-text small svg { width: 14px; height: 14px; }
+.xh-text h2 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1; color: #fff; }
+.xh-text p { margin: 6px 0 14px; font-size: 14px; color: rgb(255 255 255 / .8); }
+.xh-text div { display: flex; gap: 10px; }
+.xh .btn { background: #fff; color: #000; }
+.xh .btn.ghost { background: rgb(255 255 255 / .16); color: #fff; }
+.xh-artists .xa { scroll-snap-align: start; min-width: 0; }
+/* À la souris (ordinateur), pas de bouton « Mode voiture ». */
+@media (hover: hover) and (pointer: fine) { [data-car-open] { display: none !important; } }
