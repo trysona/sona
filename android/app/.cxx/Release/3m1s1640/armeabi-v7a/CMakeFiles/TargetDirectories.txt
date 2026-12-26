@@ -1,3 +1,0 @@
-/home/user/sona/android/app/.cxx/Release/3m1s1640/armeabi-v7a/CMakeFiles/sona_automix.dir
-/home/user/sona/android/app/.cxx/Release/3m1s1640/armeabi-v7a/CMakeFiles/edit_cache.dir
-/home/user/sona/android/app/.cxx/Release/3m1s1640/armeabi-v7a/CMakeFiles/rebuild_cache.dir
