@@ -15,9 +15,9 @@ from app.services import lookup
 from app.providers.deezer import DeezerError
 from app.providers.link_detect import resolve_link
 from app.services import query_cache
-from app.services.artist_search import rank_artists
 from app.services.resolver import search_artists_youtube
 from app.services.search import SearchError, _fold as fold, search_tracks, tidy_results
+from app.services.search_rank import ARTIST_POOL, lead_artist, rank_albums, rank_tracks, tidy_artists
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["search"])
@@ -47,19 +47,20 @@ def _require_text(q: str) -> str:
 # Les résultats de recherche Deezer n'ont pas les artistes en featuring : on
 # les lit sur la fiche des premiers titres (en cache 6 h), au mieux et vite.
 FEATS_LOOKUP_MAX = 12
-FEATS_LOOKUP_BUDGET = 2.5
+FEATS_LOOKUP_BUDGET = 0.7
 
 
-async def _add_feats(deps: ApiDeps, tracks: list) -> None:
-    todo = [t for t in tracks if t.source == "deezer" and not t.artists][:FEATS_LOOKUP_MAX]
+async def _add_artists(items: list, load) -> None:
+    """Complète `artists` sur les premiers résultats Deezer (`load(source_id)` les lit), au mieux et vite."""
+    todo = [t for t in items if t.source == "deezer" and not t.artists][:FEATS_LOOKUP_MAX]
     if not todo:
         return
-    gate = asyncio.Semaphore(4)
+    gate = asyncio.Semaphore(6)
 
-    async def one(track) -> None:
+    async def one(item) -> None:
         async with gate:
             try:
-                track.artists = (await lookup.get_track(deps, "deezer", track.source_id)).artists
+                item.artists = await load(item.source_id)
             except Exception:  # noqa: BLE001 — au mieux : la recherche ne doit jamais échouer pour ça
                 return
 
@@ -67,6 +68,25 @@ async def _add_feats(deps: ApiDeps, tracks: list) -> None:
     _, pending = await asyncio.wait(tasks, timeout=FEATS_LOOKUP_BUDGET)
     for task in pending:
         task.cancel()
+
+
+async def _add_feats(deps: ApiDeps, tracks: list) -> None:
+    async def load(source_id: str) -> list:
+        return (await lookup.get_track(deps, "deezer", source_id)).artists
+
+    await _add_artists(tracks, load)
+
+
+LEAD_BUDGET = 1.5
+
+
+async def _known_artists(deps: ApiDeps, text: str) -> list:
+    """Les artistes de la saisie, triés, pour classer titres et albums. Au mieux : lente ou en panne, la recherche s'en passe."""
+    try:
+        found = await asyncio.wait_for(deps.deezer.search_artists(text, limit=ARTIST_POOL), LEAD_BUDGET)
+    except Exception:  # noqa: BLE001 — au mieux
+        return []
+    return tidy_artists(text, found)
 
 
 @router.get("/search/artists", response_model=list[Artist])
@@ -77,7 +97,7 @@ async def search_artists(
 ) -> list[Artist]:
     text = _require_text(q)
     try:
-        artists = await deps.deezer.search_artists(text, limit=limit)
+        artists = await deps.deezer.search_artists(text, limit=max(ARTIST_POOL, limit))
     except DeezerError as exc:
         logger.warning("Recherche d'artistes Deezer indisponible pour %r: %s", text, exc)
         artists = []
@@ -86,7 +106,7 @@ async def search_artists(
     ids, names = await deps.repo.archive_artists()
     folded = {fold(n) for n in names}
     artists = [a for a in artists if (a.source, a.source_id) not in ids and fold(a.name) not in folded]
-    return [Artist.from_info(a) for a in rank_artists(text, artists)]
+    return [Artist.from_info(a) for a in tidy_artists(text, artists)[:limit]]
 
 
 @router.get("/search/albums", response_model=list[Album])
@@ -96,14 +116,19 @@ async def search_albums(
     deps: ApiDeps = Depends(require_token),
 ) -> list[Album]:
     text = _require_text(q)
+    known = asyncio.create_task(_known_artists(deps, text))
     try:
         albums = await deps.deezer.search_albums(text, limit=limit)
     except DeezerError as exc:
         logger.warning("Recherche d'albums Deezer indisponible pour %r: %s", text, exc)
         albums = []
+    albums = rank_albums(text, lead_artist(text, await known), albums)
     _, names = await deps.repo.archive_artists()
     folded = {fold(n) for n in names}
-    return [Album.from_info(a) for a in albums if fold(a.artist) not in folded]
+    albums = [a for a in albums if fold(a.artist) not in folded]
+    # « Gazo & Tiakola » dès la liste : la recherche Deezer ne donne que le premier artiste d'un album en commun.
+    await _add_artists(albums, deps.deezer.album_artists)
+    return [Album.from_info(a) for a in albums]
 
 
 @router.get("/search", response_model=SearchResponse)
@@ -124,13 +149,19 @@ async def search(
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Paramètre `q` ou `query_id` requis.")
 
+    # Première page : l'artiste visé se cherche en même temps, il décide de l'ordre.
+    known = asyncio.create_task(_known_artists(deps, cached.text)) if offset == 0 else None
     try:
         tracks, total = await search_tracks(deps, cached, index=offset, limit=limit)
     except SearchError as exc:
+        if known:
+            known.cancel()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
 
     # Pas de ré-ordonnancement d'une page suivante : l'ordre de la source fait foi.
     tracks = tidy_results(cached.text, tracks) if offset == 0 else tidy_results("", tracks)
+    if known:
+        tracks = rank_tracks(cached.text, lead_artist(cached.text, await known), tracks)
     tracks = await _without_archives(deps, tracks)
     await _add_feats(deps, tracks)
     return SearchResponse(
@@ -184,6 +215,7 @@ class Suggestion(BaseModel):
 
 SUGGEST_TTL = 60.0
 SUGGEST_BUDGET = 2.0
+SUGGEST_ARTISTS = 3
 _suggest_cache: dict[str, tuple[float, list[Suggestion]]] = {}
 
 
@@ -204,22 +236,18 @@ async def suggest(
     if hit and time.monotonic() - hit[0] < SUGGEST_TTL:
         return hit[1][:limit]
 
-    async def artists():
-        return rank_artists(text, await deps.deezer.search_artists(text, limit=3))
-
     async def titles():
-        found, _ = await deps.deezer.search_tracks(text, limit=6, order="RANKING")
+        try:
+            found, _ = await asyncio.wait_for(deps.deezer.search_tracks(text, limit=6, order="RANKING"), SUGGEST_BUDGET)
+        except Exception:  # noqa: BLE001 — au mieux
+            return []
         return tidy_results(text, found)
 
-    try:
-        got = await asyncio.wait_for(asyncio.gather(artists(), titles(), return_exceptions=True), SUGGEST_BUDGET)
-    except asyncio.TimeoutError:
-        return []
-    found_artists = got[0] if isinstance(got[0], list) else []
-    found_tracks = got[1] if isinstance(got[1], list) else []
+    found_artists, found_tracks = await asyncio.gather(_known_artists(deps, text), titles())
+    found_tracks = rank_tracks(text, lead_artist(text, found_artists), found_tracks)
     ids, names = await deps.repo.archive_artists()
     folded = {fold(n) for n in names}
-    found_artists = [a for a in found_artists if (a.source, a.source_id) not in ids and fold(a.name) not in folded]
+    found_artists = [a for a in found_artists if (a.source, a.source_id) not in ids and fold(a.name) not in folded][:SUGGEST_ARTISTS]
     found_tracks = await _without_archives(deps, found_tracks)
     out = [
         Suggestion(kind="artist", text=a.name, subtitle="Artiste", picture_url=a.picture_url, source=a.source, source_id=a.source_id)

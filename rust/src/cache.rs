@@ -22,6 +22,8 @@ pub enum Cached {
     Artist(ArtistInfo),
     Tracks(Vec<TrackInfo>),
     Artists(Vec<ArtistInfo>),
+    /// Les artistes d'un album en commun.
+    Names(Vec<serde_json::Value>),
     /// (albums, singles et EP).
     Albums((Vec<AlbumInfo>, Vec<AlbumInfo>)),
 }

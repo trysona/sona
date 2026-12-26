@@ -71,6 +71,7 @@ mod tests {
 
     fn album(id: &str, title: &str, date: &str, tracks: i64) -> AlbumInfo {
         AlbumInfo {
+            artists: Vec::new(),
             source: "deezer".into(),
             source_id: id.into(),
             title: title.into(),

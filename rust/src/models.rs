@@ -128,6 +128,15 @@ pub struct AlbumInfo {
     pub record_type: Option<String>,
     /// Date de sortie complète (AAAA-MM-JJ), quand la source la donne.
     pub release_date: Option<String>,
+    /// Les artistes d'un album en commun (Gazo et Tiakola) ; vide pour l'album d'un seul artiste.
+    pub artists: Vec<serde_json::Value>,
+}
+
+/// « Gazo & Tiakola », « Werenoi, Damso & Ninho ».
+pub fn joined_names(artists: &[serde_json::Value]) -> Option<String> {
+    let names: Vec<&str> = artists.iter().filter_map(|a| a["name"].as_str()).collect();
+    let (last, first) = names.split_last()?;
+    Some(if first.is_empty() { (*last).to_owned() } else { format!("{} & {last}", first.join(", ")) })
 }
 
 #[derive(Clone)]
@@ -146,6 +155,9 @@ pub struct Album {
     source_id: String,
     title: String,
     artist: String,
+    /// Album en commun : ses artistes, le nom de chacun mène à sa page.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    artists: Vec<Value>,
     artist_source_id: Option<String>,
     year: Option<String>,
     cover_url: Option<String>,
@@ -184,7 +196,8 @@ impl From<AlbumInfo> for Album {
             source: a.source,
             source_id: a.source_id,
             title: a.title,
-            artist: a.artist,
+            artist: joined_names(&a.artists).unwrap_or(a.artist),
+            artists: a.artists,
             artist_source_id: a.artist_source_id,
             year: a.year,
             cover_url: a.cover_url,
@@ -219,7 +232,7 @@ mod tests_sorties {
 
     #[test]
     fn album_annonce() {
-        let info: AlbumInfo = AlbumInfo { source: "deezer".into(), source_id: "1".into(), title: "A".into(), artist: "B".into(), artist_source_id: None, year: None, cover_url: None, track_count: None, duration_seconds: None, record_type: None, release_date: Some("2999-01-01".into()), tracks: vec![] };
+        let info: AlbumInfo = AlbumInfo { source: "deezer".into(), source_id: "1".into(), title: "A".into(), artist: "B".into(), artist_source_id: None, year: None, cover_url: None, track_count: None, duration_seconds: None, record_type: None, release_date: Some("2999-01-01".into()), tracks: vec![], artists: vec![] };
         let album = Album::from(info.clone());
         assert_eq!((album.upcoming, album.release_at.as_deref()), (true, Some("2999-01-01T00:00:00+01:00")));
         let past = Album::from(AlbumInfo { release_date: Some("2000-06-01".into()), ..info });

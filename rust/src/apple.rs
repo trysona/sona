@@ -187,6 +187,7 @@ impl Apple {
             let duration = Some(tracks.iter().map(|t| t.duration_seconds.unwrap_or(0)).sum::<i64>()).filter(|d| *d != 0);
             if let Some(c) = collection {
                 return Ok(AlbumInfo {
+                    artists: Vec::new(),
                     source: "apple".into(),
                     source_id: id_of(c, "collectionId").ok_or_else(|| err("Apple Music : album sans identifiant"))?,
                     title: text(c, "collectionName").unwrap_or_else(|| "Album inconnu".into()),
@@ -203,6 +204,7 @@ impl Apple {
             }
             let first = tracks.first().ok_or_else(|| err("list index out of range"))?.clone();
             Ok(AlbumInfo {
+                artists: Vec::new(),
                 source: "apple".into(),
                 source_id: id.to_owned(),
                 title: first.album.filter(|a| !a.is_empty()).unwrap_or_else(|| "Album inconnu".into()),
@@ -243,6 +245,7 @@ impl Apple {
             for r in self.results(&self.lookup_url, &params).await?.iter().filter(|r| r.get("wrapperType").and_then(Value::as_str) == Some("collection")) {
                 let count = r.get("trackCount").and_then(Value::as_i64).unwrap_or(0);
                 let info = AlbumInfo {
+                    artists: Vec::new(),
                     source: "apple".into(),
                     source_id: id_of(r, "collectionId").ok_or_else(|| err("Apple Music : album sans identifiant"))?,
                     title: text(r, "collectionName").unwrap_or_else(|| "Album inconnu".into()),

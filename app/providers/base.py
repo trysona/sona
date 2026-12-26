@@ -67,6 +67,8 @@ class AlbumInfo:
     # Date de sortie complète (AAAA-MM-JJ), quand la source la donne.
     release_date: str | None = None
     record_type: str | None = None
+    # Les artistes d'un album en commun (Gazo et Tiakola) ; vide pour l'album d'un seul artiste.
+    artists: list[dict] = field(default_factory=list)
 
     @property
     def uid(self) -> str:

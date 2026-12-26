@@ -180,10 +180,10 @@ async fn recherche() {
     let albums: Vec<String> = json(&raw).as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap().to_owned()).collect();
     assert_eq!(albums, ["Alb"]);
 
-    // Artistes : homonyme exact le plus suivi d'abord ; vide chez Deezer → Python ; `q` manquant → 422.
+    // Artistes : seulement le Ziak suivi, pas son homonyme à 248 fans ni « Zoo » ; vide chez Deezer → Python ; `q` manquant → 422.
     let (_, raw) = call(&app, "GET", "secret", "/search/artists?q=ziak", None).await;
     let ids: Vec<String> = json(&raw).as_array().unwrap().iter().map(|a| a["source_id"].as_str().unwrap().to_owned()).collect();
-    assert_eq!(ids, ["2", "1", "3"]);
+    assert_eq!(ids, ["2"]);
     assert_eq!(call(&app, "GET", "secret", "/search/artists?q=rien", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&app, "GET", "secret", "/search/artists?q=femtogo", None).await.0, StatusCode::OK); // archive filtrée → liste vide
     assert_eq!(json(&call(&app, "GET", "secret", "/search/artists", None).await.1)["detail"][0]["type"], "missing");

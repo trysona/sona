@@ -114,6 +114,15 @@ def _track_from_json(d: dict) -> TrackInfo:
     )
 
 
+def _shared_artists(d: dict) -> list[dict]:
+    """Les artistes d'un album en commun, le principal en tête ; vide quand il n'y en a qu'un (les invités ne comptent pas)."""
+    first = _artist_key((d.get("artist") or {}).get("name") or "")
+    mains = [a for a in _contributors(d) if a["role"] == "main"]
+    if len(mains) < 2 or not any(_artist_key(a["name"]) == first for a in mains):
+        return []
+    return sorted(mains, key=lambda a: _artist_key(a["name"]) != first)
+
+
 def _album_from_json(d: dict, tracks: list[TrackInfo] | None = None) -> AlbumInfo:
     artist = d.get("artist") or {}
     return AlbumInfo(
@@ -129,6 +138,7 @@ def _album_from_json(d: dict, tracks: list[TrackInfo] | None = None) -> AlbumInf
         tracks=tracks or [],
         release_date=d.get("release_date"),
         record_type=d.get("record_type"),
+        artists=_shared_artists(d),
     )
 
 
@@ -232,6 +242,10 @@ class DeezerClient:
     async def get_track(self, track_id: str) -> TrackInfo:
         data = await self._get(f"/track/{track_id}")
         return _track_from_json(data)
+
+    async def album_artists(self, album_id: str) -> list[dict]:
+        """Les artistes d'un album en commun (voir `_shared_artists`), sans charger ses titres un par un."""
+        return _shared_artists(await self._get(f"/album/{album_id}"))
 
     async def get_album(self, album_id: str) -> AlbumInfo:
         data = await self._get(f"/album/{album_id}")

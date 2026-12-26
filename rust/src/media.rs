@@ -176,6 +176,7 @@ pub async fn youtube_playlist_info(ytdlp: &Ytdlp, playlist_id: &str) -> Result<c
         .collect();
     let total: i64 = tracks.iter().map(|t| t.duration_seconds.unwrap_or(0)).sum();
     Ok(crate::models::AlbumInfo {
+        artists: Vec::new(),
         source: "youtube".into(),
         source_id: playlist_id.to_owned(),
         title: text(&entry, "title").unwrap_or_else(|| "Playlist YouTube".into()),

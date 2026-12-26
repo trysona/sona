@@ -70,6 +70,12 @@ class Track(BaseModel):
         )
 
 
+def joined_names(artists: list[dict]) -> str:
+    """« Gazo & Tiakola », « Werenoi, Damso & Ninho »."""
+    names = [a["name"] for a in artists]
+    return " & ".join(filter(None, [", ".join(names[:-1]), names[-1]])) if names else ""
+
+
 class Album(BaseModel):
     source: str
     source_id: str
@@ -86,6 +92,8 @@ class Album(BaseModel):
     # avec fuseau) pour le compte à rebours de l'app.
     upcoming: bool = False
     release_at: str | None = None
+    # Album en commun : ses artistes, le nom de chacun mène à sa page.
+    artists: list[dict] = []
 
     @classmethod
     def from_info(cls, a: AlbumInfo) -> "Album":
@@ -100,7 +108,8 @@ class Album(BaseModel):
             source=a.source,
             source_id=a.source_id,
             title=a.title,
-            artist=a.artist,
+            artist=joined_names(a.artists) or a.artist,
+            artists=a.artists,
             artist_source_id=a.artist_source_id,
             year=a.year,
             cover_url=a.cover_url,

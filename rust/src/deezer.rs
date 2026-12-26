@@ -126,6 +126,16 @@ fn track_from_json(d: &Value) -> Result<TrackInfo> {
     })
 }
 
+/// Les artistes d'un album en commun, le principal en tête ; vide quand il n'y en a qu'un (les invités ne comptent pas).
+fn shared_artists(d: &Value) -> Vec<Value> {
+    let mut all = contributors(d);
+    all.retain(|a| a["role"] == "main");
+    let first = text(obj(d, "artist"), "name").map(|n| artist_key(&n));
+    let Some(at) = all.iter().position(|a| a["name"].as_str().map(artist_key) == first) else { return Vec::new() };
+    all[..=at].rotate_right(1);
+    if all.len() > 1 { all } else { Vec::new() }
+}
+
 fn album_from_json(d: &Value, tracks: Vec<TrackInfo>) -> Result<AlbumInfo> {
     let artist = obj(d, "artist");
     Ok(AlbumInfo {
@@ -141,6 +151,7 @@ fn album_from_json(d: &Value, tracks: Vec<TrackInfo>) -> Result<AlbumInfo> {
         tracks,
         record_type: text(d, "record_type"),
         release_date: d.get("release_date").and_then(Value::as_str).map(str::to_owned),
+        artists: shared_artists(d),
     })
 }
 
@@ -256,6 +267,14 @@ impl Deezer {
         .await
     }
 
+    /// Les artistes d'un album en commun (voir `shared_artists`), sans charger ses titres un par un.
+    pub async fn album_artists(&self, id: &str) -> Result<Vec<Value>> {
+        self.cached("album-artists", id, |c| if let Cached::Names(a) = c { Some(a.clone()) } else { None }, Cached::Names, async {
+            Ok(shared_artists(&self.get(&format!("/album/{}", segment(id)), &[]).await?))
+        })
+        .await
+    }
+
     pub async fn album(&self, id: &str) -> Result<AlbumInfo> {
         self.cached("album", id, |c| if let Cached::Album(a) = c { Some(a.clone()) } else { None }, Cached::Album, async {
             let d = self.get(&format!("/album/{}", segment(id)), &[]).await?;
@@ -343,6 +362,7 @@ impl Deezer {
             tracks,
             record_type: None,
             release_date: None,
+            artists: Vec::new(),
         })
     }
 
@@ -557,6 +577,11 @@ mod tests {
         assert_eq!((t.bpm, t.disc_number, t.track_number), (None, None, Some(4)));
         assert_eq!(t.artists.len(), 2); // doublon d'artiste et nom vide écartés
         assert_eq!(t.artists[1]["role"], "featured");
+        let album = |people: Value| album_from_json(&json!({ "id": 1, "artist": {"id": 9, "name": "Gazo"}, "contributors": people }), Vec::new()).unwrap();
+        let shared = album(json!([{"id": 10, "name": "Tiakola", "role": "Main"}, {"id": 9, "name": "Gazo", "role": "Main"}, {"id": 11, "name": "Invité", "role": "Featured"}]));
+        assert_eq!(json!(crate::models::Album::from(shared))["artist"], "Gazo & Tiakola");
+        let alone = json!(crate::models::Album::from(album(json!([{"id": 9, "name": "Gazo", "role": "Main"}, {"id": 11, "name": "Invité", "role": "Featured"}]))));
+        assert_eq!((alone["artist"].as_str(), alone.get("artists")), (Some("Gazo"), None));
         assert_eq!(error_message(&json!({"message": "no data", "code": 800})), "Deezer : no data (code 800)");
         assert_eq!(error_message(&json!("boum")), "Deezer : boum");
     }

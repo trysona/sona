@@ -22,14 +22,16 @@ use super::{int_param, invalid, url_encode};
 use crate::{
     app::AppState,
     auth::{ApiError, Approved},
-    models::{Album, Artist, Track, TrackInfo},
+    models::{Album, AlbumInfo, Artist, Track, TrackInfo},
     proxy,
     search::{self, ARTIST_MATCH_RATIO, Archives, CachedQuery, FALLBACK_POOL, Suggestion},
 };
 
 const FEATS_LOOKUP_MAX: usize = 12;
-const FEATS_LOOKUP_BUDGET: Duration = Duration::from_millis(2500);
+const FEATS_LOOKUP_BUDGET: Duration = Duration::from_millis(700);
 const SUGGEST_BUDGET: Duration = Duration::from_secs(2);
+const LEAD_BUDGET: Duration = Duration::from_millis(1500);
+const SUGGEST_ARTISTS: usize = 3;
 const POPULAR: &str = "RANKING";
 
 pub fn routes() -> Router<AppState> {
@@ -65,7 +67,7 @@ async fn search_artists(
 ) -> Result<Response, ApiError> {
     let limit = int_param(raw.as_deref(), "limit", 10, 1, Some(50))?;
     let text = required_text(&q, true)?;
-    let found = s.deezer.search_artists(&text, limit as usize).await.unwrap_or_else(|e| {
+    let found = s.deezer.search_artists(&text, search::ARTIST_POOL.max(limit as usize)).await.unwrap_or_else(|e| {
         tracing::warn!("Recherche d'artistes Deezer indisponible pour {text:?}: {e}");
         Vec::new()
     });
@@ -80,8 +82,8 @@ async fn search_artists(
         });
         return Ok(Json(artists.into_iter().map(Artist::from).collect::<Vec<_>>()).into_response());
     }
-    let artists = search::rank_artists(&text, archives(&s).await?.keep_artists(found));
-    Ok(Json(artists.into_iter().map(Artist::from).collect::<Vec<_>>()).into_response())
+    let artists = search::tidy_artists(&text, archives(&s).await?.keep_artists(found));
+    Ok(Json(artists.into_iter().take(limit as usize).map(Artist::from).collect::<Vec<_>>()).into_response())
 }
 
 async fn search_albums(
@@ -92,12 +94,33 @@ async fn search_albums(
 ) -> Result<Json<Vec<Album>>, ApiError> {
     let limit = int_param(raw.as_deref(), "limit", 10, 1, Some(50))?;
     let text = required_text(&q, true)?;
-    let albums = s.deezer.search_albums(&text, limit as usize).await.unwrap_or_else(|e| {
+    let (albums, artists) = tokio::join!(s.deezer.search_albums(&text, limit as usize), known_artists(&s, &text));
+    let albums = search::rank_albums(&text, search::lead_artist(&text, &artists), albums.unwrap_or_else(|e| {
         tracing::warn!("Recherche d'albums Deezer indisponible pour {text:?}: {e}");
         Vec::new()
-    });
+    }));
     let archives = archives(&s).await?;
-    Ok(Json(albums.into_iter().filter(|a| archives.keep_album_artist(&a.artist)).map(Album::from).collect()))
+    let mut albums: Vec<_> = albums.into_iter().filter(|a| archives.keep_album_artist(&a.artist)).collect();
+    add_album_artists(&s, &mut albums).await;
+    Ok(Json(albums.into_iter().map(Album::from).collect()))
+}
+
+/// « Gazo & Tiakola » dès la liste : la recherche Deezer ne donne que le premier artiste d'un album en commun (au mieux, vite).
+async fn add_album_artists(s: &AppState, albums: &mut [AlbumInfo]) {
+    let todo: Vec<(usize, String)> = albums.iter().enumerate().filter(|(_, a)| a.source == "deezer").take(FEATS_LOOKUP_MAX).map(|(i, a)| (i, a.source_id.clone())).collect();
+    let mut found = stream::iter(todo).map(|(i, id)| async move { (i, s.deezer.album_artists(&id).await.ok()) }).buffer_unordered(6);
+    let deadline = Instant::now() + FEATS_LOOKUP_BUDGET;
+    while let Ok(Some((i, artists))) = timeout_at(deadline, found.next()).await {
+        albums[i].artists = artists.unwrap_or_default();
+    }
+}
+
+/// Les artistes de la saisie, triés, pour classer titres et albums. Au mieux : lente ou en panne, la recherche s'en passe.
+async fn known_artists(s: &AppState, text: &str) -> Vec<crate::models::ArtistInfo> {
+    match timeout(LEAD_BUDGET, s.deezer.search_artists(text, search::ARTIST_POOL)).await {
+        Ok(Ok(found)) => search::tidy_artists(text, found),
+        _ => Vec::new(),
+    }
 }
 
 /// Quelques artistes puis quelques titres pour la saisie en cours. Au mieux : lent ou en panne,
@@ -117,18 +140,14 @@ async fn suggest(
     if let Some(hit) = s.suggest.get(&key) {
         return Ok(Json(hit.into_iter().take(limit).collect()));
     }
-    let artists = async { s.deezer.search_artists(&text, 3).await.map(|a| search::rank_artists(&text, a)) };
     let titles = async {
         s.deezer.search_tracks(&text, 0, 6, Some(POPULAR)).await.map(|(found, _)| search::tidy_results(&text, found))
     };
-    let Ok((artists, titles)) = timeout(SUGGEST_BUDGET, async { tokio::join!(artists, titles) }).await else {
-        return Ok(Json(Vec::new()));
-    };
+    let (artists, titles) = tokio::join!(known_artists(&s, &text), timeout(SUGGEST_BUDGET, titles));
     let archives = archives(&s).await?;
-    let artists = archives.keep_artists(artists.unwrap_or_default());
-    let titles = archives.keep_tracks(titles.unwrap_or_default());
+    let titles = search::rank_tracks(&text, search::lead_artist(&text, &artists), archives.keep_tracks(titles.ok().and_then(Result::ok).unwrap_or_default()));
+    let artists = archives.keep_artists(artists).into_iter().take(SUGGEST_ARTISTS);
     let out: Vec<Suggestion> = artists
-        .into_iter()
         .map(|a| Suggestion {
             kind: "artist",
             text: a.name,
@@ -273,7 +292,7 @@ async fn add_feats(s: &AppState, tracks: &mut [TrackInfo]) {
         .collect();
     let mut found = stream::iter(todo)
         .map(|(i, id)| async move { (i, s.deezer.track(&id).await.ok()) })
-        .buffer_unordered(4);
+        .buffer_unordered(6);
     let deadline = Instant::now() + FEATS_LOOKUP_BUDGET;
     while let Ok(Some((i, full))) = timeout_at(deadline, found.next()).await {
         if let Some(full) = full {
@@ -306,7 +325,10 @@ async fn search_tracks(
         },
     };
 
-    let (provider, mut tracks, total) = match cascade(&s, &cached, offset, limit).await {
+    // Première page : l'artiste visé se cherche en même temps, il décide de l'ordre.
+    let artists = async { if offset == 0 { known_artists(&s, &cached.text).await } else { Vec::new() } };
+    let (outcome, artists) = tokio::join!(cascade(&s, &cached, offset, limit), artists);
+    let (provider, mut tracks, total) = match outcome {
         Outcome::Found(name, tracks, total) => {
             s.queries.set_provider(&id, name);
             (Some(name), tracks, total)
@@ -324,6 +346,9 @@ async fn search_tracks(
 
     // Pas de ré-ordonnancement d'une page suivante : l'ordre de la source fait foi.
     tracks = search::tidy_results(if offset == 0 { &cached.text } else { "" }, tracks);
+    if offset == 0 {
+        tracks = search::rank_tracks(&cached.text, search::lead_artist(&cached.text, &artists), tracks);
+    }
     tracks = archives(&s).await?.keep_tracks(tracks);
     add_feats(&s, &mut tracks).await;
     Ok(Json(SearchResponse { query_id: id, provider, total, tracks: tracks.into_iter().map(Into::into).collect() }).into_response())
