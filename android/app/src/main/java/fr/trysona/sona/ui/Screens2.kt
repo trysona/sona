@@ -140,7 +140,7 @@ fun FriendScreen(id: Int, nav: Nav) {
             f.nowPlaying?.track?.let { t -> item { SectionTitle("En ce moment"); TrackRow(t, { PlayerManager.play(listOf(t), 0, f.name) }, onArtist = nav::artist, onAlbum = nav::album) } }
             f.topArtists?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Artistes préférés") }
-                items(list.take(5)) { a -> CardRow(a.name, "${a.plays} écoutes", a.coverUrl, circle = true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
+                items(list.take(5)) { a -> CardRow(a.name, nb(a.plays, "écoute"), a.coverUrl, circle = true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
             }
             f.recent?.mapNotNull { it.track }?.takeIf { it.isNotEmpty() }?.let { tracks ->
                 item { SectionTitle("Écoutes récentes") }
@@ -148,7 +148,7 @@ fun FriendScreen(id: Int, nav: Nav) {
             }
             f.playlists?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Playlists") }
-                items(list) { p -> CardRow(p.name, "${p.trackCount} titres", p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) } }
+                items(list) { p -> CardRow(p.name, nb(p.trackCount, "titre"), p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) } }
             }
         }
     }
@@ -184,11 +184,11 @@ fun StatsScreen(nav: Nav) {
                 }
                 if (period != "day") item { PillButton("Voir mon récap", { nav.open("recap|$period|$offset") }, Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
                 if (r.topArtists.isNotEmpty()) item { SectionTitle("Artistes") }
-                itemsIndexed(r.topArtists.take(5)) { i, a -> Ranked(i + 1, a.name, "${a.plays} écoutes · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
+                itemsIndexed(r.topArtists.take(5)) { i, a -> Ranked(i + 1, a.name, "${nb(a.plays, "écoute")} · ${a.minutes} min", a.pictureUrl ?: a.coverUrl, true) { if (a.source != null && a.sourceId != null) nav.artist(a.source, a.sourceId) } }
                 if (r.topTracks.isNotEmpty()) item { SectionTitle("Titres") }
-                itemsIndexed(r.topTracks.take(5)) { i, t -> Ranked(i + 1, t.name, "${t.subtitle ?: ""} · ${t.plays} écoutes", t.coverUrl, false) {} }
+                itemsIndexed(r.topTracks.take(5)) { i, t -> Ranked(i + 1, t.name, "${t.subtitle ?: ""} · ${nb(t.plays, "écoute")}", t.coverUrl, false) {} }
                 if (r.topAlbums.isNotEmpty()) item { SectionTitle("Albums") }
-                itemsIndexed(r.topAlbums.take(5)) { i, a -> Ranked(i + 1, a.name, "${a.subtitle ?: ""} · ${a.plays} écoutes", a.coverUrl, false) { if (a.source != null && a.sourceId != null) nav.album(a.source, a.sourceId) } }
+                itemsIndexed(r.topAlbums.take(5)) { i, a -> Ranked(i + 1, a.name, "${a.subtitle ?: ""} · ${nb(a.plays, "écoute")}", a.coverUrl, false) { if (a.source != null && a.sourceId != null) nav.album(a.source, a.sourceId) } }
             }
         }
     }
@@ -252,7 +252,7 @@ fun MyPlaylistsList(nav: Nav) {
                 item { PillButton("Nouvelle playlist", { creating = true }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), icon = Icons.Filled.Add, secondary = true) }
                 item { PillButton("Importer depuis un lien", { importing = true }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), secondary = true) }
                 items(list, key = { it.id }) { p ->
-                    CardRow(p.name, zoomKey = "mine:${p.id}", subtitle = buildString { append("${p.trackCount} titres"); if (p.importing) append(" · import ${p.importDone}/${p.importTotal ?: "?"}"); if (!p.mine) append(" · ${p.ownerName}") }, imageUrl = p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) }
+                    CardRow(p.name, zoomKey = "mine:${p.id}", subtitle = buildString { append(nb(p.trackCount, "titre")); if (p.importing) append(" · import ${p.importDone}/${p.importTotal ?: "?"}"); if (!p.mine) append(" · ${p.ownerName}") }, imageUrl = p.coverUrl ?: p.covers.firstOrNull()) { nav.userPlaylist(p.id) }
                 }
             }
         }
@@ -317,7 +317,7 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back); Spacer(Modifier.weight(1f)); PinButton(fr.trysona.sona.player.Pin.mine(p.id, p.name, p.coverUrl ?: p.covers.firstOrNull())) }
                     Artwork(p.coverUrl ?: p.covers.firstOrNull(), 220.dp, corner = 12.dp)
                     Text(p.name, style = Typo.title, color = Color.White, modifier = Modifier.padding(top = 12.dp))
-                    Text("${p.trackCount} titres · ${p.visibilityLabel}", style = Typo.rowSubtitle, color = Tone.secondary)
+                    Text("${nb(p.trackCount, "titre")} · ${p.visibilityLabel}", style = Typo.rowSubtitle, color = Tone.secondary)
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton("Lecture", { PlayerManager.play(tracks, 0, p.name) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                         PillButton("Aléatoire", { PlayerManager.playShuffled(tracks, p.name) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
@@ -483,7 +483,7 @@ fun DownloadsList(nav: Nav) {
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Text("${tracks.size} titres · ${"%.1f".format(fr.trysona.sona.player.DownloadManager.totalBytes() / 1_048_576.0)} Mo", style = Typo.rowSubtitle, color = Tone.secondary)
+                Text("${nb(tracks.size, "titre")} · ${"%.1f".format(fr.trysona.sona.player.DownloadManager.totalBytes() / 1_048_576.0)} Mo", style = Typo.rowSubtitle, color = Tone.secondary)
                 if (tracks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
                     PillButton("Lecture", { PlayerManager.play(tracks, 0, "Téléchargés") }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
                     PillButton("Tout supprimer", { fr.trysona.sona.player.DownloadManager.removeAll() }, Modifier.weight(1f), secondary = true)

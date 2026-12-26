@@ -24,7 +24,7 @@ struct MixTile: View {
                         Text(mix.title)
                             .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(.white)
-                        Text("\(mix.tracks.count) titres")
+                        Text(nb(mix.tracks.count, "titre"))
                             .font(Typo.caption)
                             .foregroundStyle(.white.opacity(0.75))
                     }
@@ -37,6 +37,7 @@ struct MixTile: View {
                             .background(Circle().fill(.white))
                     }
                     .buttonStyle(.pressable(scale: 0.85))
+                    .accessibilityLabel("Écouter \(mix.title)")
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }

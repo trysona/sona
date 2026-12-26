@@ -58,7 +58,7 @@ fun SmartList(nav: Nav) {
         }
         return
     }
-    Loaded(state) { list -> LazyColumn { items(list, key = { it.id }) { p -> CardRow(p.title, "${p.subtitle} · ${p.count} titres", p.covers.firstOrNull()) { open = p } } } }
+    Loaded(state) { list -> LazyColumn { items(list, key = { it.id }) { p -> CardRow(p.title, "${p.subtitle} · ${nb(p.count, "titre")}", p.covers.firstOrNull()) { open = p } } } }
 }
 
 /** Nouveautés de tes artistes et sorties annoncées. */

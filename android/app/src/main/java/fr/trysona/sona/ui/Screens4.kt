@@ -61,13 +61,13 @@ fun RecapScreen(period: String, offset: Int, nav: Nav) {
         PageTitleBar("Récap", nav)
         Loaded(state) { r ->
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { RecapCard(listOf(Color(0xFF3A1C71), Color(0xFFD76D77)), r.label, "${r.minutes} min", "${r.plays} écoutes · ${r.artists} artistes" + (if (r.previousMinutes > 0) " · avant : ${r.previousMinutes} min" else "")) }
-                r.topArtists.firstOrNull()?.let { a -> item { RecapCard(listOf(Color(0xFF134E5E), Color(0xFF71B280)), "Ton artiste n° 1", a.name, "${a.plays} écoutes · ${a.minutes} min") } }
-                r.topTracks.firstOrNull()?.let { t -> item { RecapCard(listOf(Color(0xFF42275A), Color(0xFF734B6D)), "Ton titre n° 1", t.name, "${t.subtitle ?: ""} · ${t.plays} écoutes") } }
+                item { RecapCard(listOf(Color(0xFF3A1C71), Color(0xFFD76D77)), r.label, "${r.minutes} min", "${nb(r.plays, "écoute")} · ${nb(r.artists, "artiste")}" + (if (r.previousMinutes > 0) " · avant : ${r.previousMinutes} min" else "")) }
+                r.topArtists.firstOrNull()?.let { a -> item { RecapCard(listOf(Color(0xFF134E5E), Color(0xFF71B280)), "Ton artiste n° 1", a.name, "${nb(a.plays, "écoute")} · ${a.minutes} min") } }
+                r.topTracks.firstOrNull()?.let { t -> item { RecapCard(listOf(Color(0xFF42275A), Color(0xFF734B6D)), "Ton titre n° 1", t.name, "${t.subtitle ?: ""} · ${nb(t.plays, "écoute")}") } }
                 if (r.discoveredCount > 0) item { RecapCard(listOf(Color(0xFF0F2027), Color(0xFF2C5364)), "Découvertes", "${r.discoveredCount}", r.discoveries.take(3).joinToString(", ") { it.name }) }
                 if (r.streakDays > 0) item { RecapCard(listOf(Color(0xFF8E2DE2), Color(0xFF4A00E0)), "Série", "${r.streakDays} jours", listOfNotNull(r.topWeekday?.let { "Jour favori : $it" }, r.topHour?.let { "Heure favorite : $it h" }).joinToString(" · ")) }
                 r.personality?.let { p -> item { RecapCard(listOf(Color(0xFFEB3349), Color(0xFFF45C43)), "Ta personnalité", "${p.emoji} ${p.title}", p.description) } }
-                r.friendsRank?.let { fr -> item { RecapCard(listOf(Color(0xFF283048), Color(0xFF859398)), "Entre amis", "n° ${fr.rank}", "sur ${fr.total} personnes") } }
+                r.friendsRank?.let { fr -> item { RecapCard(listOf(Color(0xFF283048), Color(0xFF859398)), "Entre amis", "n° ${fr.rank}", "sur ${nb(fr.total, "personne")}") } }
             }
         }
     }

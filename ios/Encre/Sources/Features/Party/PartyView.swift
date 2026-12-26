@@ -93,6 +93,7 @@ private struct PartyLobby: View {
                                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white))
                         }
                         .buttonStyle(.pressable(scale: 0.9))
+                        .accessibilityLabel("Rejoindre")
                         .disabled(code.count != 5)
                         .opacity(code.count == 5 ? 1 : 0.4)
                     }
@@ -370,9 +371,10 @@ private struct PartyRoom: View {
                             results.removeAll { $0.id == track.id }
                         }
                     } label: {
-                        Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(Tone.primary)
+                        Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(Tone.primary).frame(width: 44, height: 44)
                     }
                     .buttonStyle(.pressable(scale: 0.85))
+                    .accessibilityLabel("Proposer \(track.title)")
                 }
             }
         }

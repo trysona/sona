@@ -183,6 +183,7 @@ struct FriendCard: View {
                                 .frame(width: 48, height: 48)
                         }
                         .buttonStyle(.pressable(scale: 0.85))
+                        .accessibilityLabel("Écouter \(track.title)")
                     }
                     .frame(width: 48, height: 48)
                 }

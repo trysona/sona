@@ -432,7 +432,7 @@ private struct StoryCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                 VStack(spacing: 4) {
-                    Text(track.title).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    Text(track.title).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
                     Text(track.artist).font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.8))
                 }
                 if let line {

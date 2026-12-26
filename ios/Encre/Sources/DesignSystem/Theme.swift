@@ -14,7 +14,7 @@ enum Tone {
 
     static let primary = Color.white
     static let secondary = Color.white.opacity(0.6)
-    static let tertiary = Color.white.opacity(0.35)
+    static let tertiary = Color.white.opacity(0.45)
 
     /// Réservé aux erreurs : un rouge doux, jamais une couleur d'interface.
     static let danger = Color(red: 1, green: 0.42, blue: 0.42)
@@ -59,6 +59,11 @@ extension Color {
         self.init(red: r, green: g, blue: b)
     }
 }
+
+// MARK: - Textes
+
+/// « 1 titre », « 12 titres ».
+func nb(_ count: Int, _ word: String) -> String { "\(count) \(word)\(count > 1 ? "s" : "")" }
 
 // MARK: - Boutons
 

@@ -84,7 +84,7 @@ fun MapScreen(nav: Nav) {
             if (places.isEmpty()) EmptyState("Aucun lieu", "Autorise la localisation dans Réglages pour placer tes écoutes sur la carte.")
             else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(places.sortedByDescending { it.plays }, key = { "${it.lat},${it.lon}" }) { p ->
-                    CardRow("${p.plays} écoutes${p.topArtist?.let { " · $it" } ?: ""}", p.topTracks.take(2).joinToString(" · ") { it.title }, p.coverUrl) {
+                    CardRow("${nb(p.plays, "écoute")}${p.topArtist?.let { " · $it" } ?: ""}", p.topTracks.take(2).joinToString(" · ") { it.title }, p.coverUrl) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }

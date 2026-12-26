@@ -170,7 +170,7 @@ async def _discography(deps: ApiDeps, source: str, source_id: str) -> tuple[list
         twin = artist_search.exact_homonym(name, await deps.deezer.search_artists(name, limit=5))
         if twin is not None:
             return await lookup.get_artist_albums(deps, twin.source, twin.source_id)
-    except (lookup.ProviderErrors, DeezerError):
+    except lookup.ProviderErrors:
         pass
     return albums, singles
 

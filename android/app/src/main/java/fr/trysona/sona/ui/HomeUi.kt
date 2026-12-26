@@ -131,17 +131,17 @@ fun HomeScreen(nav: Nav) {
             }
         }
         list(playlists).takeIf { it.isNotEmpty() }?.let { l ->
-            section("playlists", "Tes playlists", 1) { Carousel { items(l) { p -> Tile(p.name, "${p.trackCount} titres", p.coverUrl ?: p.covers.firstOrNull(), width = 150.dp, zoomKey = "mine:${p.id}") { nav.userPlaylist(p.id) } } } }
+            section("playlists", "Tes playlists", 1) { Carousel { items(l) { p -> Tile(p.name, nb(p.trackCount, "titre"), p.coverUrl ?: p.covers.firstOrNull(), width = 150.dp, zoomKey = "mine:${p.id}") { nav.userPlaylist(p.id) } } } }
         }
         list(radios).forEach { g ->
             section("radio:${g.title}", g.title, 2) { Carousel { items(g.radios) { r -> RadioCard(r, Modifier.carouselItem().size(150.dp)) { radio(r) } } } }
         }
         list(artists).takeIf { it.isNotEmpty() }?.let { l ->
-            section("artists", "Vos artistes", 3) { Carousel { items(l) { a -> Tile(a.title, null, a.coverUrl, circle = true, width = 110.dp, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } } } }
+            section("artists", "Tes artistes", 3) { Carousel { items(l) { a -> Tile(a.title, null, a.coverUrl, circle = true, width = 110.dp, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } } } }
         }
         list(library).takeIf { it.isNotEmpty() }?.let { l ->
             // Façon « Best New Songs » : des colonnes de quatre titres qu'on fait défiler.
-            section("library", "Vos titres", 4) {
+            section("library", "Tes titres", 4) {
                 Carousel {
                     itemsIndexed(l.chunked(4)) { column, four ->
                         Column(Modifier.width(320.dp), Arrangement.spacedBy(4.dp)) {

@@ -344,7 +344,7 @@ private struct SoireeRoom: View {
             Text("\(soiree.artist) · \(soiree.title)").font(Typo.headline).foregroundStyle(Tone.primary)
             Text("\(state.listeners) dans la salle").font(Typo.caption).foregroundStyle(Tone.secondary)
             if let track = state.track {
-                Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary)
+                Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).multilineTextAlignment(.center).lineLimit(2)
                 V3Button(title: player.liveHeld ? "Revenir au direct" : "Couper chez moi", systemImage: player.liveHeld ? "play.fill" : "pause.fill") {
                     player.togglePlayPause()
                 }

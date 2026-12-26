@@ -107,7 +107,11 @@ struct ListeningMapView: View {
             HStack {
                 Text("\(place.plays) écoute\(place.plays > 1 ? "s" : "") ici").font(Typo.headline).foregroundStyle(Tone.primary)
                 Spacer()
-                Button { withAnimation { selected = nil } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.secondary) }
+                Button { withAnimation { selected = nil } } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(Tone.secondary).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel("Fermer")
             }
             ForEach(Array(place.topTracks.prefix(3).enumerated()), id: \.offset) { index, top in
                 Text("\(index + 1). \(top.title) — \(top.artist ?? "") · \(top.plays)")

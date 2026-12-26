@@ -323,6 +323,7 @@ struct RootTabView: View {
                         Button { showingSettings = true } label: {
                             Image(systemName: "gearshape")
                         }
+                        .accessibilityLabel("Réglages")
                     }
                 }
                 .navigationDestination(for: Route.self) { route in
