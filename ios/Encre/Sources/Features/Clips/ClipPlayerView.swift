@@ -139,9 +139,10 @@ struct ClipPlayerView: View {
 
     private var footer: some View {
         VStack(spacing: 16) {
-            HStack(spacing: 38) {
+            HStack(spacing: 24) {
                 if tracks.count > 1 {
-                    Button { advance(-1) } label: { Image(systemName: "backward.fill") }
+                    Button { advance(-1) } label: { Image(systemName: "backward.fill").frame(width: 50, height: 50) }
+                        .accessibilityLabel("Clip précédent")
                         .disabled(index <= 0)
                         .opacity(index <= 0 ? 0.35 : 1)
                 }
@@ -156,7 +157,8 @@ struct ClipPlayerView: View {
                 }
                 .accessibilityLabel(playback.isPaused ? "Lecture" : "Pause")
                 if tracks.count > 1 {
-                    Button { advance(1) } label: { Image(systemName: "forward.fill") }
+                    Button { advance(1) } label: { Image(systemName: "forward.fill").frame(width: 50, height: 50) }
+                        .accessibilityLabel("Clip suivant")
                         .disabled(index >= tracks.count - 1)
                         .opacity(index >= tracks.count - 1 ? 0.35 : 1)
                 }

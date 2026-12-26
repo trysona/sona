@@ -147,6 +147,7 @@ struct FriendProfileView: View {
                         .background(Capsule().fill(Color.white.opacity(0.2)))
                 }
                 .buttonStyle(.pressable(scale: 0.95))
+                .accessibilityLabel("Lecture aléatoire")
             }
         }
         .padding(18)
@@ -158,7 +159,7 @@ struct FriendProfileView: View {
     }
 
     private func blendSubtitle(_ blend: Blend) -> String {
-        var parts = ["\(blend.tracks.count) titres, renouvelés chaque jour"]
+        var parts = ["\(nb(blend.tracks.count, "titre")), renouvelés chaque jour"]
         if blend.sharedTracks > 0 {
             parts.append("\(blend.sharedTracks) que vous écoutez tous les deux")
         }

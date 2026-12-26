@@ -44,6 +44,7 @@ struct AddSongsSheet: View {
                                     .background(Circle().fill(Tone.surfaceStrong))
                             }
                             .buttonStyle(.pressable)
+                            .accessibilityLabel(isIn(track) ? "Déjà ajouté" : "Ajouter \(track.title)")
                             .disabled(isIn(track))
                         }
                     }

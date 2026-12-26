@@ -125,10 +125,10 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let badge = source.badge { badgeView(badge) }
             if let liked = source.liked, let like = source.like {
-                iconButton(liked ? "heart.fill" : "heart", action: like)
+                iconButton(liked ? "heart.fill" : "heart", liked ? "Retirer des titres likés" : "Liker", action: like)
             }
-            if let clipAction { iconButton("play.rectangle", action: clipAction) }
-            iconButton("chevron.down", action: source.close)
+            if let clipAction { iconButton("play.rectangle", "Clip", action: clipAction) }
+            iconButton("chevron.down", "Fermer", action: source.close)
         }
     }
 
@@ -151,7 +151,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
 
     private var transport: some View {
         HStack(spacing: 44) {
-            transportButton("backward.fill", 24, source.previous)
+            transportButton("backward.fill", "Précédent", 24, source.previous)
             Button(action: source.toggle) {
                 Group {
                     if source.buffering {
@@ -165,8 +165,9 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
                 .frame(width: 60, height: 52)
             }
             .buttonStyle(.pressable(scale: 0.82))
+            .accessibilityLabel(source.paused ? "Lecture" : "Pause")
             .sensoryFeedback(.impact(weight: .medium), trigger: source.paused)
-            transportButton("forward.fill", 24, source.next)
+            transportButton("forward.fill", "Suivant", 24, source.next)
         }
         .foregroundStyle(Tone.primary)
     }
@@ -212,8 +213,8 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
                         .shadow(radius: 8)
                         Spacer()
                         if let badge = source.badge { badgeView(badge) }
-                        if let clipAction { iconButton("play.rectangle.fill", action: clipAction) }
-                        iconButton("chevron.down", action: source.close)
+                        if let clipAction { iconButton("play.rectangle.fill", "Clip", action: clipAction) }
+                        iconButton("chevron.down", "Fermer", action: source.close)
                     }
                     Spacer()
                     VStack(spacing: 4) {
@@ -251,7 +252,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
             .background(Capsule().fill(Color.white.opacity(0.15)))
     }
 
-    private func iconButton(_ name: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
                 .font(.system(size: 18, weight: .semibold))
@@ -259,16 +260,18 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.pressable(scale: 0.85))
+        .accessibilityLabel(label)
         .foregroundStyle(Tone.primary)
     }
 
-    private func transportButton(_ icon: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
+    private func transportButton(_ icon: String, _ label: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size))
                 .frame(width: 54, height: 48)
         }
         .buttonStyle(.pressable(scale: 0.8))
+        .accessibilityLabel(label)
         .sensoryFeedback(.impact(weight: .light), trigger: icon)
     }
 }

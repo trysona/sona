@@ -82,7 +82,7 @@ final class HomeViewModel: ObservableObject {
     private func refreshArtists() {
         // Sans `artistSourceId`, impossible d'ouvrir une vraie fiche
         // artiste (voir `ArtistDetailView`) : ces morceaux-là n'alimentent
-        // pas "Vos artistes" plutôt que d'y figurer comme une bulle qui ne
+        // pas "Tes artistes" plutôt que d'y figurer comme une bulle qui ne
         // mène nulle part.
         var seen = Set<String>()
         artists = (recentTracks + libraryTracks).compactMap { t -> ArtistSummary? in

@@ -693,6 +693,7 @@ struct RemoteMiniPlayer: View {
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel(now.paused ? "Lecture" : "Pause")
                 Button {
                     connect.remote("next")
                 } label: {
@@ -702,6 +703,7 @@ struct RemoteMiniPlayer: View {
                         .frame(width: 36, height: 40)
                 }
                 .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel("Suivant")
             }
             .padding(.horizontal, 8)
             .frame(maxHeight: .infinity)

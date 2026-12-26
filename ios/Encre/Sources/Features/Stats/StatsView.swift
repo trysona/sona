@@ -58,10 +58,10 @@ struct StatsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink(value: Route.recentPlays) { Image(systemName: "clock.arrow.circlepath") }
+                NavigationLink(value: Route.recentPlays) { Image(systemName: "clock.arrow.circlepath") }.accessibilityLabel("Écoutes récentes")
             }
             ToolbarItem(placement: .topBarLeading) {
-                Button { showingMap = true } label: { Image(systemName: "map") }
+                Button { showingMap = true } label: { Image(systemName: "map") }.accessibilityLabel("Carte des écoutes")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -76,6 +76,7 @@ struct StatsView: View {
                 } label: {
                     Image(systemName: "sparkles")
                 }
+                .accessibilityLabel("Récap")
             }
         }
         .fullScreenCover(item: $recap) { launch in
@@ -214,6 +215,7 @@ struct StatsView: View {
                 .background(Circle().fill(Tone.surface))
         }
         .buttonStyle(.pressable(scale: 0.85))
+        .accessibilityLabel(icon == "chevron.left" ? "Période précédente" : "Période suivante")
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
     }
@@ -368,7 +370,7 @@ struct StatsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("N°1").font(Typo.caption).tracking(1.5).foregroundStyle(Tone.secondary)
                     Text(artist.name).font(Typo.largeTitle).foregroundStyle(Tone.primary).themeTitle(size: 32).lineLimit(2)
-                    Text("\(artist.plays) écoutes · \(Self.durationValue(artist.minutes)) \(Self.durationUnit(artist.minutes))")
+                    Text("\(nb(artist.plays, "écoute")) · \(Self.durationValue(artist.minutes)) \(Self.durationUnit(artist.minutes))")
                         .font(Typo.rowSubtitle)
                         .foregroundStyle(Tone.secondary)
                 }

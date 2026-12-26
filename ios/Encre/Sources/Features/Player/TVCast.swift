@@ -209,6 +209,7 @@ struct TVCastButton: View {
                 .frame(width: 44, height: 36)
         }
         .buttonStyle(.pressable(scale: 0.85))
+        .accessibilityLabel("Lire sur une TV")
         .sheet(isPresented: $showing) {
             TVCastSheet()
                 .presentationDetents([.medium, .large])
@@ -283,11 +284,11 @@ struct TVCastSections: View {
         Group {
             if let active = cast.active {
                 Section("En cours sur \(active.name)") {
-                    HStack(spacing: 28) {
+                    HStack(spacing: 10) {
                         Spacer()
-                        remote("backward.fill") { Task { await cast.control("previous") } }
-                        remote(cast.paused ? "play.fill" : "pause.fill", size: 30) { Task { await cast.togglePause() } }
-                        remote("forward.fill") { Task { await cast.control("next") } }
+                        remote("backward.fill", "Précédent") { Task { await cast.control("previous") } }
+                        remote(cast.paused ? "play.fill" : "pause.fill", cast.paused ? "Lecture" : "Pause", size: 30) { Task { await cast.togglePause() } }
+                        remote("forward.fill", "Suivant") { Task { await cast.control("next") } }
                         Spacer()
                     }
                     .padding(.vertical, 8)
@@ -338,11 +339,13 @@ struct TVCastSections: View {
         .task { await cast.loadScreens() }
     }
 
-    private func remote(_ icon: String, size: CGFloat = 22, action: @escaping () -> Void) -> some View {
+    private func remote(_ icon: String, _ label: String, size: CGFloat = 22, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: size, weight: .bold)).foregroundStyle(Tone.primary)
+                .frame(width: 48, height: 48).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .accessibilityLabel(label)
     }
 
 }

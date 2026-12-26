@@ -250,10 +250,10 @@ struct RecapView: View {
                 .foregroundStyle(.white)
             Text("minutes de musique").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
             if recap.minutes >= 120 {
-                Text("Soit \(recap.minutes / 60) h \(recap.minutes % 60) min, \(recap.plays) écoutes et \(recap.artists) artistes.")
+                Text("Soit \(recap.minutes / 60) h \(recap.minutes % 60) min, \(nb(recap.plays, "écoute")) et \(nb(recap.artists, "artiste")).")
                     .font(Typo.body).foregroundStyle(.white.opacity(0.8))
             } else {
-                Text("\(recap.plays) écoutes, \(recap.artists) artistes.").font(Typo.body).foregroundStyle(.white.opacity(0.8))
+                Text("\(nb(recap.plays, "écoute")), \(nb(recap.artists, "artiste")).").font(Typo.body).foregroundStyle(.white.opacity(0.8))
             }
             if recap.previousMinutes > 0 {
                 let change = Double(recap.minutes - recap.previousMinutes) / Double(recap.previousMinutes)
@@ -285,7 +285,7 @@ struct RecapView: View {
                 } animation: { _ in .easeInOut(duration: 1.6) }
             Text(artist.name).font(.system(size: 40, weight: .black)).foregroundStyle(.white)
                 .multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
-            Text("\(artist.plays) écoutes · \(artist.minutes) min").font(Typo.headline).foregroundStyle(.white.opacity(0.8))
+            Text("\(nb(artist.plays, "écoute")) · \(artist.minutes) min").font(Typo.headline).foregroundStyle(.white.opacity(0.8))
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -308,7 +308,7 @@ struct RecapView: View {
                     .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).lineLimit(1)
-                        Text([item.subtitle, "\(item.plays) écoutes"].compactMap { $0 }.joined(separator: " · "))
+                        Text([item.subtitle, nb(item.plays, "écoute")].compactMap { $0 }.joined(separator: " · "))
                             .font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -363,9 +363,9 @@ struct RecapView: View {
                 HStack(spacing: 12) {
                     ArtistPicture(source: item.source, id: item.sourceId, fallback: item.coverURL, picture: item.pictureURL)
                         .frame(width: 48, height: 48).clipShape(Circle())
-                    Text(item.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                    Text(item.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer()
-                    Text("\(item.plays) écoutes").font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.75))
+                    Text("\(item.plays) écoute\(item.plays > 1 ? "s" : "")").font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.75)).fixedSize()
                 }
                 .modifier(StaggeredEntry(index: index))
             }

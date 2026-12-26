@@ -44,7 +44,7 @@ struct DeviceLibraryImportView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                                Text("\(playlist.tracks.count) titres").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+                                Text(nb(playlist.tracks.count, "titre")).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
                             }
                             Spacer()
                             if sendingId == playlist.id { ProgressView().tint(.white) }

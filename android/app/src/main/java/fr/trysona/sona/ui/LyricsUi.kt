@@ -289,7 +289,7 @@ private fun Synced(track: Track, lyrics: Lyrics) {
                 }
             }
         }
-        Box(Modifier.align(Alignment.TopEnd).size(34.dp).pressable(scale = 0.88f) { tuning = !tuning }.clip(CircleShape).background(Color.White.copy(alpha = if (tuning) 1f else 0.15f)), Alignment.Center) {
+        Box(Modifier.align(Alignment.TopEnd).size(44.dp).pressable(scale = 0.88f) { tuning = !tuning }.padding(4.dp).clip(CircleShape).background(Color.White.copy(alpha = if (tuning) 1f else 0.15f)), Alignment.Center) {
             androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Timer, "Décalage des paroles", Modifier.size(18.dp), tint = if (tuning) Color.Black else Color.White)
         }
     }

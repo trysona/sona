@@ -117,6 +117,7 @@ struct AlbumDetailView: View {
                             .contentTransition(.symbolEffect(.replace))
                             .symbolEffect(.bounce, value: libraryBounce)
                     }
+                    .accessibilityLabel(inLibrary ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque")
                     .sensoryFeedback(.success, trigger: libraryBounce)
                 }
             }

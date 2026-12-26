@@ -111,7 +111,7 @@ struct HomeView: View {
                 }
 
                 if !viewModel.artists.isEmpty {
-                    section("Vos artistes", index: 3) {
+                    section("Tes artistes", index: 3) {
                         Carousel(items: viewModel.artists, spacing: 18) { artist in
                             let route = Route.artist(source: artist.source, id: artist.artistSourceId)
                             ArtistBubble(name: artist.name, pictureURL: artist.coverURL, route: route) {
@@ -122,7 +122,7 @@ struct HomeView: View {
                 }
 
                 if !viewModel.libraryTracks.isEmpty {
-                    section("Vos titres", index: 4) {
+                    section("Tes titres", index: 4) {
                         LazyVStack(spacing: 2) {
                             ForEach(viewModel.libraryTracks) { track in
                                 TrackRow(

@@ -130,6 +130,8 @@ struct RemotePlayerView: View {
                     .frame(width: 40, height: 40)
             }
             .buttonStyle(.pressable(scale: 0.85))
+            .accessibilityLabel(liked ? "Retirer des titres likés" : "Liker")
+            .accessibilityLabel("Réduire le lecteur")
             Spacer()
             VStack(spacing: 6) {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
@@ -296,7 +298,7 @@ struct RemotePlayerView: View {
 
             HStack {
                 Spacer()
-                transportButton("backward.fill", 30, 70) { connect.remote("previous") }
+                transportButton("backward.fill", "Précédent", 30, 70) { connect.remote("previous") }
                 Spacer()
                 Button { connect.remote("toggle") } label: {
                     Group {
@@ -311,9 +313,10 @@ struct RemotePlayerView: View {
                     .frame(width: 84, height: 84)
                 }
                 .buttonStyle(.pressable(scale: 0.82))
+                .accessibilityLabel(now.paused ? "Lecture" : "Pause")
                 .sensoryFeedback(.impact(weight: .medium), trigger: now.paused)
                 Spacer()
-                transportButton("forward.fill", 30, 70) { connect.remote("next") }
+                transportButton("forward.fill", "Suivant", 30, 70) { connect.remote("next") }
                 Spacer()
             }
             .foregroundStyle(Tone.primary)
@@ -348,13 +351,14 @@ struct RemotePlayerView: View {
         }
     }
 
-    private func transportButton(_ icon: String, _ size: CGFloat, _ frame: CGFloat, action: @escaping () -> Void) -> some View {
+    private func transportButton(_ icon: String, _ label: String, _ size: CGFloat, _ frame: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size))
                 .frame(width: frame, height: frame)
         }
         .buttonStyle(.pressable(scale: 0.8))
+        .accessibilityLabel(label)
         .sensoryFeedback(.impact(weight: .light), trigger: icon)
     }
 
@@ -373,6 +377,7 @@ struct RemotePlayerView: View {
                 )
         }
         .buttonStyle(.pressable(scale: 0.85))
+        .accessibilityLabel(target == .queue ? "File d'attente" : "Paroles")
         .sensoryFeedback(.selection, trigger: panel)
     }
 

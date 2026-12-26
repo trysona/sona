@@ -77,6 +77,7 @@ struct MiniPlayerView: View {
                     .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel(player.isPlaying || player.isLoading ? "Pause" : "Lecture")
                 .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
                 .task(id: player.isLoading) {
                     guard player.isLoading else { showsSpinner = false; return }
@@ -95,6 +96,7 @@ struct MiniPlayerView: View {
                         .frame(width: 36, height: 40)
                 }
                 .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel("Suivant")
                 .disabled(ended)
                 }
             }
