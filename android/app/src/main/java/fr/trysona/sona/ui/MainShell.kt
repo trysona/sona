@@ -92,6 +92,17 @@ sealed interface Dest {
     data class ExclusiveAlbum(val release: fr.trysona.sona.net.ExclusiveRelease) : Dest
 }
 
+/** La page d'un épinglé. */
+internal fun fr.trysona.sona.player.Pin.dest(): Dest? = place.let { p ->
+    when (p.firstOrNull()) {
+        "playlist" -> Dest.UserPlaylist(p[1].toInt())
+        "dplaylist" -> Dest.Album(p[1], p[2], true)
+        "album" -> Dest.Album(p[1], p[2], false)
+        "artist" -> if (p[1] == "exclusive") Dest.ExclusiveArtist("exclusive:${p[2]}") else Dest.Artist(p[1], p[2])
+        else -> null
+    }
+}
+
 /** Coquille de l'appli : cinq onglets (une pile de navigation chacun), mini-lecteur au-dessus de la barre, lecteur plein écran. */
 @Composable
 fun MainShell(startOnLibrary: Boolean = false) {
@@ -99,6 +110,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val stacks = remember { AppTab.entries.associateWith { mutableStateListOf<Dest>() } }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var showCar by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { fr.trysona.sona.player.Pins.sync() }
     val player by PlayerManager.state.collectAsStateCompat()
     val stack = stacks.getValue(tab)
     val nav = Nav(
@@ -129,6 +141,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
             "party" -> { uri.getQueryParameter("code")?.let { fr.trysona.sona.party.PartyManager.join(it) }; nav.party() }
             "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { startCarMusic() } }
             "search" -> tab = AppTab.Search
+            "library" -> tab = AppTab.Library
+            "pin" -> fr.trysona.sona.player.Pins.shown().firstOrNull { it.key == uri.getQueryParameter("id") }?.dest()?.let { d ->
+                tab = AppTab.Library; stacks.getValue(AppTab.Library).apply { clear(); add(d) }
+            }
             "exclusives" -> nav.open("exclusives")
             "shazam" -> nav.open("recognize")
             "devices" -> nav.open("devices")

@@ -236,7 +236,7 @@ object PlayerManager {
         setSleepTimer(null)
         listenTrack = null
         featsJob?.cancel(); aheadJob?.cancel()
-        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); fr.trysona.sona.system.WidgetFeed.forget()
+        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); Pins.clear(); fr.trysona.sona.system.WidgetFeed.forget()
         refill = null; originalUpNext = null; played = mutableListOf()
         player.stop(); player.clearMediaItems()
         _state.value = PlayerState(repeat = player.repeatMode)

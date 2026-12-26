@@ -87,6 +87,8 @@ import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.artistExclusives
 import fr.trysona.sona.net.personas
 import fr.trysona.sona.player.DownloadManager
+import fr.trysona.sona.player.Pin
+import fr.trysona.sona.player.Pins
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 
@@ -292,6 +294,8 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
                     CircleButton(Icons.Rounded.MoreVert, "Plus", { menu = true })
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Radio de l'artiste") }, { menu = false; radio() })
+                        val pin = Pin.artist(source, id, a.name, a.pictureUrl)
+                        DropdownMenuItem({ Text(if (rememberPinned(pin)) "Désépingler" else "Épingler") }, { menu = false; Pins.toggle(pin) })
                         DropdownMenuItem({ Text("Lecture aléatoire") }, { menu = false; if (tracks.isNotEmpty()) PlayerManager.playShuffled(tracks, a.name) })
                     }
                 }
@@ -355,6 +359,7 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
             }
             TopBar(album.title, list, 300.dp, nav.back) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PinButton(if (isPlaylist) Pin.playlist(source, id, album.title, album.coverUrl) else Pin.album(source, id, album.title, album.artist, album.coverUrl))
                     CircleButton(if (liked) Icons.Rounded.Check else Icons.Rounded.Add, if (liked) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque", {
                         liked = !liked
                         scope.launch { runCatching { if (liked) SonaApi.addToLibrary(kind, source, id) else SonaApi.removeFromLibrary(kind, source, id) } }

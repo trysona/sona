@@ -6,6 +6,8 @@
     <string name="widget_desc">Le titre en cours, ses commandes, le favori et la suite.</string>
     <string name="widget_recent">Écoutés récemment</string>
     <string name="widget_recent_desc">Touche une pochette pour la relancer.</string>
+    <string name="widget_pins">Épinglés</string>
+    <string name="widget_pins_desc">Tes quatre premiers épinglés : ouvre-les ou lance-les.</string>
     <string name="widget_mixes">Faits pour toi</string>
     <string name="widget_mixes_desc">Tes mixes du jour, à lancer d\'un doigt.</string>
     <string name="widget_shortcuts">Raccourcis</string>

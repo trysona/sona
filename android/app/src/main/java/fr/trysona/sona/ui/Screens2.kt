@@ -314,7 +314,7 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back) }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", nav.back); Spacer(Modifier.weight(1f)); PinButton(fr.trysona.sona.player.Pin.mine(p.id, p.name, p.coverUrl ?: p.covers.firstOrNull())) }
                     Artwork(p.coverUrl ?: p.covers.firstOrNull(), 220.dp, corner = 12.dp)
                     Text(p.name, style = Typo.title, color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     Text("${p.trackCount} titres · ${p.visibilityLabel}", style = Typo.rowSubtitle, color = Tone.secondary)

@@ -31,6 +31,7 @@ import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
 import fr.trysona.sona.net.mixes
 import fr.trysona.sona.player.Likes
+import fr.trysona.sona.player.Pins
 import fr.trysona.sona.player.PlaybackService
 import fr.trysona.sona.player.PlayerManager
 import java.io.File
@@ -50,6 +51,8 @@ import kotlinx.serialization.Serializable
 class SonaWidget : SonaWidgets()
 /** Les dernières écoutes, à relancer d'un doigt. */
 class RecentWidget : SonaWidgets()
+/** Quatre épinglés de la bibliothèque. */
+class PinsWidget : SonaWidgets()
 /** Les mixes du jour. */
 class MixesWidget : SonaWidgets()
 /** Recherche, exclus, reconnaissance, voiture… */
@@ -123,6 +126,9 @@ object WidgetFeed {
             "like" -> current?.let(Likes::toggle)
             "queue" -> PlayerManager.skipTo(PlayerManager.state.value.queue.indexOfFirst { it.id == id })
             "recent" -> kept.recent.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { PlayerManager.play(kept.recent, it, "Écoutés récemment") }
+            "pin" -> Pins.shown().firstOrNull { it.key == id }?.let { pin ->
+                scope.launch { runCatching { pin.tracks() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { PlayerManager.play(it, 0, pin.title) } }
+            }
             "mix" -> kept.mixes.firstOrNull { it.id == id }?.let { PlayerManager.play(it.tracks, 0, it.title) }
         }
     }
@@ -146,7 +152,7 @@ object WidgetFeed {
     private suspend fun draw() {
         val manager = AppWidgetManager.getInstance(app)
         for ((provider, make) in listOf<Pair<Class<*>, suspend () -> Map<SizeF, RemoteViews>>>(
-            SonaWidget::class.java to ::player, RecentWidget::class.java to ::recent, MixesWidget::class.java to ::mixes, ShortcutsWidget::class.java to { shortcuts() },
+            SonaWidget::class.java to ::player, PinsWidget::class.java to ::pins, RecentWidget::class.java to ::recent, MixesWidget::class.java to ::mixes, ShortcutsWidget::class.java to { shortcuts() },
         )) {
             val ids = manager.getAppWidgetIds(ComponentName(app, provider))
             if (ids.isEmpty()) continue
@@ -202,7 +208,8 @@ object WidgetFeed {
         )
     }
 
-    private class Cell(val title: String, val tap: PendingIntent, val cover: Bitmap? = null, val icon: Int = 0)
+    /** `play` : la pochette ouvre la page, ce bouton posé dessus lance l'écoute. */
+    private class Cell(val title: String, val tap: PendingIntent, val cover: Bitmap? = null, val icon: Int = 0, val play: PendingIntent? = null)
 
     internal suspend fun recent() = grids("Écoutés récemment", 0xFF2B2B31.toInt(), kept.recent.take(8).map { Cell(it.title, tap("recent", it.id), cover(it.coverUrl, 200)) })
     internal suspend fun mixes() = grids("Faits pour toi", 0xFF6B35F0.toInt(), kept.mixes.take(8).map { Cell(it.title, tap("mix", it.id), cover(it.covers.firstOrNull(), 200)) })
@@ -216,31 +223,51 @@ object WidgetFeed {
         ),
     )
 
-    /** Une bande, un carré de quatre, une rangée de quatre, deux rangées de quatre. */
-    private fun grids(title: String, tint: Int, cells: List<Cell>): Map<SizeF, RemoteViews> {
-        fun grid(rows: List<List<Cell>>, head: Boolean, titled: Boolean) = views(R.layout.widget_grid).apply {
-            setInt(R.id.w_fill, "setColorFilter", tint)
-            setTextViewText(R.id.w_head, title)
-            setViewVisibility(R.id.w_head, if (head) View.VISIBLE else View.GONE)
-            setViewVisibility(R.id.w_empty, if (cells.isEmpty()) View.VISIBLE else View.GONE)
-            if (cells.isEmpty()) setOnClickPendingIntent(android.R.id.background, open("encre://player"))
-            for ((at, id) in listOf(R.id.w_row1, R.id.w_row2).withIndex()) {
-                val row = rows.getOrNull(at).orEmpty()
-                setViewVisibility(id, if (row.isEmpty()) View.GONE else View.VISIBLE)
-                removeAllViews(id)
-                for (cell in row) addView(id, views(if (cell.icon != 0) R.layout.widget_shortcut else R.layout.widget_tile).apply {
-                    if (cell.icon != 0) setImageViewResource(R.id.w_cover, cell.icon) else cell.cover?.let { setImageViewBitmap(R.id.w_cover, it) }
-                    setTextViewText(R.id.w_title, cell.title)
-                    setViewVisibility(R.id.w_title, if (titled) View.VISIBLE else View.GONE)
-                    setOnClickPendingIntent(R.id.w_item, cell.tap)
-                    setContentDescription(R.id.w_item, cell.title)
-                })
-                // Ligne incomplète : les pochettes gardent leur taille, à gauche.
-                if (at > 0 && row.isNotEmpty()) repeat(rows[0].size - row.size) {
-                    addView(id, views(R.layout.widget_tile).apply { setViewVisibility(R.id.w_item, View.INVISIBLE) })
-                }
+    /** Comme dans Musique : jamais plus de quatre. Les petits formats, sans bouton, lancent l'écoute. */
+    internal suspend fun pins(): Map<SizeF, RemoteViews> {
+        val four = Pins.shown().take(4)
+        val covers = four.map { cover(it.cover, 380, it.isArtist) }
+        val small = four.mapIndexed { i, p -> Cell(p.title, tap("pin", p.key), covers[i]) }
+        val full = four.mapIndexed { i, p -> Cell(p.title, open(Uri.Builder().scheme("encre").authority("pin").appendQueryParameter("id", p.key).build().toString()), covers[i], play = tap("pin", p.key)) }
+        fun grid(rows: List<List<Cell>>, titled: Boolean) = grid("Épinglés", 0xFF2B2B31.toInt(), rows, titled, titled).apply {
+            setTextViewText(R.id.w_empty, "Épingle une playlist, un album ou un artiste depuis sa page")
+            if (four.isEmpty()) setOnClickPendingIntent(android.R.id.background, open("encre://library"))
+        }
+        return linkedMapOf(
+            SizeF(110f, 40f) to grid(listOf(small), false), SizeF(110f, 110f) to grid(small.chunked(2), false),
+            SizeF(250f, 110f) to grid(listOf(full), true), SizeF(250f, 230f) to grid(full.chunked(2), true),
+        )
+    }
+
+    private fun grid(title: String, tint: Int, rows: List<List<Cell>>, head: Boolean, titled: Boolean) = views(R.layout.widget_grid).apply {
+        val empty = rows.all { it.isEmpty() }
+        setInt(R.id.w_fill, "setColorFilter", tint)
+        setTextViewText(R.id.w_head, title)
+        setViewVisibility(R.id.w_head, if (head) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.w_empty, if (empty) View.VISIBLE else View.GONE)
+        if (empty) setOnClickPendingIntent(android.R.id.background, open("encre://player"))
+        for ((at, id) in listOf(R.id.w_row1, R.id.w_row2).withIndex()) {
+            val row = rows.getOrNull(at).orEmpty()
+            setViewVisibility(id, if (row.isEmpty()) View.GONE else View.VISIBLE)
+            removeAllViews(id)
+            for (cell in row) addView(id, views(if (cell.icon != 0) R.layout.widget_shortcut else if (cell.play != null) R.layout.widget_pin else R.layout.widget_tile).apply {
+                if (cell.icon != 0) setImageViewResource(R.id.w_cover, cell.icon) else cell.cover?.let { setImageViewBitmap(R.id.w_cover, it) }
+                setTextViewText(R.id.w_title, cell.title)
+                setViewVisibility(R.id.w_title, if (titled) View.VISIBLE else View.GONE)
+                setOnClickPendingIntent(R.id.w_item, cell.tap)
+                setContentDescription(R.id.w_item, cell.title)
+                cell.play?.let { setOnClickPendingIntent(R.id.w_play, it); setContentDescription(R.id.w_play, "Écouter ${cell.title}") }
+            })
+            // Ligne incomplète : les pochettes gardent leur taille, à gauche.
+            if (at > 0 && row.isNotEmpty()) repeat(rows[0].size - row.size) {
+                addView(id, views(R.layout.widget_tile).apply { setViewVisibility(R.id.w_item, View.INVISIBLE) })
             }
         }
+    }
+
+    /** Une bande, un carré de quatre, une rangée de quatre, deux rangées de quatre. */
+    private fun grids(title: String, tint: Int, cells: List<Cell>): Map<SizeF, RemoteViews> {
+        fun grid(rows: List<List<Cell>>, head: Boolean, titled: Boolean) = grid(title, tint, rows, head, titled)
         val four = cells.take(4)
         return linkedMapOf(
             SizeF(110f, 40f) to grid(listOf(four), head = false, titled = false),
@@ -253,23 +280,23 @@ object WidgetFeed {
     // MARK: - Pochettes
 
     /** Carrée, aux coins arrondis, réduite : un widget transmet ses images à l'écran d'accueil, leur poids est limité. */
-    private suspend fun cover(url: String?, side: Int): Bitmap? {
+    private suspend fun cover(url: String?, side: Int, round: Boolean = false): Bitmap? {
         if (url.isNullOrEmpty()) return null
-        val key = "$side|$url"
+        val key = "$side|$round|$url"
         covers.get(key)?.let { return it }
         val request = ImageRequest.Builder(app).data(url).size(side).allowHardware(false).build()
         val image = runCatching { SingletonImageLoader.get(app).execute(request).image?.toBitmap() }.getOrNull() ?: return null
-        return withContext(Dispatchers.Default) { rounded(image, side) }.also { covers.put(key, it) }
+        return withContext(Dispatchers.Default) { rounded(image, side, if (round) 0.5f else 0.12f) }.also { covers.put(key, it) }
     }
 
-    private fun rounded(source: Bitmap, side: Int): Bitmap {
+    private fun rounded(source: Bitmap, side: Int, corner: Float): Bitmap {
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val scale = side / minOf(source.width, source.height).toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(android.graphics.Matrix().apply { setScale(scale, scale); postTranslate((side - source.width * scale) / 2, (side - source.height * scale) / 2) })
         }
-        Canvas(out).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), side * 0.12f, side * 0.12f, paint)
+        Canvas(out).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), side * corner, side * corner, paint)
         return out
     }
 

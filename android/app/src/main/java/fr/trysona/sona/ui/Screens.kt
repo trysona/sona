@@ -296,6 +296,7 @@ fun LibraryScreen(nav: Nav) {
     val page by load(kind to refresh) { if (kind == "mine") fr.trysona.sona.net.LibraryPage() else SonaApi.library(kind, 0, 200) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenHeader("Bibliothèque")
+        PinnedRow(nav)
         Pills(kinds, kind) { kind = it }
         if (kind == "mine") { MyPlaylistsList(nav); return@Column }
         if (kind == "dl") { DownloadsList(nav); return@Column }

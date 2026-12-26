@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); fr.trysona.sona.connect.ConnectManager.foreground = true; fr.trysona.sona.system.Updater.onShown(this); lifecycleScope.launch { fr.trysona.sona.player.DownloadManager.smartRun() } }
+    override fun onStart() { super.onStart(); fr.trysona.sona.connect.ConnectManager.foreground = true; fr.trysona.sona.player.Pins.sync(); fr.trysona.sona.system.Updater.onShown(this); lifecycleScope.launch { fr.trysona.sona.player.DownloadManager.smartRun() } }
     override fun onResume() { super.onResume(); lifecycleScope.launch { AuthManager.cancelAbandoned() } }
     override fun onStop() { super.onStop(); fr.trysona.sona.connect.ConnectManager.foreground = false; fr.trysona.sona.system.Updater.onHidden() }
 

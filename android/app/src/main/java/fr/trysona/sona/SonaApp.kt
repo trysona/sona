@@ -19,6 +19,7 @@ class SonaApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AuthManager.init(this)
         PlayerManager.init(this)
+        fr.trysona.sona.player.Pins.init()
         fr.trysona.sona.system.WidgetFeed.init(this)
         fr.trysona.sona.system.Notifs.schedule(this)
         fr.trysona.sona.system.WakeAlarm.schedule(this)
