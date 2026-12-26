@@ -16,7 +16,8 @@ int width(int encoding) { switch (encoding) { case 2: return 2; case 3: return 1
 /// Place d'un titre entendu pendant le glissement : la carte du plan, comme côté iOS (`MixPlanInfo.heard`).
 double heard(const Plan& p, double at) {
     if (at <= p.aLead || p.map.empty()) return at;
-    const double t = at - p.aLead - p.lead; for (size_t i = 1; i < p.map.size(); i++) if (t < p.map[i].t) { auto& a = p.map[i - 1]; auto& b = p.map[i]; return b.t > a.t ? a.a + (b.a - a.a) * std::max(0.0, t - a.t) / (b.t - a.t) : b.a; }
+    const double t = at - p.aLead - p.lead; if (t >= 0) return p.aEntry + t;  // après l'entrée du second titre : le temps avance, même en boucle
+    for (size_t i = 1; i < p.map.size(); i++) if (t < p.map[i].t) { auto& a = p.map[i - 1]; auto& b = p.map[i]; return b.t > a.t ? a.a + (b.a - a.a) * std::max(0.0, t - a.t) / (b.t - a.t) : b.a; }
     return p.map.back().a;
 }
 }  // namespace
@@ -95,17 +96,17 @@ void Line::emit(const float* x, long n) {
         if (place >= cut_) { state_ = dropped; session_.reset(); }  // on a sauté au-delà du point de mix : le titre finit normalement
         else {
             leveled = true; ear_.process(at, p, p + 1, 2, (int)n, rate_);
-            const double t = place - cut_; long keep = std::min(n, (long)std::ceil(-t * rate_ - 1e-6)); if (releasing_) keep = n;
+            const double t = place - entry_; long keep = std::min(n, (long)std::ceil((cut_ - place) * rate_ - 1e-6)); if (releasing_) keep = n;
             if (t + n / rate_ > -session_->lead) { state_ = gliding; glide = !releasing_; touched = true; }
             float target = 1; for (auto& g : gains_) if (g.first == id_) target = g.second; const float step = (float)(1 / (10 * rate_)), from = gain_; for (long i = 0; i < n; i++) { gain_ += clamp(target - gain_, -step, step); p[2 * i] *= gain_; p[2 * i + 1] *= gain_; }
-            session_->processOut(t, p, p + 1, 2, (int)n, rate_, 0.5f * (from + gain_)); touched |= gain_ != 1;
+            session_->processOut(t, p, p + 1, 2, (int)std::max(0L, keep), rate_, 0.5f * (from + gain_)); touched |= gain_ != 1;
             if (keep < n) { n = std::max(0L, keep); atCut_ = true; }
-            if (releasing_ && t > 0.2) { releasing_ = false; session_.reset(); state_ = dropped; }
+            if (releasing_ && t > 0.2 && session_->returned()) { releasing_ = false; session_.reset(); state_ = dropped; }
         }
     } else ear_.process(at, p, p + 1, 2, (int)n, rate_);
     if (isB) {
-        const double start = session_->bStart; long skip = clamp((long)std::ceil((start - at) * rate_ - 1e-6), 0L, n); p += skip * 2; n -= skip; at += skip / rate_; if (n <= 0) return;
-        const double t = at - start; if (state_ == gliding) { state_ = mixing; atCut_ = false; session_->handOver(-1, 0); }
+        const double start = session_->bHand; long skip = clamp((long)std::ceil((start - at) * rate_ - 1e-6), 0L, n); p += skip * 2; n -= skip; at += skip / rate_; if (n <= 0) return;
+        const double t = at - start + session_->hand; if (state_ == gliding) { state_ = mixing; atCut_ = false; session_->handOver(-1, 0); }
         session_->processIn(t, p, p + 1, 2, (int)n); touched = true;
         if (t > session_->end()) { state_ = finished; session_.reset(); }
     }
@@ -132,8 +133,8 @@ double Line::position(double t) const {
 
 void Line::arm(std::shared_ptr<Session> s, const Plan& p, int64_t a, int64_t b, double lag) {
     if (state_ == mixing || atCut_ || !s) return;
-    s->handOver(0, 0);  // un seul flux : le relais est exactement au point d'entrée
-    session_ = std::move(s); plan_ = p; a_ = a; b_ = b; lagA_ = lag; cut_ = p.aLead + p.lead; releasing_ = false; state_ = armed;
+    s->solo(); s->handOver(std::numeric_limits<double>::infinity(), 0);  // un seul flux : le relais est exactement au point d'entrée, ou à la fin de la tête
+    session_ = std::move(s); plan_ = p; a_ = a; b_ = b; lagA_ = lag; entry_ = p.aLead + p.lead; cut_ = entry_ + session_->hand; releasing_ = false; state_ = armed;
 }
 
 void Line::disarm() {

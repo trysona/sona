@@ -30,28 +30,20 @@ Automation::Automation(const Plan& p, double from, double to) : from_(from) {
     for (int k = 0; k < kParams; k++) { if (p.lanes[k].points.empty()) continue; tables_[k].resize(n); for (size_t i = 0; i < n; i++) tables_[k][i] = p.lanes[k].at(from + i * kGrid); }
 }
 
-std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
-    if (!plan.mixes() || plan.map.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
-    const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
-    const bool echo = plan.technique == Technique::echoOut, reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 2.5 : reverb ? 1.5 : 0;
-    const double total = plan.lead + plan.length + tail; const long n = (long)std::ceil(total * sr); if (n <= 0 || total > 120) return nullptr;
-    std::vector<float> x[2]; for (auto& v : x) v.assign(n, 0);
-    auto sample = [&](long i, int c) { return i >= 0 && i < frames ? pcm[i * 2 + c] : 0.0f; };
+namespace {
+struct Seg { double t0, t1, a0, a1; bool jump; };
+/// Lit `sample` en suivant un trajet donné en échantillons, sans changer la hauteur : `n` échantillons dans `x`. Les premiers sont
+/// identiques à la source. `extra` : échantillons lus après la fin du trajet. Faux si abandonné.
+template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sample& sample, long n, double sr, bool close, double extra, std::vector<float> (&x)[2], const Stop& stopped) {
+    for (auto& v : x) v.assign(n, 0);
     auto sinc = [&](double pos, int c) { long i = (long)std::floor(pos); double f = pos - i; if (f < 1e-7) return sample(i, c); if (f > 1 - 1e-7) return sample(i + 1, c); double s = 0, k = std::sin(kPi * f) / kPi; for (int j = -11; j <= 12; j++) { double d = f - j, w = 0.5 + 0.5 * std::cos(kPi * d / 12.5); s += sample(i + j, c) * (j & 1 ? -k : k) / d * w; } return (float)s; };
-
-    // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
-    const double shift = std::round((plan.map[0].a - origin) * sr) - (plan.map[0].a - origin) * sr;
-    struct Seg { double t0, t1, a0, a1; bool jump; }; std::vector<Seg> segs;
-    for (size_t i = 1; i < plan.map.size(); i++) { auto& p = plan.map[i - 1]; auto& q = plan.map[i]; if (q.t - p.t < 1e-6) continue; segs.push_back({(p.t + plan.lead) * sr, (q.t + plan.lead) * sr, (p.a - origin) * sr + shift, (q.a - origin) * sr + shift, p.jump}); }
-    if (segs.empty()) return nullptr;
     auto where = [&](size_t& i, double t) { while (i + 1 < segs.size() && t >= segs[i].t1) i++; while (i > 0 && t < segs[i].t0) i--; auto& s = segs[i]; return s.a0 + (s.a1 - s.a0) * (t - s.t0) / (s.t1 - s.t0); };
     double worst = 0; for (auto& s : segs) worst = std::max(worst, std::fabs((s.a1 - s.a0) / (s.t1 - s.t0) - 1));
-
-    if (worst < 1e-6 || (worst <= 0.0055 && plan.beatMatched)) {
+    if (worst < 1e-6 || (worst <= 0.0055 && close)) {
         // Vitesse (presque) d'origine : simple lecture, 9 centièmes de demi-ton d'écart au plus.
         size_t s = 0; const int fade = (int)(0.012 * sr);
         for (long i = 0; i < n; i++) {
-            if ((i & 65535) == 0 && stopped()) return nullptr;
+            if ((i & 65535) == 0 && stopped()) return false;
             double p = where(s, (double)i); x[0][i] = sinc(p, 0); x[1][i] = sinc(p, 1);
             if (segs[s].jump && i - segs[s].t0 < fade) { double g = smoothstep((i - segs[s].t0) / fade), q = segs[s - 1].a1 + (i - segs[s].t0); for (int c = 0; c < 2; c++) x[c][i] = (float)(x[c][i] * g + sinc(q, c) * (1 - g)); }
         }
@@ -62,13 +54,13 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
         auto copy = [&](double a0, double a1, bool jump, double old) { long i0 = std::lround(a0), i1 = std::lround(a1); for (long i = i0; i < i1; i++) { long k = i - i0; double g = jump && k < fade ? smoothstep((double)k / fade) : 1; for (int c = 0; c < 2; c++) flat[c].push_back((float)(sample(i, c) * g + (g < 1 ? sample(std::lround(old) + k, c) * (1 - g) : 0))); } };
         copy(run0, segs[0].a0, false, 0); u = (double)flat[0].size();
         for (size_t i = 0; i < segs.size(); i++) { bool j = segs[i].jump && i > 0; double before = (double)flat[0].size(); copy(segs[i].a0, segs[i].a1, j, i ? segs[i - 1].a1 : 0); line.push_back({segs[i].t0, segs[i].t1, i ? line.back().a1 : u, before + (segs[i].a1 - segs[i].a0), false}); (void)before; }
-        { double end = segs.back().a1; copy(end, end + (tail + 0.5) * sr, false, 0); }
+        { double end = segs.back().a1; copy(end, end + extra, false, 0); }
         signalsmith::stretch::SignalsmithStretch<float> st(1); st.presetDefault(2, (float)sr); const int in = st.inputLatency(), outLat = st.outputLatency();
         segs = line; size_t s = 0; auto pos = [&](double t) { if (t < 0) return segs[0].a0 + t; return where(s, t); };
         const long roll = std::min<long>(pre - 64, (long)(0.2 * sr)); const long len = (long)flat[0].size(); std::vector<float> ib[2], ob[2]; const int block = 512; for (int c = 0; c < 2; c++) { ib[c].assign(block * 3 + 64, 0); ob[c].assign(block, 0); }
         long at = (long)std::lround(pos((double)-roll)) + in; { long from = std::max(0L, at - 2L * (in + outLat)); int m = (int)(at - from); float* q[2] = {flat[0].data() + from, flat[1].data() + from}; st.seek(q, m, 1.0); }
         for (long t = -roll; t < n + outLat; t += block) {
-            if (stopped()) return nullptr;
+            if (stopped()) return false;
             long next = std::lround(pos((double)(t + block))) + in; int m = clamp((int)(next - at), 0, block * 3); for (int c = 0; c < 2; c++) for (int i = 0; i < m; i++) { long k = at + i; ib[c][i] = k >= 0 && k < len ? flat[c][k] : 0; }
             at += m; float* a[2] = {ib[0].data(), ib[1].data()}; float* b[2] = {ob[0].data(), ob[1].data()}; st.process(a, m, b, block);
             for (int i = 0; i < block; i++) { long o = t + i - outLat; if (o >= 0 && o < n) { x[0][o] = ob[0][i]; x[1][o] = ob[1][i]; } }
@@ -76,6 +68,27 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
         // Jonction : le vrai signal, puis l'étiré, en 40 ms (ils disent la même chose au même moment).
         const long join = (long)(0.04 * sr); for (long i = 0; i < join && i < n; i++) { float g = (float)smoothstep((double)i / join); for (int c = 0; c < 2; c++) { size_t k = (size_t)(segs[0].a0 + i); float raw = k < flat[c].size() ? flat[c][k] : 0; x[c][i] = raw + g * (x[c][i] - raw); } }
     }
+    return true;
+}
+
+/// Rendu fini, à la cadence du lecteur.
+void store(Stem& st, std::vector<float> (&x)[2], long n, double sr, double rateOut) {
+    st.rate = rateOut;
+    if (std::fabs(rateOut - sr) < 0.5) { st.frames = n; st.data.resize((size_t)n * 2); for (long i = 0; i < n; i++) { st.data[i * 2] = pack(x[0][i]); st.data[i * 2 + 1] = pack(x[1][i]); } }
+    else { std::vector<float> y[2]; for (int c = 0; c < 2; c++) { Resampler r(sr, rateOut); r.push(x[c].data(), (int)n, [&](float v) { y[c].push_back(v); }); r.finish([&](float v) { y[c].push_back(v); }); } st.frames = (long)std::min(y[0].size(), y[1].size()); st.data.resize((size_t)st.frames * 2); for (long i = 0; i < st.frames; i++) { st.data[i * 2] = pack(y[0][i]); st.data[i * 2 + 1] = pack(y[1][i]); } }
+}
+}  // namespace
+
+std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
+    if (!plan.mixes() || plan.map.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
+    const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
+    const bool echo = plan.technique == Technique::echoOut, reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 2.5 : reverb ? 1.5 : 0;
+    const double total = plan.lead + plan.length + tail; const long n = (long)std::ceil(total * sr); if (n <= 0 || total > 120) return nullptr;
+    std::vector<float> x[2]; auto sample = [&](long i, int c) { return i >= 0 && i < frames ? pcm[i * 2 + c] : 0.0f; };
+    // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
+    const double shift = std::round((plan.map[0].a - origin) * sr) - (plan.map[0].a - origin) * sr; std::vector<Seg> segs;
+    for (size_t i = 1; i < plan.map.size(); i++) { auto& p = plan.map[i - 1]; auto& q = plan.map[i]; if (q.t - p.t < 1e-6) continue; segs.push_back({(p.t + plan.lead) * sr, (q.t + plan.lead) * sr, (p.a - origin) * sr + shift, (q.a - origin) * sr + shift, p.jump}); }
+    if (segs.empty() || !follow(segs, sample, n, sr, plan.beatMatched, (tail + 0.5) * sr, x, stopped)) return nullptr;
     if (stopped()) return nullptr;
 
     // Filtres, volume et effets.
@@ -95,14 +108,61 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
         }
         v0 = v1;
     }
-    { Limiter m; m.set(sr); for (long i = 0; i < n; i++) m.run(x[0][i], x[1][i]); }
     // Toujours finir à zéro.
     { long m = std::min<long>(n, (long)((tail > 0 ? 0.8 : 0.01) * sr)); for (long i = 0; i < m; i++) { float g = (float)smoothstep((double)i / m); x[0][n - 1 - i] *= g; x[1][n - 1 - i] *= g; } }
 
-    auto st = std::make_shared<Stem>(); st->rate = rateOut; st->lead = plan.lead;
-    if (std::fabs(rateOut - sr) < 0.5) { st->frames = n; st->data.resize((size_t)n * 2); for (long i = 0; i < n; i++) { st->data[i * 2] = pack(x[0][i]); st->data[i * 2 + 1] = pack(x[1][i]); } }
-    else { std::vector<float> y[2]; for (int c = 0; c < 2; c++) { Resampler r(sr, rateOut); r.push(x[c].data(), (int)n, [&](float v) { y[c].push_back(v); }); r.finish([&](float v) { y[c].push_back(v); }); } st->frames = (long)std::min(y[0].size(), y[1].size()); st->data.resize((size_t)st->frames * 2); for (long i = 0; i < st->frames; i++) { st->data[i * 2] = pack(y[0][i]); st->data[i * 2 + 1] = pack(y[1][i]); } }
+    auto st = std::make_shared<Stem>(); st->lead = plan.lead; store(*st, x, n, sr, rateOut);
     return st;
+}
+
+std::shared_ptr<Guard> Guard::make(const Plan& plan, const Stem& stem, const float* pcm, long frames, double origin, double rate, double gainA, double gainB, const std::atomic<int32_t>* cancelled) {
+    if (frames <= 0 || !pcm || rate < 8000) return nullptr;
+    // La somme, telle qu'elle sortira du téléphone, corrections de sonie comprises.
+    auto g = std::make_shared<Guard>(); g->from = -plan.lead; Mixer m(plan, nullptr, rate, gainA, gainB); m.bare(); const double end = std::max({plan.length, stem.end(), plan.head.empty() ? 0 : plan.hand}) + 0.5, start = plan.head.empty() ? 0 : plan.hand, zero = (plan.head.empty() ? plan.bStart : plan.bHand) - start; const float ga = (float)fromDb(gainA), gb = (float)fromDb(gainB);
+    const size_t slots = (size_t)std::ceil((end + plan.lead) / kGrid) + 1; std::vector<float> need(slots, 1); const int block = 1024; std::vector<float> x(block * 2); const double ceiling = 0.96;
+    for (long i = 0; i / rate < end + plan.lead; i += block) {
+        if (cancelled && cancelled->load(std::memory_order_relaxed)) return nullptr;
+        const double t = i / rate - plan.lead; const long k0 = std::lround((t + zero - origin) * rate); std::fill(x.begin(), x.end(), 0.f);
+        // Le vrai second titre n'entre qu'après sa tête ; avant, c'est elle qui compte.
+        for (int j = 0; j < block; j++) if (t + j / rate >= start && k0 + j >= 0 && k0 + j < frames) { x[2 * j] = pcm[(k0 + j) * 2]; x[2 * j + 1] = pcm[(k0 + j) * 2 + 1]; }
+        if (t + block / rate > start) m.process(t, &x[0], &x[1], 2, block);
+        for (auto& v : x) v *= gb;
+        stem.add(t, &x[0], &x[1], 2, block, ga, ga, stem.rate / rate);
+        if (stem.head && t < start) { const int n = (int)clamp((start - t) * rate, 0.0, (double)block); if (n > 0) stem.head->add(t, &x[0], &x[1], 2, n, gb, gb, stem.head->rate / rate); }
+        for (int j = 0; j < block; j++) { const float p = std::max(std::fabs(x[2 * j]), std::fabs(x[2 * j + 1])); if (p > ceiling) { const size_t s = std::min(slots - 1, (size_t)((i + j) / rate / kGrid)); need[s] = std::min(need[s], (float)(ceiling / p)); } }
+    }
+    // Tenue sur deux périodes de basse, descente et remontée lentes : le volume bouge, jamais la forme d'onde.
+    const int hold = (int)(0.045 / kGrid), soft = (int)(0.030 / kGrid); std::vector<float> low(slots), slow(slots);
+    { std::vector<size_t> q; size_t h = 0; for (size_t i = 0; i < slots + hold; i++) { if (i < slots) { while (q.size() > h && need[q.back()] >= need[i]) q.pop_back(); q.push_back(i); } if (i >= (size_t)hold) { const size_t c = i - hold; while (q[h] + hold < c) h++; low[c] = need[q[h]]; } } }
+    const float up = (float)(kGrid / 0.30); for (size_t i = 0; i < slots; i++) slow[i] = i ? std::min(low[i], slow[i - 1] + up * (1.02f - slow[i - 1])) : low[i]; for (auto& v : slow) v = std::min(1.f, v);
+    g->gain.resize(slots); double sum = 0; int n = 0; size_t a = 0, b = 0; for (size_t i = 0; i < slots; i++) { while (b < slots && b <= i + soft) sum += slow[b++], n++; while (a + soft < i) sum -= slow[a++], n--; g->gain[i] = (float)(sum / n); }
+    // Avant le rendu et après le mix, le son est celui des titres : la courbe y rejoint 1.
+    const size_t in = std::min(slots / 4, (size_t)(0.08 / kGrid)), out = std::min(slots / 4, (size_t)(0.45 / kGrid)); for (size_t i = 0; i < in; i++) { const float w = (float)smoothstep((double)i / in); g->gain[i] = 1 + w * (g->gain[i] - 1); } for (size_t i = 0; i < out; i++) { const float w = (float)smoothstep((double)i / out); auto& v = g->gain[slots - 1 - i]; v = 1 + w * (v - 1); }
+    return g;
+}
+
+std::shared_ptr<Stem> Stem::renderHead(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
+    if (plan.head.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
+    const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
+    // Rendu à rebours, depuis la fin : c'est là, à vitesse d'origine, que le son doit être identique à celui du lecteur.
+    const long K = std::min(frames, (long)std::ceil((plan.bHand + kHold - origin) * sr)); const double tEnd = plan.hand + K / sr + origin - plan.bHand; const long n = (long)std::ceil(tEnd * sr);
+    if (n <= 0 || tEnd <= plan.hand || tEnd > 90) return nullptr;
+    auto sample = [&](long i, int c) { const long k = K - 1 - i; return k >= 0 && k < frames ? pcm[k * 2 + c] : 0.0f; };
+    std::vector<Seg> segs; segs.push_back({0, (tEnd - plan.hand) * sr, 0, (tEnd - plan.hand) * sr, false}); bool jump = false;
+    for (size_t i = plan.head.size() - 1; i > 0; i--) { auto p = plan.head[i - 1]; auto& q = plan.head[i]; if (p.t >= plan.hand - 1e-6) continue; if (q.t - p.t < 1e-6) { jump = true; continue; } segs.push_back({(tEnd - q.t) * sr, (tEnd - p.t) * sr, K - (q.a - origin) * sr, K - (p.a - origin) * sr, jump}); jump = false; }
+    std::vector<float> x[2]; if (!follow(segs, sample, n, sr, true, 0.5 * sr, x, stopped)) return nullptr;
+    for (auto& v : x) std::reverse(v.begin(), v.end());
+    // Mêmes filtres et même volume que ceux du lecteur du second titre (`Mixer`).
+    const double t0 = tEnd - n / sr; Automation au(plan, 0, tEnd); Biquad low[2], mid[2], high[2]; const bool eL = au.used(bLow), eM = au.used(bMid), eH = au.used(bHigh); const int step = 64;
+    auto vol = [&](double q) { float d = au.at(bVolume, q); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d + au.at(makeUp, q)); }; float v0 = vol(t0);
+    for (long i = 0; i < n; i += step) {
+        if ((i & 65535) == 0 && stopped()) return nullptr;
+        const double t = t0 + i / sr; const float v1 = vol(t + step / sr); for (int c = 0; c < 2; c++) { if (eL) low[c].lowShelf(sr, kLowHz, au.at(bLow, t)); if (eM) mid[c].peak(sr, kMidHz, kMidQ, au.at(bMid, t)); if (eH) high[c].highShelf(sr, kHighHz, au.at(bHigh, t)); }
+        for (long j = i; j < std::min(n, i + step); j++) for (int c = 0; c < 2; c++) { float q = x[c][j]; if (eL) q = low[c].run(q); if (eM) q = mid[c].run(q); if (eH) q = high[c].run(q); x[c][j] = q * (v0 + (v1 - v0) * (float)(j - i) / step); }
+        v0 = v1;
+    }
+    for (long i = 0, m = std::min<long>(n, (long)(0.005 * sr)); i < m; i++) { const float g = (float)smoothstep((double)i / m); for (auto& v : x) { v[i] *= g; v[n - 1 - i] *= g; } }
+    auto st = std::make_shared<Stem>(); st->lead = -t0; store(*st, x, n, sr, rateOut); return st;
 }
 
 void Stem::add(double t, float* l, float* r, int stride, int n, float g0, float g1, double step) const {
@@ -116,11 +176,11 @@ void Stem::add(double t, float* l, float* r, int stride, int n, float g0, float 
 }
 
 Mixer::Mixer(const Plan& p, std::shared_ptr<const Stem> s, double rate, double gainA, double gainB)
-    : auto_(p, 0, p.length), stem_(std::move(s)), rate_(rate), end_(std::max(p.length, stem_ ? stem_->end() : 0) + 0.02), length_(p.length), ratio_((float)fromDb(gainA - gainB)) { limiter_.set(rate); }
+    : auto_(p, 0, p.length), stem_(std::move(s)), rate_(rate), end_(std::max(p.length, stem_ ? stem_->end() : 0) + 0.02), length_(p.length), ratio_((float)fromDb(gainA - gainB)) { limiter_.set(rate); limiter_.ceiling = (float)(0.99 / fromDb(std::min(0.0, gainB))); }  // la correction de sonie vient après : c'est le niveau final qui compte
 
 void Mixer::process(double t, float* l, float* r, int stride, int n, double shift, double step, float g0, float g1) {
     if (t >= end_ || t + n / rate_ < 0) return;
-    if (std::fabs(t - expected_) > 0.01) { for (int c = 0; c < 2; c++) { low_[c].reset(); mid_[c].reset(); high_[c].reset(); } float d = auto_.at(bVolume, t); volume_ = d <= kMute + 0.5f ? 0 : (float)fromDb(d + auto_.at(makeUp, t)); limiter_.env = 0; }
+    if (std::fabs(t - expected_) > 0.01) { for (int c = 0; c < 2; c++) { low_[c].reset(); mid_[c].reset(); high_[c].reset(); } float d = auto_.at(bVolume, t); volume_ = d <= kMute + 0.5f ? 0 : (float)fromDb(d + auto_.at(makeUp, t)); limiter_.env = carried; carried = 0; }
     expected_ = t + n / rate_; const bool eL = auto_.used(bLow), eM = auto_.used(bMid), eH = auto_.used(bHigh);
     for (int i = 0; i < n; i += 64) {
         int m = std::min(64, n - i); double q = t + i / rate_, q1 = q + m / rate_; float* a = l + i * stride; float* b = r + i * stride;
@@ -128,6 +188,9 @@ void Mixer::process(double t, float* l, float* r, int stride, int n, double shif
         float d = auto_.at(bVolume, q1), v1 = d <= kMute + 0.5f ? 0 : (float)fromDb(d + auto_.at(makeUp, q1)), dv = (v1 - volume_) / m;
         for (int j = 0; j < m; j++) { float x = a[j * stride], y = b[j * stride]; if (eL) { x = low_[0].run(x); y = low_[1].run(y); } if (eM) { x = mid_[0].run(x); y = mid_[1].run(y); } if (eH) { x = high_[0].run(x); y = high_[1].run(y); } float g = volume_ + dv * j; a[j * stride] = x * g; b[j * stride] = y * g; }
         volume_ = v1; if (stem_) stem_->add(q + shift, a, b, stride, m, ratio_ * (g0 + (g1 - g0) * i / n), ratio_ * (g0 + (g1 - g0) * (i + m) / n), step);
+        if (tail_ && q < tail1_) { auto k = [&](double x) { return (float)clamp((tail1_ - x) / (tail1_ - tail0_), 0.0, 1.0); }; tail_->add(q + shift, a, b, stride, m, k(q), k(q1), step); }
+        if (guard) { const float g = guard->at(q), dg = (guard->at(q1) - g) / m; for (int j = 0; j < m; j++) { a[j * stride] *= g + dg * j; b[j * stride] *= g + dg * j; } }
+        if (!limit_) continue;
         // Le limiteur se retire en douceur avant la fin du mix.
         float w = (float)clamp((end_ - q) / 0.2, 0.0, 1.0); for (int j = 0; j < m; j++) { float x = a[j * stride], y = b[j * stride], u = x, z = y; limiter_.run(u, z); a[j * stride] = x + w * (u - x); b[j * stride] = y + w * (z - y); }
     }

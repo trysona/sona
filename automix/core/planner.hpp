@@ -33,6 +33,7 @@ struct MapPoint { double t, a; bool jump = false; };
 enum Param { aVolume, aLow, aMid, aHigh, aHighPass, aEcho, aReverb, bVolume, bLow, bMid, bHigh, makeUp, kParams };
 extern const char* const kParamNames[kParams];
 constexpr float kMute = -80;  // dB
+constexpr double kHold = 8;    // la tête du second titre continue autant après `hand`, le temps d'accorder les deux lecteurs
 
 struct Plan {
     Technique technique = Technique::none;
@@ -47,6 +48,15 @@ struct Plan {
     double tempo = 1;     // vitesse du premier titre pendant le mix
     double echoTime = 0;  // secondes
     std::vector<MapPoint> map;
+    // Tête du second titre : rendue d'avance avec la fin du premier quand elle change de vitesse ou se répète. Le lecteur du
+    // second ne démarre qu'à l'instant `hand`, à la seconde `bHand` : il est alors à sa vitesse d'origine.
+    double hand = 0, bHand = 0;
+    std::vector<MapPoint> head;   // `a` : seconde du second titre à jouer à l'instant `t`, de 0 à `hand` ; vide sans tête
+    double headTempo = 1;         // vitesse du second titre à son entrée
+    int introBars = 0, introTimes = 0;  // mesures d'intro répétées, nombre de passages en plus
+    int loopBars = 0;             // mesures du premier titre répétées à la sortie
+    double aAt(double t) const;   // position entendue du premier titre
+    double bAt(double t) const;   // position entendue du second titre
     std::array<Lane, kParams> lanes;
     double score = 0; double bars = 0;
     std::array<float, 6> scores{};  // rythme, tonalité, énergie, phrases, durée, voix

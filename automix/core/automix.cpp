@@ -10,7 +10,7 @@ using namespace automix;
 struct am_voice { std::unique_ptr<VoiceNet> net; };
 struct am_analyzer { Analyzer a; };
 struct am_plan { Plan p; };
-struct am_stem { std::shared_ptr<const Stem> s; };
+struct am_stem { std::shared_ptr<Stem> s; };
 struct am_mixer { Mixer m; };
 struct am_session { std::shared_ptr<Session> s; };
 struct am_deck { Deck d; };
@@ -45,6 +45,14 @@ am_stem* am_stem_render(const am_plan* p, const float* pcm, long n, double origi
     static_assert(sizeof(std::atomic<int32_t>) == sizeof(int32_t), "");
     return guard<am_stem*>(nullptr, [&]() -> am_stem* { if (!p || !pcm) return nullptr; auto s = Stem::render(p->p, pcm, n, origin, in, out, reinterpret_cast<const std::atomic<int32_t>*>(cancel)); return s ? new am_stem{s} : nullptr; });
 }
+bool am_plan_headed(const am_plan* p) { return p && !p->p.head.empty(); }
+double am_plan_hand(const am_plan* p) { return p->p.head.empty() ? 0 : p->p.hand; }
+double am_plan_b_hand(const am_plan* p) { return p->p.head.empty() ? p->p.bStart : p->p.bHand; }
+double am_plan_b_need_from(const am_plan* p) { double e = p->p.bStart; for (auto& m : p->p.head) e = std::min(e, m.a); return std::max(0.0, e - 0.6); }
+double am_plan_b_need_to(const am_plan* p) { return std::max(Guard::needed(p->p), p->p.head.empty() ? 0 : p->p.bHand + kHold + 0.6); }
+double am_plan_a_at(const am_plan* p, double t) { return p->p.aAt(t); }
+double am_plan_b_at(const am_plan* p, double t) { return p->p.bAt(t); }
+bool am_stem_add_head(am_stem* s, const am_plan* p, const float* pcm, long n, double origin, double in, double out, const int32_t* cancel) { return s && p && pcm && guard(false, [&] { auto h = Stem::renderHead(p->p, pcm, n, origin, in, out, reinterpret_cast<const std::atomic<int32_t>*>(cancel)); s->s->head = h; return h != nullptr; }); }
 void am_stem_free(am_stem* s) { delete s; }
 double am_stem_end(const am_stem* s) { return s ? s->s->end() : 0; }
 void am_stem_add(const am_stem* s, double t, float* l, float* r, int stride, int n, float g0, float g1) { if (s && n > 0) s->s->add(t, l, r, stride, n, g0, g1); }
@@ -54,6 +62,7 @@ double am_mixer_end(const am_mixer* m) { return m ? m->m.end() : 0; }
 void am_mixer_process(am_mixer* m, double t, float* l, float* r, int stride, int n) { if (m && n > 0) m->m.process(t, l, r, stride, n); }
 
 am_session* am_session_new(const am_plan* p, const am_stem* a, const am_stem* b, double rate, double ga, double gb) { return p && a && b && rate >= 8000 ? guard<am_session*>(nullptr, [&] { return new am_session{std::make_shared<Session>(p->p, a->s, b->s, rate, ga, gb)}; }) : nullptr; }
+bool am_session_protect(am_session* s, const am_plan* p, const float* pcm, long n, double origin, double rate, const int32_t* cancel) { return s && p && pcm && guard(false, [&] { return s->s->protect(p->p, pcm, n, origin, rate, reinterpret_cast<const std::atomic<int32_t>*>(cancel)); }); }
 void am_session_free(am_session* s) { delete s; }
 void am_session_hand_over(am_session* s, double at, double shift, double rest) { if (s) s->s->handOver(at, shift, rest); }
 void am_session_release(am_session* s) { if (s) s->s->release(); }

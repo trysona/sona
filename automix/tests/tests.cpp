@@ -55,7 +55,22 @@ static void rules() {
     r.style = Style::soft; for (int k : {8, 2}) for (double t : {124.0, 126.0, 128.0, 90.0}) { auto q = plan(a, ideal(t, 210, 32, 180, k), r).technique; CHECK(q == Technique::none || q == Technique::fade || q == Technique::bassSwap || q == Technique::eq); } r = {};
     for (int k : {8, 2}) for (double t : {124.0, 126.0, 90.0}) { auto q = plan(a, ideal(t, 210, 32, 180, k), r).technique; CHECK(q != Technique::cut && q != Technique::dropSwap && q != Technique::loopOut); }
     // Glissement de tempo : jamais plus de 6 %, jamais brusque.
-    for (double t : {118.0, 121.0, 126.0, 129.5, 131.0}) for (Style s : {Style::soft, Style::normal, Style::energetic}) { r.style = s; Plan q = plan(a, ideal(t, 210, 32, 180), r); if (!q.beatMatched) continue; double last = 1; for (size_t i = 1; i < q.map.size(); i++) { if (q.map[i].t <= q.map[i - 1].t || q.map[i].jump || q.map[i - 1].jump) continue; double v = (q.map[i].a - q.map[i - 1].a) / (q.map[i].t - q.map[i - 1].t); CHECK(std::fabs(v - 1) < 0.062); if (q.map[i].t < 0) CHECK(std::fabs(v - last) < 0.0065); last = v; } } r = {};
+    for (double t : {118.0, 121.0, 126.0, 129.5, 131.0}) for (Style s : {Style::soft, Style::normal, Style::energetic}) { r.style = s; Plan q = plan(a, ideal(t, 210, 32, 180), r); if (!q.beatMatched) continue; double last = 1; for (size_t i = 1; i < q.map.size(); i++) { if (q.map[i].t <= q.map[i - 1].t || q.map[i].jump || q.map[i - 1].jump) continue; double v = (q.map[i].a - q.map[i - 1].a) / (q.map[i].t - q.map[i - 1].t); CHECK(std::fabs(v - 1) < (q.head.empty() ? 0.062 : 0.106)); if (q.map[i].t < 0 && q.head.empty()) CHECK(std::fabs(v - last) < 0.0065); last = v; } } r = {};
+    // Le second titre change de vitesse : il entre à celle du premier, rejoint la sienne sans à-coup, et les temps tombent ensemble.
+    { int seen = 0; for (double t : {116.0, 119.0, 121.0, 126.0, 128.0, 131.0, 133.5}) for (Style s : {Style::soft, Style::normal, Style::energetic}) {
+        r.style = s; Plan q = plan(a, ideal(t, 210, 32, 180), r); if (q.head.empty()) continue; seen++; const double wide = s == Style::soft ? 0.05 : s == Style::normal ? 0.08 : 0.10;
+        CHECK(q.beatMatched && q.hand > 0 && q.hand < 60); NEAR(q.bAt(0), q.bStart, 1e-3); NEAR(q.bAt(q.hand), q.bHand, 1e-3); NEAR(q.bAt(q.hand + 3), q.bHand + 3, 1e-3); CHECK(std::fabs(q.headTempo - 1) <= wide + 0.01); if (q.introTimes == 0) NEAR(q.headTempo, 124 / t, 0.002); CHECK(q.aLead + q.lead + q.hand < 199);
+        double last = q.headTempo; for (double x = 0.5; x < q.hand + 1; x += 0.25) { if (q.introTimes) break; const double v = (q.bAt(x + 0.25) - q.bAt(x)) / 0.25; CHECK(std::fabs(v - last) < 0.005); last = v; } if (!q.introTimes) NEAR(last, 1, 1e-3);
+        // Le même temps de mesure dans les deux titres, partout où ils s'entendent.
+        if (!q.loopBars) for (double x = 0.2; x < q.length; x += 0.37) { double fa = (q.aAt(x) - 0.2) * 124 / 60, fb = (q.bAt(x) - 0.2) * t / 60; fa -= std::floor(fa); fb -= std::floor(fb); double d = std::fabs(fa - fb); d = std::min(d, 1 - d); CHECK(d * 60 / t < 0.004); } }
+      CHECK(seen > 6); r = {}; }
+    // Mesures répétées : seulement sans voix, en mesures entières, et le titre reprend son cours normal ensuite.
+    { int intro = 0, outro = 0; for (Style s : {Style::normal, Style::energetic}) for (double d = 200; d < 206; d += 0.75) for (double end : {150.0, 190.0}) for (double v0 : {8.2, 16.0, 40.0}) { Request z; z.style = s; Analysis x = ideal(124, d, 20, end), y = ideal(125, 210, v0, 180); Plan q = plan(x, y, z);
+        if (q.introTimes) { intro++; CHECK(q.introBars == 4 || q.introBars == 2); CHECK(q.introBars * 240 / 125.0 <= v0 + 0.1); for (size_t i = 1; i < q.head.size(); i++) if (q.head[i].jump) NEAR(q.head[i - 1].a - q.head[i].a, q.introBars * 240 / 125.0, 1e-3); NEAR(q.bAt(q.hand + 1) - q.bAt(q.hand), 1, 1e-6); }
+        if (q.loopBars) { outro++; for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump) { NEAR(q.map[i - 1].a - q.map[i].a, q.loopBars * 240 / 124.0, 1e-3); CHECK(q.map[i].a >= end - 0.1); } } }
+      CHECK(intro > 0); if (!outro) std::cerr << "aucune boucle de sortie\n"; CHECK(outro > 0); }
+    // Le doux ne répète jamais de mesure.
+    r.style = Style::soft; for (double v0 : {16.0, 40.0}) { Plan q = plan(ideal(124, 200, 20, 190), ideal(125, 210, v0, 180), r); CHECK(!q.introTimes && !q.loopBars); } r = {};
     // Variété : la même technique ne revient pas si une autre se vaut, et le résultat reste déterministe.
     { Plan q = plan(a, b, r); r.last = q.technique; Plan z = plan(a, b, r); double second = q.others.empty() ? 0 : q.others[0].second; if (second > q.score - 0.05) CHECK(z.technique != q.technique); else CHECK(z.technique == q.technique); CHECK(z.json() == plan(a, b, r).json()); r = {}; }
     // Les paroles font foi sur le réseau.
@@ -96,25 +111,44 @@ static void stretched() {
     }
 }
 
+/// Rendu complet d'un plan : la fin de A et, s'il y en a une, la tête de B.
+static std::shared_ptr<Stem> full(const Plan& p, const std::vector<float>& a, const std::vector<float>& b, double ra, double rb, double out) { auto s = Stem::render(p, a.data(), (long)a.size() / 2, 0, ra, out); if (s && !p.head.empty()) { s->head = Stem::renderHead(p, b.data(), (long)b.size() / 2, 0, rb, out); CHECK(s->head != nullptr); if (!s->head) return nullptr; } return s; }
+
+static void head() {
+    // La tête rejoint le vrai titre à l'échantillon près dès `hand`, à toutes les cadences ; chaque clic tombe où le plan le dit.
+    for (double rate : {44100.0, 48000.0}) for (double bpm : {119.0, 126.0, 131.0}) for (double v0 : {8.0, 40.0}) {
+        Request r; Plan p = plan(ideal(124, 201.3, 20, 160), ideal(bpm, 210, v0, 180), r); for (auto& l : p.lanes) l.points.clear(); if (p.head.empty()) { CHECK(false); continue; }
+        std::vector<float> x((size_t)(rate * 80) * 2, 0); for (int k = 0; k < 158; k++) { size_t c = (size_t)((0.2 + k * 0.5) * rate); for (int j = 0; j < 400; j++) for (int ch = 0; ch < 2; ch++) x[(c + j) * 2 + ch] = 0.7f * (float)(std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / rate)); }
+        auto s = Stem::renderHead(p, x.data(), (long)x.size() / 2, 0, rate, rate); CHECK(s != nullptr); if (!s) continue; CHECK(s->end() > p.hand + kHold - 0.01);
+        double worst = 0; const long k0 = (long)std::ceil(p.bHand * rate); for (long k = k0 + 2; k < k0 + (long)(7 * rate); k++) { float l = 0, q = 0; s->add(k / rate - p.bHand + p.hand, &l, &q, 1, 1, 1, 1); worst = std::max(worst, (double)std::fabs(l - x[k * 2])); } CHECK(worst < 1e-3);
+        double off = 0; int seen = 0; for (double t = 0.5; t < p.hand - 0.1; t += 0.001) { const double a = p.bAt(t), b = p.bAt(t + 0.001), c = 0.2 + std::ceil((a - 0.2) / 0.5 - 1e-9) * 0.5; if (!(c >= a && c < b) || b < a) continue; bool near = false; for (auto& h : p.head) near |= h.jump && std::fabs(h.t - t) < 0.06; if (near) continue;
+            double cen = 0, w = 0, ref = 0, rw = 0; for (int j = -(int)(0.02 * rate); j < (int)(0.03 * rate); j++) { float l = 0, q = 0; s->add(t + j / rate, &l, &q, 1, 1, 1, 1); cen += l * l * j; w += l * l; } for (int j = 0; j < 400; j++) { double v = std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / rate); ref += v * v * j; rw += v * v; } off = std::max(off, std::fabs(cen / w - ref / rw) / rate * 1000); seen++; }
+        CHECK(seen > 6); NEAR(off, 0, 3.5);
+        std::atomic<int32_t> stop{1}; CHECK(Stem::renderHead(p, x.data(), (long)x.size() / 2, 0, rate, rate, &stop) == nullptr); CHECK(Stem::renderHead(p, x.data(), 0, 0, rate, rate) == nullptr);
+    }
+}
+
 static double roughness(const std::vector<float>& x) { double m = 0; for (size_t i = 3; i < x.size() / 2; i++) m = std::max(m, (double)std::fabs(x[2 * i] - 3 * x[2 * i - 2] + 3 * x[2 * i - 4] - x[2 * i - 6])); return m; }
 
 static void smooth() {
     // Aucun clic : un son pur reste lisse, quels que soient le style, la vitesse, la boucle et la taille des blocs.
-    const double sr = 48000; auto A = sine(180, sr, 210, 0.45f), B = sine(233, sr, 215, 0.45f); int seen = 0;
+    const double sr = 48000; auto A = sine(180, sr, 210, 0.45f), B = sine(233, sr, 215, 0.45f); int seen = 0, headed = 0, looped = 0;
     for (Style st : {Style::soft, Style::normal, Style::energetic}) for (double bpm : {124.0, 124.5, 127.0, 90.0}) for (int key : {8, 2}) for (double last : {150.0, 196.0}) {
         Request r; r.style = st; Plan p = plan(ideal(124, 200, 20, last), ideal(bpm, 210, 32, 180, key), r); if (!p.mixes()) continue; seen++;
-        auto s = Stem::render(p, A.data(), 200 * 48000, 0, sr, sr); CHECK(s != nullptr); if (!s) continue;
-        std::vector<float> out((size_t)((p.lead + s->end() + 2) * sr) * 2, 0); long lead = std::lround(p.lead * sr), total = (long)out.size() / 2; s->add(-p.lead, &out[0], &out[1], 2, (int)lead, 1, 1);
-        Mixer m(p, s, sr, 0, 0); long b0 = std::lround(p.bStart * sr); for (long i = lead; i < total; i++) for (int c = 0; c < 2; c++) out[i * 2 + c] = B[(b0 + i - lead) * 2 + c]; std::mt19937 g(5);
-        for (long i = lead; i < total;) { int n = (int)std::min<long>(total - i, 64 + g() % 2000); m.process((i - lead) / sr, &out[i * 2], &out[i * 2 + 1], 2, n); i += n; }
+        auto s = full(p, A, B, sr, sr, sr); CHECK(s != nullptr); if (!s) continue;
+        std::vector<float> out((size_t)((p.lead + std::max(s->end(), p.hand) + 2) * sr) * 2, 0); long lead = std::lround(p.lead * sr), total = (long)out.size() / 2;
+        Session m(p, s, s, sr, 0, 0); m.solo(); const long hand = std::lround(m.hand * sr), b0 = std::lround(m.bHand * sr); std::mt19937 g(5); headed += !p.head.empty(); looped += p.introTimes > 0 || p.loopBars > 0;
+        for (long i = 0; i < lead + hand;) { int n = (int)std::min<long>(lead + hand - i, 64 + g() % 2000); for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) { size_t k = std::lround(p.aLead * sr) + i + j; out[(i + j) * 2 + c] = k * 2 + c < A.size() ? A[k * 2 + c] : 0; } m.processOut((i - lead) / sr, &out[i * 2], &out[i * 2 + 1], 2, n, sr, 1); i += n; }
+        m.handOver(-1, 0); for (long i = lead + hand; i < total; i++) for (int c = 0; c < 2; c++) out[i * 2 + c] = B[(b0 + i - lead - hand) * 2 + c]; const double off = m.hand + b0 / sr - m.bHand;
+        for (long i = lead + hand; i < total;) { int n = (int)std::min<long>(total - i, 64 + g() % 2000); m.processIn((i - lead - hand) / sr + off, &out[i * 2], &out[i * 2 + 1], 2, n); i += n; }
         // L'entrée nette du second titre et les coupes sur le temps sont voulues : on les retire de la mesure.
         double w = 0; auto part = [&](double t0, double t1) { long i0 = std::max(0L, (long)((t0 + p.lead) * sr)), i1 = std::min(total, (long)((t1 + p.lead) * sr)); if (i1 - i0 > 10) w = std::max(w, roughness(std::vector<float>(out.begin() + i0 * 2, out.begin() + i1 * 2))); };
-        part(-p.lead + 0.01, -0.01); part(0.05, s->end() + 1.9); if (w > 0.0022) std::cerr << name(p.technique) << " " << bpm << " " << w << "\n"; CHECK(w < 0.0022);
+        part(-p.lead + 0.01, -0.01); part(0.05, std::max(s->end(), p.hand) + 1.9); if (w > 0.0022) for (double z = 0.05; z < std::max(s->end(), p.hand) + 1.9; z += 0.01) { double keep = w; w = 0; part(z, z + 0.012); if (w > 0.0022) { std::cerr << name(p.technique) << " " << bpm << " " << w << " à " << z << " / " << p.length << " hand " << p.hand << " fin " << s->end() << " tête " << (s->head ? s->head->end() : 0) << " intro " << p.introTimes << "\n"; w = keep; break; } w = keep; } CHECK(w < 0.0022);
         double peak = 0; for (float v : out) peak = std::max(peak, (double)std::fabs(v)); CHECK(peak <= 1.0);
         // Après le mix, le second titre est intact.
-        double diff = 0; for (long i = (long)((p.lead + s->end() + 0.05) * sr); i < total; i++) diff = std::max(diff, (double)std::fabs(out[i * 2] - B[(b0 + i - lead) * 2])); CHECK(diff < 1e-6);
+        double diff = 0; for (long i = (long)((p.lead + std::max(s->end(), p.hand) + 0.05) * sr); i < total; i++) diff = std::max(diff, (double)std::fabs(out[i * 2] - B[(b0 + i - lead - hand) * 2])); CHECK(diff < 1e-6);
     }
-    CHECK(seen > 30);
+    CHECK(seen > 30); CHECK(headed > 8); CHECK(looped > 0);
 }
 
 static void resume() {
@@ -131,28 +165,50 @@ static void resume() {
 /// Deux lecteurs simulés, chacun avec sa position, ses blocs et ses erreurs, comme sur un iPhone.
 static void players() {
     std::mt19937 g(11);
-    for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) for (double late : ra == rb ? std::vector<double>{-0.006, 0.0043} : std::vector<double>{0.0, 0.011}) {
+    for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) for (double bpm : {125.0, 130.0}) for (double late : ra == rb ? std::vector<double>{-0.006, 0.0043} : std::vector<double>{0.0, 0.011}) {
         // Tout est mesuré à la cadence du second ; le premier (à la sienne) est rejoué par interpolation dans la somme.
         std::vector<float> A((size_t)(200 * ra) * 2), B((size_t)(210 * rb) * 2); for (size_t i = 0; i < A.size() / 2; i++) A[2 * i] = A[2 * i + 1] = 0.3f * (float)std::sin(2 * kPi * 150 * i / ra) + 0.1f * (float)std::sin(2 * kPi * 0.9 * i / ra * (1 + i / ra * 0.5)); for (size_t i = 0; i < B.size() / 2; i++) B[2 * i] = B[2 * i + 1] = 0.3f * (float)std::sin(2 * kPi * 210 * i / rb);
-        Request q; q.gainA = -2; q.gainB = -5; Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), q); CHECK(p.mixes() && p.beatMatched); auto sa = Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, ra), sb = ra == rb ? sa : Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, rb); auto s = std::make_shared<Session>(p, sa, sb, rb, q.gainA, q.gainB);
+        Request q; q.gainA = -2; q.gainB = -5; if (bpm < 126) q.style = Style::soft; Plan p = plan(ideal(124, 200, 20, 160), ideal(bpm, 210, 32, 180), q); CHECK(p.mixes() && p.beatMatched && p.head.empty() == (bpm < 126)); auto sa = full(p, A, B, ra, rb, ra), sb = ra == rb ? sa : Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, rb); auto s = std::make_shared<Session>(p, sa, sb, rb, q.gainA, q.gainB);
         const double lagA = 0.0251, vol = fromDb(q.gainA); Deck da, db; da.setOut(s); db.setIn(s); db.setGain(q.gainB);
         // Le premier lecteur a son volume déjà dans le son : on l'écoute pour connaître décalage et niveau.
-        const double T0 = -p.lead - 3, T1 = p.length + 3; long na = (long)((T1 - T0) * ra), nb = (long)((T1 - T0) * rb); std::vector<float> oa(na * 2, 0), ob(nb * 2, 0); const double stopA = 2.2; da.listen(); bool set = false; double seam = 0;
+        const double T0 = -p.lead - 3, T1 = std::max(p.length, p.hand) + 3; long na = (long)((T1 - T0) * ra), nb = (long)((T1 - T0) * rb); std::vector<float> oa(na * 2, 0), ob(nb * 2, 0); const double wait = s->hand, stopA = wait + 2.2, at0 = wait - std::min(4.0, wait);  // le second lecteur part un peu avant `hand`, muet
+        da.listen(); bool set = false; double seam = 0;
         for (long i = 0; i < na;) { int n = (int)std::min<long>(na - i, 256 + g() % 1500); double t = T0 + i / ra; if (t > stopA) break; double at = p.aLead + p.lead + t; long k = std::lround(at * ra); at = k / ra; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) oa[(i + j) * 2 + c] = k + j < (long)A.size() / 2 ? A[(k + j) * 2 + c] * (float)vol : 0;
             if (!set && da.heard()) { auto m = da.measure(A.data(), (long)A.size() / 2, 0, ra, 0.2); CHECK(m.ok); NEAR(m.lag * 1000, lagA * 1000, 0.02); NEAR(m.scale, vol, 0.01); da.setLag(m.lag); da.setScale(m.scale); set = true; }
             // La couture est décidée une fois les deux lecteurs en route.
-            if (t > 0.6 && seam == 0) { seam = 1.2; s->handOver(seam, late); }
+            if (t > wait + (wait > 0 ? -2 : 0.6) && seam == 0) { seam = wait + 1.2; s->handOver(seam, late); }
             da.process(at + lagA, &oa[i * 2], &oa[i * 2 + 1], 2, n, ra); i += n; }
-        long first = (long)((-T0 + late) * rb); for (long i = first; i < nb;) { int n = (int)std::min<long>(nb - i, 300 + g() % 900); long k = std::lround(p.bStart * rb) + i - first; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) ob[(i + j) * 2 + c] = B[(k + j) * 2 + c]; db.process(k / rb, &ob[i * 2], &ob[i * 2 + 1], 2, n, rb); i += n; }
+        long first = (long)((-T0 + at0 + late) * rb); for (long i = first; i < nb;) { int n = (int)std::min<long>(nb - i, 300 + g() % 900); long k = std::lround((s->bOrigin + at0) * rb) + i - first; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) ob[(i + j) * 2 + c] = B[(k + j) * 2 + c]; db.process(k / rb, &ob[i * 2], &ob[i * 2 + 1], 2, n, rb); i += n; }
         // Somme entendue : lisse partout, y compris au passage de relais, quel que soit le décalage de départ.
         std::vector<float> sum = ob; for (long i = 0; i < nb; i++) { double x = i * ra / rb; long k = (long)x; float f = (float)(x - k); if (k > 1 && k + 2 < na) { const float* z = &oa[(k - 1) * 2]; float a = f * (-0.5f + f * (1 - 0.5f * f)), b = 1 + f * f * (-2.5f + 1.5f * f), c = f * (0.5f + f * (2 - 1.5f * f)), d = f * f * (-0.5f + 0.5f * f); for (int e = 0; e < 2; e++) sum[i * 2 + e] += a * z[e] + b * z[2 + e] + c * z[4 + e] + d * z[6 + e]; } }
-        auto part = [&](double t0, double t1) { return roughness(std::vector<float>(sum.begin() + (long)((t0 - T0) * rb) * 2, sum.begin() + (long)((t1 - T0) * rb) * 2)); }; double before = part(T0 + 0.1, late - 0.01), relay = part(late + 0.05, T1 - 0.1); if (before > 0.0016) for (double z = T0 + 0.1; z < late - 0.02; z += 0.01) if (part(z, z + 0.012) > 0.0016) { std::cerr << "à " << z << " lead " << -p.lead << " " << part(z, z + 0.012) << "\n"; break; } if (before > 0.0016 || relay > 0.0016) std::cerr << "rugosité " << before << " " << relay << " (" << ra << " " << rb << " " << late << ")\n"; CHECK(before < 0.0016); CHECK(relay < 0.0016);
+        auto part = [&](double t0, double t1) { return roughness(std::vector<float>(sum.begin() + (long)((t0 - T0) * rb) * 2, sum.begin() + (long)((t1 - T0) * rb) * 2)); }; double before = part(T0 + 0.1, std::min(0.0, late) - 0.01), relay = part((wait > 0 ? 0 : late) + 0.05, T1 - 0.1); if (before > 0.0016) for (double z = T0 + 0.1; z < late - 0.02; z += 0.01) if (part(z, z + 0.012) > 0.0016) { std::cerr << "à " << z << " lead " << -p.lead << " " << part(z, z + 0.012) << "\n"; break; } if (before > 0.0016 || relay > 0.0016) std::cerr << "rugosité " << before << " " << relay << " (" << ra << " " << rb << " " << late << ")\n"; CHECK(before < 0.0016); CHECK(relay < 0.0016);
         // Le premier lecteur est bien muet après la couture, et le second seul ensuite, à son volume.
         double rest = 0; for (long i = (long)((seam + 0.05 - T0) * ra); i < na; i++) rest = std::max(rest, (double)std::fabs(oa[i * 2])); CHECK(rest == 0); double peak = 0; for (long i = nb - (long)rb; i < nb; i++) peak = std::max(peak, (double)std::fabs(sum[i * 2])); NEAR(peak, 0.3 * fromDb(q.gainB), 0.003);
     }
     // Abandon avant l'entrée du second titre : retour lisse au titre d'origine, puis son intact.
     { const double sr = 44100; auto A = sine(150, sr, 200, 0.3f); Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), {}); auto st = Stem::render(p, A.data(), (long)A.size() / 2, 0, sr, sr); auto s = std::make_shared<Session>(p, st, st, sr, 0, 0); Deck d; d.setOut(s); long k0 = std::lround((p.aLead - 1) * sr), n = (long)(p.lead * sr); std::vector<float> x(A.begin() + k0 * 2, A.begin() + (k0 + n) * 2);
       for (long i = 0; i < n; i += 512) { if (i > n / 2) s->release(); d.process((k0 + i) / sr, &x[i * 2], &x[i * 2 + 1], 2, (int)std::min<long>(512, n - i), sr); } CHECK(roughness(x) < 0.0016); double w = 0; for (long i = n / 2 + 10000; i < n; i++) w = std::max(w, (double)std::fabs(x[i * 2] - A[(k0 + i) * 2])); CHECK(w < 1e-6); }
+}
+
+/// Deux titres masterisés au plafond, comme un rap actuel : le mix ne sature pas, et la protection baisse le volume sans pomper.
+static void hot() {
+    const double sr = 44100; auto loud = [&](double f, double seconds, unsigned seed) { std::mt19937 g(seed); std::normal_distribution<float> n(0, 1); std::vector<float> v((size_t)(seconds * sr) * 2); double lp = 0; for (size_t i = 0; i < v.size() / 2; i++) { const double t = i / sr, k = std::fmod(t, 60 / 124.0); lp += 0.3 * (n(g) - lp); const double x = 1.6 * std::sin(2 * kPi * f * t) + 2.5 * std::exp(-k * 18) * std::sin(2 * kPi * 60 * k) + 0.9 * lp + 0.7 * std::sin(2 * kPi * f * 7.03 * t); v[2 * i] = v[2 * i + 1] = 0.97f * (float)std::tanh(1.5 * x); } return v; };
+    auto A = loud(52, 200, 1), B = loud(58, 90, 2);
+    for (double bpm : {124.0, 128.0}) for (double gain : {0.0, -6.0}) {
+        Request q; q.gainA = q.gainB = gain; Plan p = plan(ideal(124, 200, 20, 160), ideal(bpm, 210, 32, 180), q); auto s = full(p, A, B, sr, sr, sr); if (!s) continue; Session m(p, s, s, sr, gain, gain); m.solo();
+        CHECK(m.protect(p, B.data(), (long)B.size() / 2, 0, sr)); auto guard = Guard::make(p, *s, B.data(), (long)B.size() / 2, 0, sr, gain, gain); CHECK(guard != nullptr); if (!guard) continue;
+        // Jamais plus vite que 0,5 dB en 5 ms : aucune arête audible.
+        double jump = 0, low = 1; for (double t = -p.lead; t < s->end(); t += 0.005) { const double u = guard->at(t), v = guard->at(t + 0.005); jump = std::max(jump, std::fabs(20 * std::log10(u / v))); low = std::min(low, u); } CHECK(jump < 0.7); CHECK(gain < -3 || low < 0.95); NEAR(guard->at(s->end() + 5), 1, 1e-3);
+        const long lead = std::lround(p.lead * sr), hand = std::lround(m.hand * sr), n = lead + std::lround(std::max(s->end(), m.hand + 1) * sr), b0 = std::lround(m.bHand * sr), a0 = std::lround(p.aLead * sr); std::vector<float> x(n * 2, 0); for (long i = 0; i < (lead + hand) * 2; i++) if (a0 * 2 + i < (long)A.size()) x[i] = A[a0 * 2 + i];
+        for (long i = 0; i < lead + hand; i += 1000) m.processOut((i - lead) / sr, &x[i * 2], &x[i * 2 + 1], 2, (int)std::min(1000L, lead + hand - i), sr, (float)fromDb(gain));
+        m.handOver(-1, 0); for (long i = lead + hand; i < n; i++) for (int c = 0; c < 2; c++) x[i * 2 + c] = B[(b0 + i - lead - hand) * 2 + c]; for (long i = lead + hand; i < n; i += 1000) m.processIn((i - lead) / sr, &x[i * 2], &x[i * 2 + 1], 2, (int)std::min(1000L, n - i));
+        double peak = 0; for (long i = lead; i < n; i++) peak = std::max(peak, std::fabs(x[i * 2]) * (i < lead + hand ? 1 : fromDb(gain))); CHECK(peak < 1.0); CHECK(peak > 0.3);
+        std::atomic<int32_t> stop{1}; CHECK(!Guard::make(p, *s, B.data(), (long)B.size() / 2, 0, sr, gain, gain, &stop));
+    }
+    // La position annoncée par le lecteur tremble de quelques millisecondes à chaque bloc : le son, lui, reste continu.
+    auto a = sine(150, sr, 200, 0.3f); Plan p = plan(ideal(124, 200, 20, 160), ideal(128, 210, 32, 180), {}); auto b = sine(210, sr, 90, 0.3f); auto st = full(p, a, b, sr, sr, sr); if (!st) return; auto s = std::make_shared<Session>(p, st, st, sr, 0, 0); Deck d; d.setOut(s); std::mt19937 g(4); std::uniform_real_distribution<double> u(-0.0035, 0.0035);
+    const long k0 = std::lround((p.aLead - 2) * sr), n = (long)((2 + p.lead + p.hand) * sr); std::vector<float> x(a.begin() + k0 * 2, a.begin() + (k0 + n) * 2); for (long i = 0; i < n; i += 1024) d.process((k0 + i) / sr + u(g), &x[i * 2], &x[i * 2 + 1], 2, (int)std::min(1024L, n - i), sr);
+    const long in = std::lround((2 + p.lead) * sr); CHECK(roughness({x.begin(), x.begin() + (in - 300) * 2}) < 0.002); CHECK(roughness({x.begin() + (in + 2000) * 2, x.end()}) < 0.002);
 }
 
 static void race() {
@@ -178,25 +234,25 @@ static void line() {
     // Formats : 24 bits, flottant, mono, 5.1 ; formats inconnus refusés.
     { Line l(48000); for (int e : {2, 3, 4, 21, 22}) for (int c : {1, 2, 4, 6, 8}) { CHECK(l.format(48000, c, e, 0, 0)); std::vector<uint8_t> z(4 * 8 * 500); l.stream(e * 10 + c, 0); l.push(z.data(), 500, 0); CHECK(l.out().size() == 1000); l.taken(); } CHECK(!l.format(48000, 2, 1000, 0, 0)); CHECK(!l.format(0, 2, 2, 0, 0)); CHECK(!l.format(48000, 0, 2, 0, 0)); }
     // Mix : le flux est exactement le rendu de référence, lisse, et la position suit ce qu'on entend.
-    for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) {
-        const double sr = ra; auto a = sine(150, ra, 200, 0.3f), b = sine(210, rb, 210, 0.3f); auto A = pack16(a), B = pack16(b); Request q; q.gainB = -3; Plan p = plan(ideal(124, 200, 20, 160), ideal(130, 210, 32, 180, 8, 0.5), q); CHECK(p.mixes() && p.lead > 1); auto st = Stem::render(p, a.data(), (long)a.size() / 2, 0, ra, sr);
-        auto session = [&] { return std::make_shared<Session>(p, st, st, sr, 0, -3); }; Line l(sr); l.setGain(2, -3); std::vector<int16_t> o; std::vector<double> at; const double from = p.aLead - 6, off = 1000, offB = off + 200, stop = p.length + 8;
-        l.stream(1, off); l.format(ra, 2, 2, 0, 0); l.arm(session(), p, 1, 2, 0); CHECK(l.state() == Line::armed); CHECK(l.cut() > 0); feed(l, o, &at, A, ra, off, from, p.aLead + p.lead + 0.8); CHECK(l.state() == Line::gliding); l.stream(2, offB); l.format(rb, 2, 2, 0, 0); feed(l, o, &at, B, rb, offB, 0, stop); CHECK(l.state() == Line::finished || l.state() == Line::mixing);
+    for (double bpm : {125.0, 130.0}) for (double ra : {44100.0, 48000.0}) for (double rb : {44100.0, 48000.0}) {
+        const double sr = ra; auto a = sine(150, ra, 200, 0.3f), b = sine(210, rb, 210, 0.3f); auto A = pack16(a), B = pack16(b); Request q; q.gainB = -3; if (bpm < 126) q.style = Style::soft; Plan p = plan(ideal(124, 200, 20, 160), ideal(bpm, 210, 32, 180, 8, 0.5), q); CHECK(p.mixes() && p.head.empty() == (bpm < 126)); auto st = full(p, a, b, ra, rb, sr); if (!st) continue; const double hand = p.head.empty() ? 0 : p.hand, start = p.head.empty() ? p.bStart : p.bHand;  // avec une tête, le second lecteur commence plus loin
+        auto session = [&] { return std::make_shared<Session>(p, st, st, sr, 0, -3); }; Line l(sr); l.setGain(2, -3); std::vector<int16_t> o; std::vector<double> at; const double from = p.aLead - 6, off = 1000, offB = off + 200, stop = start - hand + std::max(p.length, hand) + 8;
+        l.stream(1, off); l.format(ra, 2, 2, 0, 0); l.arm(session(), p, 1, 2, 0); CHECK(l.state() == Line::armed); CHECK(l.cut() > 0); feed(l, o, &at, A, ra, off, from, p.aLead + p.lead + hand + 0.8); CHECK(l.state() == Line::gliding); l.stream(2, offB); l.format(rb, 2, 2, 0, 0); feed(l, o, &at, B, rb, offB, 0, stop); CHECK(l.state() == Line::finished || l.state() == Line::mixing);
         auto f = unpack16(o);
         // Lisse partout ; l'entrée nette du second titre (t = 0) est voulue et reste très faible.
-        const size_t in = (size_t)((6 + p.lead) * sr); CHECK(roughness({f.begin(), f.begin() + (in - 30) * 2}) < 0.003); CHECK(roughness({f.begin() + (in + 30) * 2, f.end()}) < 0.003); CHECK(roughness({f.begin() + (in - 40) * 2, f.begin() + (in + 40) * 2}) < 0.01); NEAR(o.size() / 2 / sr, 6 + p.lead + stop - p.bStart, 0.02);
+        const size_t in = (size_t)((6 + p.lead) * sr); CHECK(roughness({f.begin(), f.begin() + (in - 30) * 2}) < 0.003); CHECK(roughness({f.begin() + (in + 30) * 2, f.end()}) < 0.003); CHECK(roughness({f.begin() + (in - 40) * 2, f.begin() + (in + 40) * 2}) < 0.01); NEAR(o.size() / 2 / sr, 6 + p.lead + hand + stop - start, 0.02);
         // Le temps s'écoule sans reculer ; il passe au second titre à l'entrée, à sa vraie position.
-        bool back = false; size_t enter = 0; for (size_t i = 1; i < at.size(); i++) { back |= at[i] < at[i - 1] - 1e-6; if (!enter && at[i] >= offB) enter = i; } CHECK(!back); CHECK(enter > 0); NEAR(at[enter], offB + p.bStart, 0.006); NEAR(at[enter - 1], off + p.aEntry, 0.012);
+        bool back = false; size_t enter = 0; for (size_t i = 1; i < at.size(); i++) { back |= at[i] < at[i - 1] - 1e-6; if (!enter && at[i] >= offB) enter = i; } CHECK(!back); CHECK(enter > 0); NEAR(at[enter], offB + start, 0.006); NEAR(at[enter - 1], off + p.aEntry + hand, 0.012);
         double tail = 0; for (size_t i = f.size() - (size_t)sr; i < f.size(); i++) tail = std::max(tail, (double)std::fabs(f[i])); NEAR(tail, 0.3 * fromDb(-3), 0.002);
 
         // Saut en arrière avant le mix : il reste prêt. Saut au-delà du point de mix : le titre finit normalement.
-        Line k(sr); k.stream(1, off); k.format(ra, 2, 2, 0, 0); k.arm(session(), p, 1, 2, 0); std::vector<int16_t> z; feed(k, z, nullptr, A, ra, off, p.aLead + 0.5, p.aLead + 1); k.flush(); CHECK(k.state() == Line::gliding); feed(k, z, nullptr, A, ra, off, 30, 31); CHECK(k.cut() > 0); k.flush(); z.clear(); feed(k, z, nullptr, A, ra, off, p.aLead + p.lead + 2, p.aLead + p.lead + 4); CHECK(k.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2);
+        Line k(sr); k.stream(1, off); k.format(ra, 2, 2, 0, 0); k.arm(session(), p, 1, 2, 0); std::vector<int16_t> z; feed(k, z, nullptr, A, ra, off, p.aLead + 0.3 * p.lead, p.aLead + 0.7 * p.lead); k.flush(); CHECK(k.state() == Line::gliding); feed(k, z, nullptr, A, ra, off, 30, 31); CHECK(k.cut() > 0); k.flush(); z.clear(); feed(k, z, nullptr, A, ra, off, p.aLead + p.lead + hand + 2, p.aLead + p.lead + hand + 4); CHECK(k.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2);
         // Saut pendant le mix : le second titre redevient intact.
-        Line m(sr); m.stream(1, off); m.format(ra, 2, 2, 0, 0); m.arm(session(), p, 1, 2, 0); feed(m, z, nullptr, A, ra, off, from, p.aLead + p.lead + 0.1); m.stream(2, offB); m.format(rb, 2, 2, 0, 0); feed(m, z, nullptr, B, rb, offB, 0, 2); CHECK(m.state() == Line::mixing); m.flush(); CHECK(m.state() == Line::dropped); z.clear(); feed(m, z, nullptr, B, rb, offB, 1, 3); double w = 0; auto g = unpack16(z); for (float v : g) w = std::max(w, (double)std::fabs(v)); NEAR(w, 0.3, 0.002);
+        Line m(sr); m.stream(1, off); m.format(ra, 2, 2, 0, 0); m.arm(session(), p, 1, 2, 0); feed(m, z, nullptr, A, ra, off, from, p.aLead + p.lead + hand + 0.1); m.stream(2, offB); m.format(rb, 2, 2, 0, 0); feed(m, z, nullptr, B, rb, offB, 0, start + 2); CHECK(m.state() == Line::mixing); m.flush(); CHECK(m.state() == Line::dropped); z.clear(); feed(m, z, nullptr, B, rb, offB, 1, 3); double w = 0; auto g = unpack16(z); for (float v : g) w = std::max(w, (double)std::fabs(v)); NEAR(w, 0.3, 0.002);
         // Un autre titre que prévu, ou le même qui recommence : pas de mix, pas de silence.
-        for (int64_t other : {7, 1}) { Line n(sr); n.stream(1, off); n.format(ra, 2, 2, 0, 0); n.arm(session(), p, 1, 2, 0); feed(n, z, nullptr, A, ra, off, from, p.aLead + p.lead + 0.1); n.stream(other, offB); n.format(rb, 2, 2, 0, 0); z.clear(); feed(n, z, nullptr, B, rb, offB, 0, 2); CHECK(n.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2); }
+        for (int64_t other : {7, 1}) { Line n(sr); n.stream(1, off); n.format(ra, 2, 2, 0, 0); n.arm(session(), p, 1, 2, 0); feed(n, z, nullptr, A, ra, off, from, p.aLead + p.lead + hand + 0.1); n.stream(other, offB); n.format(rb, 2, 2, 0, 0); z.clear(); feed(n, z, nullptr, B, rb, offB, 0, 2); CHECK(n.state() == Line::dropped); CHECK(z.size() > (size_t)(1.9 * sr) * 2); }
         // Abandon en plein glissement : lisse, puis le titre continue.
-        Line r(sr); r.stream(1, off); r.format(ra, 2, 2, 0, 0); r.arm(session(), p, 1, 2, 0); z.clear(); feed(r, z, nullptr, A, ra, off, from, p.aLead + 1); r.disarm(); CHECK(r.cut() < 0); feed(r, z, nullptr, A, ra, off, p.aLead + 1, p.aLead + p.lead + 3); CHECK(r.state() == Line::dropped); CHECK(roughness(unpack16(z)) < 0.003); NEAR(z.size() / 2 / sr, 6 + p.lead + 3, 0.02);
+        Line r(sr); r.stream(1, off); r.format(ra, 2, 2, 0, 0); r.arm(session(), p, 1, 2, 0); z.clear(); feed(r, z, nullptr, A, ra, off, from, p.aLead + 0.5 * p.lead); r.disarm(); CHECK(r.cut() < 0); feed(r, z, nullptr, A, ra, off, p.aLead + 0.5 * p.lead, p.aLead + p.lead + 3); CHECK(r.state() == Line::dropped); CHECK(roughness(unpack16(z)) < 0.003); NEAR(z.size() / 2 / sr, 6 + p.lead + 3, 0.02);
     }
 }
 
@@ -223,6 +279,6 @@ static void vectors(const std::string& dir, bool update) {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("players", players); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

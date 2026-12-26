@@ -34,19 +34,19 @@ def pluck(f, n):
 
 GENRES = {
     # nom : (batterie, basse, accords, voix)
-    "rap": ("boom", "sub", "keys", True), "trap": ("trap", "808", "keys", True), "pop": ("four_soft", "saw", "pad", True), "house": ("four", "saw", "stab", False),
+    "rap": ("boom", "sub", "keys", True), "drill": ("drill", "slide", "keys", True), "trap": ("trap", "808", "keys", True), "pop": ("four_soft", "saw", "pad", True), "house": ("four", "saw", "stab", False),
     "techno": ("four", "sub", "none", False), "dnb": ("dnb", "saw", "pad", False), "rock": ("rock", "saw", "guitar", True), "acoustic": ("none", "none", "pluck", True),
     "reggaeton": ("dembow", "sub", "stab", True), "ballad": ("soft", "sub", "pad", True), "waltz": ("waltz", "sub", "pluck", True), "ambient": ("none", "sub", "pad", False),
 }
 PATTERNS = {  # temps (en noires dans une mesure) : grosse caisse, caisse claire, charleston
-    "boom": ([0, 1.5, 2.5], [1, 3], np.arange(0, 4, .5)), "trap": ([0, 2.75], [2], np.arange(0, 4, .25)), "four_soft": ([0, 2, 2.5], [1, 3], np.arange(0, 4, .5)),
+    "boom": ([0, 1.5, 2.5], [1, 3], np.arange(0, 4, .5)), "drill": ([0, 1.75, 2.5], [2], [0, .75, 1.5, 2, 2.75, 3.5]), "drill2": ([.5, 1.5, 3], [1.5, 3.5], [0, .75, 1.5, 2.25, 3, 3.33, 3.67]), "trap": ([0, 2.75], [2], np.arange(0, 4, .25)), "four_soft": ([0, 2, 2.5], [1, 3], np.arange(0, 4, .5)),
     "four": ([0, 1, 2, 3], [1, 3], np.arange(.5, 4, 1)), "dnb": ([0, 2.5], [1, 3], np.arange(0, 4, .5)), "rock": ([0, 2, 2.5], [1, 3], np.arange(0, 4, .5)),
     "dembow": ([0, 1, 2, 3], [.75, 1.5, 2.75, 3.5], np.arange(0, 4, .5)), "soft": ([0, 2.5], [2], np.arange(0, 4, 1)), "waltz": ([0], [1, 2], np.arange(0, 3, 1)), "none": ([], [], []),
 }
 PROG = {"min": ([0, 8, 3, 10], [0, 3, 7]), "maj": ([0, 7, 9, 5], [0, 4, 7])}
 CAM_MAJ, CAM_MIN = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1], [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10]
 
-def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35, start_silence=0., spoken=False, tail_silence=0.):
+def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35, start_silence=0., spoken=False, tail_silence=0., master=0.):
     """form : [(partie, mesures)] ; partie : lettres parmi d(batterie) b(basse) c(accords) v(voix) h(haut-parleur bas : -6 dB)."""
     rng = np.random.RandomState(zlib.crc32(name.encode())); np.random.seed(rng.randint(1 << 30))
     drums, bass, chords, _ = GENRES[genre]; meter = 3 if genre == "waltz" else 4
@@ -73,7 +73,7 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
             zones.append([float(at(bar * meter)), float(at((bar + n) * meter - .5))])
         if "b" in part and bass != "none": bassz.append([float(at(bar * meter)), float(at((bar + n) * meter))])
         for b in range(n):
-            q = (bar + b) * meter; deg = prog[((bar + b) // (2 if genre in ("house", "techno", "dnb") else 1)) % 4]; r = root + deg
+            pk, ps, ph = PATTERNS["drill2" if drums == "drill" and b % 2 else drums]; q = (bar + b) * meter; deg = prog[((bar + b) // (2 if genre in ("house", "techno", "dnb") else 1)) % 4]; r = root + deg
             if "d" in part:
                 fill = b == n - 1 and n >= 4 and drums not in ("none", "waltz")
                 for x in pk: add(K, at(q + x) + jit(), .9 * lv)
@@ -83,8 +83,10 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
                     for x in (3, 3.25, 3.5, 3.75): add(S, at(q + x), .35 * lv)
             beat = (at(q + meter) - at(q)) / meter
             if "b" in part and bass != "none":
-                f = note(36 + (r % 12)); 
-                for x, d in (((0, 2.6), (2.75, 1.1)) if bass == "808" else ((0, .9), (1, .9), (2, .9), (3, .9))[:meter] if bass == "saw" else ((0, 1.4), (1.5, 1.2), (3, .8))[: 2 if meter == 3 else 3]):
+                f = note((36 if bass != "slide" else 26) + (r % 12))
+                if bass == "slide":  # 808 qui glisse, pleine de saturation
+                    for x, d, to in ((0, 1.7, 1), (1.75, .7, 1), (2.5, 1.4, 2 ** (5 / 12) if b % 2 else 1)): m = int(d * beat * SR); u = np.arange(m) / SR; w = np.clip((u / u[-1] - .5) * 4, 0, 1); y = np.tanh(2.5 * np.sin(2 * np.pi * np.cumsum(f * (1 + w * (to - 1))) / SR)); add(y * np.minimum(1, np.minimum(u / .004, (m - np.arange(m)) / (.02 * SR))), at(q + x), .4 * lv)
+                for x, d in () if bass == "slide" else (((0, 2.6), (2.75, 1.1)) if bass == "808" else ((0, .9), (1, .9), (2, .9), (3, .9))[:meter] if bass == "saw" else ((0, 1.4), (1.5, 1.2), (3, .8))[: 2 if meter == 3 else 3]):
                     m = int(d * beat * SR); t = np.arange(m) / SR; y = flt(saw(f, m), "low", 420) * .8 if bass == "saw" else np.tanh(1.6 * np.sin(2 * np.pi * f * t)); fade = np.minimum(1, np.minimum(t / .004, (m - np.arange(m)) / (.02 * SR))); add(y * fade, at(q + x), .34 * lv)
             if "c" in part and chords != "none":
                 for j, iv in enumerate(tri):
@@ -110,6 +112,7 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
         for c in range(2): y = fftconvolve(seg[:, c], ir[:, c])[: total - i0]; tail[i0 : i0 + len(y), c] = y * .02
         mix *= np.clip((end + .02 - t) / .02, 0, 1)[:, None]; mix += tail
     total = int((end + (3 if ending == "ring" else .05) + tail_silence) * SR); mix = mix[:total]; mix *= .85 / np.abs(mix).max() ; mix = np.tanh(mix * 1.25) / np.tanh(1.25)
+    if master: mix = np.clip(np.tanh(mix * 10 ** (master / 20)) * 1.08, -.995, .995)  # master de rap : au plafond
     truth = dict(genre=genre, bpm=bpm, meter=meter, beats=[round(float(b), 4) for b in beats], downbeats=[round(float(b), 4) for b in beats[::meter]], phrases=phrases, voice=zones, bass=bassz, end=end, steady=drift == 0,
                  key=(CAM_MIN if mode == "min" else CAM_MAJ)[root % 12], minor=mode == "min")
     return mix.astype(np.float32), truth
@@ -117,7 +120,7 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
 F = {  # formes courtes : assez longues pour avoir intro, corps et outro
     "club": [("d", 16), ("dbc", 16), ("c", 8), ("dbc", 16), ("db", 8), ("d", 8)], "song": [("c", 4), ("dbcv", 8), ("dbcv", 8), ("dbc", 4), ("dbcv", 8), ("dbcv", 8), ("dbc", 8)],
     "sung_end": [("dc", 4), ("dbcv", 16), ("dbc", 4), ("dbcv", 16)], "cold": [("dbcv", 16), ("dbc", 4), ("dbcv", 16), ("dbc", 2)], "acou": [("c", 4), ("cv", 8), ("c", 4), ("cv", 8), ("c", 4)],
-    "long_intro": [("ch", 8), ("c", 8), ("dc", 8), ("dbcv", 16), ("dbc", 8), ("dbcv", 8), ("dbc", 8)], "drop": [("dc", 8), ("c", 8), ("dbc", 16), ("ch", 8), ("dbc", 16), ("dc", 8)], "short": [("dbcv", 8), ("dbc", 4)],
+    "long_intro": [("ch", 8), ("c", 8), ("dc", 8), ("dbcv", 16), ("dbc", 8), ("dbcv", 8), ("dbc", 8)], "drill": [("dbcv", 16), ("dbcv", 16), ("dbc", 4), ("dbcv", 24), ("dbc", 15)], "ten": [("c", 2), ("dbc", 8), ("dbcv", 16), ("dbcv", 16), ("dbc", 8), ("dbcv", 24), ("dbc", 8)], "drop": [("dc", 8), ("c", 8), ("dbc", 16), ("ch", 8), ("dbc", 16), ("dc", 8)], "short": [("dbcv", 8), ("dbc", 4)],
 }
 SONGS = [
     ("rap1", "rap", 90, 9, "min", "song"), ("rap2", "rap", 93, 4, "min", "sung_end"), ("rap3", "rap", 84, 2, "min", "cold", dict(ending="ring")), ("trap1", "trap", 140, 0, "min", "song"), ("trap2", "trap", 146, 7, "min", "sung_end"), ("trap3", "trap", 134, 5, "min", "song", dict(ending="fade")),
@@ -126,6 +129,7 @@ SONGS = [
     ("rock1", "rock", 128, 4, "min", "song", dict(drift=.006)), ("rock2", "rock", 142, 9, "min", "sung_end", dict(drift=.01, ending="ring")), ("rock3", "rock", 112, 7, "maj", "song", dict(drift=.012)), ("acou1", "acoustic", 92, 7, "maj", "acou", dict(drift=.02, ending="ring")), ("acou2", "acoustic", 76, 0, "maj", "acou", dict(drift=.03, ending="ring")),
     ("regg1", "reggaeton", 94, 11, "min", "song"), ("regg2", "reggaeton", 98, 6, "min", "cold"), ("ball1", "ballad", 70, 5, "maj", "acou", dict(ending="fade")), ("ball2", "ballad", 66, 10, "maj", "song", dict(ending="ring")), ("waltz1", "waltz", 96, 2, "maj", "acou", dict(ending="ring")),
     ("amb1", "ambient", 80, 2, "min", "acou", dict(ending="fade")), ("spoken1", "rap", 88, 9, "min", "song", dict(spoken=True, start_silence=4.5)), ("silence1", "pop", 110, 5, "maj", "song", dict(tail_silence=12., start_silence=3.)), ("short1", "trap", 150, 1, "min", "short"), ("live1", "rock", 120, 2, "maj", "song", dict(drift=.02)),
+    ("drill1", "drill", 142, 7, "min", "drill", dict(master=8.)), ("drill2", "drill", 146.09, 2, "min", "ten", dict(master=8.)), ("drill3", "drill", 140, 9, "min", "drill", dict(master=8., ending="fade")), ("drill4", "trap", 73, 5, "min", "ten", dict(master=9.)),
 ]
 
 def make(job):

@@ -50,7 +50,7 @@ private:
     double inRate_ = 0; int channels_ = 2, encoding_ = 2, trimStart_ = 0, trimEnd_ = 0; double expected_ = -1;
     std::vector<float> held_, block_, work_; std::unique_ptr<Resampler> left_, right_;
     // Mix.
-    State state_ = idle; std::shared_ptr<Session> session_; Plan plan_; int64_t a_ = -1, b_ = -1; double lagA_ = 0, cut_ = 0; bool atCut_ = false, releasing_ = false;
+    State state_ = idle; std::shared_ptr<Session> session_; Plan plan_; int64_t a_ = -1, b_ = -1; double lagA_ = 0, cut_ = 0, entry_ = 0; bool atCut_ = false, releasing_ = false;
     std::vector<std::pair<int64_t, float>> gains_; float gain_ = 1; uint32_t noise_ = 1; Deck ear_;
 };
 

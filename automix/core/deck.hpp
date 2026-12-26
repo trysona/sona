@@ -12,6 +12,8 @@ class Session {
 public:
     /// `outStem` à la cadence du premier lecteur, `inStem` à celle du second (les mêmes si les cadences sont égales).
     Session(const Plan&, std::shared_ptr<const Stem> outStem, std::shared_ptr<const Stem> inStem, double inRate, double gainA, double gainB);
+    /// Calcule la baisse de volume anticipée du mix (`Guard`), avant de brancher la session. `pcm` : le second titre, jusqu'à `Guard::needed`.
+    bool protect(const Plan&, const float* pcm, long frames, double origin, double rate, const std::atomic<int32_t>* cancelled = nullptr);
     /// Fil audio du premier titre : `t` instant du mix du premier échantillon ; `gain` appliqué au rendu.
     void processOut(double t, float* l, float* r, int stride, int n, double rate, float gain);
     /// Fil audio du second titre : `t` instant du mix d'après la position du second titre.
@@ -27,9 +29,17 @@ public:
     double lastOut() const { return lastOut_.load(std::memory_order_relaxed); }
     double lastIn() const { return lastIn_.load(std::memory_order_relaxed); }
     double end() const { return mixer_.end(); }
-    const double aLead, lead, bStart;
+    /// Le second titre arrive par la tête déjà rendue : son lecteur reste muet jusqu'à la couture (voir `Plan::head`).
+    bool headed() const { return head_ != nullptr; }
+    /// Un seul flux (Android) : le relais entre la tête et le vrai titre se fait à `hand`, sans second lecteur.
+    void solo() { solo_ = true; }
+    /// Retour au premier titre terminé, après `release`.
+    bool returned() const { return back_ >= 1; }
+    const double aLead, lead, bStart, hand, bHand;
+    /// Seconde du second titre qui correspond à l'instant 0 du mix pour un lecteur à vitesse normale.
+    const double bOrigin;
 private:
-    std::shared_ptr<const Stem> out_; Mixer mixer_; double inRate_, outRate_ = 0; float dropGain_ = 1, back_ = 0; double slid_ = 0; bool slidSet_ = false;
+    std::shared_ptr<const Stem> out_, head_; Mixer mixer_; float headRatio_, entered_ = 0; double gainA_, gainB_; double slip_ = 0; Limiter limiter_; bool solo_ = false; double inRate_, outRate_ = 0; float dropGain_ = 1, back_ = 0; double slid_ = 0; bool slidSet_ = false;
     std::atomic<double> seam_{std::numeric_limits<double>::infinity()}, shift_{0}, rest_{0}, lastOut_{-1e9}, lastIn_{-1e9}; std::atomic<bool> dropped_{false}, released_{false};
 };
 
@@ -72,7 +82,7 @@ private:
     void collect();
     static constexpr int kProbe = 12288;
     Slot out_, in_; std::vector<std::shared_ptr<Session>> retired_; std::atomic<uint32_t> busy_{0};
-    std::atomic<float> gain_{1}, scale_{1}; std::atomic<double> lag_{0}, position_{std::numeric_limits<double>::quiet_NaN()}, rate_{0}; float applied_ = -1;
+    std::atomic<float> gain_{1}, scale_{1}; std::atomic<double> lag_{0}, position_{std::numeric_limits<double>::quiet_NaN()}, rate_{0}; float applied_ = -1; double clock_ = std::numeric_limits<double>::quiet_NaN(); double bias_ = 0; bool chasing_ = false;
     std::atomic<int> listening_{0}, filled_{0}; std::array<float, kProbe> probe_{}; double probeAt_ = 0;
 };
 

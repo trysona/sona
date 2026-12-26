@@ -41,6 +41,16 @@ double am_plan_swap(const am_plan *);
 
 /* `pcm` : stéréo entrelacée du premier titre, commençant à `origin` secondes. `cancel` : non nul pour abandonner. */
 am_stem *am_stem_render(const am_plan *, const float *pcm, long frames, double origin, double rate_in, double rate_out, const int32_t *cancel_or_null);
+/* Le second titre entre par une tête rendue d'avance (changement de vitesse, intro répétée) : `pcm_b` est alors nécessaire. */
+bool am_plan_headed(const am_plan *);
+double am_plan_hand(const am_plan *);            /* instant du mix où le lecteur du second titre prend le relais ; 0 sans tête */
+double am_plan_b_hand(const am_plan *);          /* sa position à cet instant ; `b_start` sans tête */
+double am_plan_b_need_from(const am_plan *);     /* passage du second titre à décoder pour la tête et la protection */
+double am_plan_b_need_to(const am_plan *);
+double am_plan_a_at(const am_plan *, double t);  /* positions entendues des deux titres à l'instant `t` */
+double am_plan_b_at(const am_plan *, double t);
+/* Ajoute la tête au rendu du premier titre, à la même cadence `rate_out`. Faux si abandonné ou impossible. */
+bool am_stem_add_head(am_stem *, const am_plan *, const float *pcm_b, long frames, double origin, double rate_in, double rate_out, const int32_t *cancel_or_null);
 void am_stem_free(am_stem *);
 double am_stem_end(const am_stem *);
 /* Fil audio : additionne le premier titre à l'instant `t` du mix. */
@@ -58,6 +68,9 @@ typedef struct am_session am_session;
 typedef struct am_deck am_deck;
 /* `stem_a` rendu à la cadence du premier lecteur, `stem_b` à `rate_b`, celle du second. Les rendus peuvent être libérés ensuite. */
 am_session *am_session_new(const am_plan *, const am_stem *stem_a, const am_stem *stem_b, double rate_b, double gain_a_db, double gain_b_db);
+/* À appeler avant de brancher la session : calcule d'avance la baisse de volume qui évite toute saturation. `pcm_b` : le second titre
+   de `am_plan_b_need_from` à `am_plan_b_need_to`. Faux si abandonné ou impossible. */
+bool am_session_protect(am_session *, const am_plan *, const float *pcm_b, long frames, double origin, double rate, const int32_t *cancel_or_null);
 void am_session_free(am_session *);
 void am_session_hand_over(am_session *, double at, double shift, double rest);
 void am_session_drop(am_session *);

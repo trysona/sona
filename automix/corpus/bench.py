@@ -73,6 +73,12 @@ def measure(mix, at, L, sr, ta, tb, mapA, mapB, gainA, gainB, lowA, lowB, srcA, 
     # Un transitoire déjà présent dans les titres n'est pas un clic.
     known = np.concatenate([[at + inv(mapA, x) for x in clicks(srcA, sr) if mapA(-20) < x < mapA(L + 2)] or [-9], [at + inv(mapB, x) for x in clicks(srcB, sr) if mapB(-1) <= x < mapB(L + 10)] or [-9]]); r["clicks"] = int(sum(np.min(np.abs(known - x)) > .02 for x in c)); return r
 
+def second(p):
+    """Position dans le second titre à l'instant t : sa tête peut entrer à une autre vitesse, ou répéter des mesures."""
+    h = p.get("head")
+    if not h: return lambda t: p["bStart"] + t
+    T, A = [z["t"] for z in h], [z["a"] for z in h]; return lambda t: float(np.interp(t, T, A)) if 0 <= t < p["hand"] else p["bHand"] + t - p["hand"] if t > 0 else A[0] + t
+
 def one(job):
     i, (cat, x, y), o = job; n = f"{i:02d}-{x}-{y}"; wa, wb = f"{o.corpus}/{x}.wav", f"{o.corpus}/{y}.wav"; ta, tb = (json.load(open(f"{o.corpus}/{q}.truth.json")) for q in (x, y)); sa, sb = f"{o.server}/{x}.json", f"{o.server}/{y}.json"
     la, lb = json.load(open(sa))["loudness"], json.load(open(sb))["loudness"]; ga, gb = min(0, -10 - la), min(0, -10 - lb); a, sr = sf.read(wa, dtype="float32", always_2d=True); b, _ = sf.read(wb, dtype="float32", always_2d=True); a, b = [np.repeat(q, 2, 1) if q.shape[1] == 1 else q for q in (a, b)]
@@ -81,7 +87,7 @@ def one(job):
     if os.path.exists(new): os.remove(new)
     q = subprocess.run([o.tool, "render", wa, wb, f"{o.analyses}/{x}.json", f"{o.analyses}/{y}.json", "-r", rq, "-o", new, "--plan", pj], capture_output=True, text=True); p = json.load(open(pj)); mix, _ = sf.read(new, dtype="float32", always_2d=True); lane = lambda k, d=0.: (lambda t, P=p["lanes"].get(k, []): np.interp(t, [z["t"] for z in P], [z["v"] for z in P]) if P else d)
     if p["technique"] == "none": p["map"] = [dict(t=0, a=len(a) / sr), dict(t=1, a=len(a) / sr + 1)]; p["aLead"] = len(a) / sr; p["lead"] = p["length"] = 0
-    m = p["map"]; at = min(12, p["aLead"]) + p["lead"]; res["new"] = measure(mix, at, max(.5, p["length"]), sr, ta, tb, lambda t: np.interp(t, [z["t"] for z in m], [z["a"] for z in m]) + max(0, t - m[-1]["t"]) + min(0, t - m[0]["t"]), lambda t: p["bStart"] + t, lane("aVolume"), lane("bVolume"), lane("aLow"), lane("bLow"), a, b)
+    m = p["map"]; at = min(12, p["aLead"]) + p["lead"]; res["new"] = measure(mix, at, max(.5, p["length"]), sr, ta, tb, lambda t: np.interp(t, [z["t"] for z in m], [z["a"] for z in m]) + max(0, t - m[-1]["t"]) + min(0, t - m[0]["t"]), second(p), lane("aVolume"), lane("bVolume"), lane("aLow"), lane("bLow"), a, b)
     res["new"].update(technique=p["technique"], label=p["label"], length=p["length"], matched=p["beatMatched"], reasons=p["reasons"], score=p["score"], at=at)
     old = f"{o.out}/{n}.old.wav"; lp = json.loads(subprocess.run([o.legacy, sa, sb], capture_output=True, text=True).stdout); F = lp["frames"]; db = lambda g: 20 * np.log10(max(1e-4, g)); fr = lambda t: F[int(np.clip(t / .025, 0, len(F) - 1))]
     mix, at = legacy_render(a, b, lp, 10 ** (ga / 20), 10 ** (gb / 20), sr); sf.write(old, np.clip(mix, -1, 1), sr, subtype="PCM_16"); hp = lambda f: -40 * np.log10(max(1, f / 80)) if f > 25 else 0.
