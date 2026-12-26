@@ -73,6 +73,7 @@ SONA(jlong, plan)(JNIEnv* env, jobject, jbyteArray a, jbyteArray b, jbyteArray r
 SONA(void, planFree)(JNIEnv*, jobject, jlong p) { auto b = at<PlanBox>(p); if (b) { am_plan_free(b->api); delete b; } }
 SONA(jbyteArray, planJson)(JNIEnv* env, jobject, jlong p) { return guard((jbyteArray) nullptr, [&] { return bytes(env, at<PlanBox>(p)->plan.json().c_str()); }); }
 /// Dernière seconde du premier titre dont le mix a besoin.
+SONA(jdouble, planStart)(JNIEnv*, jobject, jlong p) { return am_plan_start_position(at<PlanBox>(p)->api); }
 SONA(jdouble, planEnd)(JNIEnv*, jobject, jlong p) { return am_plan_end_position(at<PlanBox>(p)->api); }
 
 /// Passage du second titre à décoder pour préparer le mix.

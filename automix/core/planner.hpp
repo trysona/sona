@@ -55,6 +55,7 @@ struct Plan {
     double headTempo = 1;         // vitesse du second titre à son entrée
     int introBars = 0, introTimes = 0;  // mesures d'intro répétées, nombre de passages en plus
     int loopBars = 0;             // mesures du premier titre répétées à la sortie
+    double left = 0;              // secondes de musique laissées quand le premier titre part avant sa fin
     double aAt(double t) const;   // position entendue du premier titre
     double bAt(double t) const;   // position entendue du second titre
     std::array<Lane, kParams> lanes;

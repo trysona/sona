@@ -64,14 +64,16 @@ def measure(mix, at, L, sr, ta, tb, mapA, mapB, gainA, gainB, lowA, lowB, srcA, 
     last = mapA(L); tl, vl = loud(srcA, sr, 1.0, .5); full = np.median(vl) - 11; r["voice_cut"] = float(sum(.5 for q, v in zip(tl, vl) if q > last and v > full and act(ta["voice"], q))) if ta["end"] - last > .3 else 0.; r["content_cut"] = float(max(0, ta["end"] - last))
     # Écart des temps, là où les deux s'entendent (au double ou à la moitié près).
     grid = np.arange(-22, L + 14, .02); tab = {id(m): [m(t) for t in grid] for m in (mapA, mapB)}; inv = lambda m, x: np.interp(x, tab[id(m)], grid); ba = np.array(ta["beats"][:-1]); bb = np.array(tb["beats"][:-1]); lo, hi = (ts[aud].min(), min(ts[aud].max(), float(inv(mapA, ta['end'] - .3)))) if aud.any() else (0, 0)
-    pa = [inv(mapA, x) for x in ba if mapA(lo) <= x <= mapA(hi)]; pb = [inv(mapB, x) for x in bb if mapB(lo) <= x <= mapB(hi)]; r["beats"] = None
+    def heard(m, xs):  # tous les instants où l'on entend ces positions : une mesure répétée passe plusieurs fois
+        v = np.array(tab[id(m)]); xs = np.asarray(xs, float); return [float(grid[i] + (x - v[i]) / (v[i + 1] - v[i]) * .02) for x in xs for i in np.flatnonzero((v[:-1] <= x) & (x < v[1:]) & (np.diff(v) < .1))]
+    pa, pb = ([x for x in heard(m, z) if lo <= x <= hi] for m, z in ((mapA, ba), (mapB, bb))); r["beats"] = None
     if len(pa) > 2 and len(pb) > 2: s, l = (pa, pb) if len(pa) <= len(pb) else (pb, pa); d = np.array([min(abs(np.array(l) - x)) for x in s]) * 1000; r["beats"] = float(np.quantile(d, .9)); r["beats_med"] = float(np.median(d))
     t, v = loud(mix, sr, 1.0, .1); before = v[(t < at) & (t > at - 10)]; after = v[(t > at + L) & (t < at + L + 11)]; mid = v[(t >= at - .5) & (t <= at + L + 1)]
     if len(before) and len(after) and len(mid): lo2, hi2 = min(np.quantile(before, .3), np.quantile(after, .3)), max(np.quantile(before, .9), np.quantile(after, .9)); r["dip"] = float(max(0, lo2 - mid.min())); r["bump"] = float(max(0, mid.max() - hi2))
     else: r["dip"] = r["bump"] = 0.
     r["clip"] = int((np.abs(mix) >= .999).sum()); c = clicks(mix, sr); c = c[(c > at - 18) & (c < at + L + 3)]
     # Un transitoire déjà présent dans les titres n'est pas un clic.
-    known = np.concatenate([[at + inv(mapA, x) for x in clicks(srcA, sr) if mapA(-20) < x < mapA(L + 2)] or [-9], [at + inv(mapB, x) for x in clicks(srcB, sr) if mapB(-1) <= x < mapB(L + 10)] or [-9]]); r["clicks"] = int(sum(np.min(np.abs(known - x)) > .02 for x in c)); return r
+    known = np.concatenate([[at + x for x in heard(mapA, clicks(srcA, sr))] or [-9], [at + x for x in heard(mapB, clicks(srcB, sr))] or [-9]]); r["clicks"] = int(sum(np.min(np.abs(known - x)) > .02 for x in c)); return r
 
 def second(p):
     """Position dans le second titre à l'instant t : sa tête peut entrer à une autre vitesse, ou répéter des mesures."""
@@ -82,7 +84,7 @@ def second(p):
 def one(job):
     i, (cat, x, y), o = job; n = f"{i:02d}-{x}-{y}"; wa, wb = f"{o.corpus}/{x}.wav", f"{o.corpus}/{y}.wav"; ta, tb = (json.load(open(f"{o.corpus}/{q}.truth.json")) for q in (x, y)); sa, sb = f"{o.server}/{x}.json", f"{o.server}/{y}.json"
     la, lb = json.load(open(sa))["loudness"], json.load(open(sb))["loudness"]; ga, gb = min(0, -10 - la), min(0, -10 - lb); a, sr = sf.read(wa, dtype="float32", always_2d=True); b, _ = sf.read(wb, dtype="float32", always_2d=True); a, b = [np.repeat(q, 2, 1) if q.shape[1] == 1 else q for q in (a, b)]
-    lines = lambda t: [q for s, e in t["voice"] for q in [dict(time=float(v), length=30) for v in np.arange(s, e - .5, 2.5)] + [dict(time=e, length=0)]]
+    lines = lambda t: [dict(time=x, length=n) for x, n in sorted(t["lines"] + [[e, 0] for _, e in t["voice"]])] if "lines" in t else [q for s, e in t["voice"] for q in [dict(time=float(v), length=30) for v in np.arange(s, e - .5, 2.5)] + [dict(time=e, length=0)]]
     req = dict(style=o.style, gainA=ga, gainB=gb, **({} if o.no_lyrics else dict(lyricsA=lines(ta), lyricsB=lines(tb)))); rq = f"{o.out}/{n}.req.json"; json.dump(req, open(rq, "w")); res = dict(name=n, category=cat, a=x, b=y); new, pj = f"{o.out}/{n}.new.wav", f"{o.out}/{n}.plan.json"
     if os.path.exists(new): os.remove(new)
     q = subprocess.run([o.tool, "render", wa, wb, f"{o.analyses}/{x}.json", f"{o.analyses}/{y}.json", "-r", rq, "-o", new, "--plan", pj], capture_output=True, text=True); p = json.load(open(pj)); mix, _ = sf.read(new, dtype="float32", always_2d=True); lane = lambda k, d=0.: (lambda t, P=p["lanes"].get(k, []): np.interp(t, [z["t"] for z in P], [z["v"] for z in P]) if P else d)

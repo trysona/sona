@@ -122,7 +122,8 @@ final class CorePlan: @unchecked Sendable {
         self.info = info
     }
     deinit { am_plan_free(pointer) }
-    /// Dernière seconde du premier titre dont le rendu a besoin.
+    /// Première et dernière position du premier titre dont le rendu a besoin.
+    var firstNeeded: Double { am_plan_start_position(pointer) }
     var lastNeeded: Double { am_plan_end_position(pointer) }
     /// Passage du second titre à décoder : sa tête, et de quoi prévoir le volume du mix.
     var neededB: (from: Double, to: Double) { (am_plan_b_need_from(pointer), am_plan_b_need_to(pointer)) }

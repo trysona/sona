@@ -67,7 +67,7 @@ static void rules() {
     // Mesures répétées : seulement sans voix, en mesures entières, et le titre reprend son cours normal ensuite.
     { int intro = 0, outro = 0; for (Style s : {Style::normal, Style::energetic}) for (double d = 200; d < 206; d += 0.75) for (double end : {150.0, 190.0}) for (double v0 : {8.2, 16.0, 40.0}) { Request z; z.style = s; Analysis x = ideal(124, d, 20, end), y = ideal(125, 210, v0, 180); Plan q = plan(x, y, z);
         if (q.introTimes) { intro++; CHECK(q.introBars == 4 || q.introBars == 2); CHECK(q.introBars * 240 / 125.0 <= v0 + 0.1); for (size_t i = 1; i < q.head.size(); i++) if (q.head[i].jump) NEAR(q.head[i - 1].a - q.head[i].a, q.introBars * 240 / 125.0, 1e-3); NEAR(q.bAt(q.hand + 1) - q.bAt(q.hand), 1, 1e-6); }
-        if (q.loopBars) { outro++; for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump) { NEAR(q.map[i - 1].a - q.map[i].a, q.loopBars * 240 / 124.0, 1e-3); CHECK(q.map[i].a >= end - 0.1); } } }
+        if (q.loopBars) { outro++; for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump) { NEAR(q.map[i - 1].a - q.map[i].a, q.loopBars * 240 / 124.0, 1e-3); CHECK(q.map[i].a >= end - 0.1 || q.map[i - 1].a <= 20.2); } } }
       CHECK(intro > 0); if (!outro) std::cerr << "aucune boucle de sortie\n"; CHECK(outro > 0); }
     // Le doux ne répète jamais de mesure.
     r.style = Style::soft; for (double v0 : {16.0, 40.0}) { Plan q = plan(ideal(124, 200, 20, 190), ideal(125, 210, v0, 180), r); CHECK(!q.introTimes && !q.loopBars); } r = {};
@@ -277,6 +277,36 @@ static void vectors(const std::string& dir, bool update) {
     CHECK(n >= 10);
 }
 
+/// Départ avant la fin et boucles : paroles synchronisées, refrain repris, jamais au milieu d'une ligne.
+static void leave() {
+    int left = 0, before = 0, phrase = 0, fresh = 0, echo = 0, total = 0; const double bar = 240.0 / 124;
+    for (Style s : {Style::soft, Style::normal, Style::energetic}) for (bool same : {true, false}) for (double d = 198.6; d < 205; d += 0.7) for (double v0 : {8.0, 15.6, 31.0}) for (double t : {125.0, 128.0, 152.0}) {
+        // Des lignes de deux mesures jusqu'au bout ; `same` : les 16 dernières mesures reprennent un refrain déjà chanté.
+        Analysis a = ideal(124, d, 20, d), b = ideal(t, 210, v0, 180); Request r; r.style = s; std::vector<double> starts, ends; const int lines = (int)((d - 0.2) / bar / 2);
+        for (int i = 8; i < lines; i++) { const int back = lines - i; const int n = back <= 16 && same ? 20 + (i * 7) % 8 * 3 : 16 + (i * i * i * 7 + i * 13) % 61; const bool chorus = i >= 24 && i < 40; r.lyricsA.push_back({0.2 + i * 2 * bar, chorus && same ? 20 + (i * 7) % 8 * 3 : n}); starts.push_back(r.lyricsA.back().time); ends.push_back(std::min(starts.back() + std::min(8.0, 1 + 0.075 * r.lyricsA.back().length), starts.back() + 2 * bar)); }
+        for (int i = 0; i < 40; i++) r.lyricsB.push_back({v0 + i * 4, 30});
+        Plan q = plan(a, b, r); if (!q.mixes()) continue; total++;
+        double out = 0; for (auto& m : q.map) out = std::max(out, m.a); if (!q.beatMatched) out = q.aEntry;
+        if (s == Style::soft) { CHECK(q.left == 0 && !q.loopBars); continue; }
+        if (q.left > 0.6) {
+            left++; if (!same) fresh++; if (!q.beatMatched) { echo++; CHECK(q.technique == Technique::echoOut); }
+            CHECK(q.left <= (s == Style::normal ? 50.1 : 75.1)); CHECK(out >= (s == Style::normal ? 0.68 : 0.6) * d - 0.1); NEAR(out + q.left, d, 0.3);
+            for (size_t i = 0; i < starts.size(); i++) CHECK(!(starts[i] < out - 0.4 && ends[i] > out + 0.35));  // aucune phrase coupée
+        }
+        for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump) {
+            NEAR(q.map[i - 1].a - q.map[i].a, q.loopBars * bar, 1e-3);
+            if (q.map[i].t < q.swap - 0.1) before++;
+            // Une boucle chantée reprend entre deux phrases, et une seule fois.
+            for (size_t k = 0; k < starts.size(); k++) if (starts[k] >= q.map[i].a - 0.05 && starts[k] < q.map[i - 1].a - 0.5) { phrase++; CHECK(q.loopBars == 4); break; }
+            for (size_t k = 0; k < starts.size(); k++) CHECK(!(starts[k] < q.map[i].a - 0.4 && ends[k] > q.map[i].a + 0.35));
+        }
+    }
+    std::cerr << "départs " << left << " (suite nouvelle " << fresh << ", en écho " << echo << "), boucles avant le relais " << before << " dont chantées " << phrase << ", sur " << total << " mix\n";
+    CHECK(left > 0 && before > 0 && phrase > 0 && echo > 0); CHECK(fresh * 2 < left);
+    // Sans paroles synchronisées, on ne sait pas où finit une phrase : le chant va jusqu'au bout.
+    Request r; for (double d = 199; d < 204; d += 0.9) { Plan q = plan(ideal(124, d, 20, d), ideal(126, 210, 32, 180), r); CHECK(q.left == 0); }
+}
+
 static void splice() {
     // Boucle dont un repère tombe à quelques millisecondes du raccord : le fondu va jusqu'au bout, sans clic, dans les deux sens de lecture.
     const double sr = 44100; auto X = sine(210, sr, 60, 0.3f); auto worst = [&](const Stem& st, double from, double to) { double w = 0; for (long i = std::max(3L, (long)((from + st.lead) * sr)); i < std::min(st.frames, (long)((to + st.lead) * sr)); i++) w = std::max(w, std::fabs(st.data[i * 2] - 3.0 * st.data[i * 2 - 2] + 3.0 * st.data[i * 2 - 4] - st.data[i * 2 - 6])); return w; };
@@ -292,6 +322,6 @@ static void splice() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

@@ -50,9 +50,22 @@ en direct, lecture sur un autre appareil, AirPlay (iOS), réveil (Android).
 ## 4. Garde-fous communs
 
 - Rien avant la moitié de A, ni avant un passage qui reprend après 6 s de silence (morceau caché).
-- **Aucun passage chanté coupé** : une proposition où il resterait plus de 0,6 s de chant après la sortie de A est écartée.
+- **Aucune phrase coupée** : une proposition où il resterait plus de 0,6 s de chant après la sortie de A est écartée, sauf départ voulu avant la fin (ci-dessous).
 - La musique de A qu'on n'entendra pas coûte des points, selon le style et son niveau.
 - Le début de B n'est jamais sauté : seul un silence de tête l'est.
+
+### Partir avant la fin
+
+A peut quitter la scène avant sa dernière note, sur la charnière d'une partie. Toutes ces conditions sont nécessaires :
+
+- paroles synchronisées, et **aucune ligne en cours** à cet instant (sans paroles, on ne sait pas où finit une phrase : A va au bout) ;
+- charnière à 0,7 au moins, temps à 0,8, « 1 » à 0,6 ; les 6 s précédentes à moins de 4 dB sous le niveau courant de A (jamais sur un pont calme) ;
+- au moins 75 s de A jouées, et 68 % (60 % en énergique) ; au plus 50 s laissées (75 en énergique). Jamais en doux.
+
+Coût : `0,0015 par seconde laissée + 0,10 × part du chant restant jamais entendue`, moins 0,10 pour deux paires sur trois. « Déjà entendu » : des suites
+d'au moins trois lignes de même longueur et de même rythme que plus tôt, donc un refrain qui revient. Un couplet nouveau ne se quitte presque jamais.
+
+Tempos trop éloignés : le même départ existe en écho, seulement si la suite a déjà été entendue à 60 %.
 
 ## 5. Mix calés sur les temps
 
@@ -86,7 +99,8 @@ Note de base, chaque critère allant de 0 à 1 :
 | Échange de basses | +0,02 | durée minimale du style atteinte |
 | EQ progressif | +0,10 × (0,75 - tonalité) + densité | tonalités moins proches, mix chargé |
 | Filtre | -0,05 + 0,18 × (0,75 - tonalité) | au moins 2 mesures après le relais, confiance 0,75 |
-| Boucle de sortie | -0,02 et gain de durée | « sûr », fin de A trop courte et sans voix |
+| Boucle de sortie | -0,02, gain de durée, +0,10 deux fois sur trois | « sûr », fin de A trop courte et sans voix |
+| Boucle avant le relais | +0,14 deux fois sur trois | temps à 0,85, « 1 » à 0,7, B a au moins 4 mesures d'intro. Les 4 (ou 2) dernières mesures de A tournent sous l'intro de B, un léger passe-haut monte sur les deux dernières mesures, puis B prend la main net. Sans voix, ou **une phrase entière chantée, répétée une seule fois** |
 | Coupe sur le temps | +0,10 | « sûr », B commence sur son « 1 », énergie et tonalité proches |
 | Échange de drop | +0,12 | « sûr », montée de B d'au moins 7,5 mesures puis basses à +7 dB |
 

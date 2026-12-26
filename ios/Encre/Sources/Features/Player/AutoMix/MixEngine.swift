@@ -298,7 +298,7 @@ final class MixEngine: ObservableObject {
         if info.mixes {
             let rateA = scene.deck.rate, rateB = made.deck.rate
             guard rateA > 0, rateB > 0 else { throw Stop.because("format audio non pris en charge") }
-            guard let pcm = await studio.pcm(fileA, rate: rateA, from: info.aLead - 1, to: min(chosen.lastNeeded + 1, studyA.duration)) else { throw Stop.because("fin du titre illisible") }
+            guard let pcm = await studio.pcm(fileA, rate: rateA, from: chosen.firstNeeded - 1, to: min(chosen.lastNeeded + 1, studyA.duration)) else { throw Stop.because("fin du titre illisible") }
             let need = chosen.neededB
             guard let pcmB = await studio.pcm(fileB, rate: rateB, from: need.from, to: min(need.to, studyB.duration)) else { throw Stop.because("début du titre suivant illisible") }
             try alive(job)

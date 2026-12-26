@@ -33,6 +33,7 @@ char *am_plan_json(const am_plan *);
 bool am_plan_mixes(const am_plan *);
 double am_plan_lead_position(const am_plan *);   /* position du premier titre où commence notre rendu */
 double am_plan_entry_position(const am_plan *);  /* position du premier titre quand le second entre */
+double am_plan_start_position(const am_plan *);  /* première position du premier titre utilisée : une boucle peut reprendre avant `aLead` */
 double am_plan_end_position(const am_plan *);    /* dernière position du premier titre utilisée */
 double am_plan_b_start(const am_plan *);
 double am_plan_lead(const am_plan *);

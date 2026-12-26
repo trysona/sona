@@ -35,6 +35,7 @@ char* am_plan_json(const am_plan* p) { return p ? guard<char*>(nullptr, [&] { re
 bool am_plan_mixes(const am_plan* p) { return p && p->p.mixes(); }
 double am_plan_lead_position(const am_plan* p) { return p->p.aLead; }
 double am_plan_entry_position(const am_plan* p) { return p->p.aEntry; }
+double am_plan_start_position(const am_plan* p) { double e = p->p.aLead; for (auto& m : p->p.map) e = std::min(e, m.a); return e; }
 double am_plan_end_position(const am_plan* p) { double e = p->p.aEntry; for (auto& m : p->p.map) e = std::max(e, m.a); return e; }
 double am_plan_b_start(const am_plan* p) { return p->p.bStart; }
 double am_plan_lead(const am_plan* p) { return p->p.lead; }

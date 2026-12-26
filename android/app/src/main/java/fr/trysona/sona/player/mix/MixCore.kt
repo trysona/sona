@@ -27,6 +27,7 @@ internal object MixCore {
     external fun plan(a: ByteArray, b: ByteArray, request: ByteArray): Long
     external fun planFree(plan: Long)
     external fun planJson(plan: Long): ByteArray?
+    external fun planStart(plan: Long): Double
     external fun planEnd(plan: Long): Double
 
     external fun planFromB(plan: Long): Double

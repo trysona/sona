@@ -62,7 +62,7 @@ for pair in try decoder.decode([Pair].self, from: Data(text("pairs").utf8)) {
     // Tête, rendu et protection par le même chemin que l'app, sur du silence puis un son simple.
     let need = plan.neededB
     check(need.from <= max(0, info.bStart) + 1e-6 && need.to > info.bOrigin + info.length, "\(pair.name) : passage du second titre")
-    let rate = 8000.0, a = tone(150, from: info.aLead - 1, to: plan.lastNeeded + 1, rate), b = tone(210, from: need.from, to: need.to, rate)
+    let rate = 8000.0, a = tone(150, from: plan.firstNeeded - 1, to: plan.lastNeeded + 1, rate), b = tone(210, from: need.from, to: need.to, rate)
     if let stem = CoreStem(plan: plan, pcm: a, rate: rate) {
         check(!info.headed || stem.addHead(plan: plan, pcm: b, rate: rate), "\(pair.name) : tête")
         let session = CoreSession(plan: plan, out: stem, into: stem, rate: rate, gainA: 0, gainB: 0)

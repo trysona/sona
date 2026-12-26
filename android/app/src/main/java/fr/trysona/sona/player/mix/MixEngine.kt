@@ -212,7 +212,7 @@ object MixEngine {
             while (sink?.state == MixSink.State.MIXING) delay(500)
             val rate = sink?.rate ?: 0
             if (rate <= 0) throw Stop("format audio non pris en charge")
-            if (!MixStudio.passage(fileA, plan.aLead - 1, MixCore.planEnd(native) + 1, rate) { tailPcm = it }) throw Stop("fin du titre illisible")
+            if (!MixStudio.passage(fileA, MixCore.planStart(native) - 1, MixCore.planEnd(native) + 1, rate) { tailPcm = it }) throw Stop("fin du titre illisible")
             if (!MixStudio.passage(fileB, MixCore.planFromB(native), MixCore.planToB(native), rate) { headPcm = it }) throw Stop("début du titre suivant illisible")
             MixStudio.work { session = MixCore.session(native, tailPcm, headPcm, rate.toDouble(), gainA, gainB) }
             if (session == 0L) throw Stop("rendu impossible")

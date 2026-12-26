@@ -60,12 +60,12 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
         i = int(round(t * SR)); 
         if i < 0 or i >= total: return
         b = buf[: total - i]; mix[i : i + len(b), 0] += b * g * (1 - max(0, pan)); mix[i : i + len(b), 1] += b * g * (1 + min(0, pan))
-    prog, tri = PROG[mode]; K, S, H = kick(), snare(), hat(); pk, ps, ph = PATTERNS[drums]; cache = {}; zones = []; phrases = []; bassz = []; bar = 0
+    prog, tri = PROG[mode]; K, S, H = kick(), snare(), hat(); pk, ps, ph = PATTERNS[drums]; cache = {}; zones = []; lines = []; phrases = []; bassz = []; bar = 0
     for part, n in form:
         phrases.append(float(at(bar * meter))); lv = .5 if "h" in part else 1.
         if "v" in part:
             for i in range(0, n, 2):
-                q0, q1 = (bar + i) * meter, (bar + min(i + 2, n)) * meter - .5; dur = at(q1) - at(q0); txt = WORDS[rng.randint(len(WORDS))]; key = (txt, bpm)
+                q0, q1 = (bar + i) * meter, (bar + min(i + 2, n)) * meter - .5; dur = at(q1) - at(q0); txt = WORDS[i // 2 % len(WORDS)] if "r" in part else WORDS[rng.randint(len(WORDS))]; lines.append([round(float(at(q0)), 3), len(txt)]); key = (txt, bpm)
                 if key not in cache:
                     raw = subprocess.run(["espeak-ng", "-v", "fr", "-s", str(int(np.clip(150 * 3.2 / max(.8, dur - .3), 110, 330))), "-p", "45", "--stdout", txt], capture_output=True).stdout
                     x = np.frombuffer(raw[44:], np.int16).astype(float) / 32768; cache[key] = np.interp(np.arange(int(len(x) * SR / 22050)) * 22050 / SR, np.arange(len(x)), x)
@@ -113,7 +113,7 @@ def song(name, genre, bpm, root, mode, form, ending="cut", drift=0., offset=.35,
         mix *= np.clip((end + .02 - t) / .02, 0, 1)[:, None]; mix += tail
     total = int((end + (3 if ending == "ring" else .05) + tail_silence) * SR); mix = mix[:total]; mix *= .85 / np.abs(mix).max() ; mix = np.tanh(mix * 1.25) / np.tanh(1.25)
     if master: mix = np.clip(np.tanh(mix * 10 ** (master / 20)) * 1.08, -.995, .995)  # master de rap : au plafond
-    truth = dict(genre=genre, bpm=bpm, meter=meter, beats=[round(float(b), 4) for b in beats], downbeats=[round(float(b), 4) for b in beats[::meter]], phrases=phrases, voice=zones, bass=bassz, end=end, steady=drift == 0,
+    truth = dict(genre=genre, bpm=bpm, meter=meter, beats=[round(float(b), 4) for b in beats], downbeats=[round(float(b), 4) for b in beats[::meter]], phrases=phrases, voice=zones, lines=lines, bass=bassz, end=end, steady=drift == 0,
                  key=(CAM_MIN if mode == "min" else CAM_MAJ)[root % 12], minor=mode == "min")
     return mix.astype(np.float32), truth
 
@@ -121,6 +121,9 @@ F = {  # formes courtes : assez longues pour avoir intro, corps et outro
     "club": [("d", 16), ("dbc", 16), ("c", 8), ("dbc", 16), ("db", 8), ("d", 8)], "song": [("c", 4), ("dbcv", 8), ("dbcv", 8), ("dbc", 4), ("dbcv", 8), ("dbcv", 8), ("dbc", 8)],
     "sung_end": [("dc", 4), ("dbcv", 16), ("dbc", 4), ("dbcv", 16)], "cold": [("dbcv", 16), ("dbc", 4), ("dbcv", 16), ("dbc", 2)], "acou": [("c", 4), ("cv", 8), ("c", 4), ("cv", 8), ("c", 4)],
     "long_intro": [("ch", 8), ("c", 8), ("dc", 8), ("dbcv", 16), ("dbc", 8), ("dbcv", 8), ("dbc", 8)], "drill": [("dbcv", 16), ("dbcv", 16), ("dbc", 4), ("dbcv", 24), ("dbc", 15)], "ten": [("c", 2), ("dbc", 8), ("dbcv", 16), ("dbcv", 16), ("dbc", 8), ("dbcv", 24), ("dbc", 8)], "drop": [("dc", 8), ("c", 8), ("dbc", 16), ("ch", 8), ("dbc", 16), ("dc", 8)], "short": [("dbcv", 8), ("dbc", 4)],
+    # Durées et structures de vrais titres : couplets, refrains (r : toujours les mêmes paroles), chantés jusqu'au bout ou non.
+    "full": [("c", 4), ("dbcv", 16), ("dbcvr", 8), ("dbcv", 16), ("dbcvr", 8), ("cv", 8), ("dbcvr", 8), ("dbcvr", 8)], "full_outro": [("dc", 8), ("dbcv", 16), ("dbcvr", 8), ("dbcv", 16), ("dbcvr", 8), ("dbcvr", 8), ("dbc", 8), ("dc", 8)],
+    "full_fast": [("c", 8), ("dbc", 4), ("dbcv", 24), ("dbcvr", 12), ("dbcv", 24), ("dbcvr", 12), ("dbc", 4), ("dbcv", 16), ("dbcvr", 12)], "full_new": [("dc", 4), ("dbcvr", 8), ("dbcv", 16), ("dbcvr", 8), ("dbcv", 16), ("dbc", 4), ("dbcv", 24)],
 }
 SONGS = [
     ("rap1", "rap", 90, 9, "min", "song"), ("rap2", "rap", 93, 4, "min", "sung_end"), ("rap3", "rap", 84, 2, "min", "cold", dict(ending="ring")), ("trap1", "trap", 140, 0, "min", "song"), ("trap2", "trap", 146, 7, "min", "sung_end"), ("trap3", "trap", 134, 5, "min", "song", dict(ending="fade")),
@@ -129,6 +132,8 @@ SONGS = [
     ("rock1", "rock", 128, 4, "min", "song", dict(drift=.006)), ("rock2", "rock", 142, 9, "min", "sung_end", dict(drift=.01, ending="ring")), ("rock3", "rock", 112, 7, "maj", "song", dict(drift=.012)), ("acou1", "acoustic", 92, 7, "maj", "acou", dict(drift=.02, ending="ring")), ("acou2", "acoustic", 76, 0, "maj", "acou", dict(drift=.03, ending="ring")),
     ("regg1", "reggaeton", 94, 11, "min", "song"), ("regg2", "reggaeton", 98, 6, "min", "cold"), ("ball1", "ballad", 70, 5, "maj", "acou", dict(ending="fade")), ("ball2", "ballad", 66, 10, "maj", "song", dict(ending="ring")), ("waltz1", "waltz", 96, 2, "maj", "acou", dict(ending="ring")),
     ("amb1", "ambient", 80, 2, "min", "acou", dict(ending="fade")), ("spoken1", "rap", 88, 9, "min", "song", dict(spoken=True, start_silence=4.5)), ("silence1", "pop", 110, 5, "maj", "song", dict(tail_silence=12., start_silence=3.)), ("short1", "trap", 150, 1, "min", "short"), ("live1", "rock", 120, 2, "maj", "song", dict(drift=.02)),
+    ("long1", "rap", 90, 9, "min", "full"), ("long2", "rap", 92, 4, "min", "full_outro"), ("long3", "drill", 142, 7, "min", "full_fast", dict(master=8.)), ("long4", "drill", 145, 2, "min", "full_fast", dict(master=8., ending="fade")), ("long5", "pop", 104, 0, "maj", "full", dict(ending="ring")),
+    ("long6", "pop", 107, 7, "maj", "full_outro"), ("long7", "house", 123, 9, "min", "full_fast"), ("long8", "house", 126, 4, "min", "full_fast", dict(ending="fade")), ("long9", "reggaeton", 95, 11, "min", "full_new"), ("long10", "trap", 72, 5, "min", "full_new", dict(master=8.)),
     ("drill1", "drill", 142, 7, "min", "drill", dict(master=8.)), ("drill2", "drill", 146.09, 2, "min", "ten", dict(master=8.)), ("drill3", "drill", 140, 9, "min", "drill", dict(master=8., ending="fade")), ("drill4", "trap", 73, 5, "min", "ten", dict(master=9.)),
 ]
 

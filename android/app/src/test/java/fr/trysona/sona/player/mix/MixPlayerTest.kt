@@ -107,7 +107,7 @@ class MixPlayerTest {
         if (!arm) return
         val rate = renderers.sink.rate
         var tail = 0L
-        assertTrue(runBlocking { MixStudio.passage(songA, plan.aLead - 1, MixCore.planEnd(planned.first) + 1, rate) { tail = it } })
+        assertTrue(runBlocking { MixStudio.passage(songA, MixCore.planStart(planned.first) - 1, MixCore.planEnd(planned.first) + 1, rate) { tail = it } })
         var head = 0L
         assertTrue(runBlocking { MixStudio.passage(songB, MixCore.planFromB(planned.first), MixCore.planToB(planned.first), rate) { head = it } })
         val session = MixCore.session(planned.first, tail, head, rate.toDouble(), 0.0, 0.0)
