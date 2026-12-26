@@ -201,6 +201,18 @@ def create_app() -> FastAPI:
     async def _unknown_source(_request, exc: lookup.UnknownSourceError):
         return JSONResponse({"detail": f"Source inconnue : {exc}"}, status_code=400)
 
+    # Deezer, Apple, YouTube… en panne là où la route ne l'attendait pas : c'est la source qui ne répond pas, pas Sona.
+    async def _provider(_request, exc: Exception):
+        return JSONResponse({"detail": str(exc)}, status_code=502)
+
+    for error in lookup.ProviderErrors:
+        app.add_exception_handler(error, _provider)
+
+    # Un nombre que la base ne peut pas contenir (ou une date hors du calendrier).
+    @app.exception_handler(OverflowError)
+    async def _too_big(_request, _exc: OverflowError):
+        return JSONResponse({"detail": "Nombre hors limites."}, status_code=422)
+
     # Le premier ajouté est le plus près des routes : il lit les réponses avant leur compression.
     app.add_middleware(PrivacyMiddleware)
     app.add_middleware(GZipExceptStream)

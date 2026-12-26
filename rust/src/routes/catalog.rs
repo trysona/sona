@@ -64,7 +64,7 @@ pub(super) fn needs_python(s: &AppState, source: &str) -> bool {
 }
 
 fn unknown_source(source: &str) -> ApiError {
-    ApiError::new(StatusCode::BAD_GATEWAY, &format!("Source inconnue : {source}"))
+    ApiError::new(StatusCode::BAD_REQUEST, &format!("Source inconnue : {source}"))
 }
 
 /// Fiche d'un titre, quelle que soit sa plateforme (`lookup.get_track`).

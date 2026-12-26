@@ -222,6 +222,17 @@ def _token_from_page(page: str) -> str | None:
         return None
 
 
+def _json(resp: httpx.Response) -> dict:
+    try:
+        return resp.json()
+    except ValueError as exc:  # page d'erreur en HTML
+        raise AppleMusicError("réponse illisible") from exc
+
+
+def _results(resp: httpx.Response) -> list[dict]:
+    return _json(resp).get("results", [])
+
+
 class AppleMusicClient:
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         self._client = client or httpx.AsyncClient(timeout=10)
@@ -239,7 +250,7 @@ class AppleMusicClient:
             resp.raise_for_status()
         except httpx.HTTPError as exc:
             raise AppleMusicError(str(exc)) from exc
-        return resp.json().get("results", [])
+        return _results(resp)
 
     async def _lookup_any(self, params: dict) -> list[dict]:
         """Recherche par identifiant dans plusieurs catalogues : un titre
@@ -267,7 +278,7 @@ class AppleMusicClient:
             resp.raise_for_status()
         except httpx.HTTPError as exc:
             raise AppleMusicError(str(exc)) from exc
-        results = resp.json().get("results", [])
+        results = _results(resp)
         return [_track_from_json(r) for r in results if r.get("trackId")]
 
     async def get_track(self, track_id: str) -> TrackInfo:
@@ -488,7 +499,7 @@ class AppleMusicClient:
                 raise AppleMusicError(f"jeton refusé (HTTP {resp.status_code})")
             if resp.is_error:
                 raise AppleMusicError(f"HTTP {resp.status_code}")
-            data = resp.json()
+            data = _json(resp)
             items = data.get("data") or []
             tracks += [t for t in (_track_from_media_api(item) for item in items) if t]
             following = data.get("next")

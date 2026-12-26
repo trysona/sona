@@ -196,9 +196,12 @@ class DeezerClient:
             raise (_Transient if status == 429 or status >= 500 else DeezerError)(str(exc)) from exc
         except httpx.TransportError as exc:  # délai dépassé, connexion coupée
             raise _Transient(str(exc) or type(exc).__name__) from exc
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             raise DeezerError(str(exc)) from exc
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:  # page d'erreur en HTML
+            raise _Transient("réponse illisible") from exc
         if isinstance(data, dict) and data.get("error"):
             error = data["error"]
             code = error.get("code") if isinstance(error, dict) else None

@@ -108,6 +108,9 @@ async fn catalogue_deezer_et_relais() {
     // Erreur Deezer → 502 avec le message de Python.
     let (s, raw) = call(&app, "GET", "secret", "/tracks/deezer/404", None).await;
     assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("Deezer : no data (code 800)")));
+    // Une source inconnue est une demande invalide, pas une panne (comme Python).
+    let (s, raw) = call(&app, "GET", "secret", "/albums/upload/abc", None).await;
+    assert_eq!((s, json(&raw)["detail"].as_str()), (StatusCode::BAD_REQUEST, Some("Source inconnue : upload")));
 
     // Autre source, ou exclu : relayé à Python (le faux Python n'a pas la route → 404 de chez lui).
     for p in ["/tracks/youtube/abc", "/tracks/exclusive/3", "/albums/youtube/1", "/artists/soundcloud/x/radio"] {
