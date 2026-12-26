@@ -24,6 +24,7 @@ mod db;
 mod deezer;
 mod discord_storage;
 mod download;
+mod faststart;
 mod http;
 mod karaoke;
 mod separation;
@@ -137,6 +138,13 @@ async fn main() -> anyhow::Result<()> {
         lyrics,
     };
     tokio::spawn(playback::watch_streaming(state.clone()));
+    let cache = state.settings.stream_cache_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        let done = faststart::optimize_all(&cache);
+        if done > 0 {
+            tracing::info!("{done} fichiers du cache démarrent plus vite (index au début)");
+        }
+    });
     // Sessions et stations : reprise après redémarrage, puis sauvegarde et répertoire.
     routes::station_restore(&state).await;
     tokio::spawn(routes::station_task(state.clone()));

@@ -292,13 +292,14 @@ document.addEventListener("click", (e) => {
   location.hash = link.dataset.goalbum ? `#/album/${link.dataset.goalbum}` : `#/artist/${link.dataset.goartist}`;
 }, true);
 
-function toast(text) {
+function toast(text, ms = 2200) {
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.append(el); }
   el.textContent = text;
+  el.classList.toggle("long", ms > 2200);
   el.classList.add("show");
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove("show"), 2200);
+  el._t = setTimeout(() => el.classList.remove("show"), ms);
 }
 
 // ── Icônes (dans l'esprit des SF Symbols) ─────────────────────────────────
@@ -2519,12 +2520,22 @@ const VISIBILITY = {
 async function viewUserPlaylist(id) {
   if (id === FAVORITES.id) return viewFavorites();
   $("#content").innerHTML = skeleton("");
-  const p = await api(`/me/playlists/${encodeURIComponent(id)}`);
+  const p = await api(`/me/playlists/${encodeURIComponent(id)}`).catch((e) => {
+    // Import finalement impossible : le serveur a retiré la playlist vide et dit pourquoi.
+    if (state.importing !== id) throw e;
+    state.importing = null;
+    toast(e.message, 9000);
+    loadSidebar();
+    go("#/library/playlists");
+    return null;
+  });
+  if (!p) return null;
   const entries = p.entries || [];
   const tracks = entries.map((e) => e.track || e);
   const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
   const ctx = { playlist: p, entries };
   const importing = p.import_status === "importing";
+  if (importing || state.importing === id) state.importing = importing ? id : null;
   if (importing) {
     const timer = setTimeout(() => location.hash === `#/playlist/${id}` && route(), 2500);
     onLeave(() => clearTimeout(timer));
@@ -2787,14 +2798,16 @@ async function importPlaylist() {
     link: ["https://exportify.net", "Ouvrir Exportify"],
   });
   if (!picked) return;
+  // La réponse arrive une fois la playlist lue chez sa source : rien n'est créé si elle ne s'ouvre pas.
+  toast("Lecture de la playlist…", 15000);
   try {
-    const body = typeof picked === "string" ? { url: picked }
+    const body = typeof picked === "string" ? { url: picked.trim() }
       : { url: await picked.text(), name: picked.name.replace(/\.csv$/i, "").replace(/_/g, " ") };
     const created = await api("/me/playlists/import", { method: "POST", body: JSON.stringify(body) });
     toast("Import lancé");
     state.completeSpotify = created.id; // appli Windows : s'il en manque, la suite se fait toute seule
     go(`#/playlist/${created.id}`);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message, 9000); }
 }
 
 /** La playlist Spotify dont le lien n'a donné que les 100 premiers titres (appli Windows seulement). */
@@ -3259,6 +3272,61 @@ function listenAhead(tracks, delay = 300) {
   }, delay);
 }
 
+/** Le titre suivant, chargé en entier pendant l'écoute : il s'enchaîne sans réseau. Écran verrouillé ou app en arrière-plan,
+    le téléphone endort la page dès que le son s'arrête, donc avant qu'un nouveau flux ait eu le temps d'arriver. */
+const upcoming = { key: "", url: null, ctrl: null, played: null, failed: new Map() };
+const READY_MAX_BYTES = 150 * 1024 * 1024;
+const upcomingKey = (t) => [trackKey(t), state.settings?.quality || "best", exclVersion.get(t.source_id) || ""].join("|");
+
+function dropUpcoming() {
+  upcoming.ctrl?.abort();
+  if (upcoming.url) URL.revokeObjectURL(upcoming.url);
+  Object.assign(upcoming, { key: "", url: null, ctrl: null });
+}
+
+/** Le titre prêt à partir s'il s'agit bien de celui-ci. Son adresse reste valable tant qu'il est en lecture. */
+function takeUpcoming(t) {
+  const url = !npClip.sound(t) && upcoming.key === upcomingKey(t) ? upcoming.url : null;
+  if (url) Object.assign(upcoming, { key: "", url: null, ctrl: null });
+  if (upcoming.played) { const old = upcoming.played; setTimeout(() => URL.revokeObjectURL(old), 0); }
+  upcoming.played = url;
+  return url;
+}
+/** Ce que lit <audio> est un titre chargé d'avance (et non un téléchargement hors ligne). */
+const playsUpcoming = () => !!upcoming.played && audio.src === upcoming.played;
+
+/** Appelé pendant la lecture : charge le suivant dès que le titre en cours a pris assez d'avance. */
+async function loadUpcoming() {
+  const t = state.repeat || cast.screen || sleep.endOfTrack || partyGuest() ? null : state.queue[state.index + 1];
+  if (!t || !t.source_id || t.local_url || t.source === "local" || npClip.sound(t) || navigator.connection?.saveData) return;
+  const key = upcomingKey(t);
+  if (upcoming.key === key || Date.now() - (upcoming.failed.get(key) || 0) < 60000) return;
+  const { buffered, currentTime, duration } = audio;
+  const end = buffered.length ? buffered.end(buffered.length - 1) : 0;
+  if (currentTime < 4 || (currentTime < 30 && end < duration - 1 && end - currentTime < 25)) return;
+  dropUpcoming();
+  const ctrl = new AbortController();
+  Object.assign(upcoming, { key, ctrl });
+  try {
+    let blob = null;
+    if (offlineHas(t)) blob = await (await (await caches.open(OFFLINE_CACHE)).match(offlineKey(t)))?.blob();
+    if (!blob) {
+      // `live=false` : le fichier vérifié et complet, que le serveur prépare pendant ce temps.
+      const res = await fetch(`${streamUrl(t)}&live=false`, { signal: ctrl.signal });
+      const size = +res.headers.get("Content-Length") || 0;
+      if (!res.ok || size > READY_MAX_BYTES) throw new Error("titre suivant pas prêt");
+      blob = await res.blob();
+      if (blob.size < 20000 || (size && blob.size !== size)) throw new Error("fichier audio incomplet");
+    }
+    if (upcoming.ctrl === ctrl) upcoming.url = URL.createObjectURL(blob);
+  } catch {
+    if (upcoming.ctrl !== ctrl) return;
+    upcoming.failed.set(key, Date.now());
+    if (upcoming.failed.size > 50) upcoming.failed.delete(upcoming.failed.keys().next().value);
+    dropUpcoming();
+  }
+}
+
 /** Le titre d'une ligne, ou le premier de la liste d'un bouton « Lecture ». */
 function trackUnder(el) {
   const row = el?.closest?.("[data-list] [data-i]");
@@ -3323,7 +3391,11 @@ function playAt(index, { position = 0 } = {}) {
     const seek = () => { audio.currentTime = position; audio.removeEventListener("loadedmetadata", seek); };
     audio.addEventListener("loadedmetadata", seek);
   };
-  if (offlineHas(t) && !npClip.sound(t)) {
+  const ready = takeUpcoming(t);
+  if (ready) {
+    audio.src = ready;
+    seekTo();
+  } else if (offlineHas(t) && !npClip.sound(t)) {
     // Titre téléchargé : lu depuis le stockage de l'appareil, sans réseau. Le
     // silence tient la place le temps de le relire (quelques millisecondes).
     audio.src = SILENCE;
@@ -3385,7 +3457,7 @@ const audioRetry = { count: 0, pausedAt: 0, failed: 0 };
 /** Recharge le titre en cours au même endroit (nouvelle connexion au serveur). */
 function reloadAudio(position, play) {
   const t = state.queue[state.index];
-  if (!t || !audio.src || isSilence() || audio.src.startsWith("blob:")) return false;
+  if (!t || !audio.src || isSilence() || (audio.src.startsWith("blob:") && !playsUpcoming())) return false;
   audio.addEventListener("loadedmetadata", () => { if (position > 1) audio.currentTime = position; }, { once: true });
   audio.src = playUrl(t);
   if (play) audio.play().catch(() => {});
@@ -3396,7 +3468,7 @@ function reloadAudio(position, play) {
     plutôt que d'attendre l'erreur « titre introuvable » d'un flux périmé. */
 function resumePlayback() {
   state.connect.claim = !partyGuest();
-  const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
+  const stale = !playsUpcoming() && audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
   if (stale && reloadAudio(audio.currentTime, true)) return;
   audio.play().catch(() => {});
 }
@@ -6310,7 +6382,7 @@ function remotePlay() {
 /** Commande « lecture » d'un autre appareil : même reprise rafraîchie qu'un clic ici. */
 function remotePlayResume() {
   state.connect.claim = !partyGuest();
-  const stale = audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
+  const stale = !playsUpcoming() && audioRetry.pausedAt && Date.now() - audioRetry.pausedAt > STALE_PAUSE_MS && audio.currentTime > 1;
   if (stale && reloadAudio(audio.currentTime, false)) return remotePlay();
   remotePlay();
 }
@@ -8684,7 +8756,7 @@ audio.addEventListener("error", async () => {
   // de passer au suivant.
   const current = state.queue[state.index];
   const guest = partyGuest();
-  if (current && !audio.src.startsWith("blob:") && audioRetry.count < (guest ? 5 : 2)) {
+  if (current && (!audio.src.startsWith("blob:") || playsUpcoming()) && audioRetry.count < (guest ? 5 : 2)) {
     audioRetry.count++;
     const at = audio.currentTime, playing = guest || !audio.paused;
     await new Promise((r) => setTimeout(r, (guest ? 2000 : 600) * audioRetry.count));
@@ -8724,6 +8796,7 @@ audio.addEventListener("timeupdate", () => {
   state.lastTick = audio.currentTime;
   if (!audio.paused && delta > 0 && delta < 1.5) state.listened += delta;
   countListen(t, dur);
+  if (!audio.paused) loadUpcoming();
   syncLyrics(false);
   checkMoments();
   // Position pour l'écran verrouillé (barre de progression du téléphone).
@@ -8738,8 +8811,8 @@ if ("mediaSession" in navigator) {
     pause: () => (cast.screen ? castCommand("pause") : partyGuest() ? !liveHeld() && partyToggleLocal() : audio.pause()),
     nexttrack: () => next(), previoustrack: () => prev(),
     seekto: (d) => { if (cast.screen) castCommand("seek", { position: d.seekTime }); else if (!partyGuest()) audio.currentTime = d.seekTime; },
-    seekbackward: (d) => { if (cast.screen) castCommand("seek", { position: Math.max(0, castNow().position - (d.seekOffset || 10)) }); else if (!partyGuest()) audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); },
-    seekforward: (d) => { if (cast.screen) castCommand("seek", { position: castNow().position + (d.seekOffset || 10) }); else if (!partyGuest()) audio.currentTime += d.seekOffset || 10; },
+    // Pas d'avance ni de recul de 10 s : l'iPhone les montrerait à la place de « précédent » et « suivant ».
+    seekbackward: null, seekforward: null,
   };
   for (const [action, handler] of Object.entries(handlers)) {
     try { navigator.mediaSession.setActionHandler(action, handler); } catch {}

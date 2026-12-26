@@ -164,7 +164,13 @@ pub async fn download_and_tag(
     }
     let embedded = cover.filter(|b| is_embeddable(b));
     let (p, t) = (path.clone(), track.clone());
-    let _ = tokio::task::spawn_blocking(move || tag_file(&p, &t, embedded.as_deref())).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        tag_file(&p, &t, embedded.as_deref());
+        if let Err(e) = crate::faststart::optimize(&p) {
+            tracing::info!("Index laissé à la fin de {} : {e}", p.display());
+        }
+    })
+    .await;
     Ok(path)
 }
 
