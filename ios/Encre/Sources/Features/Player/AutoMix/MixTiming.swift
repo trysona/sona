@@ -4,6 +4,11 @@ import Foundation
 enum MixTiming {
     /// Au-delà, le second titre est relancé à la bonne place plutôt que rattrapé en douceur.
     static let maxShift = 0.045
+    /// Quand le début du second titre est rendu avec le premier, son lecteur est encore muet : on peut le relancer sans que rien
+    /// ne s'entende, donc on exige bien mieux.
+    static let silentShift = 0.006
+    /// Avance, muette, du second lecteur sur le moment où il prend la suite.
+    static let silentLead = 5.0
     /// Marge pour préparer un départ.
     static let cueMargin = 0.6
 
@@ -32,6 +37,16 @@ enum MixTiming {
 
     /// Instant du passage de relais : après tout ce que les deux lecteurs ont déjà calculé d'avance.
     static func seam(lastOut: Double, lastIn: Double, shift: Double) -> Double { max(lastOut, lastIn + shift, 0) + 0.12 }
+
+    /// Même chose quand le début du second titre est rendu d'avance : pas avant `hand`, et le temps que l'écart restant se
+    /// résorbe (0,2 % : inaudible), sans attendre la fin du premier fichier.
+    static func seam(lastOut: Double, lastIn: Double, shift: Double, hand: Double) -> Double {
+        let soonest = seam(lastOut: lastOut, lastIn: lastIn, shift: shift)
+        return max(soonest, min(hand + 1.8, max(hand + 0.05, soonest + abs(shift) / 0.002)))
+    }
+
+    /// Instant du mix où le second lecteur démarre, muet : `silentLead` avant `hand`, sans remonter avant le début de son fichier.
+    static func start(hand: Double, bHand: Double) -> Double { max(hand - silentLead, hand - bHand, 0) }
 
     /// Le premier fichier s'arrête-t-il trop tôt pour mesurer avant de passer le relais ?
     static func tight(entryA: Double, durationA: Double) -> Bool { durationA - entryA < 1.6 }

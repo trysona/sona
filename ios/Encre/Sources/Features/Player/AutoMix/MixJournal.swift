@@ -35,7 +35,7 @@ final class MixJournal: ObservableObject {
             entry.score = plan.score
             entry.bars = plan.bars
             entry.length = plan.length
-            entry.tempo = plan.tempo
+            entry.tempo = plan.headTempo.flatMap { abs($0 - 1) > 0.002 ? $0 : nil } ?? plan.tempo
             entry.at = plan.aEntry
             entry.scores = plan.scores
             entry.reasons = plan.reasons

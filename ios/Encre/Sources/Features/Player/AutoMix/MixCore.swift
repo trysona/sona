@@ -24,6 +24,18 @@ struct MixPlanInfo: Decodable, Equatable {
     var map: [Node]
     var reasons: [String]
     var others: [Other]
+    /// Le début du second titre est rendu avec la fin du premier jusqu'à l'instant `hand` du mix ; son lecteur prend alors
+    /// la suite à la seconde `bHand`. Absents si le premier fichier s'arrête trop tôt.
+    var hand: Double?
+    var bHand: Double?
+    var headTempo: Double?
+    var introBars: Double?
+    var introTimes: Double?
+    var loopBars: Double?
+
+    var headed: Bool { hand != nil && bHand != nil }
+    /// Seconde du second titre, à vitesse normale, qui correspond à l'instant 0 du mix pour son lecteur.
+    var bOrigin: Double { if let hand, let bHand { bHand - hand } else { bStart } }
 
     var mixes: Bool { technique != "none" }
 
@@ -32,6 +44,8 @@ struct MixPlanInfo: Decodable, Equatable {
     func heard(at position: Double) -> Double {
         guard mixes, position > aLead, let first = map.first else { return position }
         let t = position - aLead - lead
+        // Après l'entrée du second titre, le temps avance, même quand la fin du premier est répétée.
+        if t >= 0 { return aEntry + t }
         var previous = first
         for node in map.dropFirst() {
             if t < node.t {
@@ -110,6 +124,8 @@ final class CorePlan: @unchecked Sendable {
     deinit { am_plan_free(pointer) }
     /// Dernière seconde du premier titre dont le rendu a besoin.
     var lastNeeded: Double { am_plan_end_position(pointer) }
+    /// Passage du second titre à décoder : sa tête, et de quoi prévoir le volume du mix.
+    var neededB: (from: Double, to: Double) { (am_plan_b_need_from(pointer), am_plan_b_need_to(pointer)) }
 }
 
 /// Un morceau de son décodé : stéréo entrelacée, premier échantillon à `origin` secondes.
@@ -129,6 +145,10 @@ final class CoreStem: @unchecked Sendable {
         pointer = made
     }
     deinit { am_stem_free(pointer) }
+    /// Ajoute le début du second titre. À faire avant de créer la session.
+    func addHead(plan: CorePlan, pcm: PCM, rate: Double) -> Bool {
+        pcm.samples.withUnsafeBufferPointer { am_stem_add_head(pointer, plan.pointer, $0.baseAddress, $0.count / 2, pcm.origin, pcm.rate, rate, nil) }
+    }
 }
 
 final class CoreSession: @unchecked Sendable {
@@ -138,6 +158,10 @@ final class CoreSession: @unchecked Sendable {
         pointer = made
     }
     deinit { am_session_free(pointer) }
+    /// Prévoit la baisse de volume qui évite toute saturation. À faire avant de brancher la session.
+    func protect(plan: CorePlan, pcm: PCM) -> Bool {
+        pcm.samples.withUnsafeBufferPointer { am_session_protect(pointer, plan.pointer, $0.baseAddress, $0.count / 2, pcm.origin, pcm.rate, nil) }
+    }
     var end: Double { am_session_end(pointer) }
     var lastOut: Double { am_session_last_out(pointer) }
     var lastIn: Double { am_session_last_in(pointer) }

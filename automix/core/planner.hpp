@@ -48,8 +48,8 @@ struct Plan {
     double tempo = 1;     // vitesse du premier titre pendant le mix
     double echoTime = 0;  // secondes
     std::vector<MapPoint> map;
-    // Tête du second titre : rendue d'avance avec la fin du premier quand elle change de vitesse ou se répète. Le lecteur du
-    // second ne démarre qu'à l'instant `hand`, à la seconde `bHand` : il est alors à sa vitesse d'origine.
+    // Tête du second titre : rendue d'avance avec la fin du premier : les deux sont calés à l'échantillon, et elle peut changer
+    // de vitesse ou se répéter. Absente si le premier fichier s'arrête trop tôt. Le lecteur du second ne démarre qu'à l'instant `hand`, à la seconde `bHand` : il est alors à sa vitesse d'origine.
     double hand = 0, bHand = 0;
     std::vector<MapPoint> head;   // `a` : seconde du second titre à jouer à l'instant `t`, de 0 à `hand` ; vide sans tête
     double headTempo = 1;         // vitesse du second titre à son entrée

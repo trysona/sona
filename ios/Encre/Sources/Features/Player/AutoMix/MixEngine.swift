@@ -3,8 +3,10 @@ import AVFoundation
 /// Le nouvel AutoMix : décide, prépare et joue le passage d'un titre au suivant.
 ///
 /// Le premier titre (A) garde son lecteur. À `aLead`, son traitement audio joue à la place notre rendu de sa fin, calculé
-/// d'avance ; à l'entrée du second (B), le lecteur de B démarre à l'heure, puis porte lui-même la fin de A. Aucune minuterie
-/// ne touche au son : tout est calculé d'après la position de chaque échantillon.
+/// d'avance, où le début du second (B) est déjà mêlé : les deux sont calés à l'échantillon. Pendant ce temps, le lecteur de B
+/// démarre en silence et s'accorde ; il prend la suite à l'instant `hand` et porte à son tour ce qui reste de A. Si le fichier
+/// de A s'arrête trop tôt pour cela, B démarre directement à son entrée. Aucune minuterie ne touche au son : tout est calculé
+/// d'après la position de chaque échantillon.
 @MainActor
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
@@ -90,8 +92,13 @@ final class MixEngine: ObservableObject {
         let startB: Double
         let entryA: Double
         let durationA: Double
+        /// Instant du mix où B démarre (0, sauf quand il démarre en silence sous sa tête), et où il prend la suite.
+        let from: Double
+        let hand: Double?
         var session: CoreSession?
         var restB = 0.0
+        /// Fichier de A presque fini à l'entrée de B : pas le temps de mesurer.
+        var tight: Bool { hand == nil && MixTiming.tight(entryA: entryA, durationA: durationA) }
     }
     private var job: Job?
     private var task: Task<Void, Never>?
@@ -170,7 +177,8 @@ final class MixEngine: ObservableObject {
             outgoing = nil
         }
         guard let ready, cued != nil else { return }
-        if launched, ready.player.currentTime().seconds > ready.startB { finish(now: true) } else { uncue() }
+        // Tant que B est muet sous sa tête, A garde la main : tout reprendra d'ici.
+        if launched, ready.hand == nil, ready.player.currentTime().seconds > ready.startB { finish(now: true) } else { uncue() }
     }
 
     /// Saut dans le titre en cours.
@@ -285,13 +293,16 @@ final class MixEngine: ObservableObject {
         let entry = info.mixes ? info.aLead + info.lead : studyA.duration
         while (info.mixes ? info.aLead : entry) - player.currentTime().seconds > 45 { try await pause(1, job) }
 
-        var made = try await load(b, file: fileB, start: info.mixes ? info.bStart : 0, gain: gainB, entry: entry + lagA, duration: studyA.duration + lagA, job: job)
+        let from = info.mixes ? MixTiming.start(hand: info.hand ?? 0, bHand: info.bHand ?? 0) : 0
+        var made = try await load(b, file: fileB, start: info.mixes ? info.bOrigin + from : 0, gain: gainB, entry: entry + from + lagA, duration: studyA.duration + lagA, from: from, hand: info.mixes ? info.hand : nil, job: job)
         if info.mixes {
             let rateA = scene.deck.rate, rateB = made.deck.rate
             guard rateA > 0, rateB > 0 else { throw Stop.because("format audio non pris en charge") }
             guard let pcm = await studio.pcm(fileA, rate: rateA, from: info.aLead - 1, to: min(chosen.lastNeeded + 1, studyA.duration)) else { throw Stop.because("fin du titre illisible") }
+            let need = chosen.neededB
+            guard let pcmB = await studio.pcm(fileB, rate: rateB, from: need.from, to: min(need.to, studyB.duration)) else { throw Stop.because("début du titre suivant illisible") }
             try alive(job)
-            guard let session = await studio.session(plan: chosen, pcm: pcm, rateA: rateA, rateB: rateB, gainA: scene.gainA, gainB: gainB) else { throw Stop.because("rendu impossible") }
+            guard let session = await studio.session(plan: chosen, pcm: pcm, pcmB: pcmB, rateA: rateA, rateB: rateB, gainA: scene.gainA, gainB: gainB) else { throw Stop.because("rendu impossible") }
             try alive(job)
             // Trop tard pour une jonction propre : on ne force pas.
             guard player.currentTime().seconds < info.aLead + lagA - 0.6 else { throw Stop.again }
@@ -300,12 +311,16 @@ final class MixEngine: ObservableObject {
             scene.deck.setOut(session)
         }
         ready = made
-        try await launch(job)
-        try await relay(job, file: fileB)
+        // Mis en pause pendant que B était encore muet : il repart avec A.
+        var again = false
+        repeat {
+            try await launch(job, dirty: again)
+            again = true
+        } while try await !relay(job, file: fileB)
     }
 
     /// Lecteur de B, en tampon, placé sur son point d'entrée.
-    private func load(_ side: Side, file: URL, start: Double, gain: Double, entry: Double, duration: Double, job: Job) async throws -> Ready {
+    private func load(_ side: Side, file: URL, start: Double, gain: Double, entry: Double, duration: Double, from: Double, hand: Double?, job: Job) async throws -> Ready {
         let item = AVPlayerItem(asset: AVURLAsset(url: file)), deck = CoreDeck()
         deck.setGain(gain)
         let player = AVPlayer(playerItem: item)
@@ -323,7 +338,7 @@ final class MixEngine: ObservableObject {
         _ = await player.preroll(atRate: 1)
         try alive(job)
         for _ in 0..<40 where deck.rate == 0 { try await pause(0.05, job) }
-        return Ready(player: player, item: item, deck: deck, gain: gain, startB: start, entryA: entry, durationA: duration)
+        return Ready(player: player, item: item, deck: deck, gain: gain, startB: start, entryA: entry, durationA: duration, from: from, hand: hand)
     }
 
     /// Mesure le décalage entre ce que joue le lecteur et ce que lit l'atelier, sur un court extrait.
@@ -351,10 +366,12 @@ final class MixEngine: ObservableObject {
     }
 
     /// Programme B pour qu'il entre à l'instant exact, et recommence si A est mis en pause ou déplacé entre-temps.
-    private func launch(_ job: Job) async throws {
+    private func launch(_ job: Job, dirty replace: Bool) async throws {
         guard let ready else { throw Stop.cancelled }
         let a = job.scene.player, b = ready.player
-        var dirty = false, failures = 0
+        // B muet : on peut le relancer jusqu'à ce qu'il tombe juste, en corrigeant l'écart mesuré.
+        let silent = ready.hand != nil, tries = silent ? 3 : 2
+        var dirty = replace, failures = 0, nudge = 0.0
         while true {
             try alive(job)
             guard a.timeControlStatus == .playing else {
@@ -376,7 +393,7 @@ final class MixEngine: ObservableObject {
             }
             if dirty || late > 0 {
                 b.pause()
-                _ = await b.seek(to: CMTime(seconds: ready.startB + late, preferredTimescale: 48_000), toleranceBefore: .zero, toleranceAfter: .zero)
+                _ = await b.seek(to: CMTime(seconds: max(0, ready.startB + late + nudge), preferredTimescale: 48_000), toleranceBefore: .zero, toleranceAfter: .zero)
                 _ = await b.preroll(atRate: 1)
                 try alive(job)
             }
@@ -386,10 +403,10 @@ final class MixEngine: ObservableObject {
                 continue
             }
             let at = CMTimeAdd(Self.now, CMTime(seconds: left, preferredTimescale: 1_000_000_000))
-            b.setRate(1, time: CMTime(seconds: ready.startB + late, preferredTimescale: 48_000), atHostTime: at)
+            b.setRate(1, time: CMTime(seconds: max(0, ready.startB + late + nudge), preferredTimescale: 48_000), atHostTime: at)
             cued = at
             // Fichier de A presque fini à cet instant : le relais est fixé d'avance, sans attendre la mesure.
-            if let session = ready.session, MixTiming.tight(entryA: ready.entryA, durationA: ready.durationA) { session.handOver(at: 0.05, shift: 0, rest: 0) }
+            if let session = ready.session, ready.tight { session.handOver(at: 0.05, shift: 0, rest: 0) }
             while cued != nil, CMTimeGetSeconds(CMTimeSubtract(Self.now, at)) < 0.2 {
                 try await pause(0.05, job)
                 // A s'est arrêté, ou a pris du retard sur l'heure prévue (mais pas parce que son fichier est fini).
@@ -399,19 +416,24 @@ final class MixEngine: ObservableObject {
                 dirty = true
                 continue
             }
-            if b.timeControlStatus == .playing, b.currentTime().seconds > ready.startB + late + 0.02,
-               ready.session == nil || failures > 1 || MixTiming.tight(entryA: ready.entryA, durationA: ready.durationA) || abs(measure(ready, a)) < MixTiming.maxShift { return }
+            if b.timeControlStatus == .playing, b.currentTime().seconds > ready.startB + late + nudge + 0.02 {
+                if ready.session == nil || ready.tight { return }
+                let off = measure(ready, a)
+                if failures >= tries || abs(off) < (silent ? MixTiming.silentShift : MixTiming.maxShift) { return }
+                if silent, abs(off) < 0.3 { nudge += off }
+            }
             failures += 1
             uncue()
             dirty = true
-            if failures > 2 { throw Stop.because("le titre suivant n'est pas parti à l'heure") }
+            if failures > tries { throw Stop.because("le titre suivant n'est pas parti à l'heure") }
         }
     }
 
-    /// Mesure l'écart réel entre les deux lecteurs, passe la fin de A à B, puis B devient le titre en cours.
-    private func relay(_ job: Job, file: URL) async throws {
+    /// Mesure l'écart réel entre les deux lecteurs, passe la fin de A à B, puis B devient le titre en cours. Faux si B a été
+    /// arrêté entre-temps.
+    private func relay(_ job: Job, file: URL) async throws -> Bool {
         guard var ready else { throw Stop.cancelled }
-        if ready.session != nil, !MixTiming.tight(entryA: ready.entryA, durationA: ready.durationA) {
+        if ready.session != nil, !ready.tight {
             // Décalage propre au fichier de B, s'il en a un.
             if ready.deck.heard, let pcm = await MixStudio.shared.pcm(file, rate: ready.deck.rate, from: ready.startB - 1, to: ready.startB + 3) {
                 try alive(job)
@@ -420,7 +442,9 @@ final class MixEngine: ObservableObject {
             }
             try alive(job)
         }
+        guard cued != nil else { return false }
         finish(now: false)
+        return true
     }
 
     private func measure(_ ready: Ready, _ a: AVPlayer) -> Double {
@@ -433,13 +457,13 @@ final class MixEngine: ObservableObject {
         guard let job, let ready, let host else { return }
         let a = job.scene.player, info = plan
         var shift = 0.0, seam = 0.0
-        if let session = ready.session, !MixTiming.tight(entryA: ready.entryA, durationA: ready.durationA) {
+        if let session = ready.session, !ready.tight {
             shift = measure(ready, a)
             if abs(shift) > 0.5 { shift = 0 }
-            seam = MixTiming.seam(lastOut: now ? 0 : session.lastOut, lastIn: session.lastIn, shift: shift)
+            seam = if let hand = ready.hand, !now { MixTiming.seam(lastOut: session.lastOut, lastIn: session.lastIn, shift: shift, hand: hand) } else { MixTiming.seam(lastOut: now ? 0 : session.lastOut, lastIn: session.lastIn, shift: shift) }
             session.handOver(at: seam, shift: shift, rest: ready.restB)
         }
-        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, style: style.rawValue, plan: info, outcome: info?.mixes == true ? "Joué" : "Enchaîné sans mix")
+        MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, style: style.rawValue, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : "Enchaîné sans mix")
         lastTechnique = info?.mixes == true ? info?.technique ?? "" : ""
         self.job = nil
         self.ready = nil
@@ -450,7 +474,7 @@ final class MixEngine: ObservableObject {
         task = nil
         host.take(ready.player, job.scene.b.track, ready.deck, ready.gain)
         if let session = ready.session, let info {
-            tail = (ready.deck, ready.startB, session.end)
+            tail = (ready.deck, ready.startB - ready.from, session.end)
             playing = info
             host.mixing(true)
         }
@@ -459,11 +483,12 @@ final class MixEngine: ObservableObject {
             return
         }
         // A joue encore jusqu'à la couture ; il s'arrête une fois muet, sans que rien ne s'entende.
-        outgoing = (a, ready.session, shift, ready.restB, ready.entryA, seam)
+        let zero = ready.entryA - ready.from, turns = Int((max(0, seam - ready.from) + 4) / 0.08)
+        outgoing = (a, ready.session, shift, ready.restB, zero, seam)
         Task { [weak self] in
-            for _ in 0..<60 {
+            for _ in 0..<turns {
                 try? await Task.sleep(for: .milliseconds(80))
-                if a.timeControlStatus != .playing || a.currentTime().seconds - ready.entryA > seam + 0.2 { break }
+                if a.timeControlStatus != .playing || a.currentTime().seconds - zero > seam + 0.2 { break }
             }
             a.pause()
             if self?.outgoing?.player === a { self?.outgoing = nil }

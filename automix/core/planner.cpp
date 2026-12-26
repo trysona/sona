@@ -449,6 +449,9 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
     } else out.reasons.push_back(text("%.0f s, centré sur la fin de la musique (%.0f s).", out.length, contentEnd));
     if (A.outroKey.number && B.introKey.number) out.reasons.push_back(text(harm >= 0.75 ? "Tonalités compatibles (%.0f et %.0f sur la roue)." : harm >= 0.5 ? "Tonalités neutres (%.0f et %.0f sur la roue)." : "Tonalités éloignées (%.0f et %.0f sur la roue).", A.outroKey.number, B.introKey.number));
     if (!va.certain || !vb.certain) out.reasons.push_back("Sans paroles synchronisées, la voix n'est qu'estimée.");
+    // Même à vitesse égale, le début du second titre est rendu avec la fin du premier quand le fichier laisse la place : les deux
+    // sont alors calés à l'échantillon, et le second lecteur a le temps de s'accorder en silence avant de prendre la suite.
+    if (out.head.empty()) if (const double h = std::min(6.5, A.duration - 2.2 - out.aEntry); h >= 3 && B.duration - bStart > h + kHold + 20) { out.hand = h; out.bHand = bStart + h; out.head = {{0, bStart}, {h, out.bHand}, {h + kHold + 0.5, out.bHand + kHold + 0.5}}; }
     (void)voiceIn; return out;
 }
 }  // namespace
