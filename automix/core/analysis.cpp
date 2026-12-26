@@ -330,10 +330,12 @@ Analysis Analyzer::Impl::finish() {
         std::vector<float> peak(B, 0); for (int i = 1; i + 1 < B; i++) if (novelty[i] >= novelty[i - 1] && novelty[i] > novelty[i + 1]) { bool top = true; for (int k = -6; k <= 6; k++) if (i + k >= 0 && i + k < B && novelty[i + k] > novelty[i]) top = false; if (top) peak[i] = novelty[i]; }
         auto N = unit(peak);
         auto phaseScore = [&](int meter, int ph) { double s = 0; int n = 0; for (int i = ph; i < B; i += meter) { s += 0.5 * K[i] + 1.0 * C[i] + 0.9 * N[i] + 0.15 * S[i]; if (meter == 4 && i + 2 < B) s -= 0.0 * S[i + 1]; n++; } return n ? s / n : 0; };
-        double best = -9, second = -9; for (int ph = 0; ph < 4; ph++) { double v = phaseScore(4, ph); if (v > best) { second = best; best = v; a.downbeat = ph; } else second = std::max(second, v); }
+        double best = -9, second = -9, four_[4]; for (int ph = 0; ph < 4; ph++) { four_[ph] = phaseScore(4, ph); if (four_[ph] > best) { best = four_[ph]; a.downbeat = ph; } }
+        const double odd = std::max(four_[(a.downbeat + 1) % 4], four_[(a.downbeat + 3) % 4]), half = four_[(a.downbeat + 2) % 4];
         double t3 = -9; int p3 = 0; for (int ph = 0; ph < 3; ph++) { double v = phaseScore(3, ph); if (v > t3) { t3 = v; p3 = ph; } }
-        if (t3 > best * 1.2 + 0.02) { a.meter = 3; a.downbeat = p3; second = best; best = t3; }
-        a.downbeatConfidence = (float)clamp((best - second) / 0.55, 0.0, 1.0);
+        if (t3 > best * 1.2 + 0.02) { a.meter = 3; a.downbeat = p3; second = best; best = t3; a.downbeatConfidence = (float)clamp((best - second) / 0.55, 0.0, 1.0); }
+        // Se tromper d'une demi-mesure (trap lue à la moitié du tempo) est bénin ; d'un temps, non.
+        else a.downbeatConfidence = (float)(clamp((best - odd) / 0.55, 0.0, 1.0) * (0.55 + 0.45 * clamp((best - half) / 0.55, 0.0, 1.0)));
         // Phrases de 8 mesures : la position qui tombe le plus souvent sur les ruptures.
         int bars = a.bars(); std::vector<double> ph(8, 0);
         for (int b = 0; b < bars; b++) { int i = a.downbeat + b * a.meter; double v = 0; for (int k = -2; k <= 1; k++) if (i + k >= 0 && i + k < B) v = std::max(v, (double)peak[i + k]); ph[b % 8] += v; }

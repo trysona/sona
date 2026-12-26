@@ -1,0 +1,153 @@
+// Tests du cœur AutoMix. `automix_tests DOSSIER_DES_VECTEURS [--update]` ; ONLY=nom pour un seul groupe.
+#include "../core/automix.h"
+#include "../core/analysis.hpp"
+#include "../core/json.hpp"
+#include "../core/render.hpp"
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <random>
+
+using namespace automix;
+static int failures = 0, checks = 0;
+#define CHECK(c) do { checks++; if (!(c)) { failures++; std::cerr << "ÉCHEC " << __func__ << ":" << __LINE__ << "  " #c "\n"; } } while (0)
+#define NEAR(a, b, e) do { double x_ = (a), y_ = (b); checks++; if (!(std::fabs(x_ - y_) <= (e))) { failures++; std::cerr << "ÉCHEC " << __func__ << ":" << __LINE__ << "  " #a " = " << x_ << ", attendu " << y_ << "\n"; } } while (0)
+
+static std::string slurp(const std::string& p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
+
+/// Titre idéal : tempo constant, énergie pleine, intro et outro plus calmes, chant entre `v0` et `v1`.
+static Analysis ideal(double bpm, double seconds, double v0, double v1, int key = 8, double first = 0.2) {
+    Analysis a; a.duration = seconds; a.start = 0; a.end = seconds; a.bpm = bpm; a.tempoConfidence = 1; a.steady = true; a.downbeatConfidence = 1; a.phraseConfidence = 1;
+    for (double t = first; t < seconds; t += 60 / bpm) a.beats.push_back(t);
+    int n = (int)std::ceil(seconds / kStep); a.loud.assign(n, -12); a.bass.assign(n, -20); a.mid.assign(n, -20); a.high.assign(n, -26); a.voice.assign(n, 0); a.voiceKnown = true;
+    for (int i = 0; i < n; i++) if (i * kStep >= v0 && i * kStep < v1) a.voice[i] = 0.9f;
+    double bar = 240 / bpm; for (int b = 0; b * bar + first < seconds; b += 8) a.sections.push_back({first + b * bar, 0.8f});
+    a.ending = Ending::cut; a.endingStart = seconds; a.endingConfidence = 0.8f; a.opening = Opening::beat; a.key = a.introKey = a.outroKey = {key, true, 0.6f}; return a;
+}
+
+static void json() {
+    Analysis a = ideal(120, 180, 20, 150), b; CHECK(Analysis::parse(a.json(), b)); CHECK(b.json() == a.json()); CHECK(b.beats.size() == a.beats.size()); NEAR(b.beats[100], a.beats[100], 1e-3);
+    for (const char* t : {"", "{", "[]", "nul", "{\"duration\":}", "{\"duration\":1e999}", "{\"beats\":[1,2", "\"\\u12", "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}"}) CHECK(!Analysis::parse(t, b));
+    // Texte abîmé au hasard : jamais de plantage.
+    std::mt19937 g(1); std::string s = a.json(); for (int i = 0; i < 300; i++) { std::string t = s.substr(0, 1 + g() % s.size()); for (int k = 0; k < 4; k++) t[g() % t.size()] = (char)(32 + g() % 90); if (Analysis::parse(t, b)) plan(b, a, {}), plan(a, b, {}); }
+}
+
+static void rules() {
+    Analysis a = ideal(124, 200, 20, 165), b = ideal(126, 210, 32, 180); Request r;
+    Plan p = plan(a, b, r); CHECK(p.mixes()); CHECK(p.beatMatched); CHECK(p.length >= 7); CHECK(p.json() == plan(a, b, r).json());
+    // Le chant du premier titre n'est jamais coupé.
+    for (double end : {120.0, 150.0, 170.0, 185.0, 198.0}) { Plan q = plan(ideal(124, 200, 20, end), b, r); if (q.mixes()) { double silent = 0; for (auto& m : q.map) silent = std::max(silent, m.a); CHECK(silent >= end - 1); CHECK(q.aEntry + q.swap >= end - 2.5 || !q.beatMatched); } }
+    // Le second titre part toujours de son début.
+    for (double s : {0.0, 0.2, 3.0}) { Analysis c = ideal(126, 210, 32, 180); c.start = s; Plan q = plan(a, c, r); CHECK(q.bStart <= s && q.bStart >= std::max(0.0, s - 0.3)); }
+    r.sameAlbum = true; CHECK(!plan(a, b, r).mixes()); r.mixAlbums = true; CHECK(plan(a, b, r).mixes()); r = {};
+    CHECK(!plan(ideal(124, 25, 0, 0), b, r).mixes()); CHECK(!plan(a, ideal(124, 25, 0, 0), r).mixes());
+    r.from = 199; CHECK(!plan(a, b, r).mixes()); r = {};
+    // Position déjà avancée : le mix commence après.
+    for (double from : {150.0, 170.0, 185.0, 190.0}) { r.from = from; Plan q = plan(a, b, r); if (q.mixes()) CHECK(q.aLead >= from); } r = {};
+    // Tempos incompatibles : jamais de calage ; double et moitié : calage.
+    CHECK(!plan(a, ideal(150, 210, 32, 180), r).beatMatched); { Plan q = plan(ideal(70, 200, 20, 150), ideal(141, 210, 32, 180), r); CHECK(q.beatMatched); NEAR(q.tempo, 141.0 / 140, 0.003); }
+    { Plan q = plan(ideal(141, 200, 20, 150), ideal(70, 210, 32, 180), r); CHECK(q.beatMatched); }
+    // Une grille douteuse interdit le calage, un style doux interdit les effets.
+    { Analysis c = b; c.tempoConfidence = 0.3f; CHECK(!plan(a, c, r).beatMatched); c = b; c.beats.clear(); CHECK(!plan(a, c, r).beatMatched); c = b; c.meter = 3; CHECK(!plan(a, c, r).beatMatched); }
+    r.style = Style::soft; for (int k : {8, 2}) for (double t : {124.0, 126.0, 128.0, 90.0}) { auto q = plan(a, ideal(t, 210, 32, 180, k), r).technique; CHECK(q == Technique::none || q == Technique::fade || q == Technique::bassSwap || q == Technique::eq); } r = {};
+    for (int k : {8, 2}) for (double t : {124.0, 126.0, 90.0}) { auto q = plan(a, ideal(t, 210, 32, 180, k), r).technique; CHECK(q != Technique::cut && q != Technique::dropSwap && q != Technique::loopOut); }
+    // Glissement de tempo : jamais plus de 6 %, jamais brusque.
+    for (double t : {118.0, 121.0, 126.0, 129.5, 131.0}) for (Style s : {Style::soft, Style::normal, Style::energetic}) { r.style = s; Plan q = plan(a, ideal(t, 210, 32, 180), r); if (!q.beatMatched) continue; double last = 1; for (size_t i = 1; i < q.map.size(); i++) { if (q.map[i].t <= q.map[i - 1].t || q.map[i].jump || q.map[i - 1].jump) continue; double v = (q.map[i].a - q.map[i - 1].a) / (q.map[i].t - q.map[i - 1].t); CHECK(std::fabs(v - 1) < 0.062); if (q.map[i].t < 0) CHECK(std::fabs(v - last) < 0.0065); last = v; } } r = {};
+    // Variété : la même technique ne revient pas si une autre se vaut, et le résultat reste déterministe.
+    { Plan q = plan(a, b, r); r.last = q.technique; Plan z = plan(a, b, r); double second = q.others.empty() ? 0 : q.others[0].second; if (second > q.score - 0.05) CHECK(z.technique != q.technique); else CHECK(z.technique == q.technique); CHECK(z.json() == plan(a, b, r).json()); r = {}; }
+    // Les paroles font foi sur le réseau.
+    { Analysis c = a; std::fill(c.voice.begin(), c.voice.end(), 0.f); for (double t = 20; t < 195; t += 4) r.lyricsA.push_back({t, 40}); Plan q = plan(c, b, r); if (q.mixes()) { double e = 0; for (auto& m : q.map) e = std::max(e, m.a); CHECK(e >= 195); } r = {}; }
+    // Fondu déjà dans l'enregistrement, morceau caché, silence de fin.
+    { Analysis c = a; for (size_t i = 360; i < c.loud.size(); i++) c.loud[i] = -12 - (i - 360) * 0.8f; c.ending = Ending::fade; c.endingStart = 180; c.endingConfidence = 0.9f; CHECK(plan(c, b, r).mixes()); }
+    { Analysis c = a; for (int i = 240; i < 300; i++) c.loud[i] = -70; Plan q = plan(c, b, r); if (q.mixes()) CHECK(q.aLead > 150); }
+    // Automations : B neutre à la fin, A muet, jamais deux basses.
+    for (Style s : {Style::soft, Style::normal, Style::energetic}) for (double t : {124.0, 127.0, 90.0}) for (int k : {8, 1}) {
+        r.style = s; Plan q = plan(a, ideal(t, 210, 32, 180, k), r); if (!q.mixes()) continue;
+        for (int l : {bVolume, bLow, bMid, bHigh, makeUp}) if (!q.lanes[l].points.empty()) NEAR(q.lanes[l].at(q.length), 0, 0.01);
+        CHECK(q.lanes[aVolume].at(q.length) <= -60);
+        if (q.beatMatched) for (double x = 0; x < q.length; x += 0.1) { double low = std::min(q.lanes[aVolume].at(x) + q.lanes[aLow].at(x), q.lanes[bVolume].at(x) + q.lanes[bLow].at(x)); CHECK(low < -7); }
+    }
+}
+
+/// Plan minimal pour tester le rendu seul.
+static Plan straight(double entry, double lead, double length, double speed) { Plan p; p.technique = Technique::bassSwap; p.beatMatched = true; p.lead = lead; p.length = length; p.aEntry = entry; p.aLead = entry - lead; p.tempo = speed; p.map = {{-lead, entry - lead}, {0, entry}, {length, entry + length * speed}}; return p; }
+static std::vector<float> sine(double f, double rate, double seconds, float amp = 0.5f) { std::vector<float> v((size_t)(rate * seconds) * 2); for (size_t i = 0; i < v.size() / 2; i++) v[2 * i] = v[2 * i + 1] = amp * (float)std::sin(2 * kPi * f * i / rate); return v; }
+
+static void raw() {
+    // Sans étirement : le rendu est la copie exacte du titre, avant le mix comme pendant.
+    const double sr = 44100; std::mt19937 g(3); std::uniform_real_distribution<float> u(-0.5f, 0.5f); std::vector<float> x((size_t)sr * 30 * 2); for (auto& v : x) v = u(g);
+    Plan p = straight(12.3456, 1, 8, 1); auto s = Stem::render(p, x.data(), (long)x.size() / 2, 0, sr, sr); CHECK(s != nullptr); if (!s) return;
+    long at = std::lround(p.aLead * sr); double worst = 0; for (long i = 0; i < (long)(8.9 * sr); i++) worst = std::max(worst, std::fabs(s->data[i * 2] * 2.0 / 32767 - x[(at + i) * 2])); CHECK(worst < 1e-4);
+}
+
+static void stretched() {
+    // Un clic par demi-seconde, étiré : chaque clic retombe où le plan le dit, à moins de 3 ms.
+    for (double rate : {44100.0, 48000.0}) for (double speed : {0.95, 0.98, 1.004, 1.03, 1.055}) for (double out : {44100.0, 48000.0}) {
+        std::vector<float> x((size_t)(rate * 40) * 2, 0); for (int k = 0; k < 78; k++) { size_t c = (size_t)(k * 0.5 * rate); for (int j = 0; j < 400; j++) for (int ch = 0; ch < 2; ch++) x[(c + j) * 2 + ch] = 0.7f * (float)(std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / rate)); }
+        Plan p = straight(14, 4, 12, speed); p.map[0].a = 14 - 4 * (1 + speed) / 2; p.aLead = p.map[0].a; auto s = Stem::render(p, x.data(), (long)x.size() / 2, 0, rate, out); CHECK(s != nullptr); if (!s) continue;
+        double worst = 0; int seen = 0; for (int k = 0; k < 78; k++) {
+            double a = k * 0.5, t = -9; for (size_t i = 1; i < p.map.size(); i++) if (a >= p.map[i - 1].a && a < p.map[i].a) t = p.map[i - 1].t + (a - p.map[i - 1].a) / (p.map[i].a - p.map[i - 1].a) * (p.map[i].t - p.map[i - 1].t);
+            if (t < -3.8 || t > 11.5) continue; long c = std::lround((t + p.lead) * out), best = 0; double cen = 0, w = 0; for (long i = c - (long)(0.02 * out); i < c + (long)(0.03 * out); i++) { double v = s->data[i * 2]; v *= v; cen += v * i; w += v; } (void)best; double ref = 0, rw = 0; for (int j = 0; j < 400; j++) { double v = std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / rate); ref += v * v * j; rw += v * v; }
+            worst = std::max(worst, std::fabs(cen / w / out - c / out - ref / rw / rate)); seen++; }
+        CHECK(seen > 20); NEAR(worst * 1000, 0, 3);
+    }
+}
+
+static double roughness(const std::vector<float>& x) { double m = 0; for (size_t i = 3; i < x.size() / 2; i++) m = std::max(m, (double)std::fabs(x[2 * i] - 3 * x[2 * i - 2] + 3 * x[2 * i - 4] - x[2 * i - 6])); return m; }
+
+static void smooth() {
+    // Aucun clic : un son pur reste lisse, quels que soient le style, la vitesse, la boucle et la taille des blocs.
+    const double sr = 48000; auto A = sine(180, sr, 210, 0.45f), B = sine(233, sr, 215, 0.45f); int seen = 0;
+    for (Style st : {Style::soft, Style::normal, Style::energetic}) for (double bpm : {124.0, 124.5, 127.0, 90.0}) for (int key : {8, 2}) for (double last : {150.0, 196.0}) {
+        Request r; r.style = st; Plan p = plan(ideal(124, 200, 20, last), ideal(bpm, 210, 32, 180, key), r); if (!p.mixes()) continue; seen++;
+        auto s = Stem::render(p, A.data(), 200 * 48000, 0, sr, sr); CHECK(s != nullptr); if (!s) continue;
+        std::vector<float> out((size_t)((p.lead + s->end() + 2) * sr) * 2, 0); long lead = std::lround(p.lead * sr), total = (long)out.size() / 2; s->add(-p.lead, &out[0], &out[1], 2, (int)lead, 1, 1);
+        Mixer m(p, s, sr, 0, 0); long b0 = std::lround(p.bStart * sr); for (long i = lead; i < total; i++) for (int c = 0; c < 2; c++) out[i * 2 + c] = B[(b0 + i - lead) * 2 + c]; std::mt19937 g(5);
+        for (long i = lead; i < total;) { int n = (int)std::min<long>(total - i, 64 + g() % 2000); m.process((i - lead) / sr, &out[i * 2], &out[i * 2 + 1], 2, n); i += n; }
+        // L'entrée nette du second titre et les coupes sur le temps sont voulues : on les retire de la mesure.
+        double w = 0; auto part = [&](double t0, double t1) { long i0 = std::max(0L, (long)((t0 + p.lead) * sr)), i1 = std::min(total, (long)((t1 + p.lead) * sr)); if (i1 - i0 > 10) w = std::max(w, roughness(std::vector<float>(out.begin() + i0 * 2, out.begin() + i1 * 2))); };
+        part(-p.lead + 0.01, -0.01); part(0.05, s->end() + 1.9); if (w > 0.0022) std::cerr << name(p.technique) << " " << bpm << " " << w << "\n"; CHECK(w < 0.0022);
+        double peak = 0; for (float v : out) peak = std::max(peak, (double)std::fabs(v)); CHECK(peak <= 1.0);
+        // Après le mix, le second titre est intact.
+        double diff = 0; for (long i = (long)((p.lead + s->end() + 0.05) * sr); i < total; i++) diff = std::max(diff, (double)std::fabs(out[i * 2] - B[(b0 + i - lead) * 2])); CHECK(diff < 1e-6);
+    }
+    CHECK(seen > 30);
+}
+
+static void resume() {
+    // Pause, appel, changement de sortie : reprendre au même instant donne le même son qu'une lecture continue (filtres réarmés).
+    const double sr = 44100; auto A = sine(150, sr, 200), B = sine(210, sr, 60); Plan p = plan(ideal(124, 200, 20, 160), ideal(126, 210, 32, 180), {}); auto s = Stem::render(p, A.data(), 200 * 44100, 0, sr, sr); CHECK(s != nullptr); if (!s) return;
+    long n = (long)(p.length * sr); std::vector<float> x(B.begin(), B.begin() + n * 2), y = x; Mixer m(p, s, sr, 0, 0), k(p, s, sr, 0, 0); m.process(0, &x[0], &x[1], 2, (int)n); long c = n / 2; k.process(0, &y[0], &y[1], 2, (int)c); k.process(5000, &y[0], &y[1], 2, 0); Mixer z(p, s, sr, 0, 0); z.process(c / sr, &y[c * 2], &y[c * 2 + 1], 2, (int)(n - c));
+    double w = 0; for (long i = c + 4000; i < n; i++) w = std::max(w, (double)std::fabs(x[i * 2] - y[i * 2])); CHECK(w < 2e-3);
+    // Hors du mix, rien n'est touché.
+    std::vector<float> q(B.begin(), B.begin() + 2000), o = q; m.process(p.length + 60, &q[0], &q[1], 2, 1000); CHECK(q == o); m.process(-50, &q[0], &q[1], 2, 1000); CHECK(q == o);
+    // Tampon vide, titre plus court que prévu : silence, pas de plantage.
+    CHECK(Stem::render(p, A.data(), 0, 0, sr, sr) == nullptr); auto e = Stem::render(p, A.data(), 100, 0, sr, sr); CHECK(e != nullptr); std::atomic<int32_t> stop{1}; CHECK(Stem::render(p, A.data(), 200 * 44100, 0, sr, sr, &stop) == nullptr);
+}
+
+static void analyzer() {
+    // Boîte à rythmes exacte : tempo, temps et mesures retrouvés.
+    const double sr = 44100, bpm = 121.3; std::vector<float> x((size_t)(sr * 60) * 2, 0); std::mt19937 g(2); std::normal_distribution<float> n(0, 1);
+    for (int k = 0; 0.4 + k * 60 / bpm < 59; k++) { size_t c = (size_t)((0.4 + k * 60 / bpm) * sr); for (int j = 0; j < 6000; j++) { float v = 0.6f * (float)(std::exp(-j / 2500.0) * std::sin(2 * kPi * (50 + 90 * std::exp(-j / 900.0)) * j / sr)); if (k % 4 == 1 || k % 4 == 3) v += 0.25f * n(g) * (float)std::exp(-j / 1500.0); if (k % 4 == 0) v += 0.15f * (float)(std::exp(-j / 5000.0) * std::sin(2 * kPi * (k / 4 % 2 ? 220 : 262) * j / sr)); x[(c + j) * 2] += v; x[(c + j) * 2 + 1] += v; } }
+    am_analyzer* a = am_analyzer_new(sr, 2, nullptr); for (size_t i = 0; i < x.size() / 2; i += 3000) am_analyzer_push(a, &x[i * 2], (int)std::min<size_t>(3000, x.size() / 2 - i)); char* t = am_analyzer_finish(a, false); CHECK(t); Analysis r; CHECK(Analysis::parse(t, r)); am_free(t);
+    NEAR(r.bpm, bpm, 0.05); CHECK(r.steady); double w = 0; for (size_t i = 4; i < r.beats.size() - 4; i++) { double q = (r.beats[i] - 0.4) * bpm / 60; w = std::max(w, std::fabs(q - std::round(q)) * 60 / bpm); } CHECK(w < 0.01); CHECK(!r.voiceKnown);
+    // Silence, bruit, titre minuscule : une réponse, jamais un plantage.
+    for (int kind = 0; kind < 3; kind++) { am_analyzer* b = am_analyzer_new(48000, 1, nullptr); std::vector<float> z(kind == 2 ? 100 : 48000 * 12); if (kind == 1) for (auto& v : z) v = 0.1f * n(g); am_analyzer_push(b, z.data(), (int)z.size()); char* o = am_analyzer_finish(b, false); CHECK(o); am_free(o); }
+    CHECK(am_analyzer_finish(am_analyzer_new(44100, 2, nullptr), true) == nullptr); CHECK(am_analyzer_new(0, 2, nullptr) == nullptr); char* e = am_analyzer_finish(am_analyzer_new(44100, 2, nullptr), false); am_free(e);
+}
+
+static void vectors(const std::string& dir, bool update) {
+    // Mêmes entrées, même plan : ces fichiers sont relus par les tests Swift et Kotlin.
+    Json list; CHECK(Json::parse(slurp(dir + "/pairs.json"), list)); int n = 0;
+    for (auto& v : list.a) {
+        std::string a = slurp(dir + "/" + v["a"].str() + ".json"), b = slurp(dir + "/" + v["b"].str() + ".json"), r = slurp(dir + "/" + v["request"].str() + ".json"), want = dir + "/" + v["name"].str() + ".plan.json"; am_plan* p = am_plan_new(a.c_str(), b.c_str(), r.c_str()); CHECK(p); if (!p) continue;
+        char* t = am_plan_json(p); if (update) std::ofstream(want) << t << "\n"; else CHECK(std::string(t) + "\n" == slurp(want)); am_free(t); am_plan_free(p); n++;
+    }
+    CHECK(n >= 10);
+}
+
+int main(int argc, char** argv) {
+    const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("smooth", smooth); run("resume", resume); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
+}
