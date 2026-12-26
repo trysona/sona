@@ -54,7 +54,7 @@ import kotlin.math.sin
 /** Un vrai ExoPlayer, notre sortie et le cœur C++ : seul le téléphone (haut-parleur, décodeur) est simulé. On écoute ce qui sort. */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [34], application = Application::class)
 class MixPlayerTest {
     @get:Rule val codecs: ShadowMediaCodecConfig = ShadowMediaCodecConfig.withCodecs(listOf(ShadowMediaCodecConfig.CODEC_INFO_FLAC), emptyList())
 

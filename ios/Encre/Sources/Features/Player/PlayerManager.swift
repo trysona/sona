@@ -482,7 +482,7 @@ final class PlayerManager: ObservableObject {
             )
         }
         var scene: MixEngine.Scene?
-        if !followsParty, !onStation, repeatMode != .one, !sleepStopsAfterCurrent, !singAlong, stemsItem == nil, remotePlayback == nil, !onAirPlay,
+        if !followsParty, PartyManager.shared.state == nil, !onStation, repeatMode != .one, !sleepStopsAfterCurrent, !singAlong, stemsItem == nil, remotePlayback == nil, !onAirPlay,
            let current, let next = upNext.first, next.released != false, let player, let item = player.currentItem, let deck = decks.object(forKey: item) {
             scene = .init(
                 a: mixSide(current), b: mixSide(next), player: player, deck: deck,

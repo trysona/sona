@@ -32,7 +32,7 @@ import kotlin.math.sin
 /** La chaîne entière comme dans l'appli : analyse des deux fichiers, calage à l'oreille, plan, rendu, mix, journal. */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [34], application = Application::class)
 class MixEngineTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val clock = FakeClock(false)
