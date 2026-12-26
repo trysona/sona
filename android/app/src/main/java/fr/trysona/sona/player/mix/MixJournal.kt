@@ -20,7 +20,7 @@ object MixJournal {
             if (p != null && p.mixes) {
                 if (p.bars >= 1) add("${p.bars.roundToInt()} mesure${if (p.bars >= 1.5) "s" else ""}")
                 if (p.length > 0) add("${p.length.roundToInt()} s")
-                if (abs(p.tempo - 1) > 0.002) add("tempo %+.1f %%".format((p.tempo - 1) * 100))
+                if (abs(p.tempo - 1) > 0.002) add("tempo %+.1f\u00A0%%".format((p.tempo - 1) * 100))
             }
         }.joinToString(" · ")
 
