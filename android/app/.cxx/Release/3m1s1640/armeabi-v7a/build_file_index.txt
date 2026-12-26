@@ -1,0 +1,1 @@
+/home/user/sona/android/app/src/main/cpp/CMakeLists.txt

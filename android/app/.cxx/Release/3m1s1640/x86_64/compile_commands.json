@@ -1,0 +1,42 @@
+[
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/bridge.cpp.o -c /home/user/sona/android/app/src/main/cpp/bridge.cpp",
+  "file": "/home/user/sona/android/app/src/main/cpp/bridge.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/analysis.cpp.o -c /home/user/sona/automix/core/analysis.cpp",
+  "file": "/home/user/sona/automix/core/analysis.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/automix.cpp.o -c /home/user/sona/automix/core/automix.cpp",
+  "file": "/home/user/sona/automix/core/automix.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/deck.cpp.o -c /home/user/sona/automix/core/deck.cpp",
+  "file": "/home/user/sona/automix/core/deck.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/line.cpp.o -c /home/user/sona/automix/core/line.cpp",
+  "file": "/home/user/sona/automix/core/line.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/planner.cpp.o -c /home/user/sona/automix/core/planner.cpp",
+  "file": "/home/user/sona/automix/core/planner.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/render.cpp.o -c /home/user/sona/automix/core/render.cpp",
+  "file": "/home/user/sona/automix/core/render.cpp"
+},
+{
+  "directory": "/home/user/sona/android/app/.cxx/Release/3m1s1640/x86_64",
+  "command": "/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=x86_64-none-linux-android26 --sysroot=/tmp/claude-0/s/061343424908/scratchpad/sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dsona_automix_EXPORTS -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/core -I/home/user/sona/android/app/src/main/cpp/../../../../../automix/third_party/signalsmith -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O3 -DNDEBUG  -fPIC -O3 -fvisibility=hidden -std=gnu++17 -o CMakeFiles/sona_automix.dir/home/user/sona/automix/core/voice.cpp.o -c /home/user/sona/automix/core/voice.cpp",
+  "file": "/home/user/sona/automix/core/voice.cpp"
+}
+]

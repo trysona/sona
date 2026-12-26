@@ -23,6 +23,11 @@ import fr.trysona.sona.net.Prefs
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
 import fr.trysona.sona.net.credits
+import fr.trysona.sona.party.PartyManager
+import fr.trysona.sona.player.mix.MixEngine
+import fr.trysona.sona.player.mix.MixStudio
+import fr.trysona.sona.player.mix.SoundSource
+import fr.trysona.sona.player.mix.SoundStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,11 +98,14 @@ object PlayerManager {
     fun init(context: Context) {
         val client: OkHttpClient = Api.http.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
         // Jeton frais à chaque ouverture de flux : celui du compte est court.
-        val factory = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client)) { spec: DataSpec ->
+        val network = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client)) { spec: DataSpec ->
             val token = runBlocking { try { SupabaseAuth.freshAccessToken() } catch (e: java.io.IOException) { null } } ?: Prefs.bearer
             spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $token"))
         }
-        player = ExoPlayer.Builder(context)
+        // Titres téléchargés lus sur place ; les autres gardés au passage, pour qu'AutoMix étudie exactement ce qu'on entend.
+        val factory = SoundSource.Factory(network)
+        MixStudio.http = network
+        player = ExoPlayer.Builder(context, MixEngine.renderers(context))
             // Changement de réseau en route (Wi-Fi quitté, écran éteint) : on insiste avant de déclarer le titre illisible.
             .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(factory).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(8)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
@@ -113,9 +121,10 @@ object PlayerManager {
         // Un « suivant » avant la fin du chargement : ses dix premières secondes sont déjà là.
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000L)
         player.addListener(Listener())
+        MixEngine.attach(player)
         dataFactory = factory
         appContext = context.applicationContext
-        scope.launch { while (true) { delay(200); tickFade() } }
+        scope.launch { while (true) { delay(200); tickFade(); tickMix() } }
     }
 
     /** Deux ou trois titres en AAC ; un sans-perte entier. */
@@ -239,6 +248,7 @@ object PlayerManager {
         fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); Pins.clear(); fr.trysona.sona.system.WidgetFeed.forget()
         refill = null; originalUpNext = null; played = mutableListOf()
         player.stop(); player.clearMediaItems()
+        MixEngine.reset(); SoundStore.clear()
         _state.value = PlayerState(repeat = player.repeatMode)
     }
 
@@ -293,13 +303,42 @@ object PlayerManager {
 
     fun positionMs() = player.currentPosition
 
-    // MARK: - Fondu enchaîné (AutoMix léger), karaoké
+    // MARK: - AutoMix (voir `mix/MixEngine.kt`)
+
+    private fun tickMix() {
+        val s = _state.value
+        // La durée du titre arrive parfois après son début : le lecteur ne prévient pas quand il enchaîne.
+        val length = player.duration
+        if (length > 0 && length != s.durationMs && player.currentMediaItemIndex == s.index) _state.update { it.copy(durationMs = length) }
+        val i = player.currentMediaItemIndex
+        val here = MixEngine.uid(player, i)
+        MixEngine.tick(if (here == null) null else mixScene(s, i, here), here)
+    }
+
+    /** Les deux titres à enchaîner ; rien quand un mix n'a pas lieu d'être. */
+    private fun mixScene(s: PlayerState, i: Int, here: Any): MixEngine.Scene? {
+        if (!MixEngine.on.value || swapping || waking || Karaoke.on.value || s.index != i || s.sleep?.endOfTrack == true) return null
+        if (s.repeat == Player.REPEAT_MODE_ONE || player.playbackState == Player.STATE_IDLE || PartyManager.state.value != null) return null
+        val a = s.current ?: return null
+        val b = s.queue.getOrNull(i + 1) ?: return null
+        val there = MixEngine.uid(player, i + 1) ?: return null
+        if (player.getMediaItemAt(i).mediaId != a.id || player.getMediaItemAt(i + 1).mediaId != b.id) return null
+        fun side(t: Track, uid: Any, index: Int) = MixEngine.Side(t, uid, player.getMediaItemAt(index).localConfiguration?.uri ?: uriFor(t))
+        return MixEngine.Scene(side(a, here, i), side(b, there, i + 1), sameAlbum(a, b))
+    }
+
+    internal fun sameAlbum(a: Track, b: Track): Boolean {
+        if (a.albumSourceId != null && b.albumSourceId != null) return a.albumSourceId == b.albumSourceId
+        return a.album != null && a.album.equals(b.album, ignoreCase = true) && a.artist == b.artist
+    }
+
+    // MARK: - Fondu enchaîné (ancien AutoMix), karaoké
 
     internal var dataFactory: androidx.media3.datasource.DataSource.Factory? = null
     internal lateinit var appContext: Context
     private var swapping = false
 
-    /** Fondu enchaîné en secondes (0 : coupé). Équivalent simplifié d'AutoMix : le titre s'efface puis le suivant monte. */
+    /** Ancien fondu, en secondes (0 : coupé) : le titre s'efface puis le suivant monte. Sans effet quand AutoMix est allumé. */
     var fadeSeconds: Int
         get() = Prefs.getString("fadeSeconds", "0").toIntOrNull() ?: 0
         set(v) = Prefs.putString("fadeSeconds", v.toString())
@@ -309,7 +348,7 @@ object PlayerManager {
 
     private fun tickFade() {
         if (waking) return
-        val fade = fadeSeconds * 1000L
+        val fade = if (MixEngine.on.value) 0L else fadeSeconds * 1000L
         var f = 1f
         val dur = player.duration
         if (fade > 0 && player.isPlaying && dur > 0 && !swapping) {
@@ -370,7 +409,8 @@ object PlayerManager {
     private fun closeListen() {
         val t = listenTrack ?: return
         accumulate()
-        Scrobbler.record(t, listenStart, listened, (player.duration.takeIf { it > 0 } ?: ((t.durationSeconds ?: 0) * 1000L)) / 1000.0)
+        // Le lecteur est peut-être déjà passé au titre suivant : c'est la durée retenue pour celui-ci qui compte.
+        Scrobbler.record(t, listenStart, listened, (_state.value.durationMs.takeIf { it > 0 && _state.value.current?.id == t.id } ?: ((t.durationSeconds ?: 0) * 1000L)) / 1000.0)
         listenTrack = null
     }
 
@@ -398,6 +438,10 @@ object PlayerManager {
                 }
                 if (_state.value.queue.size - idx <= 3) maybeAppendThen()
             }
+        }
+
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) MixEngine.sought()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

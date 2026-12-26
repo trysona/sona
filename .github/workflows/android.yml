@@ -6,6 +6,9 @@ on:
   push:
     paths:
       - "android/**"
+      - "automix/core/**"
+      - "automix/models/**"
+      - "automix/third_party/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -30,7 +33,7 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
 
       - uses: android-actions/setup-android@v3
-        with: { packages: "platform-tools" } # « tools », demandé par défaut, n'existe plus
+        with: { packages: "platform-tools ndk;27.3.13750724 cmake;3.22.1" } # « tools », demandé par défaut, n'existe plus
 
       - uses: gradle/actions/setup-gradle@v4
 

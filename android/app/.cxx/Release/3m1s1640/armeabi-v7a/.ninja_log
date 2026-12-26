@@ -1,0 +1,11 @@
+# ninja log v5
+0	5	0	/home/user/sona/android/app/.cxx/Release/3m1s1640/armeabi-v7a/CMakeFiles/cmake.verify_globs	dc4d0fb8e3895d39
+3	2324	1798264721366677249	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/deck.cpp.o	8527dd19e5eb9888
+3	2488	1798264721534677253	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/automix.cpp.o	b05b436a03f2a051
+0	3051	1798264722090677267	CMakeFiles/sona_automix.dir/bridge.cpp.o	9d6a465c974aadc2
+8	4347	1798264723386677298	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/line.cpp.o	3f28d18da4c81309
+2488	4813	1798264723858677309	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/voice.cpp.o	14ef715c1cf6fe28
+11	6712	1798264725750677354	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/planner.cpp.o	687480456e9629b7
+1	7050	1798264726086677362	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/analysis.cpp.o	6ec2e085021656ee
+2326	7207	1798264726246677366	CMakeFiles/sona_automix.dir/home/user/sona/automix/core/render.cpp.o	aed2eabf320588f0
+7207	7246	1798264726294677367	/home/user/sona/android/app/build/intermediates/cxx/Release/3m1s1640/obj/armeabi-v7a/libsona_automix.so	f1401bdf2a3e6947

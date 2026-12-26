@@ -1,0 +1,1 @@
+/home/user/sona/android/app/build/intermediates/cxx/Release/3m1s1640/obj/x86_64

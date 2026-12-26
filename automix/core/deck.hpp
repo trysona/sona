@@ -61,6 +61,8 @@ public:
     /// Écoute un court extrait pour mesurer le décalage avec le fichier. À rappeler pour recommencer.
     void listen() { filled_.store(0, std::memory_order_relaxed); listening_.store(1, std::memory_order_release); }
     bool heard() const { return listening_.load(std::memory_order_acquire) == 2; }
+    /// Seconde du début de l'extrait.
+    double heardAt() const { return probeAt_; }
     struct Measure { bool ok = false; double lag = 0, scale = 1, likeness = 0; };
     /// Compare l'extrait au fichier (`pcm` stéréo entrelacée commençant à `origin`).
     Measure measure(const float* pcm, long frames, double origin, double rate, double window) const;
