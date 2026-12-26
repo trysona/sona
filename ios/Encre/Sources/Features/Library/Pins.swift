@@ -16,8 +16,14 @@ struct Pin: Codable, Identifiable, Hashable {
 
     var id: String { "\(kind):\(source):\(itemId)" }
 
-    /// L'iPhone n'affiche que ces trois formes.
-    var isShown: Bool { ["playlist", "album", "artist"].contains(kind) }
+    /// Playlist de catalogue épinglée sur le web ou Android : elle n'a que son adresse, « #/dplaylist/deezer/123 ».
+    private var catalogPlaylist: (source: String, id: String)? {
+        guard let parts = href?.split(separator: "/"), parts.count == 4, parts[1] == "dplaylist" else { return nil }
+        return (String(parts[2]).removingPercentEncoding ?? String(parts[2]), String(parts[3]).removingPercentEncoding ?? String(parts[3]))
+    }
+
+    /// Ce que l'iPhone sait ouvrir.
+    var isShown: Bool { ["playlist", "album", "artist"].contains(kind) || catalogPlaylist != nil }
 
     enum CodingKeys: String, CodingKey { case kind, source, id, itemId, title, subtitle, cover, href, round }
 
@@ -49,10 +55,23 @@ struct Pin: Codable, Identifiable, Hashable {
     }
 
     var route: Route {
-        switch kind {
+        if let list = catalogPlaylist { return .playlist(source: list.source, id: list.id) }
+        return switch kind {
         case "playlist": .userPlaylist(id: Int(itemId) ?? 0)
         case "artist": .artist(source: source, id: itemId)
         default: .album(source: source, id: itemId)
+        }
+    }
+
+    /// Ses titres, pour le lancer sans ouvrir sa page.
+    func tracks() async throws -> [Track] {
+        let api = APIClient.shared
+        return switch route {
+        case .userPlaylist(let id): try await api.userPlaylist(id: id).tracks
+        case .playlist(let source, let id): try await api.playlist(source: source, id: id).tracks
+        case .artist(let source, let id): try await api.artistTopTracks(source: source, id: id)
+        case .album(let source, let id): try await api.album(source: source, id: id).tracks
+        default: []
         }
     }
 

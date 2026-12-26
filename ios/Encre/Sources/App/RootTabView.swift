@@ -2,6 +2,9 @@ import Combine
 import SwiftUI
 import UIKit
 
+/// Quelle partie de la page « Widgets » montrer (captures).
+private struct CapturePart: Identifiable { let id: Int }
+
 enum AppTab: Hashable {
     case home, library, friends, stats, search
 }
@@ -39,8 +42,7 @@ struct RootTabView: View {
     @State private var recap: RecapLaunch?
     @State private var showingRecognize = false
     /// Réglages › Widgets, ouverte par les captures.
-    @State private var showingWidgets = false
-    @State private var widgetsPart = 1
+    @State private var widgetsPart: CapturePart?
     @ObservedObject private var carMode = CarMode.shared
     @Namespace private var zoomNamespace
     @Namespace private var playerNamespace
@@ -122,7 +124,7 @@ struct RootTabView: View {
             CarModeView()
         }
         .onChange(of: carMode.opening) { Task { await openCarMode() } }
-        .sheet(isPresented: $showingWidgets) { NavigationStack { WidgetsGuideView(part: widgetsPart) } }
+        .sheet(item: $widgetsPart) { part in NavigationStack { WidgetsGuideView(part: part.id) } }
         .sheet(isPresented: $showingRecognize) {
             RecognizeView()
         }
@@ -166,9 +168,8 @@ struct RootTabView: View {
             case "exclusives": homePath.append(Route.exclusives)
             case "album": homePath.append(Route.album(source: "deezer", id: "9"))
             case "car": carMode.requested = true
-            case "widgets", "widgets-2", "widgets-3":
-                widgetsPart = CapturePreview.screen?.last?.wholeNumberValue ?? 1
-                showingWidgets = true
+            case let screen? where screen.hasPrefix("widgets"):
+                widgetsPart = CapturePart(id: screen.last?.wholeNumberValue ?? 1)
             case "artist": homePath.append(Route.exclusiveArtist(key: "exclusive:77"))
             default: break
             }
@@ -250,6 +251,12 @@ struct RootTabView: View {
             CarMode.shared.enter(play: query.first { $0.name == "play" }?.value == "1")
         case "search":
             selectedTab = .search
+        case "library":
+            selectedTab = .library
+        case "pin":
+            guard let id = query.first(where: { $0.name == "id" })?.value, let pin = PinStore.shared.pins.first(where: { $0.id == id }) else { break }
+            selectedTab = .library
+            libraryPath = NavigationPath([pin.route])
         case "shazam":
             showingRecognize = true
         case "devices":

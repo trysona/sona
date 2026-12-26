@@ -3,7 +3,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Widgets de Sona : titre en cours, dernières écoutes, mixes du jour, raccourcis (accueil et écran verrouillé), Live
+/// Widgets de Sona : titre en cours, épinglés, dernières écoutes, mixes du jour, raccourcis (accueil et écran verrouillé), Live
 /// Activities de l'écoute ensemble, des paroles, du minuteur et du compte à rebours d'une sortie.
 ///
 /// Sans compte développeur, pas de données partagées avec l'app (« App Group ») : le widget les lui demande (`WidgetWire`).
@@ -12,6 +12,7 @@ import WidgetKit
 struct SonaWidgetBundle: WidgetBundle {
     var body: some Widget {
         NowPlayingWidget()
+        PinsWidget()
         RecentWidget()
         MixesWidget()
         ShortcutsWidget()
@@ -113,6 +114,19 @@ struct NowPlayingWidget: Widget {
         .configurationDisplayName("En lecture")
         .description("Le titre en cours, ses commandes et la suite.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct PinsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "sona.pins", provider: SnapshotProvider()) { entry in
+            WidgetFamilyReader { PinsWidgetView(items: entry.snapshot.pins, family: $0) }
+                .containerBackground(for: .widget) { WidgetBackdrop() }
+                .widgetURL(URL(string: "encre://library"))
+        }
+        .configurationDisplayName("Épinglés")
+        .description("Tes quatre premiers épinglés : ouvre-les ou lance-les.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 

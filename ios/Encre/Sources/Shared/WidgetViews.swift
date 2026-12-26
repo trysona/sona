@@ -316,6 +316,92 @@ struct TilesWidgetView: View {
     }
 }
 
+// MARK: - Épinglés
+
+/// Quatre épinglés, comme dans Musique : la pochette ouvre la page, son bouton lance l'écoute. Dans le petit format, iOS
+/// n'accepte pas de lien par pochette : la toucher lance l'écoute.
+struct PinsWidgetView: View {
+    let items: [WidgetSnapshot.Item]
+    let family: WidgetFamily
+
+    var body: some View {
+        Group {
+            if items.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "pin.fill").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                    Text(family == .systemSmall ? "Épingle tes favoris dans la bibliothèque" : "Dans ta bibliothèque, garde le doigt sur une playlist, un album ou un artiste, puis touche Épingler")
+                        .font(.system(size: 13, weight: .medium)).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                switch family {
+                case .systemSmall: grid(columns: 2, spacing: 8) { cover($0, button: nil) }
+                case .systemLarge: titled { grid(columns: 2, spacing: 12) { tile($0, button: 34, text: 14) } }
+                default: titled { grid(columns: 4, spacing: 10) { tile($0, button: 24, text: 11) } }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func titled<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "pin.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                Text("Épinglés").font(.system(size: 15, weight: .bold))
+                Spacer(minLength: 0)
+                SonaMark().fill(.white.opacity(0.8)).frame(width: 15, height: 15)
+            }
+            content()
+        }
+    }
+
+    /// Les places vides restent vides : un seul épinglé garde la taille des autres.
+    private func grid<Cell: View>(columns: Int, spacing: CGFloat, @ViewBuilder cell: @escaping (WidgetSnapshot.Item) -> Cell) -> some View {
+        let shown = Array(items.prefix(4))
+        return VStack(spacing: spacing) {
+            ForEach(Array(stride(from: 0, to: 4, by: columns)), id: \.self) { row in
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(row..<(row + columns), id: \.self) { at in
+                        Group { if at < shown.count { cell(shown[at]) } else { Color.clear } }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+        }
+    }
+
+    private func tile(_ item: WidgetSnapshot.Item, button: CGFloat, text: CGFloat) -> some View {
+        VStack(alignment: item.round == true ? .center : .leading, spacing: 5) {
+            cover(item, button: button)
+            Text(item.title).font(.system(size: text, weight: .semibold)).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: item.round == true ? .center : .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func cover(_ item: WidgetSnapshot.Item, button: CGFloat?) -> some View {
+        let art = WidgetCover(data: item.cover, corner: item.round == true ? 200 : 10).aspectRatio(1, contentMode: .fit)
+        if let button, let link = item.link.flatMap(URL.init(string:)) {
+            Link(destination: link) { art }
+                .accessibilityLabel("Ouvrir \(item.title)")
+                .overlay(alignment: .bottomTrailing) {
+                    Button(intent: WidgetPlayIntent(item.id)) {
+                        Image(systemName: "play.fill").font(.system(size: button * 0.42, weight: .bold))
+                            .frame(width: button, height: button)
+                            .background(Circle().fill(.black.opacity(0.55)))
+                            .padding(5)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Écouter \(item.title)")
+                }
+        } else {
+            Button(intent: WidgetPlayIntent(item.id)) { art }.buttonStyle(.plain).accessibilityLabel("Écouter \(item.title)")
+        }
+    }
+}
+
 // MARK: - Raccourcis
 
 struct ShortcutsWidgetView: View {

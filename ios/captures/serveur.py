@@ -36,6 +36,13 @@ def reponse(chemin):
     if chemin == "/home/mixes":
         return [{"id": f"mix{i}", "title": nom, "subtitle": "Artiste, Zecki, Ademo", "covers": [POCHETTE], "tracks": TITRES}
                 for i, nom in enumerate(("Mix du jour", "Découvertes", "Énergie", "Ce soir"))]
+    if chemin == "/prefs":
+        return {"prefs": {"pins": {"updated_at": 2, "value": [
+            {"kind": "playlist", "source": "user", "id": "4", "title": "Soirée", "cover": POCHETTE},
+            {"kind": "artist", "source": "deezer", "id": "77", "title": "Premier", "cover": POCHETTE, "round": True},
+            {"kind": "album", "source": "deezer", "id": "9", "title": "Album en commun", "cover": POCHETTE},
+            {"kind": "other", "source": "", "id": "#/dplaylist/deezer/12", "href": "#/dplaylist/deezer/12", "title": "Rap de nuit", "cover": POCHETTE},
+            {"kind": "album", "source": "deezer", "id": "10", "title": "Cinquième, pas dans le widget", "cover": POCHETTE}]}}}
     if chemin == "/browse/radios":
         return [{"title": "Genres", "radios": [{"id": str(i), "title": nom, "picture_url": None} for i, nom in RADIOS]}]
     if chemin == "/albums/deezer/9":

@@ -31,6 +31,7 @@ final class WidgetFeed: ObservableObject {
             player.$isPlaying.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
             player.$shuffleEnabled.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
             LikeStore.shared.$ids.map { _ in }.eraseToAnyPublisher(),
+            PinStore.shared.$all.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(changes)
             .sink { [weak self] in Task { @MainActor in self?.changed() } }
@@ -69,6 +70,7 @@ final class WidgetFeed: ObservableObject {
         WidgetCenter.shared.reloadTimelines(ofKind: "sona.nowplaying")
         if old.recent != fresh.recent { WidgetCenter.shared.reloadTimelines(ofKind: "sona.recent") }
         if old.mixes != fresh.mixes { WidgetCenter.shared.reloadTimelines(ofKind: "sona.mixes") }
+        if old.pins != fresh.pins { WidgetCenter.shared.reloadTimelines(ofKind: "sona.pins") }
     }
 
     // MARK: Contenu
@@ -87,9 +89,10 @@ final class WidgetFeed: ObservableObject {
         async let recentItems = items(recent.map { ("recent:\($0.id)", $0.title, $0.artist, $0.coverURL) })
         async let nextItems = items(next.map { ("next:\($0.id)", $0.title, $0.artist, $0.coverURL) })
         async let mixItems = items(mixes.map { ("mix:\($0.id)", $0.title, $0.subtitle, $0.covers.first) })
+        async let pinItems = pinned()
         let shown = player.current
         let cover = await self.cover(shown?.coverURL, side: 360)
-        var result = WidgetSnapshot(cover: cover, tint: cover.flatMap(Self.tint), next: await nextItems, recent: await recentItems, mixes: await mixItems)
+        var result = WidgetSnapshot(cover: cover, tint: cover.flatMap(Self.tint), next: await nextItems, recent: await recentItems, mixes: await mixItems, pins: await pinItems)
         // Les pochettes ont pu prendre du temps : l'état du lecteur se lit en dernier. Titre changé entre-temps : un autre
         // passage est déjà prévu.
         guard player.current?.id == shown?.id else { return nil }
@@ -102,6 +105,18 @@ final class WidgetFeed: ObservableObject {
         result.startedAt = player.isPlaying ? Date().addingTimeInterval(-player.positionSeconds) : nil
         result.duration = player.durationSeconds > 0 ? player.durationSeconds.rounded() : track.durationSeconds.map(Double.init)
         return result
+    }
+
+    /// Les quatre premiers épinglés de la bibliothèque.
+    private func pinned() async -> [WidgetSnapshot.Item] {
+        var out: [WidgetSnapshot.Item] = []
+        for pin in PinStore.shared.pins.prefix(4) {
+            var link = URLComponents(string: "encre://pin")
+            link?.queryItems = [URLQueryItem(name: "id", value: pin.id)]
+            out.append(.init(id: "pin:\(pin.id)", title: pin.title, subtitle: pin.subtitle ?? "", cover: await cover(pin.cover, side: 260),
+                             round: pin.kind == "artist", link: link?.string))
+        }
+        return out
     }
 
     private func items(_ list: [(id: String, title: String, subtitle: String, cover: String?)]) async -> [WidgetSnapshot.Item] {
@@ -178,6 +193,10 @@ final class WidgetFeed: ObservableObject {
         case "mix":
             if let mix = HomeViewModel.saved.mixes.first(where: { $0.id == id }), let first = mix.tracks.first {
                 player.play(first, context: mix.tracks, name: mix.title)
+            }
+        case "pin":
+            if let pin = PinStore.shared.pins.first(where: { $0.id == id }), let tracks = try? await pin.tracks(), let first = tracks.first {
+                player.play(first, context: tracks, name: pin.title)
             }
         case "next":
             if let track = player.upNext.first(where: { $0.id == id }) { player.playFromUpNext(track) }

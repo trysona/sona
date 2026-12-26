@@ -136,7 +136,8 @@ jobs:
             nc -w 4 127.0.0.1 47613 < /dev/null > "$GITHUB_WORKSPACE/captures/widgets.json" || true
             capture widgets-2 -sonaTab home -sonaTrack 1 -sonaScreen widgets-2
             capture widgets-3 -sonaTab home -sonaTrack 1 -sonaScreen widgets-3
-            capture lecteur -sonaTab home -sonaTrack 1 -sonaScreen player
+            capture widgets-4 -sonaTab home -sonaTrack 1 -sonaScreen widgets-4
+            capture widgets-5 -sonaTab home -sonaTrack 1 -sonaScreen widgets-5
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi

@@ -1,16 +1,20 @@
 import Foundation
 import Network
 
-/// Ce que montrent les widgets : le titre en cours, la suite, les dernières écoutes et les mixes du jour.
+/// Ce que montrent les widgets : le titre en cours, la suite, les dernières écoutes, les mixes du jour et les épinglés.
 struct WidgetSnapshot: Codable, Equatable {
-    /// Un titre ou un mix, à lancer d'un doigt.
+    /// Un titre, un mix ou un épinglé, à lancer d'un doigt.
     struct Item: Codable, Hashable, Identifiable {
-        /// « recent:deezer:123 », « next:… » ou « mix:… » (voir `WidgetPlayIntent`).
+        /// « recent:deezer:123 », « next:… », « mix:… » ou « pin:… » (voir `WidgetPlayIntent`).
         var id: String
         var title: String
         var subtitle: String
         /// Petite pochette, en JPEG.
         var cover: Data?
+        /// Un artiste : photo ronde.
+        var round: Bool?
+        /// Sa page dans l'app ; vide, la pochette ne fait que lancer l'écoute.
+        var link: String?
     }
 
     var title: String?
@@ -27,6 +31,7 @@ struct WidgetSnapshot: Codable, Equatable {
     var next: [Item] = []
     var recent: [Item] = []
     var mixes: [Item] = []
+    var pins: [Item] = []
 
     /// Le même, une fois le titre fini sans nouvelle de l'app.
     var stopped: WidgetSnapshot {

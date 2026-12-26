@@ -3,11 +3,17 @@ import WidgetKit
 
 /// Les widgets tels qu'ils sortent sur l'écran d'accueil, comment les poser, et ce que Sona montre dans la Dynamic Island.
 struct WidgetsGuideView: View {
-    /// Captures de la CI : 2 pour le bas de la page, 3 pour les grands formats.
-    var part = 1
+    /// Captures de la CI : 1 petit, 2 moyen, 3 grand ; 4 et 5, le bas de la page en moyen et en grand.
+    private let part: Int
+    @State private var size: WidgetFamily
     @ObservedObject private var feed = WidgetFeed.shared
     @AppStorage("encre.lyricsActivity") private var lyrics = false
     @AppStorage(SleepActivity.key) private var sleep = true
+
+    init(part: Int = 1) {
+        self.part = part
+        _size = State(initialValue: part == 1 ? .systemSmall : part % 2 == 0 ? .systemMedium : .systemLarge)
+    }
 
     /// Encoche ou Dynamic Island : seule la seconde descend la zone sûre d'au moins 59 points.
     private var hasIsland: Bool {
@@ -21,30 +27,22 @@ struct WidgetsGuideView: View {
                 Text("Appui long sur l'écran d'accueil, puis Modifier › Ajouter un widget › Sona. Sur l'écran verrouillé : appui long, Personnaliser, puis touche la zone des widgets.")
                     .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).padding(.horizontal, 20)
                 live
-                section("En lecture") {
-                    sample(.systemSmall, WidgetBackdrop(tint: feed.snapshot.tint)) { NowPlayingWidgetView(snapshot: feed.snapshot, family: $0) }
-                    sample(.systemMedium, WidgetBackdrop(tint: feed.snapshot.tint)) { NowPlayingWidgetView(snapshot: feed.snapshot, family: $0) }
-                    sample(.systemLarge, WidgetBackdrop(tint: feed.snapshot.tint)) { NowPlayingWidgetView(snapshot: feed.snapshot, family: $0) }
+                Picker("Taille", selection: $size) {
+                    Text("Petit").tag(WidgetFamily.systemSmall)
+                    Text("Moyen").tag(WidgetFamily.systemMedium)
+                    Text("Grand").tag(WidgetFamily.systemLarge)
                 }
-                section("Écoutés récemment") {
-                    ForEach([WidgetFamily.systemSmall, .systemMedium, .systemLarge], id: \.self) { family in
-                        sample(family, WidgetBackdrop()) { TilesWidgetView(title: "Écoutés récemment", items: feed.snapshot.recent, family: $0) }
-                    }
-                }
-                section("Faits pour toi") {
-                    ForEach([WidgetFamily.systemSmall, .systemMedium, .systemLarge], id: \.self) { family in
-                        sample(family, Self.violet) { TilesWidgetView(title: "Faits pour toi", items: feed.snapshot.mixes, family: $0, single: true) }
-                    }
-                }
-                section("Raccourcis") {
-                    ForEach([WidgetFamily.systemSmall, .systemMedium, .systemLarge], id: \.self) { family in
-                        sample(family, Self.violet) { ShortcutsWidgetView(family: $0) }
-                    }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                if size == .systemSmall {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 22) { samples }.padding(.horizontal, 20)
+                } else {
+                    VStack(spacing: 22) { samples }.padding(.horizontal, 20)
                 }
             }
             .padding(.vertical, 16)
         }
-        .defaultScrollAnchor(part == 2 ? .bottom : .top)
+        .defaultScrollAnchor(part > 3 ? .bottom : .top)
         .background(Tone.background.ignoresSafeArea())
         .navigationTitle("Widgets")
         .navigationBarTitleDisplayMode(.inline)
@@ -86,23 +84,25 @@ struct WidgetsGuideView: View {
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(Typo.title).foregroundStyle(Tone.primary).padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) { content() }.padding(.horizontal, 20)
-            }
-            .defaultScrollAnchor(part == 1 ? .leading : .trailing)
-        }
+    @ViewBuilder
+    private var samples: some View {
+        let shown = feed.snapshot
+        sample("En lecture", WidgetBackdrop(tint: shown.tint)) { NowPlayingWidgetView(snapshot: shown, family: size) }
+        sample("Épinglés", WidgetBackdrop()) { PinsWidgetView(items: shown.pins, family: size) }
+        sample("Écoutés récemment", WidgetBackdrop()) { TilesWidgetView(title: "Écoutés récemment", items: shown.recent, family: size) }
+        sample("Faits pour toi", Self.violet) { TilesWidgetView(title: "Faits pour toi", items: shown.mixes, family: size, single: true) }
+        sample("Raccourcis", Self.violet) { ShortcutsWidgetView(family: size) }
     }
 
-    /// Aux dimensions d'iOS (iPhone de 6,1 pouces), un peu réduites pour tenir dans la page.
-    private func sample<Content: View, Fond: View>(_ family: WidgetFamily, _ fond: Fond, @ViewBuilder content: (WidgetFamily) -> Content) -> some View {
-        let size = family == .systemSmall ? CGSize(width: 158, height: 158) : CGSize(width: 338, height: family == .systemLarge ? 354 : 158)
-        return content(family)
-            .padding(16)
-            .frame(width: size.width, height: size.height)
-            .background(fond)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    /// Aux proportions d'iOS.
+    private func sample<Content: View, Fond: View>(_ name: String, _ fond: Fond, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 8) {
+            Color.clear
+                .aspectRatio(size == .systemSmall ? 1 : size == .systemMedium ? 338 / 158 : 338 / 354, contentMode: .fit)
+                .overlay { content().padding(16) }
+                .background(fond)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            Text(name).font(Typo.caption).foregroundStyle(Tone.secondary)
+        }
     }
 }
