@@ -175,17 +175,17 @@ Plan plan(const Analysis& A, const Analysis& B, const Request& r) {
                     double outBars = std::min(o, room); if (o > 0 && room < o - 0.6 && o != 1) { if (room < 0.3) continue; double prev = o == 2 ? 1 : o == 4 ? 2 : o == 8 ? 4 : o == 12 ? 8 : 12; if (room < prev + 0.4) continue; }
                     const double total = inBars + outBars; if (total > maxBars + 0.6 || total < 0.9) continue;
                     // Chevauchements, pas à pas.
-                    double both = 0, early = 0, late = 0, dense = 0, masked = 0; const double T = total * barB, sw = tb - bStart;
+                    double both = 0, early = 0, late = 0, dense = 0, masked = 0, hole = 0; const double T = total * barB, sw = tb - bStart;
                     for (double t = 0.25; t < T; t += kStep) {
                         double a = ta + (t - sw) * rate, pA = va.at(a), pB = vb.at(bStart + t), after01 = t > sw ? (t - sw) / std::max(0.1, T - sw) : 0; double w = 1 - 0.8 * after01;
                         both += pA * pB * w * kStep; if (t < sw - 0.6 * beat) early += (pB >= 0.5 ? 1 : 0) * kStep; if (t > sw + beat) late += (pA >= 0.5 && a < contentEnd ? 1 : 0) * after01 * kStep;
-                        double la = curve(A.loud, a) - refA, lb = curve(B.loud, bStart + t) - refB; dense += clamp((la + 8) / 6, 0.0, 1.0) * clamp((lb + 8) / 6, 0.0, 1.0) * w * kStep; if (t < sw && t > 4) masked += clamp((la - lb - 9) / 6, 0.0, 1.0) * kStep;
+                        double la = curve(A.loud, a) - refA, lb = curve(B.loud, bStart + t) - refB; dense += clamp((la + 8) / 6, 0.0, 1.0) * clamp((lb + 8) / 6, 0.0, 1.0) * w * kStep; hole += clamp((-5 - std::max(la - 12 * after01 * after01, lb)) / 5, 0.0, 1.0) * kStep; if (t < sw && t > 4) masked += clamp((la - lb - 9) / 6, 0.0, 1.0) * kStep;
                     }
                     const double aEnd = ta + outBars * barB * rate, loss = after(lost, aEnd), cut = after(sung, aEnd - 0.4); if (cut > 0.6) continue;
                     const double length = total <= ideal ? clamp(0.25 + 0.75 * total / ideal, 0.0, 1.0) : clamp(1 - (total - ideal) / (2.2 * ideal), 0.3, 1.0);
                     const double voice = clamp(1 - 0.16 * both - 0.25 * early - 0.25 * late, -1.0, 1.0);
                     if (voice < 0.3) continue;
-                    double base = 0.03 + 0.26 * rhythm + 0.14 * harm + 0.12 * e + 0.20 * phrase + 0.14 * length + 0.16 * voice - loss * perLoss * 0.6 - 0.006 * dense - 0.012 * masked;
+                    double base = 0.03 + 0.26 * rhythm + 0.14 * harm + 0.12 * e + 0.20 * phrase + 0.14 * length + 0.16 * voice - loss * perLoss * 0.6 - 0.006 * dense - 0.012 * masked - 0.025 * std::max(0.0, hole - 1);
                     Candidate c; c.matched = true; c.ia = ia; c.ib = ib; c.in = (int)std::lround(inBeats); c.out = (int)std::lround(outBars * M); c.factor = factorUsed; c.length = T; c.swap = sw; c.entry = entry;
                     c.s = {(float)rhythm, (float)harm, (float)e, (float)phrase, (float)length, (float)voice};
                     if (T >= std::min(lim.minBars * barB, lim.minBars * 1.75) - 0.3) {  // en mesures, ou l'équivalent en secondes d'un tempo lent
@@ -280,20 +280,33 @@ Plan plan(const Analysis& A, const Analysis& B, const Request& r) {
     switch (c.technique) {
     case Technique::bassSwap: case Technique::eq: case Technique::filter: case Technique::loopOut: case Technique::dropSwap: case Technique::cut: {
         const bool eq = c.technique == Technique::eq || c.technique == Technique::filter, abrupt = c.technique == Technique::cut || c.technique == Technique::dropSwap;
-        const double bar = beat * A.meter, half = (soft ? 2 : 1) * beat, s0 = std::max(0.0, P - half), s1 = std::min(D, P + half);
+        const double bar = beat * A.meter, half = (soft ? 2 : 1) * beat, s0 = std::max(0.0, P - half), s1 = P;  // tout est en place sur le premier temps
+        // Les basses changent de main quand celles du second arrivent, ou dépassent celles du premier : son intro peut ne pas en avoir encore.
+        double Q = P; if (!abrupt && c.loop == 0 && D - P > 1.5 * bar) {
+            const double full = quantile(B.bass, 0.6) - 9; auto has = [&](double t) { const double b = level(B.bass, bStart + t, bStart + t + bar), a = out.aEntry + t * out.tempo; return b > full || b + r.gainB > level(A.bass, a, a + bar) + r.gainA - 3; };
+            if (!has(P)) { Q = P + 0.7 * (D - P); for (int k = A.meter; k <= c.out; k += A.meter) { const double t = gb.time(c.ib + k) - bStart; if (t >= Q) break; if (has(t)) { Q = t; break; } } }
+        }
+        // Le premier garde sa place jusque-là, sauf si les deux chantent.
+        double sung2 = 0; for (double t = P; t < Q; t += kStep) sung2 += va.at(out.aEntry + t * out.tempo) >= 0.5 && vb.at(bStart + t) >= 0.5 ? kStep : 0;
+        const bool late = Q > P + 0.5 * bar; const double q0 = Q - half, q1 = Q;
         // Second titre : entre sans basses, prend sa place au relais.
         if (P > 1.5 * bar) { double in = clamp(P * 0.5, bar, 8 * bar); fadeIn(L[bVolume], 0, in, -1.5f); line(L[bVolume], std::max(in, P - bar), -1.5f); line(L[bVolume], std::max(in + 0.1, P - beat), 0); }
         else if (P > 0.3 * bar) fadeIn(L[bVolume], 0, P * 0.8);
         else { line(L[bVolume], 0, 0); }
-        if (P > 0.3 * bar) { const double early = D - P > 0.6 * bar ? 0 : half; line(L[bLow], std::max(0.0, s0 - early), kill); line(L[bLow], s1 - early, 0); if (eq) { line(L[bMid], 0, -9); line(L[bMid], P * 0.6, -5); line(L[bMid], P, 0); line(L[bHigh], 0, -6); line(L[bHigh], P * 0.5, 0); } else { line(L[bMid], 0, -4); line(L[bMid], P, 0); } }
+        if (late) { line(L[bLow], q0, kill); line(L[bLow], q1, 0); }
+        else if (P > 0.3 * bar) { const double early = D - P > 0.6 * bar ? 0 : half; line(L[bLow], std::max(0.0, s0 - early), kill); line(L[bLow], s1 - early * 0.5, 0); }
+        if (P > 0.3 * bar) { if (eq) { line(L[bMid], 0, -9); line(L[bMid], P * 0.6, -5); line(L[bMid], P, 0); line(L[bHigh], 0, -6); line(L[bHigh], P * 0.5, 0); } else { line(L[bMid], 0, -4); line(L[bMid], P, 0); } }
         // Premier titre : perd ses basses au relais, puis s'efface.
         if (abrupt && D - P < 0.6 * bar) { double q = std::min(0.02, D - P); (void)q; }
         if (D - P > 0.6 * bar) {
-            line(L[aLow], P > 0.3 * bar ? s0 : 0, P > 0.3 * bar ? 0 : kill); if (P > 0.3 * bar) line(L[aLow], s1, kill);
-            double hold = P + (D - P) * (abrupt ? 0 : 0.25); line(L[aVolume], P, 0); L[aVolume].points.back().v = 0; if (hold > P + 0.05) line(L[aVolume], hold, -1.5f); fadeOut(L[aVolume], hold + 0.01, D, hold > P + 0.05 ? -1.5f : 0);
-            if (eq) { line(L[aMid], P * 0.5, 0); line(L[aMid], P, -4); line(L[aMid], P + (D - P) * 0.5, -10); line(L[aHigh], P, 0); line(L[aHigh], P + (D - P) * 0.6, -8); }
-            else { line(L[aMid], P, 0); line(L[aMid], P + (D - P) * 0.5, -5); }
-            if (c.technique == Technique::filter) { line(L[aHighPass], P, 20); line(L[aHighPass], D, 900); }
+            if (late) { line(L[aLow], q0, 0); line(L[aLow], q1, kill); }
+            else if (P > 0.3 * bar) { line(L[aLow], s0, 0); line(L[aLow], s1, kill); }
+            else { line(L[aLow], -std::min(out.lead, beat), 0); line(L[aLow], 0, kill); }  // B arrive avec ses basses : A les quitte sur le dernier temps
+            double hold = P + (D - P) * (abrupt ? 0 : 0.25); if (late && sung2 < 1) hold = std::max(hold, std::min(Q, P + 0.7 * (D - P))); line(L[aVolume], P, 0); L[aVolume].points.back().v = 0; if (hold > P + 0.05) line(L[aVolume], hold, -1.5f); fadeOut(L[aVolume], hold + 0.01, D, hold > P + 0.05 ? -1.5f : 0);
+            const double R = late && sung2 < 1 ? Q : P;
+            if (eq) { line(L[aMid], R * 0.5, 0); line(L[aMid], R > 0.3 * bar ? R : R + (D - R) * 0.2, -4); line(L[aMid], R + (D - R) * 0.5, -10); line(L[aHigh], R, 0); line(L[aHigh], R + (D - R) * 0.6, -8); }
+            else { line(L[aMid], R, 0); line(L[aMid], R + (D - R) * 0.5, -5); }
+            if (c.technique == Technique::filter) { line(L[aHighPass], R, 20); line(L[aHighPass], D, 900); }
         } else {
             // Pas de place après le relais : A s'efface en un temps, ou net pour une coupe.
             double f = abrupt ? 0.03 : std::min(beat * 2, std::max(0.05, P)); line(L[aLow], std::max(0.0, P - half * 2), 0); line(L[aLow], P, abrupt ? 0 : kill); fadeOut(L[aVolume], abrupt ? P - f : P - f, std::max(P, D), 0);

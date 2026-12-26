@@ -82,6 +82,11 @@ dependencies {
     testImplementation("androidx.media3:media3-test-utils-robolectric:1.8.0")
 }
 
+// L'Android simulé des tests passe par Gradle (cache, reprises) plutôt que par le téléchargement de Robolectric, qui échoue parfois.
+val simulatedAndroid by configurations.creating { isTransitive = false }
+dependencies { simulatedAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") }
+val copySimulatedAndroid by tasks.registering(Sync::class) { from(simulatedAndroid); into(layout.buildDirectory.dir("robolectric")) }
+
 // Les tests chargent le cœur AutoMix compilé pour l'ordinateur. Sans CMake ni compilateur, ceux qui en dépendent sont sautés.
 val hostCore = layout.buildDirectory.dir("automix-host")
 val buildHostCore by tasks.registering {
@@ -96,7 +101,9 @@ val buildHostCore by tasks.registering {
     }
 }
 tasks.withType<Test>().configureEach {
-    dependsOn(buildHostCore)
+    dependsOn(buildHostCore, copySimulatedAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
     systemProperty("sona.automix.lib", hostCore.get().file(System.mapLibraryName("sona_automix")).asFile.path)
     systemProperty("sona.automix.vectors", rootDir.resolve("../automix/tests/vectors").path)
     maxHeapSize = "2g"

@@ -89,8 +89,8 @@ def one(job):
     return res
 
 def main():
-    ap = argparse.ArgumentParser(); [ap.add_argument(k) for k in ("corpus", "analyses", "server", "out")]; ap.add_argument("--tool", default="automix"); ap.add_argument("--legacy", default="legacy"); ap.add_argument("--no-lyrics", action="store_true"); ap.add_argument("--style", default="normal"); ap.add_argument("--only", default=""); o = ap.parse_args(); os.makedirs(o.out, exist_ok=True)
-    with ProcessPoolExecutor(4) as ex: R = list(ex.map(one, [(i, p, o) for i, p in enumerate(PAIRS) if o.only in "-".join(p[1:])]))
+    ap = argparse.ArgumentParser(); [ap.add_argument(k) for k in ("corpus", "analyses", "server", "out")]; ap.add_argument("--tool", default="automix"); ap.add_argument("--legacy", default="legacy"); ap.add_argument("--no-lyrics", action="store_true"); ap.add_argument("--style", default="normal"); ap.add_argument("--only", default=""); ap.add_argument("--pairs", help="JSON : [[catégorie, premier, second], …], à la place des paires fabriquées"); o = ap.parse_args(); os.makedirs(o.out, exist_ok=True)
+    with ProcessPoolExecutor(4) as ex: R = list(ex.map(one, [(i, p, o) for i, p in enumerate(json.load(open(o.pairs)) if o.pairs else PAIRS) if o.only in "-".join(p[1:])]))
     json.dump(R, open(f"{o.out}/results.json", "w"), ensure_ascii=False); f = lambda v: "   –" if v is None else f"{v:5.0f}"
     print(f"{'paire':28} | {'ancien':8} s    temps voix2 coupe basse2 creux bosse clics | {'nouveau':10} s    temps voix2 coupe basse2 creux bosse clics")
     for r in R: print(f"{r['name'][:28]:28} | " + " | ".join(f"{r[k]['technique'][:10]:10}{r[k]['length']:5.1f} {f(r[k]['beats'])}{'*' if r[k]['matched'] else ' '} {r[k]['voice_overlap']:4.1f} {r[k]['voice_cut']:4.1f} {r[k]['bass_overlap']:4.1f} {r[k]['dip']:5.1f} {r[k]['bump']:4.1f} {r[k]['clicks']:3d}{' SAT' if r[k]['clip'] else ''}" for k in ("old", "new")))

@@ -68,6 +68,7 @@ Note de base, chaque critère allant de 0 à 1 :
 ```
 0,03 + 0,26 rythme + 0,14 tonalité + 0,12 énergie + 0,20 phrases + 0,14 durée + 0,16 voix
      - musique perdue - 0,006 × densité commune - 0,012 × secondes où B serait couvert par A
+     - 0,025 × secondes de creux (les deux titres à plus de 5 dB sous leur niveau), au-delà d'une
 ```
 
 - **rythme** : confiance des temps, moins l'effort demandé au tempo. **tonalité** : distance sur la roue, ramenée vers 0,6 si elle est peu sûre.
@@ -101,7 +102,9 @@ la seule règle de variété. Le journal garde la note, les six critères, les r
 ## 8. Son
 
 - Courbes (`lanes`) : volume, trois bandes (220 Hz, 1,1 kHz, 4,2 kHz), passe-haut, écho, réverbération, correction de sonie (`makeUp`, de -3 à +2 dB).
-  Les basses de B sont baissées jusqu'au relais, celles de A à partir du relais : jamais deux lignes de basse pleines.
+  **Relais des basses** : d'ordinaire au relais. Si l'intro de B n'en a pas encore, il attend la première mesure où elles arrivent ou dépassent celles
+  de A, au plus tard aux 70 % de la fin du mix ; A garde sa place jusque-là, sauf si les deux chantent. Il se fait en un temps (deux en doux) et
+  se termine pile sur le « 1 » : jamais deux lignes de basse pleines, et le premier coup de B est entier.
 - Sonie visée : `gain = min(0, -10 - loudness)` dB, la même pour les deux applications. Jamais plus fort que l'original.
 - La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets, limiteur. Sous 0,55 % d'écart, simple lecture.
 - Le fil audio filtre B, ajoute ces échantillons et passe un limiteur qui se retire avant la fin. Ni allocation, ni verrou, ni libération.
