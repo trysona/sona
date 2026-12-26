@@ -1,15 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#E6101010" android:orientation="vertical" android:padding="12dp">
-    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:maxLines="1" android:ellipsize="end" android:text="Sona" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-    <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:maxLines="1" android:ellipsize="end" android:text="Rien en lecture" android:textColor="#99FFFFFF" android:textSize="13sp" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:gravity="center" android:orientation="horizontal">
-        <ImageButton android:id="@+id/w_prev" android:layout_width="44dp" android:layout_height="44dp" android:background="@null" android:src="@android:drawable/ic_media_previous" />
-        <ImageButton android:id="@+id/w_play" android:layout_width="52dp" android:layout_height="52dp" android:background="@null" android:src="@android:drawable/ic_media_play" />
-        <ImageButton android:id="@+id/w_next" android:layout_width="44dp" android:layout_height="44dp" android:background="@null" android:src="@android:drawable/ic_media_next" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/w_fill" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_fill" android:tint="#3A3A40" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_shade" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:padding="14dp">
+        <ImageView android:id="@+id/w_cover" android:layout_width="96dp" android:layout_height="96dp" android:scaleType="fitCenter" android:src="@drawable/ic_launcher_mark" android:contentDescription="Pochette" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="14dp">
+            <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="Rien en lecture" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="Touche pour lancer ton mix" android:textColor="#B3FFFFFF" android:textSize="13sp" />
+            <FrameLayout android:layout_width="1dp" android:layout_height="8dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/w_prev" android:layout_width="40dp" android:layout_height="40dp" android:background="@null" android:padding="7dp" android:src="@drawable/w_prev" android:tint="#FFFFFF" android:contentDescription="Titre précédent" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:id="@+id/w_play" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/widget_disc" android:padding="9dp" android:src="@drawable/w_play" android:tint="#000000" android:contentDescription="Lecture" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="40dp" android:background="@null" android:padding="7dp" android:src="@drawable/w_next" android:tint="#FFFFFF" android:contentDescription="Titre suivant" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:id="@+id/w_like" android:layout_width="40dp" android:layout_height="40dp" android:background="@null" android:padding="8dp" android:src="@drawable/w_heart_off" android:tint="#FFFFFF" android:contentDescription="Ajouter aux favoris" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

@@ -50,9 +50,21 @@
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
         <receiver android:name=".system.UpdateReceiver" android:exported="false" />
-        <receiver android:name=".system.SonaWidget" android:exported="false">
+        <receiver android:name=".system.SonaWidget" android:exported="false" android:label="@string/widget_player">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver android:name=".system.RecentWidget" android:exported="false" android:label="@string/widget_recent">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_recent" />
+        </receiver>
+        <receiver android:name=".system.MixesWidget" android:exported="false" android:label="@string/widget_mixes">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mixes" />
+        </receiver>
+        <receiver android:name=".system.ShortcutsWidget" android:exported="false" android:label="@string/widget_shortcuts">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_shortcuts" />
         </receiver>
         <service
             android:name=".player.PlaybackService"

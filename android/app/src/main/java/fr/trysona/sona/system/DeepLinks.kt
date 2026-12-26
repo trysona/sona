@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Liens `encre://…` (notifications, widget, raccourcis de l'écran d'accueil, retour de Last.fm), comme `RootTabView.open(_:)` d'iOS :
- * recap, album, party, car, shazam, devices, share, player.
+ * recap, album, party, car, search, exclusives, shazam, devices, share, player.
  */
 object DeepLinks {
     val pending = MutableStateFlow<Uri?>(null)

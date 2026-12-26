@@ -236,7 +236,7 @@ object PlayerManager {
         setSleepTimer(null)
         listenTrack = null
         featsJob?.cancel(); aheadJob?.cancel()
-        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear()
+        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); fr.trysona.sona.system.WidgetFeed.forget()
         refill = null; originalUpNext = null; played = mutableListOf()
         player.stop(); player.clearMediaItems()
         _state.value = PlayerState(repeat = player.repeatMode)
@@ -392,7 +392,6 @@ object PlayerManager {
                 played += track.id
                 if (track.id != retried) retried = null
                 loadFeats(track); announceUpcoming()
-                fr.trysona.sona.system.SonaWidget.update(appContext)
                 scope.launch(Dispatchers.IO) { runCatching { SonaApi.nowPlaying(track, 0.0) } }
                 if (_state.value.sleep?.endOfTrack == true && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     player.pause(); _state.update { it.copy(sleep = null) }
@@ -406,7 +405,6 @@ object PlayerManager {
             lastTick = if (isPlaying) System.currentTimeMillis() else 0L
             if (isPlaying) failures = 0
             _state.update { it.copy(playing = isPlaying, error = if (isPlaying) null else it.error) }
-            fr.trysona.sona.system.SonaWidget.update(appContext)
             val t = listenTrack ?: return
             // Pause : plus « en train d'écouter » pour les amis.
             scope.launch(Dispatchers.IO) { runCatching { if (isPlaying) SonaApi.nowPlaying(t, player.currentPosition / 1000.0) else SonaApi.stopNowPlaying() } }

@@ -2,5 +2,12 @@
     <string name="sc_recap">Mon récap</string>
     <string name="sc_shazam">Reconnaître un titre</string>
     <string name="sc_car">Mode voiture</string>
-    <string name="widget_desc">Lecture en cours : pause, précédent, suivant.</string>
+    <string name="widget_player">En lecture</string>
+    <string name="widget_desc">Le titre en cours, ses commandes, le favori et la suite.</string>
+    <string name="widget_recent">Écoutés récemment</string>
+    <string name="widget_recent_desc">Touche une pochette pour la relancer.</string>
+    <string name="widget_mixes">Faits pour toi</string>
+    <string name="widget_mixes_desc">Tes mixes du jour, à lancer d\'un doigt.</string>
+    <string name="widget_shortcuts">Raccourcis</string>
+    <string name="widget_shortcuts_desc">Recherche, exclus, reconnaissance, mode voiture…</string>
 </resources>

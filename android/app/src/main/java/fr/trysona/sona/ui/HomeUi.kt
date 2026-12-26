@@ -80,6 +80,10 @@ fun HomeScreen(nav: Nav) {
     val library by load(Unit) { runCatching { SonaApi.library("track", 0, 20).items.mapNotNull { it.track } }.getOrDefault(emptyList()) }
     fun <T> list(l: Load<List<T>>): List<T> = (l as? Load.Done)?.value.orEmpty()
     val tracks = list(recent).mapNotNull { it.track }.distinctBy { it.id }
+    androidx.compose.runtime.LaunchedEffect(recent, mixes) {
+        if (tracks.isNotEmpty()) fr.trysona.sona.system.WidgetFeed.keep(recent = tracks)
+        if (list(mixes).isNotEmpty()) fr.trysona.sona.system.WidgetFeed.keep(mixes = list(mixes))
+    }
     fun radio(r: RadioStation) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {

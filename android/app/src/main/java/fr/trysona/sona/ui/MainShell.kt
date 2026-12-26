@@ -128,6 +128,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
             "album" -> { val s = uri.getQueryParameter("source"); val i = uri.getQueryParameter("id"); if (s != null && i != null) { tab = AppTab.Home; stacks.getValue(AppTab.Home) += Dest.Album(s, i, false) } }
             "party" -> { uri.getQueryParameter("code")?.let { fr.trysona.sona.party.PartyManager.join(it) }; nav.party() }
             "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { startCarMusic() } }
+            "search" -> tab = AppTab.Search
+            "exclusives" -> nav.open("exclusives")
             "shazam" -> nav.open("recognize")
             "devices" -> nav.open("devices")
             "share" -> uri.getQueryParameter("token")?.let { t -> runCatching { with(SonaApi) { openShare(t) } }.getOrNull()?.let { c -> PlayerManager.play(c.tracks, 0, c.title); showPlayer = true } }
