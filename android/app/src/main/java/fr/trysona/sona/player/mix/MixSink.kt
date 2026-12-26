@@ -57,6 +57,7 @@ internal class MixSink(private val inner: AudioSink, private val wanted: () -> B
     private var offsetUs = 0L
 
     private var armedA = -1L
+    private var armedB = -1L
     private var armedLag = 0.0
     /** La fin du premier titre n'a pas été décodée : sans mix, il faudrait la relire. */
     private var skipped = false
@@ -80,11 +81,13 @@ internal class MixSink(private val inner: AudioSink, private val wanted: () -> B
         publish()
     }
 
-    /** Vrai si cet échantillon encodé vient après le point de mix : inutile de le décoder. */
+    /** Vrai si cet échantillon encodé ne s'entendra pas : inutile de le décoder. */
     fun discard(timeUs: Long, streamOffsetUs: Long): Boolean {
         if (direct || line == 0L || armedA < 0) return false
-        val cut = MixCore.lineCut(line)
-        if (cut < 0 || streamAt(streamOffsetUs) != armedA || (timeUs - streamOffsetUs) / 1e6 < cut + armedLag + 0.35) return false
+        val cut = MixCore.lineCut(line); val who = streamAt(streamOffsetUs); val at = (timeUs - streamOffsetUs) / 1e6
+        if (cut < 0) return false
+        // Ni la fin du premier titre, ni le début du second quand il est déjà dans le mix : son décodeur serait en retard au relais.
+        if (!(who == armedA && at >= cut + armedLag + 0.35) && !(who == armedB && at < MixCore.lineInto(line) - 0.35)) return false
         skipped = true
         return true
     }
@@ -206,8 +209,8 @@ internal class MixSink(private val inner: AudioSink, private val wanted: () -> B
     /** Prépare le passage de [a] à [b]. Faux si la sortie a changé entre-temps. */
     fun arm(session: Long, plan: Long, a: Any, b: Any, lag: Double, rate: Int): Boolean {
         if (direct || line == 0L || rate != lineRate || state == State.MIXING || state == State.GLIDING) return false
-        armedA = name(a); armedUid = a; armedLag = lag; skipped = false
-        MixCore.lineArm(line, session, plan, armedA, name(b), lag)
+        armedA = name(a); armedB = name(b); armedUid = a; armedLag = lag; skipped = false
+        MixCore.lineArm(line, session, plan, armedA, armedB, lag)
         publish()
         return state == State.ARMED
     }

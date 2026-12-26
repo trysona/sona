@@ -37,6 +37,8 @@ public:
     State state() const { return state_; }
     /// Position du premier titre où sa lecture s'arrête, négative si aucune (rien ne sert de le décoder plus loin).
     double cut() const { return (state_ == armed || state_ == gliding) && !releasing_ ? cut_ : -1; }
+    /// Position du second titre où il prend la suite, négative si aucune : ce qui précède n'a pas besoin d'être décodé.
+    double into() const { return cut() < 0 ? -1 : session_->bHand; }
     double rate() const { return rate_; }
     /// Écoute du titre en cours, pour mesurer son décalage avec le fichier.
     Deck& ear() { return ear_; }

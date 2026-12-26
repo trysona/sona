@@ -75,12 +75,19 @@ SONA(jbyteArray, planJson)(JNIEnv* env, jobject, jlong p) { return guard((jbyteA
 /// Dernière seconde du premier titre dont le mix a besoin.
 SONA(jdouble, planEnd)(JNIEnv*, jobject, jlong p) { return am_plan_end_position(at<PlanBox>(p)->api); }
 
-/// Rend la fin du premier titre (`tail`, lue par un Reader) à la cadence de la sortie, et prépare le mix.
-SONA(jlong, session)(JNIEnv*, jobject, jlong plan, jlong tail, jdouble rate, jdouble gainA, jdouble gainB) {
+/// Passage du second titre à décoder pour préparer le mix.
+SONA(jdouble, planFromB)(JNIEnv*, jobject, jlong p) { return am_plan_b_need_from(at<PlanBox>(p)->api); }
+SONA(jdouble, planToB)(JNIEnv*, jobject, jlong p) { return am_plan_b_need_to(at<PlanBox>(p)->api); }
+
+/// Rend la fin du premier titre (`tail`) et le début du second (`head`), lus par des Reader, à la cadence de la sortie, et prépare
+/// le mix : volume prévu d'avance, rien ne sature.
+SONA(jlong, session)(JNIEnv*, jobject, jlong plan, jlong tail, jlong head, jdouble rate, jdouble gainA, jdouble gainB) {
     return guard((jlong)0, [&]() -> jlong {
-        auto b = at<PlanBox>(plan); auto r = at<Reader>(tail); if (r->pcm.empty() || r->origin < 0) return 0;
+        auto b = at<PlanBox>(plan); auto r = at<Reader>(tail); auto h = at<Reader>(head); if (r->pcm.empty() || r->origin < 0 || h->pcm.empty() || h->origin < 0) return 0;
         auto stem = Stem::render(b->plan, r->pcm.data(), (long)r->pcm.size() / 2, r->origin, r->rate, rate); if (!stem) return 0;
-        return (jlong) new std::shared_ptr<Session>(std::make_shared<Session>(b->plan, stem, stem, rate, gainA, gainB));
+        const long n = (long)h->pcm.size() / 2; if (!b->plan.head.empty() && !(stem->head = Stem::renderHead(b->plan, h->pcm.data(), n, h->origin, h->rate, rate))) return 0;
+        auto s = std::make_shared<Session>(b->plan, stem, stem, rate, gainA, gainB); if (!s->protect(b->plan, h->pcm.data(), n, h->origin, h->rate)) return 0;
+        return (jlong) new std::shared_ptr<Session>(std::move(s));
     });
 }
 SONA(void, sessionFree)(JNIEnv*, jobject, jlong p) { delete at<std::shared_ptr<Session>>(p); }
@@ -105,6 +112,7 @@ SONA(void, lineDisarm)(JNIEnv*, jobject, jlong p) { at<Line>(p)->disarm(); }
 SONA(void, lineGain)(JNIEnv*, jobject, jlong p, jlong id, jdouble db) { guard(0, [&] { at<Line>(p)->setGain(id, db); return 0; }); }
 SONA(jint, lineState)(JNIEnv*, jobject, jlong p) { return at<Line>(p)->state(); }
 SONA(jdouble, lineCut)(JNIEnv*, jobject, jlong p) { return at<Line>(p)->cut(); }
+SONA(jdouble, lineInto)(JNIEnv*, jobject, jlong p) { return at<Line>(p)->into(); }
 SONA(void, lineListen)(JNIEnv*, jobject, jlong p) { auto& e = at<Line>(p)->ear(); e.prepare(at<Line>(p)->rate()); e.listen(); }
 SONA(jdouble, lineHeard)(JNIEnv*, jobject, jlong p) { auto& e = at<Line>(p)->ear(); return e.heard() ? e.heardAt() : -1; }
 /// Décalage entre ce qui sort et le fichier (secondes), ou NaN s'ils ne se ressemblent pas.

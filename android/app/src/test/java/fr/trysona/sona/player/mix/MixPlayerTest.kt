@@ -108,11 +108,13 @@ class MixPlayerTest {
         val rate = renderers.sink.rate
         var tail = 0L
         assertTrue(runBlocking { MixStudio.passage(songA, plan.aLead - 1, MixCore.planEnd(planned.first) + 1, rate) { tail = it } })
-        val session = MixCore.session(planned.first, tail, rate.toDouble(), 0.0, 0.0)
+        var head = 0L
+        assertTrue(runBlocking { MixStudio.passage(songB, MixCore.planFromB(planned.first), MixCore.planToB(planned.first), rate) { head = it } })
+        val session = MixCore.session(planned.first, tail, head, rate.toDouble(), 0.0, 0.0)
         assertNotEquals(0L, session)
         val a = MixEngine.uid(player, 0)!!; val b = MixEngine.uid(player, 1)!!
         assertTrue(playback { it.arm(session, planned.first, a, b, 0.0, rate) })
-        MixCore.sessionFree(session); MixCore.readerFree(tail)
+        MixCore.sessionFree(session); MixCore.readerFree(tail); MixCore.readerFree(head)
     }
 
     private fun mixes(coded: Boolean, rateB: Int) {
@@ -120,7 +122,7 @@ class MixPlayerTest {
         val plan = planned.second; val seen = mutableListOf<Pair<Int, Long>>()
         val from = player.currentPosition / 1000.0
         player.play()
-        until { seen += player.currentMediaItemIndex to player.currentPosition; player.currentMediaItemIndex == 1 && player.currentPosition > (plan.bStart + plan.length) * 1000 + 3000 }
+        until { seen += player.currentMediaItemIndex to player.currentPosition; player.currentMediaItemIndex == 1 && player.currentPosition > (plan.origin + plan.length) * 1000 + 3000 }
         // Un seul changement de titre, sans saut ni réouverture du haut-parleur.
         assertEquals(listOf("titre 0 raison 3", "titre 1 raison 1"), events)
         assertEquals(1, out.configured); assertEquals(1, out.starts)
@@ -128,7 +130,7 @@ class MixPlayerTest {
         // La position n'a jamais reculé, et le second titre commence à son vrai point d'entrée.
         for ((x, y) in seen.zipWithNext()) assertTrue("$x puis $y", y.first > x.first || (y.first == x.first && y.second >= x.second - 2))
         val entered = seen.first { it.first == 1 }.second / 1000.0
-        assertTrue("entrée à $entered", entered in plan.bStart - 0.01..plan.bStart + 0.6)
+        assertTrue("entrée à $entered", entered in plan.into - 0.01..plan.into + 0.6)
         // Le son : continu, sans clic, et le second titre intact à la fin.
         val x = out.samples(); val r = 44_100; val entry = entry(x, from, coded)
         assertTrue(rough(x, 0, entry - 40) < 100); assertTrue("entrée ${rough(x, entry - 60, entry + 60)}", rough(x, entry - 60, entry + 60) < 400); assertTrue("suite ${rough(x, entry + 60, x.size / 2)}", rough(x, entry + 60, x.size / 2) < 120)
@@ -136,7 +138,7 @@ class MixPlayerTest {
         assertEquals(9000.0, peak.toDouble(), 60.0)
         // Ce qu'on entend à la fin est bien l'instant de B que la position annonce (sinus : phase connue).
         // (les temps du plan lu ici sont arrondis au dixième de milliseconde, d'où la marge).
-        val gap = shift(x, end - 2000, 210.0, plan.bStart * r + end - 2000 - entry, if (rateB == r) 6.0 else 60.0)
+        val gap = shift(x, end - 2000, 210.0, plan.origin * r + end - 2000 - entry, if (rateB == r) 6.0 else 60.0)
         assertTrue("décalage de $gap échantillons", abs(gap) <= 8)
         if (coded) { player.audioDecoderCounters!!.ensureUpdated(); assertTrue("fin de A sautée : ${player.audioDecoderCounters!!.skippedInputBufferCount}", player.audioDecoderCounters!!.skippedInputBufferCount > 100) }
     }
@@ -171,10 +173,10 @@ class MixPlayerTest {
     /** Pause et reprise en plein mix : rien ne se perd. */
     @Test fun pauseInMix() {
         start(coded = true); val plan = planned.second; val from = player.currentPosition / 1000.0; player.play()
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > plan.bStart * 1000 + 1000 }
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > plan.into * 1000 + 1000 }
         player.pause(); val at = player.currentPosition; val mark = out.samples().size
         until { clock.elapsedRealtime().let { true } }
-        player.play(); until { player.currentPosition > (plan.bStart + plan.length) * 1000 + 1500 }
+        player.play(); until { player.currentPosition > (plan.origin + plan.length) * 1000 + 1500 }
         assertTrue(at > 0 && mark > 0); val x = out.samples(); val entry = entry(x, from, true)
         assertTrue(rough(x, entry + 60, x.size / 2) < 120); assertEquals(1, out.starts)
     }
@@ -182,7 +184,7 @@ class MixPlayerTest {
     /** Retour en arrière en plein mix : A reprend normalement et peut être mixé de nouveau. */
     @Test fun backInMix() {
         start(coded = true); val plan = planned.second; player.play()
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > plan.bStart * 1000 + 1000 }
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > plan.into * 1000 + 1000 }
         player.seekTo(0, 20_000)
         until { player.currentMediaItemIndex == 0 && player.currentPosition > 22_000 }
         val x = out.samples()

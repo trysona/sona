@@ -119,6 +119,8 @@ object MixEngine {
     fun tick(scene: Scene?, current: Any?) {
         tail?.let { t -> if (current != t.uid || now() > t.end) { tail = null; _playing.value = null } }
         work?.let { w -> if (current != null && current == w.scene.b.uid) enter(w) }
+        // Le second titre s'entend déjà, porté par la fin du premier.
+        work?.let { w -> val p = w.plan; if (w.armed && p?.mixes == true && p.hand != null && now() >= p.aEntry && _playing.value == null) _playing.value = p }
         if (work?.armed != true && current != null && sink?.hole == current) reread()
         if (scene == null || !wanted) { cancel(); SoundStore.kept = emptySet(); return }
         SoundStore.kept = setOf(scene.a.uri.toString(), scene.b.uri.toString())
@@ -142,12 +144,13 @@ object MixEngine {
         val mixed = plan?.mixes == true && w.armed && sink?.state.let { it == MixSink.State.MIXING || it == MixSink.State.FINISHED }
         if (plan != null) MixJournal.add(w.scene.a.track, w.scene.b.track, style.title, plan, if (mixed) "Joué" else if (plan.mixes) "Pas de mix : le titre a changé avant" else "Enchaîné sans mix")
         last = if (mixed) plan!!.technique else ""
-        if (mixed) { tail = Tail(w.scene.b.uid, plan!!.bStart + plan.length); _playing.value = plan }
+        if (mixed) { tail = Tail(w.scene.b.uid, plan!!.origin + plan.length); _playing.value = plan }
     }
 
     private fun cancel() {
         val w = work ?: return
         work = null; w.job?.cancel()
+        if (tail == null) _playing.value = null
         if (!w.armed) return
         val s = sink ?: return
         thread?.post {
@@ -194,10 +197,10 @@ object MixEngine {
 
         val lag = calibrate(fileA)
         val request = MixRequest(
-            style.id, w.scene.sameAlbum, mixAlbums, now() + 6, gainA, gainB, last,
+            style.id, w.scene.sameAlbum, mixAlbums, now() + 8, gainA, gainB, last,
             studyA.lyrics, studyB.lyrics, studyA.instrumental, studyB.instrumental,
         )
-        var native = 0L; var tailPcm = 0L; var session = 0L
+        var native = 0L; var tailPcm = 0L; var headPcm = 0L; var session = 0L
         try {
             // Chaque objet natif est rangé depuis le fil de travail : annulé en plein milieu, il sera quand même libéré.
             MixStudio.work { native = MixCore.plan(studyA.json, studyB.json, Api.json.encodeToString(MixRequest.serializer(), request).encodeToByteArray()) }
@@ -210,7 +213,8 @@ object MixEngine {
             val rate = sink?.rate ?: 0
             if (rate <= 0) throw Stop("format audio non pris en charge")
             if (!MixStudio.passage(fileA, plan.aLead - 1, MixCore.planEnd(native) + 1, rate) { tailPcm = it }) throw Stop("fin du titre illisible")
-            MixStudio.work { session = MixCore.session(native, tailPcm, rate.toDouble(), gainA, gainB) }
+            if (!MixStudio.passage(fileB, MixCore.planFromB(native), MixCore.planToB(native), rate) { headPcm = it }) throw Stop("début du titre suivant illisible")
+            MixStudio.work { session = MixCore.session(native, tailPcm, headPcm, rate.toDouble(), gainA, gainB) }
             if (session == 0L) throw Stop("rendu impossible")
             // Le lecteur prépare le son avec une bonne seconde d'avance ; trop tard, on ne force pas.
             if (now() > plan.aLead + lag - 2.5) throw Stop(null)
@@ -218,8 +222,8 @@ object MixEngine {
             if (ask { it.arm(session, native, a.uid, b.uid, lag, rate) } != true) { w.armed = false; throw Stop(null) }
         } finally {
             // La sortie garde ce dont elle a besoin.
-            val s = session; val t = tailPcm; val n = native
-            if (s != 0L || t != 0L || n != 0L) thread?.post { if (s != 0L) MixCore.sessionFree(s); if (t != 0L) MixCore.readerFree(t); if (n != 0L) MixCore.planFree(n) }
+            val s = session; val t = tailPcm; val h = headPcm; val n = native
+            if (s != 0L || t != 0L || h != 0L || n != 0L) thread?.post { if (s != 0L) MixCore.sessionFree(s); if (t != 0L) MixCore.readerFree(t); if (h != 0L) MixCore.readerFree(h); if (n != 0L) MixCore.planFree(n) }
         }
         // Jusqu'à l'entrée du second titre (voir `enter`). Un saut ou un autre titre défait le mix : on recommence depuis là.
         while (true) { delay(200); if (sink?.state == MixSink.State.DROPPED) throw Stop(null) }

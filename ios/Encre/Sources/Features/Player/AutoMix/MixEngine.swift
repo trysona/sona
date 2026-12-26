@@ -382,7 +382,7 @@ final class MixEngine: ObservableObject {
             }
             moved = false
             var late = 0.0
-            switch MixTiming.next(left: ready.entryA - a.currentTime().seconds, dirty: dirty) {
+            switch MixTiming.next(left: ready.entryA - a.currentTime().seconds, dirty: dirty, patience: max(2.5, (ready.hand ?? 0) - ready.from)) {
             case .wait(let seconds):
                 try await pause(max(0.05, seconds), job)
                 continue

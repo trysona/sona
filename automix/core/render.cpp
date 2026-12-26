@@ -41,17 +41,23 @@ template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sam
     double worst = 0; for (auto& s : segs) worst = std::max(worst, std::fabs((s.a1 - s.a0) / (s.t1 - s.t0) - 1));
     if (worst < 1e-6 || (worst <= 0.0055 && close)) {
         // Vitesse (presque) d'origine : simple lecture, 9 centièmes de demi-ton d'écart au plus.
-        size_t s = 0; const int fade = (int)(0.012 * sr);
+        size_t s = 0; const int fade = (int)(0.012 * sr); double cut = -1e18, old = 0;  // dernier raccord : le fondu peut dépasser le morceau qui le suit
+        size_t last = 0;
         for (long i = 0; i < n; i++) {
             if ((i & 65535) == 0 && stopped()) return false;
             double p = where(s, (double)i); x[0][i] = sinc(p, 0); x[1][i] = sinc(p, 1);
-            if (segs[s].jump && i - segs[s].t0 < fade) { double g = smoothstep((i - segs[s].t0) / fade), q = segs[s - 1].a1 + (i - segs[s].t0); for (int c = 0; c < 2; c++) x[c][i] = (float)(x[c][i] * g + sinc(q, c) * (1 - g)); }
+            for (; last < s;) if (segs[++last].jump) { cut = segs[last].t0; old = segs[last - 1].a1; }
+            if (i - cut < fade) { double g = smoothstep((i - cut) / fade), q = old + (i - cut); for (int c = 0; c < 2; c++) x[c][i] = (float)(x[c][i] * g + sinc(q, c) * (1 - g)); }
         }
     } else {
         // Étirement sans changer la hauteur. Les boucles sont dépliées avant : l'étireur ne voit qu'un signal continu.
         std::vector<float> flat[2]; std::vector<Seg> line; double u = 0; const long pre = (long)(0.4 * sr); const int fade = (int)(0.012 * sr);
         double run0 = segs[0].a0 - pre; for (auto& v : flat) v.reserve((size_t)(n * 1.1 + 2 * pre));
-        auto copy = [&](double a0, double a1, bool jump, double old) { long i0 = std::lround(a0), i1 = std::lround(a1); for (long i = i0; i < i1; i++) { long k = i - i0; double g = jump && k < fade ? smoothstep((double)k / fade) : 1; for (int c = 0; c < 2; c++) flat[c].push_back((float)(sample(i, c) * g + (g < 1 ? sample(std::lround(old) + k, c) * (1 - g) : 0))); } };
+        long since = fade, from = 0;  // échantillons depuis le dernier raccord, et suite de ce qu'il quitte : le fondu peut dépasser le morceau
+        auto copy = [&](double a0, double a1, bool jump, double old) {
+            if (jump) { since = 0; from = std::lround(old); }
+            for (long i = std::lround(a0), i1 = std::lround(a1); i < i1; i++, since++) { const double g = since < fade ? smoothstep((double)since / fade) : 1; for (int c = 0; c < 2; c++) flat[c].push_back((float)(sample(i, c) * g + (g < 1 ? sample(from + since, c) * (1 - g) : 0))); }
+        };
         copy(run0, segs[0].a0, false, 0); u = (double)flat[0].size();
         for (size_t i = 0; i < segs.size(); i++) { bool j = segs[i].jump && i > 0; double before = (double)flat[0].size(); copy(segs[i].a0, segs[i].a1, j, i ? segs[i - 1].a1 : 0); line.push_back({segs[i].t0, segs[i].t1, i ? line.back().a1 : u, before + (segs[i].a1 - segs[i].a0), false}); (void)before; }
         { double end = segs.back().a1; copy(end, end + extra, false, 0); }

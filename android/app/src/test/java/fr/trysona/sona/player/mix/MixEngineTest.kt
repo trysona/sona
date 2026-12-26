@@ -112,7 +112,7 @@ class MixEngineTest {
     @Test fun seekThenMix() {
         until { MixEngine.ready }
         player.seekTo(10_000)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 3_000 }
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
     }
 
@@ -123,7 +123,7 @@ class MixEngineTest {
         assertEquals(0, MixEngine.outputRate)
         MixEngine.setOn(true); until { player.currentPosition > 21_000 && player.isPlaying }
         assertEquals(44_100, MixEngine.outputRate)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 3_000 }
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
     }
 
@@ -145,7 +145,7 @@ class MixEngineTest {
             assertEquals(null, player.playerError)
         }
         allowed = true; MixEngine.setOn(true); player.play(); player.seekTo(0, 20_000)
-        until { player.currentMediaItemIndex == 1 && player.currentPosition > 3_000 }
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > 12_000 }
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
         assertEquals(null, player.playerError)
     }

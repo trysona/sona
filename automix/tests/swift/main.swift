@@ -88,6 +88,7 @@ check(T.seam(lastOut: 0.4, lastIn: 0.9, shift: -0.01) > 0.99, "couture après le
 check(T.seam(lastOut: 11.3, lastIn: 11.2, shift: 0, hand: 16) == 16.05, "couture : pas avant la fin de la tête")
 check(T.seam(lastOut: 14, lastIn: 14, shift: 0.02, hand: 16) == 17.8, "couture : le temps d'absorber l'écart, sans dépasser le fichier")
 check(T.seam(lastOut: 19, lastIn: 19, shift: 0, hand: 16) == 19.12, "couture : jamais dans le passé")
+check(T.next(left: -4, dirty: true) == .missed && T.next(left: -4, dirty: true, patience: 5) == .cue(late: 4.6), "retard permis sous la tête")
 check(T.start(hand: 16, bHand: 15) == 11 && T.start(hand: 6.5, bHand: 3) == 3.5 && T.start(hand: 0, bHand: 0) == 0, "départ muet")
 check(T.tight(entryA: 199, durationA: 200) && !T.tight(entryA: 190, durationA: 200), "fin de fichier proche")
 

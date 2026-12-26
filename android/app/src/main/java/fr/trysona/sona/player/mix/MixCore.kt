@@ -29,7 +29,10 @@ internal object MixCore {
     external fun planJson(plan: Long): ByteArray?
     external fun planEnd(plan: Long): Double
 
-    external fun session(plan: Long, tail: Long, rate: Double, gainA: Double, gainB: Double): Long
+    external fun planFromB(plan: Long): Double
+    external fun planToB(plan: Long): Double
+
+    external fun session(plan: Long, tail: Long, head: Long, rate: Double, gainA: Double, gainB: Double): Long
     external fun sessionFree(session: Long)
 
     external fun lineNew(rate: Double): Long
@@ -48,6 +51,7 @@ internal object MixCore {
     external fun lineGain(line: Long, id: Long, db: Double)
     external fun lineState(line: Long): Int
     external fun lineCut(line: Long): Double
+    external fun lineInto(line: Long): Double
     external fun lineListen(line: Long)
     external fun lineHeard(line: Long): Double
     external fun lineMeasure(line: Long, reader: Long, window: Double): Double

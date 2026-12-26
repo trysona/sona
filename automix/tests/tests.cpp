@@ -277,8 +277,21 @@ static void vectors(const std::string& dir, bool update) {
     CHECK(n >= 10);
 }
 
+static void splice() {
+    // Boucle dont un repère tombe à quelques millisecondes du raccord : le fondu va jusqu'au bout, sans clic, dans les deux sens de lecture.
+    const double sr = 44100; auto X = sine(210, sr, 60, 0.3f); auto worst = [&](const Stem& st, double from, double to) { double w = 0; for (long i = std::max(3L, (long)((from + st.lead) * sr)); i < std::min(st.frames, (long)((to + st.lead) * sr)); i++) w = std::max(w, std::fabs(st.data[i * 2] - 3.0 * st.data[i * 2 - 2] + 3.0 * st.data[i * 2 - 4] - st.data[i * 2 - 6])); return w; };
+    for (double speed : {1.0, 1.0116, 0.97}) for (double gap : {0.002, 0.0099, 0.3}) for (int side : {-1, 1}) {
+        const double at = 7.0592, back = 5.5814; std::vector<double> t{0, 2, 4, 6}; if (side < 0) t.push_back(at - gap);
+        auto path = [&](double a0, double rate, double end) { std::vector<MapPoint> k; for (double v : t) k.push_back({v, a0 + v * rate}); k.push_back({at, a0 + at * rate}); k.push_back({at, a0 + at * rate - back, true}); if (side > 0) k.push_back({at + gap, a0 + (at + gap) * rate - back}); k.push_back({end, a0 + end * rate - back}); return k; };
+        Plan p; p.technique = Technique::eq; p.beatMatched = true; p.hand = 12; p.head = path(10, speed, 12); p.bHand = p.head.back().a; p.head.push_back({21, p.bHand + 9});
+        auto h = Stem::renderHead(p, X.data(), (long)X.size() / 2, 0, sr, sr); CHECK(h != nullptr); if (h) { const double w = worst(*h, 6.5, 7.6); if (w > 90) std::cerr << "tête " << speed << " " << gap << " " << side << " : " << w << "\n"; CHECK(w <= 90); }
+        Plan q; q.technique = Technique::eq; q.beatMatched = true; q.lead = 0.5; q.length = 12; q.map = path(20, speed, 12); q.map.insert(q.map.begin(), {-0.5, 19.5}); q.aLead = 19.5; q.aEntry = 20;
+        auto a = Stem::render(q, X.data(), (long)X.size() / 2, 0, sr, sr); CHECK(a != nullptr); if (a) { const double w = worst(*a, 6.5, 7.6); if (w > 90) std::cerr << "fin " << speed << " " << gap << " " << side << " : " << w << "\n"; CHECK(w <= 90); }
+    }
+}
+
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

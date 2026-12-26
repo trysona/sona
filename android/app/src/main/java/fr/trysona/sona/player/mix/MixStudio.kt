@@ -40,9 +40,14 @@ import kotlin.coroutines.coroutineContext
     val aLead: Double = 0.0, val aEntry: Double = 0.0, val bStart: Double = 0.0, val lead: Double = 0.0, val length: Double = 0.0,
     val swap: Double = 0.0, val tempo: Double = 1.0, val bars: Double = 0.0, val scores: Map<String, Double> = emptyMap(),
     val reasons: List<String> = emptyList(), val others: List<Other> = emptyList(),
+    /** Le début du second titre est rendu avec la fin du premier jusqu'à l'instant [hand] ; il prend alors la suite à la seconde [bHand]. */
+    val hand: Double? = null, val bHand: Double? = null, val headTempo: Double = 1.0, val introBars: Double = 0.0, val introTimes: Double = 0.0, val loopBars: Double = 0.0,
 ) {
     @Serializable data class Other(val technique: String, val score: Double)
     val mixes: Boolean get() = technique != "none"
+    /** Place où le second titre commence à être lu, et sa seconde (à vitesse normale) à l'instant 0 du mix. */
+    val into: Double get() = bHand ?: bStart
+    val origin: Double get() = if (hand != null && bHand != null) bHand - hand else bStart
 }
 
 /** Ce que l'app demande au cœur. */

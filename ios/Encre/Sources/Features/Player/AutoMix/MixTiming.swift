@@ -22,9 +22,10 @@ enum MixTiming {
     }
 
     /// `left` : secondes avant l'entrée du second titre. `dirty` : il doit d'abord être replacé.
-    static func next(left: Double, dirty: Bool) -> Next {
+    /// `patience` : retard permis. Tant que le second titre est porté par le premier, son lecteur peut partir plus tard sans que rien ne s'entende.
+    static func next(left: Double, dirty: Bool, patience: Double = 2.5) -> Next {
         if left > 6 { return .wait(min(2, left - 5)) }
-        if left < -2.5 { return .missed }
+        if left < -patience { return .missed }
         return left < (dirty ? cueMargin : 0.25) ? .cue(late: cueMargin - left) : .cue(late: 0)
     }
 
