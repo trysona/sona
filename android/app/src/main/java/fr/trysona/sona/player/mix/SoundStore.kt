@@ -22,6 +22,8 @@ internal object SoundStore {
     private var dir: File? = null
     private var number = 0
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
+    /** AutoMix coupé, rien n'est gardé. */
+    @Volatile var on = false
     /** Adresses à garder quoi qu'il arrive : le titre en cours et le suivant. */
     @Volatile var kept: Set<String> = emptySet()
 
@@ -142,7 +144,7 @@ internal class SoundSource(private val http: DataSource) : DataSource {
         }
         active = http
         val length = http.open(spec)
-        if (spec.length == C.LENGTH_UNSET.toLong() && spec.httpMethod == DataSpec.HTTP_METHOD_GET) {
+        if (SoundStore.on && spec.length == C.LENGTH_UNSET.toLong() && spec.httpMethod == DataSpec.HTTP_METHOD_GET) {
             val tag = http.responseHeaders.entries.firstOrNull { it.key.equals("ETag", true) }?.value?.firstOrNull()
             entry = SoundStore.entry(spec.uri)?.also { it.begin(if (length == C.LENGTH_UNSET.toLong()) -1 else spec.position + length, tag) }
         }

@@ -127,6 +127,29 @@ class MixEngineTest {
         assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
     }
 
+    /** Quelqu'un d'impatient : sauts, pauses, titres changés et AutoMix coupé à n'importe quel moment de la préparation. Puis un mix normal. */
+    @Test fun impatient() {
+        val random = java.util.Random(7)
+        repeat(70) {
+            val before = clock.elapsedRealtime(); val rest = random.nextInt(4_000)
+            until { clock.elapsedRealtime() - before > rest }
+            when (random.nextInt(8)) {
+                0, 1, 2 -> player.seekTo(player.currentMediaItemIndex, random.nextInt(75_000).toLong())
+                3 -> player.seekToNext()
+                4 -> player.seekTo(0, 60_000)
+                5 -> if (player.isPlaying) player.pause() else player.play()
+                6 -> MixEngine.setOn(!MixEngine.on.value)
+                7 -> { allowed = !allowed; tick() }
+            }
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 5_000)
+            assertEquals(null, player.playerError)
+        }
+        allowed = true; MixEngine.setOn(true); player.play(); player.seekTo(0, 20_000)
+        until { player.currentMediaItemIndex == 1 && player.currentPosition > 3_000 }
+        assertEquals(MixJournal.text, "Joué", MixJournal.entries.value!!.first().outcome)
+        assertEquals(null, player.playerError)
+    }
+
     private companion object {
         /** Un morceau simple : grosse caisse, charleston, basse et accords par phrases de huit mesures. */
         fun song(bpm: Double, root: Double, seconds: Double, seed: Int): File {

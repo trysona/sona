@@ -51,8 +51,8 @@ object MixEngine {
     fun setOn(value: Boolean) {
         val v = value && available
         if (_on.value == v) return
-        Prefs.putBool("mix.on", v); _on.value = v; wanted = v
-        if (!v) cancel()
+        Prefs.putBool("mix.on", v); _on.value = v; wanted = v; SoundStore.on = v
+        if (!v) { cancel(); SoundStore.clear() }
         // La sortie change de mode au prochain saut : on en fait un, sur place.
         if ((player?.mediaItemCount ?: 0) > 0) reread()
     }
@@ -74,7 +74,7 @@ object MixEngine {
 
     internal fun renderers(context: Context, output: AudioSink? = null): MixRenderers {
         wanted = Prefs.getBool("mix.on", false) && available; _on.value = wanted
-        SoundStore.init(context.cacheDir); MixStudio.init(context)
+        SoundStore.on = wanted; SoundStore.init(context.cacheDir); MixStudio.init(context)
         return MixRenderers(context, output) { wanted }.also { renderers = it }
     }
 
@@ -115,7 +115,7 @@ object MixEngine {
 
     private fun now() = (player?.currentPosition ?: 0) / 1000.0
 
-    /** Deux fois par seconde. [scene] nul quand un mix n'a pas lieu d'être (répétition, minuteur, karaoké…). */
+    /** Plusieurs fois par seconde. [scene] nul quand un mix n'a pas lieu d'être (répétition, minuteur, karaoké…). */
     fun tick(scene: Scene?, current: Any?) {
         tail?.let { t -> if (current != t.uid || now() > t.end) { tail = null; _playing.value = null } }
         work?.let { w -> if (current != null && current == w.scene.b.uid) enter(w) }
@@ -199,7 +199,8 @@ object MixEngine {
         )
         var native = 0L; var tailPcm = 0L; var session = 0L
         try {
-            native = MixStudio.work { MixCore.plan(studyA.json, studyB.json, Api.json.encodeToString(MixRequest.serializer(), request).encodeToByteArray()) }
+            // Chaque objet natif est rangé depuis le fil de travail : annulé en plein milieu, il sera quand même libéré.
+            MixStudio.work { native = MixCore.plan(studyA.json, studyB.json, Api.json.encodeToString(MixRequest.serializer(), request).encodeToByteArray()) }
             val plan = if (native == 0L) null else MixCore.planJson(native)?.let { runCatching { Api.json.decodeFromString(MixPlan.serializer(), it.decodeToString()) }.getOrNull() }
             w.plan = plan ?: throw Stop("analyse illisible")
             // Album, titres trop courts… : le lecteur enchaîne de lui-même, sans blanc.
@@ -208,9 +209,8 @@ object MixEngine {
             while (sink?.state == MixSink.State.MIXING) delay(500)
             val rate = sink?.rate ?: 0
             if (rate <= 0) throw Stop("format audio non pris en charge")
-            tailPcm = MixStudio.passage(fileA, plan.aLead - 1, MixCore.planEnd(native) + 1, rate)
-            if (tailPcm == 0L) throw Stop("fin du titre illisible")
-            session = MixStudio.work { MixCore.session(native, tailPcm, rate.toDouble(), gainA, gainB) }
+            if (!MixStudio.passage(fileA, plan.aLead - 1, MixCore.planEnd(native) + 1, rate) { tailPcm = it }) throw Stop("fin du titre illisible")
+            MixStudio.work { session = MixCore.session(native, tailPcm, rate.toDouble(), gainA, gainB) }
             if (session == 0L) throw Stop("rendu impossible")
             // Le lecteur prépare le son avec une bonne seconde d'avance ; trop tard, on ne force pas.
             if (now() > plan.aLead + lag - 2.5) throw Stop(null)
@@ -258,10 +258,16 @@ object MixEngine {
             var from = -1.0
             for (i in 0 until 30) { delay(100); from = ask { it.heard() } ?: -1.0; if (from >= 0) break }
             if (from >= 0) {
-                val passage = MixStudio.passage(file, from - 1.5, from + 2, sink?.rate?.takeIf { it > 0 } ?: throw Stop("format audio non pris en charge"))
-                if (passage != 0L) {
-                    val lag = try { ask { it.measure(passage, 0.6) } } finally { MixCore.readerFree(passage) }
-                    if (lag != null && !lag.isNaN()) return lag
+                var passage = 0L
+                try {
+                    val rate = sink?.rate?.takeIf { it > 0 } ?: throw Stop("format audio non pris en charge")
+                    if (MixStudio.passage(file, from - 1.5, from + 2, rate) { passage = it }) {
+                        val lag = passage.let { pcm -> ask { it.measure(pcm, 0.6) } }
+                        if (lag != null && !lag.isNaN()) return lag
+                    }
+                } finally {
+                    // Libéré après la mesure, sur le même fil : un saut peut nous interrompre pendant qu'elle court encore.
+                    val pcm = passage; if (pcm != 0L) thread?.post { MixCore.readerFree(pcm) }
                 }
             }
             // Passage trop calme ou trop répétitif : un peu plus loin.

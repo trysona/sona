@@ -106,8 +106,8 @@ class MixPlayerTest {
         until { MixEngine.uid(player, 1) != null && renderers.sink.rate > 0 }
         if (!arm) return
         val rate = renderers.sink.rate
-        val tail = runBlocking { MixStudio.passage(songA, plan.aLead - 1, MixCore.planEnd(planned.first) + 1, rate) }
-        assertNotEquals(0L, tail)
+        var tail = 0L
+        assertTrue(runBlocking { MixStudio.passage(songA, plan.aLead - 1, MixCore.planEnd(planned.first) + 1, rate) { tail = it } })
         val session = MixCore.session(planned.first, tail, rate.toDouble(), 0.0, 0.0)
         assertNotEquals(0L, session)
         val a = MixEngine.uid(player, 0)!!; val b = MixEngine.uid(player, 1)!!

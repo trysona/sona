@@ -134,14 +134,18 @@ internal object MixStudio {
         } finally { MixCore.readerFree(reader) }
     }
 
-    /** Un passage du fichier, gardé en mémoire native ; à libérer avec `readerFree`. 0 s'il est illisible. */
-    suspend fun passage(file: File, from: Double, to: Double, rate: Int): Long = withContext(worker) {
-        if (to - from > 200) return@withContext 0L
+    /**
+     * Un passage du fichier, gardé en mémoire native et confié à [owner] avant de rendre la main : une annulation juste à la fin
+     * ne perd rien. Faux s'il est illisible.
+     */
+    suspend fun passage(file: File, from: Double, to: Double, rate: Int, owner: (Long) -> Unit): Boolean = withContext(worker) {
+        if (to - from > 200) return@withContext false
         val reader = MixCore.readerNew(0, false, rate.toDouble())
-        var kept = false
-        try {
-            if (reader != 0L && decode(file, reader, from, to)) { MixCore.readerFinish(reader, false); kept = MixCore.readerEnd(reader) > from; if (kept) reader else 0L } else 0L
-        } finally { if (!kept && reader != 0L) MixCore.readerFree(reader) }
+        if (reader == 0L) return@withContext false
+        owner(reader)
+        if (!decode(file, reader, from, to)) return@withContext false
+        MixCore.readerFinish(reader, false)
+        MixCore.readerEnd(reader) > from
     }
 
     /** D'où viennent les titres (posé par le lecteur). */
