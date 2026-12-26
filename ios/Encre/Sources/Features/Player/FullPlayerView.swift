@@ -463,6 +463,14 @@ struct FullPlayerView: View {
         }
     }
 
+    private func artistLink(_ artist: TrackArtist, in track: Track) -> some View {
+        Button {
+            if let id = artist.sourceId { onOpenRoute(.artist(source: track.artistRouteSource, id: id)) }
+        } label: { Text(artist.name) }
+            .buttonStyle(.pressable)
+            .disabled(artist.sourceId == nil)
+    }
+
     private func titleRow(_ track: Track, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -486,14 +494,18 @@ struct FullPlayerView: View {
                     } label: { Text(track.artist) }
                         .buttonStyle(.pressable)
                         .disabled(track.artistSourceId == nil)
-                    if !feats.isEmpty {
+                    // Titre en commun : « Gazo & Tiakola » ; les invités restent en « feat. ».
+                    let mains = feats.filter { $0.role == "main" }
+                    let guests = feats.filter { $0.role != "main" }
+                    ForEach(Array(mains.enumerated()), id: \.offset) { index, artist in
+                        Text(index < mains.count - 1 ? ", " : " & ")
+                        artistLink(artist, in: track)
+                    }
+                    if !guests.isEmpty {
                         Text(" (feat. ")
-                        ForEach(Array(feats.enumerated()), id: \.offset) { index, artist in
-                            Button {
-                                if let id = artist.sourceId { onOpenRoute(.artist(source: track.artistRouteSource, id: id)) }
-                            } label: { Text(artist.name + (index < feats.count - 1 ? ", " : "")) }
-                                .buttonStyle(.pressable)
-                                .disabled(artist.sourceId == nil)
+                        ForEach(Array(guests.enumerated()), id: \.offset) { index, artist in
+                            artistLink(artist, in: track)
+                            if index < guests.count - 1 { Text(", ") }
                         }
                         Text(")")
                     }

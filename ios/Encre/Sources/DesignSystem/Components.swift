@@ -387,15 +387,9 @@ struct RadioTile: View {
 
     var body: some View {
         Button(action: action) {
-            ZStack(alignment: .bottomLeading) {
-                Artwork(url: radio.pictureURL, cornerRadius: 12, symbol: "dot.radiowaves.left.and.right")
-                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+            ZStack {
+                RadioArt(radio: radio, size: size)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Text(radio.title)
-                    .font(Typo.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .padding(12)
                 if isLoading {
                     ProgressView()
                         .tint(.white)
@@ -407,6 +401,7 @@ struct RadioTile: View {
             .frame(width: size, height: size)
         }
         .buttonStyle(.pressable)
+        .accessibilityLabel("Radio \(radio.title)")
     }
 }
 

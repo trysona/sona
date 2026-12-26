@@ -9,7 +9,6 @@ struct HomeView: View {
     @State private var radioError: String?
     @State private var releases: [Release] = []
     @State private var soon: [Album] = []
-    @State private var exclusives: [Track] = []
     @State private var clips: [ClipItem] = []
     @State private var clipLaunch: ClipLaunch?
 
@@ -37,19 +36,7 @@ struct HomeView: View {
                     }
                 }
 
-                if !exclusives.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(title: "Exclus", actionLabel: "Tout voir") { path.append(Route.exclusives) }
-                            .padding(.horizontal, 20)
-                        Carousel(items: exclusives) { track in
-                            VStack(alignment: .leading, spacing: 6) {
-                                TrackTile(track: track) { player.play(track, context: exclusives, name: "Exclus") }
-                                ExclusiveTag(track: track).padding(.leading, 1)
-                            }
-                        }
-                    }
-                    .reveal(1)
-                }
+                ExclusivesShowcase(path: $path).reveal(1)
 
                 if !clips.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
@@ -191,11 +178,11 @@ struct HomeView: View {
     private func loadExtras() async {
         async let fresh = try? APIClient.shared.releases()
         async let ahead = try? APIClient.shared.upcomingReleases()
-        async let special = try? APIClient.shared.exclusives()
+        async let special: Void? = try? ExclusivesStore.shared.load()
         async let clipsHome = try? APIClient.shared.clipsHome()
         releases = await fresh ?? releases
         soon = await ahead ?? soon
-        exclusives = await special ?? exclusives
+        _ = await special
         // Tes titres en clip d'abord, puis les nouvelles sorties, puis ce qui tourne sur Sona.
         if let home = await clipsHome {
             for id in ["yours", "new", "trending"] {

@@ -321,6 +321,8 @@ struct UserPlaylistView: View {
             apply(try await APIClient.shared.userPlaylist(id: playlistId))
             errorMessage = nil
         } catch {
+            // L'import n'a rien donné : le serveur a retiré la playlist vide, et dit pourquoi.
+            if case APIError.server(status: 404, _) = error, playlist?.isImporting == true { playlist = nil }
             if playlist == nil { errorMessage = error.localizedDescription }
         }
     }

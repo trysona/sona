@@ -25,6 +25,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Sona
+        # Nom court, affiché par le système là où le précédent n'est pas lu (autorisations, connexion Google, lecture en cours).
+        CFBundleName: Sona
         # Le numéro de version vient de la CI (MARKETING_VERSION / CURRENT_PROJECT_VERSION). Sans ces
         # deux lignes, XcodeGen écrit « 1.0 » et « 1 » en dur : toutes les IPA se déclaraient
         # identiques, iOS ne voyait pas de mise à jour et gardait l'ancien écran de lancement en cache.
@@ -98,6 +100,7 @@ targets:
       path: Generated/Widgets-Info.plist
       properties:
         CFBundleDisplayName: Sona
+        CFBundleName: Sona
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

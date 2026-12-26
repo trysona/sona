@@ -130,6 +130,16 @@ jobs:
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = nouveautes ]; then
+            capture ecouter -sonaTab home
+            capture voiture -sonaTab home -sonaTrack 1 -sonaScreen car
+            capture album-en-commun -sonaTab home -sonaScreen album
+            capture radios -sonaTab search
+            capture lecteur -sonaTab home -sonaTrack 1 -sonaScreen player
+            capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
           capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
           capture exclus -sonaTab home -sonaScreen exclusives
           capture onglet-home -sonaTab home

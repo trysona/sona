@@ -32,6 +32,8 @@ final class ClipPlayback: ObservableObject {
     private var duration = CMTime.zero
     private var videoPath: String?
     private var currentAudioPath: String?
+    /// Avance du clip sur le morceau, en secondes (une intro, par exemple) : clip = morceau + `shift`.
+    private var shift = 0.0
 
     private static let attempts = 3
     /// Au-delà, l'essai est abandonné et relancé (le serveur a pu préparer le fichier entre-temps).
@@ -40,7 +42,8 @@ final class ClipPlayback: ObservableObject {
 
     private enum Failure: Error { case noVideo, noSound }
 
-    func load(_ track: Track) async {
+    /// `musicAt` : où en est le morceau quand on passe au clip ; le clip s'ouvre au même endroit.
+    func load(_ track: Track, musicAt: Double? = nil) async {
         let id = UUID()
         loadId = id
         stop()
@@ -64,7 +67,8 @@ final class ClipPlayback: ObservableObject {
             guard let built = try? await compose(videoPath: path, audioPath: info.audioPath, lastTry: attempt == Self.attempts - 1) else { continue }
             guard loadId == id, !Task.isCancelled else { return }
             videoPath = path
-            show(built, audioPath: info.audioPath)
+            shift = info.shift ?? 0
+            show(built, audioPath: info.audioPath, at: musicAt.map { $0 + shift })
             watch(id: id)
             // Le son de Sona (à la place de celui du clip) se prépare sur le serveur pendant qu'on regarde.
             if info.mix == "pending" { watchMix(track: track, videoPath: path, id: id) }
@@ -73,7 +77,7 @@ final class ClipPlayback: ObservableObject {
         if loadId == id, !Task.isCancelled { phase = .failed }
     }
 
-    private func show(_ built: Built, audioPath: String?) {
+    private func show(_ built: Built, audioPath: String?, at start: Double?) {
         try? AVAudioSession.sharedInstance().setActive(true)
         let item = AVPlayerItem(asset: built.asset)
         let player = AVPlayer(playerItem: item)
@@ -89,7 +93,18 @@ final class ClipPlayback: ObservableObject {
         }
         isPaused = false
         phase = .ready
+        if let start, start > 1, start < built.duration.seconds - 2 {
+            progress = start / built.duration.seconds
+            let tolerance = CMTime(seconds: 0.3, preferredTimescale: 600)
+            player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        }
         player.play()
+    }
+
+    /// L'endroit du morceau qui correspond à l'image affichée, pour que la musique reprenne là. `nil` : rien n'a joué.
+    var musicPosition: Double? {
+        guard phase == .ready, let seconds = player?.currentTime().seconds, seconds.isFinite else { return nil }
+        return max(0, seconds - shift)
     }
 
     /// Surveille la lecture : un fichier qui échoue, ou une image arrêtée trop longtemps, est rechargé au même endroit.
@@ -191,6 +206,7 @@ final class ClipPlayback: ObservableObject {
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled, let self, self.loadId == id else { return }
                 guard let info = try? await APIClient.shared.clipInfo(source: track.source, id: track.sourceId) else { continue }
+                self.shift = info.shift ?? self.shift
                 if info.mix == "ready", let audioPath = info.audioPath, audioPath != self.currentAudioPath {
                     await self.replace(videoPath: videoPath, audioPath: audioPath, id: id)
                     return

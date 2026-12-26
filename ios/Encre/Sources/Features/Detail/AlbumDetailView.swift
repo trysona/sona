@@ -234,23 +234,36 @@ struct AlbumDetailView: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .shadow(color: .black.opacity(0.35), radius: 14)
-            Button {
-                if let artistId = album.artistSourceId {
-                    path.append(Route.artist(source: album.source, id: artistId))
-                }
-            } label: {
-                Text(album.artist)
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(Tone.primary.opacity(0.85))
-                    .shadow(color: .black.opacity(0.35), radius: 10)
+            if let artists = album.artists, artists.count > 1 {
+                // Album en commun : on choisit la page à ouvrir.
+                Menu {
+                    ForEach(artists.filter { $0.sourceId != nil }, id: \.self) { artist in
+                        Button(artist.name) { path.append(Route.artist(source: album.source, id: artist.sourceId ?? "")) }
+                    }
+                } label: { artistName(album) }
+            } else {
+                Button {
+                    if let artistId = album.artistSourceId {
+                        path.append(Route.artist(source: album.source, id: artistId))
+                    }
+                } label: { artistName(album) }
+                .buttonStyle(.pressable)
+                .disabled(album.artistSourceId == nil)
             }
-            .buttonStyle(.pressable)
-            .disabled(album.artistSourceId == nil)
             if let meta = metaLine(album) {
                 Text(meta).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
             }
             DownloadStatusLine(tracks: album.tracks.filter(\.isReleased))
         }
+    }
+
+    private func artistName(_ album: Album) -> some View {
+        Text(album.artist)
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(Tone.primary.opacity(0.85))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .shadow(color: .black.opacity(0.35), radius: 10)
     }
 
     /// Album annoncé : le jour de sortie et le compte à rebours. À zéro, la page

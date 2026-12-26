@@ -324,8 +324,12 @@ extension Track {
     /// l'artiste ni dans le titre (« (feat. X) »). `extra` : artistes lus
     /// ailleurs quand la fiche n'en porte pas.
     func artistLine(extra: [TrackArtist]? = nil) -> String {
-        let feats = featuredArtists(extra: extra).map(\.name)
-        return feats.isEmpty ? artist : "\(artist) (feat. \(feats.joined(separator: ", ")))"
+        let others = featuredArtists(extra: extra)
+        // Un titre en commun : « Gazo & Tiakola », « Werenoi, Damso & Ninho » ; les invités restent en « feat. ».
+        let mains = [artist] + others.filter { $0.role == "main" }.map(\.name)
+        let feats = others.filter { $0.role != "main" }.map(\.name)
+        let line = mains.count > 1 ? mains.dropLast().joined(separator: ", ") + " & " + mains[mains.count - 1] : artist
+        return feats.isEmpty ? line : "\(line) (feat. \(feats.joined(separator: ", ")))"
     }
 
     /// Les invités à montrer : ceux qui ne sont pas déjà dans le nom de l'artiste ni dans le titre.
@@ -390,9 +394,11 @@ struct Album: Codable, Identifiable, Hashable {
     var releaseDate: String? = nil
     var upcoming: Bool? = nil
     var releaseAt: String? = nil
+    /// Album en commun : ses artistes (`artist` les nomme déjà tous).
+    var artists: [TrackArtist]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case source, title, artist, year, tracks, upcoming
+        case source, title, artist, artists, year, tracks, upcoming
         case sourceId = "source_id"
         case artistSourceId = "artist_source_id"
         case coverURL = "cover_url"

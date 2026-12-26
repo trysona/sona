@@ -137,6 +137,114 @@ final class ExclusivesStore: ObservableObject {
     }
 }
 
+/// Un artiste des exclus : sa photo, son nom, son nombre d'exclus.
+struct ExclusiveArtistCard: View {
+    let group: ExclusiveArtistGroup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                if group.isArchive {
+                    SPKSeal().aspectRatio(1, contentMode: .fit)
+                } else if group.isPnl {
+                    Artwork(url: Pnl.cover(Pnl.art, size: 500), cornerRadius: 12)
+                        .aspectRatio(1, contentMode: .fit)
+                } else {
+                    Artwork(url: ExclusiveArtistView.photos[group.id] ?? group.tracks.first?.coverURL, cornerRadius: 12, symbol: "person.fill")
+                        .aspectRatio(1, contentMode: .fit)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .zoomSource(group.route)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(group.label).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                if group.isArchive {
+                    Text("(archives)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
+                }
+                Text("\(group.tracks.count) exclu\(group.tracks.count > 1 ? "s" : "")")
+                    .font(Typo.rowSubtitle).foregroundStyle(Tone.tertiary)
+            }
+        }
+    }
+}
+
+/// Les exclus dans l'onglet Écouter : une grande affiche (tout lire, tout voir), les artistes, puis les derniers arrivés.
+struct ExclusivesShowcase: View {
+    @Binding var path: NavigationPath
+    @ObservedObject private var store = ExclusivesStore.shared
+    @ObservedObject private var player = PlayerManager.shared
+
+    /// Les artistes qui ont le plus d'exclus d'abord.
+    private var artists: [ExclusiveArtistGroup] { Array(store.groups.sorted { $0.tracks.count > $1.tracks.count }.prefix(12)) }
+
+    private var covers: [String] {
+        var seen = Set<String>()
+        return Array(store.tracks.compactMap(\.coverURL).filter { seen.insert($0).inserted }.prefix(8))
+    }
+
+    var body: some View {
+        if !store.tracks.isEmpty {
+            VStack(alignment: .leading, spacing: 18) {
+                poster.padding(.horizontal, 20)
+                Carousel(items: artists) { group in
+                    Button { path.append(group.route) } label: { ExclusiveArtistCard(group: group).frame(width: 128) }
+                        .buttonStyle(.pressable)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    SectionHeader(title: "Derniers exclus", actionLabel: "Tout voir") { path.append(Route.exclusives) }.padding(.horizontal, 20)
+                    Carousel(items: Array(store.tracks.prefix(20))) { track in
+                        VStack(alignment: .leading, spacing: 6) {
+                            TrackTile(track: track) { player.play(track, context: store.tracks, name: "Exclus") }
+                            ExclusiveTag(track: track).padding(.leading, 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var poster: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label("Seulement sur Sona", systemImage: "sparkles")
+                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.75))
+            Spacer(minLength: 0)
+            Text("Exclus").font(Bricolage.font(46, .extrabold)).tracking(-1.5).foregroundStyle(.white)
+            Text("\(store.tracks.count) titre\(store.tracks.count > 1 ? "s" : "") inédit\(store.tracks.count > 1 ? "s" : ""), introuvable\(store.tracks.count > 1 ? "s" : "") ailleurs")
+                .font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 10) {
+                V3Button(title: "Tout lire", systemImage: "play.fill", solid: true) {
+                    if let first = store.tracks.first { player.play(first, context: store.tracks, name: "Exclus") }
+                }
+                V3Button(title: "Tout voir") { path.append(Route.exclusives) }
+            }
+            .padding(.top, 14)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 236, alignment: .leading)
+        .background { wall }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture { path.append(Route.exclusives) }
+    }
+
+    /// Un mur de pochettes en biais, assombri sous le texte.
+    private var wall: some View {
+        GeometryReader { geo in
+            let side = geo.size.width / 3
+            let covers = self.covers
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 8), count: 4), spacing: 8) {
+                ForEach(0..<12, id: \.self) { index in
+                    Artwork(url: covers.isEmpty ? nil : covers[(index + index / 4) % covers.count], cornerRadius: 10).frame(width: side, height: side)
+                }
+            }
+            .rotationEffect(.degrees(-9))
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            .allowsHitTesting(false)
+        }
+        .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
 // MARK: - Page Exclus
 
 struct ExclusivesView: View {
@@ -216,7 +324,7 @@ struct ExclusivesView: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                             ForEach(artists) { group in
-                                Button { path.append(group.route) } label: { card(group) }
+                                Button { path.append(group.route) } label: { ExclusiveArtistCard(group: group) }
                                     .buttonStyle(.pressable)
                             }
                         }
@@ -238,32 +346,6 @@ struct ExclusivesView: View {
         }
         .task { await load() }
         .refreshable { await load() }
-    }
-
-    private func card(_ group: ExclusiveArtistGroup) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                if group.isArchive {
-                    SPKSeal().aspectRatio(1, contentMode: .fit)
-                } else if group.isPnl {
-                    Artwork(url: Pnl.cover(Pnl.art, size: 500), cornerRadius: 12)
-                        .aspectRatio(1, contentMode: .fit)
-                } else {
-                    Artwork(url: ExclusiveArtistView.photos[group.id] ?? group.tracks.first?.coverURL, cornerRadius: 12, symbol: "person.fill")
-                        .aspectRatio(1, contentMode: .fit)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .zoomSource(group.route)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(group.label).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                if group.isArchive {
-                    Text("(archives)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
-                }
-                Text("\(group.tracks.count) exclu\(group.tracks.count > 1 ? "s" : "")")
-                    .font(Typo.rowSubtitle).foregroundStyle(Tone.tertiary)
-            }
-        }
     }
 
     private func load() async {

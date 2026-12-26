@@ -330,9 +330,11 @@ extension View {
 /// Une image distante gardée en mémoire une fois décodée : revenir sur un écran, ou défiler dans une liste,
 /// n'attend plus le réseau ni le décodage. Les téléchargements identiques sont partagés, l'image est réduite
 /// à la taille affichée (hors du fil principal) et le cache disque du système sert d'abord.
-private struct CachedImage: View {
+struct CachedImage: View {
     let url: String
     let side: CGFloat
+    /// L'image entière, sans rogner (portrait détouré d'une radio).
+    var fit = false
     @State private var image: UIImage?
 
     /// L'adresse de `image` : une vue réutilisée pour un autre titre ne montre pas l'ancienne pochette.
@@ -343,7 +345,7 @@ private struct CachedImage: View {
         let shown = (loadedURL == url ? image : nil) ?? ImageStore.cached(url, ImageStore.bucket(side))
         ZStack {
             if let shown {
-                Image(uiImage: shown).resizable().scaledToFill().transition(.opacity)
+                Image(uiImage: shown).resizable().aspectRatio(contentMode: fit ? .fit : .fill).transition(.opacity)
             }
         }
         .task(id: url) {

@@ -118,6 +118,7 @@ struct RootTabView: View {
         .fullScreenCover(isPresented: $carMode.requested) {
             CarModeView()
         }
+        .onChange(of: carMode.opening) { Task { await openCarMode() } }
         .sheet(isPresented: $showingRecognize) {
             RecognizeView()
         }
@@ -159,6 +160,8 @@ struct RootTabView: View {
             switch CapturePreview.screen {
             case "player", "clip": showingPlayer = true
             case "exclusives": homePath.append(Route.exclusives)
+            case "album": homePath.append(Route.album(source: "deezer", id: "9"))
+            case "car": carMode.requested = true
             case "artist": homePath.append(Route.exclusiveArtist(key: "exclusive:77"))
             default: break
             }
@@ -255,6 +258,25 @@ struct RootTabView: View {
         default:
             break
         }
+    }
+
+    /// Une seule page à la fois par-dessus les onglets : ouvert depuis le lecteur ou les réglages, le mode voiture ne
+    /// s'affichait qu'une fois ceux-ci refermés à la main.
+    private func openCarMode() async {
+        showingPlayer = false
+        showingSettings = false
+        showingDevices = false
+        showingParty = false
+        showingRecognize = false
+        playlistPick = nil
+        recap = nil
+        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        for _ in 0..<20 where root?.presentedViewController != nil {
+            // Ce qui vient d'une page (un clip ouvert depuis l'accueil) ne dépend pas des interrupteurs ci-dessus.
+            if root?.presentedViewController?.isBeingDismissed == false { root?.dismiss(animated: true) }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        carMode.requested = true
     }
 
     /// Ferme le lecteur plein écran et pousse la fiche sur la pile de

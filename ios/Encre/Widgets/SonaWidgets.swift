@@ -17,6 +17,7 @@ struct SonaWidgetBundle: WidgetBundle {
         ShortcutsWidget()
         RemotePCWidget()
         LockScreenWidget()
+        LikeControl()
         RemoteToggleControl()
         RemoteNextControl()
         PartyLiveActivity()
@@ -154,6 +155,20 @@ private struct RemotePCView: View {
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.16)))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Écran verrouillé (à la place de la lampe ou de l'appareil photo), Centre de contrôle, bouton Action : le titre en cours
+/// rejoint les favoris.
+struct LikeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "sona.control.like") {
+            ControlWidgetButton(action: LikeCurrentIntent()) {
+                Label("Favori", systemImage: "heart.fill")
+            }
+        }
+        .displayName("Ajouter aux favoris")
+        .description("Le titre que joue Sona.")
     }
 }
 

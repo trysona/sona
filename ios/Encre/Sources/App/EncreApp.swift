@@ -26,6 +26,7 @@ struct EncreApp: App {
         RemoteIntentBridge.handler = { command in
             _ = await ConnectManager.shared.intentCommand(command)
         }
+        LikeIntentBridge.handler = { await PlayerManager.shared.likeFromControl() }
     }
 
     /// Les titres des barres de navigation (« Bibliothèque », « Stats »…) prennent la police de Sona : Bricolage

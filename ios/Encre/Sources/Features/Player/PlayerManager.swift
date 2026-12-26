@@ -172,18 +172,19 @@ final class PlayerManager: ObservableObject {
 
     private func refreshStreamAfterPause() {
         guard player != nil, let current, !isMixing, stemsItem == nil,
-              DownloadManager.shared.localURL(for: current) == nil,
+              localFile(for: current) == nil,
               let request = try? APIClient.shared.streamRequest(source: current.source, id: current.sourceId) else { return }
         pausedSince = nil
         let item = AVPlayerItem(asset: AVURLAsset(url: request.url, options: ["AVURLAssetHTTPHeaderFieldsKey": request.headers]))
-        // Même position, sans micro-lecture : `hardSwap` relit la position du lecteur.
-        hardSwap(to: item, track: current)
+        // `positionSeconds` : un saut demandé pendant la pause n'est pas toujours fini.
+        hardSwap(to: item, track: current, at: CMTime(seconds: positionSeconds, preferredTimescale: 600))
     }
 
     /// Relance le titre en cours depuis le début, en redemandant le flux au
     /// serveur (après « Mauvaise version ? »).
     func reloadCurrent() {
         guard let current else { return }
+        UpcomingStore.shared.forget(current)
         start(current, context: context)
     }
 
@@ -323,10 +324,10 @@ final class PlayerManager: ObservableObject {
     private func prepareMix(next: Track) {
         guard mixIncoming == nil else { return }
         let asset: AVURLAsset
-        if let local = DownloadManager.shared.localURL(for: next) {
+        if let local = localFile(for: next) {
             asset = AVURLAsset(url: local)
-        } else if let request = try? APIClient.shared.streamRequest(source: next.source, id: next.sourceId) {
-            asset = AVURLAsset(url: request.url, options: ["AVURLAssetHTTPHeaderFieldsKey": request.headers])
+        } else if let stream = try? streamAsset(next) {
+            asset = stream
         } else {
             return
         }
@@ -470,6 +471,7 @@ final class PlayerManager: ObservableObject {
         }
         guard !endHandled, player != nil else { return }
         endHandled = true
+        stayAwake()
         stallTask?.cancel()
         // AutoMix : le suivant est déjà chargé mais l'enchaînement n'a pas pu partir (pas
         // prêt à temps) — on le prend tel quel plutôt que de tout recharger, ce qui
@@ -836,6 +838,7 @@ final class PlayerManager: ObservableObject {
         let item: AVPlayerItem
     }
     private var preloaded: Preloaded?
+    private var likeObserver: AnyCancellable?
     private var kickTask: Task<Void, Never>?
     /// Temps réellement écouté du morceau en cours (les sauts ne comptent
     /// pas) : décide s'il devient une écoute des stats (voir `Scrobbler`).
@@ -983,7 +986,29 @@ final class PlayerManager: ObservableObject {
             self.seek(toFraction: event.positionTime / duration)
             return .success
         }
+        // Le cœur, là où iOS le propose (écran verrouillé selon la version, CarPlay, Siri). Le bouton « Favori » du
+        // Centre de contrôle et de l'écran verrouillé, lui, est toujours possible (voir `LikeControl`).
+        commands.likeCommand.localizedTitle = "Favori"
+        commands.likeCommand.localizedShortTitle = "Favori"
+        commands.likeCommand.addTarget { [weak self] _ in
+            guard !connect.handlesRemoteCommands, let track = self?.current else { return .noSuchContent }
+            Task { _ = try? await LikeStore.shared.toggle(track) }
+            return .success
+        }
+        likeObserver = $current.combineLatest(LikeStore.shared.$ids).receive(on: DispatchQueue.main).sink { track, ids in
+            let like = MPRemoteCommandCenter.shared().likeCommand
+            like.isEnabled = track != nil
+            like.isActive = track.map { ids.contains($0.id) } ?? false
+        }
         updateRemoteCommandsAvailability()
+    }
+
+    /// Bouton « Favori » du Centre de contrôle ou de l'écran verrouillé : il ajoute, sans jamais retirer (il ne montre pas
+    /// si le titre est déjà aimé).
+    func likeFromControl() async {
+        guard let current else { return }
+        await LikeStore.shared.refresh()
+        if !LikeStore.shared.contains(current) { _ = try? await LikeStore.shared.toggle(current) }
     }
 
     /// En station, l'écran verrouillé et les écouteurs ne proposent plus que la pause : sans ça, les boutons
@@ -1136,6 +1161,7 @@ final class PlayerManager: ObservableObject {
             return
         }
         isLoading = true
+        stayAwake()
 
         // Activée à chaque lecture plutôt qu'une fois pour toutes : la
         // session peut avoir été désactivée par une interruption (appel,
@@ -1175,6 +1201,8 @@ final class PlayerManager: ObservableObject {
             return
         }
         recoveryAttempts += 1
+        stayAwake()
+        UpcomingStore.shared.forget(track)
         // Flux coupé en cours de titre (longue pause, réseau) : on repart de là où on en était.
         let resumeAt = positionSeconds > 3 ? positionSeconds : nil
         teardown()
@@ -1218,7 +1246,8 @@ final class PlayerManager: ObservableObject {
                 player = AVPlayer(playerItem: item)
                 player.volume = crossfadeEnabled ? 0 : gain(for: track)
             } else {
-                if preferLocal, let local = DownloadManager.shared.localURL(for: track) {
+                if preferLocal, let local = localFile(for: track) {
+                    preloaded = nil
                     item = AVPlayerItem(asset: AVURLAsset(url: local))
                     player = AVPlayer(playerItem: item)
                 } else if preferLocal, let ready = takePreloaded(track) {
@@ -1301,6 +1330,11 @@ final class PlayerManager: ObservableObject {
         return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
 
+    /// Le titre est entièrement sur l'iPhone : téléchargé, ou chargé d'avance.
+    private func localFile(for track: Track) -> URL? {
+        DownloadManager.shared.localURL(for: track) ?? UpcomingStore.shared.file(for: track)
+    }
+
     // MARK: Démarrer plus vite
 
     /// iOS attend d'avoir assez d'avance pour ne jamais s'arrêter en route : souvent plusieurs secondes de silence. Dès qu'il
@@ -1335,11 +1369,38 @@ final class PlayerManager: ObservableObject {
         }
     }
 
+    /// Charge le titre suivant en entier dès que celui-ci a pris de l'avance : il partira sans réseau, écran verrouillé compris.
+    private func loadNextFile(position: Double) {
+        guard !onStation, remotePlayback == nil, repeatMode != .one, !sleepStopsAfterCurrent, position > 4,
+              let next = upNext.first, let item = player?.currentItem else { return }
+        if position < 30, let asset = item.asset as? AVURLAsset, !asset.url.isFileURL {
+            let loaded = item.loadedTimeRanges.map(\.timeRangeValue.end.seconds).max() ?? 0
+            guard loaded - position > 25 || loaded >= (referenceDuration() ?? .infinity) - 1 else { return }
+        }
+        UpcomingStore.shared.load(next)
+    }
+
+    /// Entre deux titres, plus aucun son ne sort : iOS endormirait l'app avant que le suivant ait démarré.
+    private var awake: UIBackgroundTaskIdentifier = .invalid
+
+    private func stayAwake() {
+        guard awake == .invalid else { return }
+        awake = UIApplication.shared.beginBackgroundTask(withName: "Titre suivant") { [weak self] in
+            MainActor.assumeIsolated { self?.letSleep() }
+        }
+    }
+
+    private func letSleep() {
+        guard awake != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(awake)
+        awake = .invalid
+    }
+
     /// Charge le début du titre suivant dans un lecteur à l'arrêt, peu avant la fin de celui-ci. L'AutoMix et le karaoké
     /// préparent le leur à leur façon.
     private func preloadNext() {
         guard !crossfadeEnabled, !singAlong, !onStation, repeatMode != .one, !sleepStopsAfterCurrent,
-              let next = upNext.first, preloaded?.trackId != next.id, !DownloadManager.shared.isDownloaded(next),
+              let next = upNext.first, preloaded?.trackId != next.id, localFile(for: next) == nil,
               let asset = try? streamAsset(next) else { return }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 12
@@ -1397,6 +1458,7 @@ final class PlayerManager: ObservableObject {
                 guard let self, self.player === player else { return }
                 switch player.timeControlStatus {
                 case .playing:
+                    self.letSleep()
                     self.isPlaying = true
                     self.isLoading = false
                     self.pausedSince = nil
@@ -1485,6 +1547,7 @@ final class PlayerManager: ObservableObject {
                     self.nextPrepared = true
                     self.prepareNext()
                 }
+                self.loadNextFile(position: time.seconds)
                 if duration - time.seconds < 40, time.seconds > 5 { self.preloadNext() }
                 // iOS fait avancer la barre tout seul : on ne la recale que de temps en temps, pas à chaque battement.
                 if abs(Date().timeIntervalSince(self.lastElapsedSync)) > 5 { self.updateNowPlayingElapsedTime() }
@@ -1998,7 +2061,7 @@ final class PlayerManager: ObservableObject {
     }
 
     private func originalAsset(for track: Track) -> AVURLAsset? {
-        if let local = DownloadManager.shared.localURL(for: track) { return AVURLAsset(url: local) }
+        if let local = localFile(for: track) { return AVURLAsset(url: local) }
         guard let request = try? APIClient.shared.streamRequest(source: track.source, id: track.sourceId) else { return nil }
         return AVURLAsset(url: request.url, options: ["AVURLAssetHTTPHeaderFieldsKey": request.headers])
     }
@@ -2073,9 +2136,9 @@ final class PlayerManager: ObservableObject {
 
     /// Bascule de secours, avec une micro-coupure : remplace le son du
     /// lecteur en cours et revient à la même position.
-    private func hardSwap(to item: AVPlayerItem, track: Track) {
+    private func hardSwap(to item: AVPlayerItem, track: Track, at position: CMTime? = nil) {
         guard let player, current?.id == track.id else { return }
-        let position = player.currentTime()
+        let position = position ?? player.currentTime()
         let wasPlaying = player.timeControlStatus != .paused
         prepareItem(item)
         stopObserving()
@@ -2139,6 +2202,7 @@ final class PlayerManager: ObservableObject {
         isPlaying = false
         isLoading = false
         UserDefaults.standard.removeObject(forKey: Self.sessionKey)
+        UpcomingStore.shared.forget()
         clearHistory()
         restoreNowPlayingInfo()
     }
@@ -2209,7 +2273,15 @@ final class PlayerManager: ObservableObject {
             if durationSeconds > 0 { progress = min(1, positionSeconds / durationSeconds) }
             return
         }
-        guard let player else { return }
+        guard let player else {
+            // Titre restauré au lancement, pas encore démarré.
+            if restoredPosition != nil {
+                restoredPosition = max(0, seconds)
+                positionSeconds = max(0, seconds)
+                if durationSeconds > 0 { progress = min(1, positionSeconds / durationSeconds) }
+            }
+            return
+        }
         endHandled = false  // retour en arrière : la fin pourra de nouveau enchaîner
         player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
         positionSeconds = max(0, seconds)
@@ -2367,6 +2439,7 @@ final class PlayerManager: ObservableObject {
     /// artwork plutôt que de bloquer l'affichage des contrôles.
     private func fetchArtwork(for track: Track) {
         fetchFeaturedArtists(for: track)
+        Task { await LikeStore.shared.refresh() }
         fetchAnimatedArtwork(for: track)
         nowPlayingArtwork = nil
         guard let urlString = track.coverURL else { return }

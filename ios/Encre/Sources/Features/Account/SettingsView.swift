@@ -51,14 +51,6 @@ struct SettingsView: View {
                         Label("Connecter un appareil (TV…)", systemImage: "tv")
                     }
                 }
-
-                Section {
-                    // Dans l'onglet Écouter, pas dans cette feuille : elle n'a pas les pages artiste et album, et
-                    // « Voir la page » n'y menait nulle part.
-                    Button { AppRouter.shared.pendingURL = URL(string: "encre://exclusives") } label: {
-                        Label("Exclus", systemImage: "sparkles")
-                    }
-                }
             }
 
             Section {

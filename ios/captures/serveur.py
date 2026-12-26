@@ -23,12 +23,22 @@ EXCLUS = [titre("e1", "Nuit blanche", "Zecki", "exclusive", tag="Inédit", exclu
           titre("e2", "Démo 2019", "Zecki", "exclusive", tag="Exclu", exclusive=True, artist_source="exclusive"),
           titre("e3", "Au loin", "Ademo", "exclusive", tag="Exclu", exclusive=True, artist_source_id="78")]
 
+RADIOS = [(31061, "Rap français"), (30991, "Pop"), (31021, "Années 2000"), (30771, "Électro"), (37151, "Afro"), (36801, "R&B")]
+COMMUNS = [titre(i, nom, "Premier", artists=[{"name": "Premier", "source_id": "77", "role": "main"}, {"name": "Second", "source_id": "78", "role": "main"}, *plus])
+           for i, nom, plus in ((5, "Ouverture", []), (6, "À deux", []), (7, "Avec du monde", [{"name": "Invité", "source_id": "79", "role": "featured"}]))]
+
 
 def reponse(chemin):
     if chemin == "/auth/config":
         return {"lastfm_enabled": False, "auth_url": None, "supabase_url": "http://localhost:8900", "supabase_anon_key": "captures"}
     if chemin == "/exclusives":
         return {"tracks": EXCLUS}
+    if chemin == "/browse/radios":
+        return [{"title": "Genres", "radios": [{"id": str(i), "title": nom, "picture_url": None} for i, nom in RADIOS]}]
+    if chemin == "/albums/deezer/9":
+        return {"source": "deezer", "source_id": "9", "title": "Album en commun", "artist": "Premier & Second", "artist_source_id": "77", "year": "2026",
+                "cover_url": POCHETTE, "track_count": len(COMMUNS), "duration_seconds": 600, "tracks": COMMUNS,
+                "artists": [{"name": "Premier", "source_id": "77", "role": "main"}, {"name": "Second", "source_id": "78", "role": "main"}]}
     if chemin == "/library/track":
         return {"total": len(TITRES), "items": [{"source": t["source"], "source_id": t["source_id"], "title": t["title"],
                                                  "subtitle": t["artist"], "cover_url": POCHETTE, "track": t} for t in TITRES[1:]]}

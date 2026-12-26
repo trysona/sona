@@ -95,11 +95,18 @@ struct ClipPlayerView: View {
         )
         .task(id: "\(index)#\(attempt)") {
             if music.isPlaying { resumesMusic = true }
+            // Clip du titre en cours : il s'ouvre où en est la musique (ou le clip, s'il vient d'être relancé).
+            let position = music.current?.id == track.id ? playback.musicPosition ?? music.exactPositionSeconds : nil
             music.pause()
-            await playback.load(track)
+            await playback.load(track, musicAt: position)
         }
         .onAppear { playback.onEnd = { advance(1) } }
         .onDisappear {
+            // La musique repart d'où en était le clip, pas d'où on l'avait laissée.
+            if music.current?.id == track.id, let position = playback.musicPosition {
+                let end = music.durationSeconds > 0 ? music.durationSeconds : Double(track.durationSeconds ?? 0)
+                music.seek(toSeconds: end > 0 ? min(position, end * 0.99) : position)
+            }
             playback.stop()
             // La musique que le clip avait mise en pause reprend.
             if resumesMusic, !music.isPlaying, music.current != nil { music.togglePlayPause() }
