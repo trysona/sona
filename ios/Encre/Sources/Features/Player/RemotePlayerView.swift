@@ -130,7 +130,6 @@ struct RemotePlayerView: View {
                     .frame(width: 40, height: 40)
             }
             .buttonStyle(.pressable(scale: 0.85))
-            .accessibilityLabel(liked ? "Retirer des titres likés" : "Liker")
             .accessibilityLabel("Réduire le lecteur")
             Spacer()
             VStack(spacing: 6) {
@@ -278,6 +277,7 @@ struct RemotePlayerView: View {
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.pressable(scale: 0.8))
+                .accessibilityLabel(liked ? "Retirer des titres likés" : "Liker")
                 .sensoryFeedback(.success, trigger: liked)
             }
         }
