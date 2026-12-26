@@ -1,0 +1,78 @@
+# AutoMix 2 : plan et décisions
+
+## État des lieux (commit `15c7cec`)
+
+- `/analysis` est servi en production par **Rust** (`rust/src/routes/stream.rs`), Python étant derrière en repli
+  (`deploy/rust.sh`, étape 3b-3 de `RUST_MIGRATION.md`). La version web l'appelle aussi.
+- iOS : la qualité est limitée par trois choses. Les volumes sont pilotés par une boucle de 25 ms, donc par paliers ; le titre
+  suivant est accéléré ou ralenti puis ramené à sa vitesse pendant 8 s de *sa* lecture ; l'analyse disparaît au redémarrage.
+- Défauts relevés à la lecture du code iOS : avancer ou reculer dans le premier titre pendant un mix n'est pas prévu ; un
+  album écouté dans l'ordre est mixé ; un mix commence au plus tard 16 s avant la fin, sans savoir si on chante encore.
+- Android : aucun mix, un seul lecteur dont le volume baisse puis remonte par pas de 200 ms.
+
+## Décisions
+
+### 1. Un cœur commun en C++, pas deux planificateurs
+
+`automix/core` contient l'analyse, le planificateur et le rendu. iOS, Android et l'outil hors ligne compilent **les mêmes fichiers**.
+
+| Option | Pour | Contre |
+|---|---|---|
+| Swift + Kotlin, vecteurs partagés | rien à compiler en plus | deux copies de l'analyse, du plan et du son ; l'outil hors ligne serait une troisième |
+| Cœur Rust | langage du serveur | une chaîne de compilation de plus dans Xcode et Gradle, donc dans la CI qui publie |
+| **Cœur C++** | Xcode et le NDK le compilent sans rien ajouter ; Signalsmith Stretch est en C++ | langage nouveau dans le dépôt, mémoire à surveiller (tests sous sanitizers) |
+
+Ce que l'outil mesure est donc exactement ce que jouent les apps. Les vecteurs de test partagés restent : ils passent sous Linux,
+en Kotlin et en Swift à travers les ponts.
+
+### 2. Analyse sur l'appareil
+
+| | Serveur | **Appareil** |
+|---|---|---|
+| Hors ligne, titres téléchargés | non | oui |
+| Mise en service | déploiement en production, relance de tout le catalogue | avec l'app |
+| Coût | processeur du serveur, partagé | quelques secondes de calcul par titre, une seule fois |
+| Risque pour le web, le bureau, la TV | oui (même route) | aucun |
+
+Le serveur n'est **pas modifié**. Sa sonie sert toujours au volume. L'analyse de l'appareil est écrite sur disque et versionnée.
+
+### 3. Le titre suivant n'est jamais étiré
+
+C'est le titre qui *part* qui glisse vers le tempo du suivant, lentement, avant le mix. Le suivant joue tel quel dès sa première
+note : paroles, position, statistiques et retour au tempo d'origine n'ont plus rien à corriger, et aucune accélération n'arrive au
+début d'un titre. Contrepartie : la fin du premier titre change de tempo de quelques pour cent ; l'écart est borné, sinon on renonce au calage.
+
+### 4. La fin du premier titre est rendue à l'avance
+
+Sa fin (étirée, filtrée, avec ses échos et sa courbe de volume) est calculée sur un fil de travail, en mémoire, avant le mix. Le fil audio
+ne fait qu'additionner ces échantillons au titre suivant et appliquer trois filtres à ce dernier. L'indice de lecture vient de la
+position *du titre porteur* : pas de compteur à recaler après une pause, un appel ou un changement de sortie.
+
+### 5. iOS : on garde `AVPlayer`
+
+| Option | Verdict |
+|---|---|
+| `AVAudioEngine` pour toute la lecture | Réécrire streaming, karaoké, égaliseur, visualiseur, AirPlay. Trop de risque pour le gain |
+| **Deux `AVPlayer`, mélange dans le tap du second** | Le tap donne la position exacte de chaque échantillon. Le premier lecteur se tait après une seconde ; ensuite tout sort d'un seul lecteur |
+
+### 6. Android : un seul `ExoPlayer`
+
+| Option | Verdict |
+|---|---|
+| Deux `ExoPlayer` | Deux pistes audio impossibles à caler à l'échantillon, `MediaSession` à transférer |
+| Oboe ou `AudioTrack` maison | Refaire focus audio, Bluetooth, débranchement, position |
+| **Un `ExoPlayer`, mélange dans la chaîne audio** | Le flux du premier titre est arrêté au point de mix, le suivant s'enchaîne, et la fin du premier est ajoutée dans un `AudioProcessor`. Une seule session, une seule piste, calage exact par construction |
+
+### 7. Suivi des temps
+
+Détecteur maison d'abord, mesuré contre des grilles connues et des outils de référence. Beat This! demande un moteur d'inférence dans les deux apps et un
+modèle de 10 Mo : il n'est justifié que si les mesures montrent que notre détecteur ne suffit pas. Un score de confiance interdit le calage en cas de doute.
+
+## Ordre des travaux
+
+1. Outil de rendu, corpus, mesures de l'AutoMix actuel.
+2. Analyse, planificateur, rendu, avec mesures à chaque étape.
+3. iOS, puis Android, puis interface et journal de mix.
+4. Relecture sévère.
+
+L'ancien AutoMix reste sélectionnable dans les réglages jusqu'à validation.
