@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends espeak-ng ffmpeg
-          pip install -q numpy scipy
+          pip install -q numpy scipy soundfile
           for t in rap1 rap2 house1 house2 ball1 trap2 dnb1; do python automix/corpus/generate.py corpus $t; done
           for f in corpus/*.wav; do ffmpeg -v error -i "$f" -c:a aac -b:a 192k "${f%.wav}.m4a"; done; ls -la corpus
       - uses: actions/upload-artifact@v4
