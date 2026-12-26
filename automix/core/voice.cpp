@@ -1,0 +1,80 @@
+#include "voice.hpp"
+#include "dsp.hpp"
+
+namespace automix {
+namespace {
+constexpr int kFrames = 96, kMel = 64, kPatch = 15600;
+struct Reader {
+    const uint8_t* p; const uint8_t* end; bool ok = true;
+    template <class T> bool get(T* out, size_t n) { if ((size_t)(end - p) < n * sizeof(T)) return ok = false; std::memcpy(out, p, n * sizeof(T)); p += n * sizeof(T); return true; }
+};
+}
+
+std::unique_ptr<VoiceNet> VoiceNet::load(const void* data, size_t size) {
+    Reader r{(const uint8_t*)data, (const uint8_t*)data + size}; char magic[4]; int32_t head[2];
+    if (!data || !r.get(magic, 4) || std::memcmp(magic, "YVN1", 4) || !r.get(head, 2) || head[0] < 1 || head[0] > 64 || head[1] < 1 || head[1] > 64) return nullptr;
+    std::unique_ptr<VoiceNet> net(new VoiceNet); net->classes_ = head[1];
+    for (int l = 0; l < head[0]; l++) {
+        int32_t h[5]; if (!r.get(h, 5)) return nullptr;
+        if (h[0] < 0 || h[0] > 2 || h[1] < 1 || h[1] > 4096 || h[2] < 1 || h[2] > 4096 || h[3] < 1 || h[3] > 7 || h[4] < 1 || h[4] > 2) return nullptr;
+        Layer y{h[0], h[1], h[2], h[3], h[4], {}, {}}; std::vector<float> scale(y.out); y.bias.resize(y.out);
+        size_t per = (size_t)y.k * y.k * (y.kind == 1 ? 1 : y.in); std::vector<int8_t> w(per * y.out);
+        if (!r.get(scale.data(), y.out) || !r.get(y.bias.data(), y.out) || !r.get(w.data(), w.size())) return nullptr;
+        y.weights.resize(w.size());
+        // Rangés [noyau][entrée][sortie] : la boucle interne parcourt les sorties et se vectorise.
+        if (y.kind == 1) for (int o = 0; o < y.out; o++) for (size_t i = 0; i < per; i++) y.weights[i * y.out + o] = w[o * per + i] * scale[o];
+        else for (int o = 0; o < y.out; o++) for (size_t i = 0; i < per; i++) y.weights[i * y.out + o] = w[o * per + i] * scale[o];
+        net->layers_.push_back(std::move(y));
+    }
+    // Banc mel de TensorFlow : 64 bandes de 125 à 7500 Hz.
+    auto mel = [](double f) { return 1127 * std::log(1 + f / 700); }; double lo = mel(125), hi = mel(7500);
+    net->mel_.assign(257 * kMel, 0);
+    for (int k = 1; k < 257; k++) { double m = mel(k * 16000.0 / 512); for (int b = 0; b < kMel; b++) { double c0 = lo + (hi - lo) * b / (kMel + 1), c1 = lo + (hi - lo) * (b + 1) / (kMel + 1), c2 = lo + (hi - lo) * (b + 2) / (kMel + 1); net->mel_[k * kMel + b] = (float)std::max(0.0, std::min((m - c0) / (c1 - c0), (c2 - m) / (c2 - c1))); } }
+    return net;
+}
+
+std::vector<float> VoiceNet::scores(const float* wave) const {
+    static const std::vector<float> win = hann(400); RealSpectrum rs(512); std::vector<float> buf(512, 0), pw(257), x((size_t)kFrames * kMel);
+    for (int t = 0; t < kFrames; t++) {
+        for (int i = 0; i < 400; i++) buf[i] = wave[t * 160 + i] * win[i];
+        rs.power(buf.data(), pw.data()); float* row = &x[(size_t)t * kMel]; std::fill(row, row + kMel, 0.001f);
+        for (int k = 1; k < 257; k++) { float m = std::sqrt(pw[k]); const float* w = &mel_[(size_t)k * kMel]; for (int b = 0; b < kMel; b++) row[b] += m * w[b]; }
+        for (int b = 0; b < kMel; b++) row[b] = std::log(row[b]);
+    }
+    int H = kFrames, W = kMel; std::vector<float> y;
+    for (const Layer& l : layers_) {
+        if (l.kind == 2) {  // moyenne spatiale puis couche dense
+            std::vector<float> m(l.in, 0); for (int i = 0; i < H * W; i++) for (int c = 0; c < l.in; c++) m[c] += x[(size_t)i * l.in + c]; for (auto& v : m) v /= (float)(H * W);
+            y = l.bias; for (int c = 0; c < l.in; c++) { const float* w = &l.weights[(size_t)c * l.out]; for (int o = 0; o < l.out; o++) y[o] += m[c] * w[o]; }
+            for (auto& v : y) v = 1 / (1 + std::exp(-v)); return y;
+        }
+        int h = (H + l.stride - 1) / l.stride, w2 = (W + l.stride - 1) / l.stride;
+        int ph = std::max(0, (h - 1) * l.stride + l.k - H) / 2, pwid = std::max(0, (w2 - 1) * l.stride + l.k - W) / 2; y.assign((size_t)h * w2 * l.out, 0);
+        for (int i = 0; i < h; i++) for (int j = 0; j < w2; j++) {
+            float* o = &y[((size_t)i * w2 + j) * l.out]; for (int c = 0; c < l.out; c++) o[c] = l.bias[c];
+            for (int a = 0; a < l.k; a++) for (int b = 0; b < l.k; b++) {
+                int r = i * l.stride + a - ph, s = j * l.stride + b - pwid; if (r < 0 || s < 0 || r >= H || s >= W) continue;
+                const float* in = &x[((size_t)r * W + s) * l.in];
+                if (l.kind == 1) { const float* wt = &l.weights[(size_t)(a * l.k + b) * l.out]; for (int c = 0; c < l.out; c++) o[c] += in[c] * wt[c]; }
+                else for (int c = 0; c < l.in; c++) { float v = in[c]; if (v == 0) continue; const float* wt = &l.weights[((size_t)(a * l.k + b) * l.in + c) * l.out]; for (int q = 0; q < l.out; q++) o[q] += v * wt[q]; }
+            }
+            for (int c = 0; c < l.out; c++) o[c] = clamp(o[c], 0.0f, 6.0f);
+        }
+        x.swap(y); H = h; W = w2;
+    }
+    return y;
+}
+
+std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps) const {
+    std::vector<float> out(steps, 0), wave(kPatch);
+    for (int i = 0; i < steps; i++) {
+        long s = (long)((i + 0.5) * 8000) - kPatch / 2; float e = 0;
+        for (int k = 0; k < kPatch; k++) { long j = s + k; wave[k] = j >= 0 && j < (long)mono.size() ? mono[j] : 0; e = std::max(e, std::fabs(wave[k])); }
+        if (e < 1e-3f) continue;
+        // Ordre des classes : voir automix/tool/models.md. Les huit premières et suivantes sont vocales, la dernière est « Music ».
+        auto p = scores(wave.data()); float v = 0; for (int c = 0; c + 1 < classes_; c++) v = std::max(v, p[c]); out[i] = v;
+    }
+    return out;
+}
+
+}  // namespace automix
