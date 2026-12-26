@@ -1,6 +1,10 @@
 package fr.trysona.sona.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,8 +113,34 @@ fun ExclusivesScreen(nav: Nav) {
     }
 }
 
+/** Les exclus dans l'onglet Écouter : une affiche (tout lire, tout voir) sur un mur de pochettes en biais. */
 @Composable
-private fun GroupCard(g: ExclusiveGroup, modifier: Modifier, onClick: () -> Unit) {
+internal fun ExclusivesPoster(tracks: List<Track>, nav: Nav) {
+    val covers = remember(tracks) { tracks.mapNotNull { it.coverUrl }.distinct().take(8) }
+    val s = if (tracks.size > 1) "s" else ""
+    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(248.dp).pressable(scale = 0.98f) { nav.open("exclusives") }.clip(RoundedCornerShape(20.dp)).background(Tone.surface)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = maxWidth / 3
+            Column(Modifier.align(Alignment.Center).requiredWidth(side * 4 + 24.dp).requiredHeight(side * 3 + 16.dp).rotate(-9f), Arrangement.spacedBy(8.dp)) {
+                repeat(3) { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(4) { i -> Artwork(covers.getOrNull((row * 4 + i + row) % covers.size.coerceAtLeast(1)), side, corner = 10.dp) } } }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.9f)))))
+        Column(Modifier.fillMaxSize().padding(18.dp)) {
+            Text("SEULEMENT SUR SONA", style = Typo.caption.copy(letterSpacing = 1.2.sp), color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.weight(1f))
+            Text("Exclus", style = Typo.hero, color = Color.White)
+            Text("${tracks.size} titre$s inédit$s, introuvable$s ailleurs", style = Typo.rowSubtitle, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp)) {
+                PillButton("Tout lire", { PlayerManager.play(tracks, 0, "Exclus") }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
+                PillButton("Tout voir", { nav.open("exclusives") }, Modifier.weight(1f), secondary = true)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GroupCard(g: ExclusiveGroup, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.fillMaxWidth().pressable(onClick = onClick)) {
         Box(Modifier.zoom(g.zoomKey()).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Tone.surfaceStrong)) {
             AsyncImage(g.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,6 +81,19 @@ sealed interface Load<out T> {
 fun <T> load(key: Any?, block: suspend () -> T): State<Load<T>> = produceState<Load<T>>(Load.Loading, key) {
     value = Load.Loading
     value = try { Load.Done(block()) } catch (e: ApiError) { Load.Failed(e.message ?: "Erreur") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Load.Failed(e.message ?: "Erreur") }
+}
+
+/** Comme [load], mais ce qui est affiché le reste pendant qu'on relit (suivi d'un import) : seule la première lecture montre l'attente. */
+@Composable
+fun <T> loadKeeping(key: Any?, refresh: Any?, block: suspend () -> T): State<Load<T>> {
+    val state = remember(key) { mutableStateOf<Load<T>>(Load.Loading) }
+    LaunchedEffect(key, refresh) {
+        try { state.value = Load.Done(block()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            // Une coupure de réseau n'efface pas l'écran ; une page disparue, si (import sans résultat).
+            if (state.value !is Load.Done || (e as? ApiError.Server)?.status == 404) state.value = Load.Failed(e.message ?: "Erreur")
+        }
+    }
+    return state
 }
 
 @Composable

@@ -94,7 +94,7 @@ data class ArchiveRelease(
 
 /** Le clip d'un titre : l'image et le son arrivent séparément, on les joue ensemble. */
 @Serializable
-data class ClipInfo(val available: Boolean = false, @SerialName("video_path") val videoPath: String? = null, @SerialName("audio_path") val audioPath: String? = null)
+data class ClipInfo(val available: Boolean = false, @SerialName("video_path") val videoPath: String? = null, @SerialName("audio_path") val audioPath: String? = null, val shift: Double? = null)
 
 @Serializable data class TrackCredits(val artists: List<TrackArtist> = emptyList())
 @Serializable private data class AheadBody(val tracks: List<SourceBody>)

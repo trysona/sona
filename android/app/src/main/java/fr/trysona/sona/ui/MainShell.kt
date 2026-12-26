@@ -98,6 +98,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
     var tab by rememberSaveable { mutableStateOf(if (startOnLibrary) AppTab.Library else AppTab.Home) }
     val stacks = remember { AppTab.entries.associateWith { mutableStateListOf<Dest>() } }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var showCar by rememberSaveable { mutableStateOf(false) }
     val player by PlayerManager.state.collectAsStateCompat()
     val stack = stacks.getValue(tab)
     val nav = Nav(
@@ -111,7 +112,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
         friend = { stack += Dest.Friend(it) },
         settings = { stack += Dest.Settings },
         party = { stack += Dest.Party },
-        open = { stack += Dest.Page(it) },
+        open = { if (it == "car") showCar = true else stack += Dest.Page(it) },
         back = { if (stack.isNotEmpty()) stack.removeLast() },
     )
     // Depuis le lecteur : la fiche s'ouvre dans l'onglet actif, le lecteur se range.
@@ -126,7 +127,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
             "recap" -> nav.open("recap|${if (uri.getQueryParameter("period") == "week") "week" else "month"}|-1")
             "album" -> { val s = uri.getQueryParameter("source"); val i = uri.getQueryParameter("id"); if (s != null && i != null) { tab = AppTab.Home; stacks.getValue(AppTab.Home) += Dest.Album(s, i, false) } }
             "party" -> { uri.getQueryParameter("code")?.let { fr.trysona.sona.party.PartyManager.join(it) }; nav.party() }
-            "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { if (PlayerManager.state.value.current != null) PlayerManager.player.play() else runCatching { with(SonaApi) { mixes().firstOrNull()?.tracks } }.getOrNull()?.let { PlayerManager.play(it, 0, "Mode voiture") } } }
+            "car" -> { nav.open("car"); if (uri.getQueryParameter("play") == "1") { startCarMusic() } }
             "shazam" -> nav.open("recognize")
             "devices" -> nav.open("devices")
             "share" -> uri.getQueryParameter("token")?.let { t -> runCatching { with(SonaApi) { openShare(t) } }.getOrNull()?.let { c -> PlayerManager.play(c.tracks, 0, c.title); showPlayer = true } }
@@ -152,8 +153,9 @@ fun MainShell(startOnLibrary: Boolean = false) {
             news.link == "#/settings" -> nav.settings()
         }
     }
-    BackHandler(showPlayer) { showPlayer = false }
-    BackHandler(!showPlayer && stack.isNotEmpty()) { stack.removeLast() }
+    BackHandler(showCar) { showCar = false }
+    BackHandler(showPlayer && !showCar) { showPlayer = false }
+    BackHandler(!showPlayer && !showCar && stack.isNotEmpty()) { stack.removeLast() }
 
     val mode = currentThemeMode()
     val bg = when (mode) { ThemeMode.Gta -> Brush.verticalGradient(listOf(GtaColor.night, Color(0xFF3B0A5E), GtaColor.night)); ThemeMode.Archive -> Brush.verticalGradient(listOf(ArchiveColor.canvas, ArchiveColor.canvas)); else -> Brush.verticalGradient(listOf(Color.Black, Color.Black)) }
@@ -192,7 +194,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
                         "exclusives" -> ExclusivesScreen(nav); "shares" -> SharesScreen(nav); "public" -> PublicLinkScreen(nav)
                         "recognize" -> RecognizeScreen(nav); "admin-streaming" -> AdminScreen(nav)
                         "devices" -> DevicesScreen(nav)
-                        "car" -> CarScreen(nav); "wake" -> WakeScreen(nav)
+                        "wake" -> WakeScreen(nav)
                         "discover" -> DiscoverScreen(nav)
                         "moments" -> MomentsScreen(nav); "map" -> MapScreen(nav)
                         "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
@@ -224,6 +226,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
             )
             }
         }
+        // Par-dessus tout : en roulant, ni onglets ni mini-lecteur.
+        AnimatedVisibility(showCar, enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) { CarScreen { showCar = false } }
     }
     }
     }

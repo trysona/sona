@@ -14,14 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -85,35 +79,6 @@ private fun RecapCard(colors: List<Color>, kicker: String, big: String, detail: 
         Text(kicker.uppercase(), style = Typo.caption, color = Color.White.copy(alpha = 0.8f))
         Text(big, style = Typo.hero, color = Color.White, modifier = Modifier.padding(vertical = 8.dp))
         if (detail.isNotBlank()) Text(detail, style = Typo.body, color = Color.White.copy(alpha = 0.85f))
-    }
-}
-
-// MARK: - Mode voiture
-
-/** Écran à très gros boutons (rien à viser en roulant) ; l'écran reste allumé. */
-@Composable
-fun CarScreen(nav: Nav) {
-    val s by PlayerManager.state.collectAsStateCompat()
-    val view = LocalView.current
-    androidx.compose.runtime.DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth()) { IconButton(nav.back) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) } }
-        CarDevicePicker()
-        Artwork(s.current?.coverUrl, 220.dp, corner = 20.dp)
-        Text(s.current?.title ?: "Rien en lecture", style = Typo.largeTitle, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp))
-        Text(s.current?.artistLine ?: "", style = Typo.title, color = Tone.secondary, maxLines = 1)
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            CarButton(Icons.Filled.SkipPrevious, PlayerManager::previous)
-            CarButton(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, PlayerManager::togglePlayPause, big = true)
-            CarButton(Icons.Filled.SkipNext, PlayerManager::next)
-        }
-    }
-}
-
-@Composable
-private fun CarButton(icon: ImageVector, onClick: () -> Unit, big: Boolean = false) {
-    Box(Modifier.size(if (big) 130.dp else 100.dp).clip(CircleShape).background(if (big) Color.White else Tone.surfaceStrong).clickable(onClick = onClick), Alignment.Center) {
-        Icon(icon, null, tint = if (big) Color.Black else Color.White, modifier = Modifier.size(if (big) 72.dp else 56.dp))
     }
 }
 

@@ -22,6 +22,13 @@ class ExclusivesTest {
         assertEquals("Napson (feat. Naps)", t.copy(artist = "Napson", artists = listOf(TrackArtist("Naps"))).artistLine)
     }
 
+    @Test fun titreEnCommun() {
+        val t = Track("deezer", "1", "SOBAD", "Gazo", artists = listOf(TrackArtist("Gazo", role = "main"), TrackArtist("Tiakola", role = "main")))
+        assertEquals("Gazo & Tiakola", t.artistLine)
+        assertEquals("Gazo & Tiakola (feat. Naps)", t.copy(artists = t.artists!! + TrackArtist("Naps", role = "featured")).artistLine)
+        assertEquals("Gazo, Damso & Ninho", t.copy(artists = listOf(TrackArtist("Damso", role = "main"), TrackArtist("Ninho", role = "main"))).artistLine)
+    }
+
     @Test fun unGroupeParArtiste() {
         val list = listOf(
             track("1", "Zecki", artistId = "77"), track("2", "Ademo", artistId = "5"), track("3", "N.O.S, Ademo", artistId = "6"),

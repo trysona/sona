@@ -68,11 +68,13 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 
 private fun fmt(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
-/** Le clip d'un titre. Un appui montre ou cache les commandes ; le fermer rend la musique où elle en était. */
+/** Le clip d'un titre. Un appui montre ou cache les commandes. Il s'ouvre où en est la musique, qui reprend où on le quitte. */
 @Composable
 fun ClipScreen(track: Track, onClose: () -> Unit) {
     val context = LocalContext.current
-    val clip = remember(track.id) { ClipPlayer(context.applicationContext, track) }
+    val clip = remember(track.id) {
+        ClipPlayer(context.applicationContext, track, if (PlayerManager.state.value.current?.id == track.id) PlayerManager.positionMs() else 0L)
+    }
     val phase by clip.phase.collectAsStateCompat()
     val playing by clip.playing.collectAsStateCompat()
     val buffering by clip.buffering.collectAsStateCompat()
@@ -95,6 +97,10 @@ fun ClipScreen(track: Track, onClose: () -> Unit) {
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            val at = clip.musicPositionMs
+            if (at != null && PartyManager.state.value?.isHost != false && PlayerManager.state.value.current?.id == track.id) {
+                PlayerManager.seekTo(if (music.duration > 0) at.coerceAtMost(music.duration - 1_000) else at)
+            }
             clip.release()
             PartyManager.held = held
             if (resume) music.play()

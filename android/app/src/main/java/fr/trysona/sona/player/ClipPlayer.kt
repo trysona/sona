@@ -29,10 +29,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Le clip d'un titre. Le serveur donne l'image et le son séparément : on les joue ensemble. Une panne de passage se
- * retente toute seule, au même endroit ; au bout du compte, on propose « Réessayer ».
+ * retente toute seule, au même endroit ; au bout du compte, on propose « Réessayer ». [startMs] : où en est le morceau.
  */
 @OptIn(UnstableApi::class)
-class ClipPlayer(context: Context, private val track: Track) {
+class ClipPlayer(context: Context, private val track: Track, startMs: Long = 0L) {
     enum class Phase { Loading, Showing, Failed }
 
     val phase = MutableStateFlow(Phase.Loading)
@@ -45,6 +45,13 @@ class ClipPlayer(context: Context, private val track: Track) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tries = 0
+    /** Avance du clip sur le morceau (une intro, par exemple) : clip = morceau + [shiftMs]. */
+    private var shiftMs = 0L
+    /** Départ demandé, dans le temps du morceau ; oublié une fois le clip ouvert. */
+    private var musicAt: Long? = startMs.takeIf { it > 1_000 }
+
+    /** L'endroit du morceau qui correspond à l'image, pour que la musique reprenne là. */
+    val musicPositionMs: Long? get() = if (phase.value == Phase.Showing) (player.currentPosition - shiftMs).coerceAtLeast(0L) else null
 
     // Les données mobiles sont comptées : l'image y est moins fine.
     private val height = if ((context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered) 720 else 1080
@@ -88,7 +95,10 @@ class ClipPlayer(context: Context, private val track: Track) {
             if (video == null || audio == null) return@launch failed()
             val factory = ProgressiveMediaSource.Factory(PlayerManager.dataFactory!!).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(5))
             fun source(path: String) = factory.createMediaSource(MediaItem.fromUri("${Prefs.baseUrl}$path?h=$height"))
-            player.setMediaSource(MergingMediaSource(true, true, source(video), source(audio)), at)
+            shiftMs = ((info.shift ?: 0.0) * 1000).toLong()
+            val start = musicAt?.let { (it + shiftMs).coerceAtLeast(0L) } ?: at
+            musicAt = null
+            player.setMediaSource(MergingMediaSource(true, true, source(video), source(audio)), start)
             player.prepare(); player.play()
         }
     }

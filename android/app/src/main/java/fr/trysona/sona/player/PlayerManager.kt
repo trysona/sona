@@ -16,6 +16,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import fr.trysona.sona.auth.SupabaseAuth
 import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
@@ -97,18 +98,28 @@ object PlayerManager {
             spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $token"))
         }
         player = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(factory))
+            // Changement de réseau en route (Wi-Fi quitté, écran éteint) : on insiste avant de déclarer le titre illisible.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(factory).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(8)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            // Le son part dès une demi-seconde d'avance ; la suite se charge bien plus vite qu'on ne l'écoute.
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 500, 2_000).build())
+            // Le son part dès une demi-seconde d'avance ; le titre et le suivant se chargent ensuite d'une traite : écran éteint,
+            // l'enchaînement ne dépend plus du réseau.
+            .setLoadControl(
+                DefaultLoadControl.Builder().setBufferDurationsMs(600_000, 900_000, 500, 1_500)
+                    .setTargetBufferBytes(BUFFER_BYTES).setPrioritizeTimeOverSizeThresholds(false).build(),
+            )
             .build()
+        // Un « suivant » avant la fin du chargement : ses dix premières secondes sont déjà là.
+        player.preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000L)
         player.addListener(Listener())
         dataFactory = factory
         appContext = context.applicationContext
         scope.launch { while (true) { delay(200); tickFade() } }
     }
+
+    /** Deux ou trois titres en AAC ; un sans-perte entier. */
+    private const val BUFFER_BYTES = 48 * 1024 * 1024
 
     fun uriFor(t: Track) = DownloadManager.file(t)?.toUri() ?: SonaApi.streamUrl(t.source, t.sourceId, quality).toUri()
 

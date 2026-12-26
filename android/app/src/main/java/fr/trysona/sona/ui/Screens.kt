@@ -1,5 +1,8 @@
 package fr.trysona.sona.ui
 
+import kotlinx.coroutines.async
+import fr.trysona.sona.net.words
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -137,12 +140,17 @@ fun SearchScreen(nav: Nav) {
                 }
                 // Les exclus ne sont sur aucune plateforme : on les cherche à part, sans faire attendre le reste.
                 scope.launch { runCatching { ExclusiveGroups.search(ExclusiveStore.all(), q) }.getOrNull()?.let { if (submitted == q) exclusives = it } }
+                // Les trois à la fois ; l'affichage attend titres et artistes, dont dépend le meilleur résultat.
+                val foundArtists = async { runCatching { SonaApi.searchArtists(q) }.getOrDefault(emptyList()) }
+                val foundAlbums = async { runCatching { SonaApi.searchAlbums(q) }.getOrDefault(emptyList()) }
                 val res = SonaApi.search(q)
-                tracks.clear(); tracks += res.tracks; queryId = res.queryId; total = res.total
+                val people = foundArtists.await()
+                if (submitted != q) return@launch
+                tracks.clear(); tracks += res.tracks; queryId = res.queryId; total = res.total; artists = people; albums = emptyList()
                 Ahead.announce(res.tracks.take(2))
-                artists = runCatching { SonaApi.searchArtists(q) }.getOrDefault(emptyList())
-                albums = runCatching { SonaApi.searchAlbums(q) }.getOrDefault(emptyList())
-            } catch (e: Exception) { error = e.message } finally { busy = false }
+                val records = foundAlbums.await()
+                if (submitted == q) albums = records
+            } catch (e: Exception) { if (submitted == q) error = e.message } finally { if (submitted == q) busy = false }
         }
     }
     LaunchedEffect(query) {
@@ -193,26 +201,36 @@ fun SearchScreen(nav: Nav) {
                 Pills(listOf("Tout", "Titres", "Artistes", "Albums").map { it to it }, filter, Modifier.padding(top = 6.dp)) { filter = it }
                 error?.let { Text(it, color = Tone.danger, modifier = Modifier.padding(16.dp)) }
                 if (busy && tracks.isEmpty()) Loaded(Load.Loading) {}
+                val all = filter == "Tout"
+                val top = remember(submitted, artists, tracks.firstOrNull()) { bestArtist(submitted, artists, tracks.firstOrNull()) }
+                // Joue seul, puis la radio du titre prend le relais.
+                fun alone(t: Track) { scope.launch { runCatching { PlayerManager.playStation(null) { played -> if (played.isEmpty()) listOf(t) else SonaApi.djRadio(t, played) } } } }
+                if (!busy && error == null && tracks.isEmpty() && artists.isEmpty() && albums.isEmpty() && exclusives.isEmpty()) EmptyState("Aucun résultat", "Rien pour « $submitted ». Vérifie l'orthographe ou essaie avec moins de mots.")
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    if (filter == "Tout" || filter == "Artistes") {
-                        if (artists.isNotEmpty()) item { SectionTitle("Artistes") }
-                        items(if (filter == "Tout") artists.take(3) else artists) { a -> CardRow(a.name, null, a.pictureUrl, circle = true, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } }
+                    if (all) {
+                        // Comme Musique : le meilleur résultat en grand, les titres juste dessous, puis le reste.
+                        if (top != null) item { BestResult(top.name, "Artiste", top.pictureUrl, true) { nav.artist(top.source, top.sourceId) } }
+                        else tracks.firstOrNull()?.let { t -> item { BestResult(t.title, "Titre · ${t.artistLine}", t.coverUrl, false) { alone(t) } } }
+                        val first = tracks.drop(if (top == null) 1 else 0).take(5)
+                        if (first.isNotEmpty()) item { SectionTitle("Titres") }
+                        items(first) { t -> TrackRow(t, onClick = { alone(t) }, onArtist = nav::artist, onAlbum = nav::album) }
+                        if (tracks.size > first.size + 1) item { LinkButton("Tous les titres", { filter = "Titres" }, Modifier.padding(horizontal = 8.dp)) }
                     }
-                    if (filter == "Tout" || filter == "Albums") {
-                        if (albums.isNotEmpty()) item { SectionTitle("Albums") }
-                        items(if (filter == "Tout") albums.take(4) else albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
-                    }
-                    if ((filter == "Tout" || filter == "Titres") && exclusives.isNotEmpty()) {
+                    if ((all || filter == "Titres") && exclusives.isNotEmpty()) {
                         item { SectionTitle("Exclus") }
-                        itemsIndexed(if (filter == "Tout") exclusives.take(5) else exclusives) { i, t -> TrackRow(t, { PlayerManager.play(exclusives, i, "Exclus") }, onArtist = nav::artist) }
+                        itemsIndexed(if (all) exclusives.take(5) else exclusives) { i, t -> TrackRow(t, { PlayerManager.play(exclusives, i, "Exclus") }, onArtist = nav::artist) }
                     }
-                    if (filter == "Tout" || filter == "Titres") {
-                        if (tracks.isNotEmpty()) item { SectionTitle("Titres") }
+                    if (all) {
+                        val others = artists.filter { it != top }
+                        if (others.isNotEmpty()) { item { SectionTitle("Artistes") }; item { Carousel { items(others) { a -> Tile(a.name, null, a.pictureUrl, circle = true, width = 104.dp, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } } } } }
+                        if (albums.isNotEmpty()) { item { SectionTitle("Albums") }; item { Carousel { items(albums) { al -> Tile(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, width = 150.dp, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } } } } }
+                    }
+                    if (filter == "Artistes") items(artists) { a -> CardRow(a.name, null, a.pictureUrl, circle = true, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } }
+                    if (filter == "Albums") items(albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
+                    if (filter == "Titres") {
+                        if (tracks.isNotEmpty() && exclusives.isNotEmpty()) item { SectionTitle("Titres") }
                         itemsIndexed(tracks) { i, t ->
-                            TrackRow(t, onClick = {
-                                // Joue seul, puis la radio du titre prend le relais.
-                                scope.launch { runCatching { PlayerManager.playStation(null) { played -> if (played.isEmpty()) listOf(t) else SonaApi.djRadio(t, played) } } }
-                            }, onArtist = nav::artist, onAlbum = nav::album)
+                            TrackRow(t, onClick = { alone(t) }, onArtist = nav::artist, onAlbum = nav::album)
                             // Suite des résultats au défilement.
                             if (i == tracks.lastIndex && tracks.size < total && !busy) {
                                 LaunchedEffect(tracks.size) {
@@ -225,6 +243,28 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** L'artiste en meilleur résultat seulement si la saisie est son nom, ou le début de son nom quand le premier titre est de lui (même règle que l'iPhone et le site). */
+internal fun bestArtist(query: String, artists: List<Artist>, first: Track?): Artist? {
+    val artist = artists.firstOrNull() ?: return null
+    fun fold(text: String) = words(text).replace(" ", "")
+    val name = fold(artist.name); val wanted = fold(query)
+    val ofFirst = first == null || fold(first.artist.substringBefore(',')) == name
+    return artist.takeIf { (name == wanted && ((it.fans ?: 0) >= 20_000 || ofFirst)) || (ofFirst && wanted.length <= name.length) }
+}
+
+/** « Meilleur résultat » : une grande carte, comme dans Musique. */
+@Composable
+private fun BestResult(title: String, detail: String, image: String?, circle: Boolean, onClick: () -> Unit) {
+    SectionTitle("Meilleur résultat")
+    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().pressable(onClick = onClick).clip(RoundedCornerShape(16.dp)).background(Tone.surface).padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Artwork(image, 84.dp, corner = 10.dp, circle = circle)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Typo.title, color = Tone.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

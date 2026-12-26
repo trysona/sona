@@ -10,6 +10,7 @@ data class TrackArtist(
     val name: String = "",
     @SerialName("source_id") val sourceId: String? = null,
     val source: String? = null,
+    val role: String? = null,
 )
 
 @Serializable
@@ -46,8 +47,11 @@ data class Track(
     val artistLine: String
         get() {
             val seen = " ${words("$artist $title")} "
-            val guests = artists.orEmpty().map { it.name }.filter { it.isNotBlank() && " ${words(it)} " !in seen }
-            return if (guests.isEmpty()) artist else "$artist (feat. ${guests.joinToString(", ")})"
+            val others = artists.orEmpty().filter { it.name.isNotBlank() && " ${words(it.name)} " !in seen }
+            // Un titre en commun : « Gazo & Tiakola », « Werenoi, Damso & Ninho » ; les invités restent en « feat. ».
+            val (mains, guests) = others.partition { it.role == "main" }
+            val line = if (mains.isEmpty()) artist else "${(listOf(artist) + mains.dropLast(1).map { it.name }).joinToString(", ")} & ${mains.last().name}"
+            return if (guests.isEmpty()) line else "$line (feat. ${guests.joinToString(", ") { it.name }})"
         }
     val durationLabel: String get() = durationSeconds?.let { "%d:%02d".format(it / 60, it % 60) } ?: "--:--"
 }
@@ -66,6 +70,8 @@ data class Album(
     val tracks: List<Track> = emptyList(),
     @SerialName("release_date") val releaseDate: String? = null,
     val upcoming: Boolean? = null,
+    /** Album en commun : ses artistes ([artist] les nomme déjà tous). */
+    val artists: List<TrackArtist> = emptyList(),
 ) { val id: String get() = "$source:$sourceId" }
 
 @Serializable

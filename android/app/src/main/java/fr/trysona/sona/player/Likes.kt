@@ -22,7 +22,16 @@ object Likes {
         if (now - at < 5 * 60_000L) return
         at = now
         scope.launch {
-            runCatching { SonaApi.library("track", 0, 200) }.onSuccess { page -> _ids.value = page.items.map { "${it.source}:${it.sourceId}" }.toSet() }.onFailure { at = 0L }
+            runCatching {
+                val all = mutableSetOf<String>()
+                var read = 0
+                do {
+                    val page = SonaApi.library("track", read, 200)
+                    page.items.mapTo(all) { "${it.source}:${it.sourceId}" }
+                    read += page.items.size
+                } while (page.items.isNotEmpty() && read < page.total)
+                all
+            }.onSuccess { _ids.value = it }.onFailure { at = 0L }
         }
     }
 

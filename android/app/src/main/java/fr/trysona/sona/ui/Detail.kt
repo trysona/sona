@@ -321,10 +321,16 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
                         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp).reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(album.title, style = Typo.largeTitle.copy(fontSize = 28.sp), fontFamily = DisplayFamily, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            if (album.artist.isNotBlank()) Text(
-                                album.artist, style = Typo.body.copy(fontSize = 19.sp), color = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(top = 6.dp).clickable(enabled = album.artistSourceId != null) { nav.artist(album.source, album.artistSourceId!!) },
-                            )
+                            if (album.artist.isNotBlank()) Box {
+                                // Album en commun : on choisit la page à ouvrir.
+                                val people = album.artists.filter { it.sourceId != null }
+                                var choosing by remember { mutableStateOf(false) }
+                                Text(
+                                    album.artist, style = Typo.body.copy(fontSize = 19.sp), color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 6.dp).clickable(enabled = album.artistSourceId != null) { if (people.size > 1) choosing = true else nav.artist(album.source, album.artistSourceId!!) },
+                                )
+                                DropdownMenu(choosing, { choosing = false }) { people.forEach { a -> DropdownMenuItem({ Text(a.name) }, { choosing = false; nav.artist(album.source, a.sourceId!!) }) } }
+                            }
                             val type = if (isPlaylist) "Playlist" else if (album.tracks.size > 1 || (album.trackCount ?: 0) > 1) "Album" else "Single"
                             Text(listOfNotNull(type, album.year, if (album.upcoming == true) "Sortie ${releaseDay(album.releaseDate)}" else null).joinToString(" · "), style = Typo.rowSubtitle, color = Tone.secondary, modifier = Modifier.padding(top = 6.dp))
                         }

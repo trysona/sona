@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.sp
+import fr.trysona.sona.net.ExclusiveGroups
 import fr.trysona.sona.net.ExclusiveStore
 import fr.trysona.sona.net.playlists
 import fr.trysona.sona.net.releases
@@ -43,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -97,8 +101,12 @@ fun HomeScreen(nav: Nav) {
             section("recent", "Écouté récemment", 1) { Carousel { itemsIndexed(tracks.drop(1).take(14)) { i, t -> OverlayCard(t.title, t.coverUrl) { PlayerManager.play(tracks, i + 1, "Écoutés récemment") } } } }
         }
         list(exclusives).takeIf { it.isNotEmpty() }?.let { l ->
-            section("exclus", "Exclus", 1) { Carousel { itemsIndexed(l.take(15)) { i, t -> Tile(t.title, t.artistLine, t.coverUrl, width = 150.dp) { PlayerManager.play(l, i, "Exclus") } } } }
-            item("allExclus") { LinkButton("Tout voir", { nav.open("exclusives") }, Modifier.padding(horizontal = 8.dp)) }
+            item("exclus") { Box(Modifier.reveal(1).padding(top = 28.dp)) { ExclusivesPoster(l, nav) } }
+            item("exclusArtists") {
+                val groups = remember(l) { ExclusiveGroups.of(l).sortedByDescending { it.tracks.size }.take(12) }
+                Box(Modifier.padding(top = 18.dp)) { Carousel { items(groups) { g -> GroupCard(g, Modifier.carouselItem().width(128.dp)) { nav.open(g) } } } }
+            }
+            section("exclusLast", "Derniers exclus", 1) { Carousel { itemsIndexed(l.take(20)) { i, t -> Tile(t.title, t.artistLine, t.coverUrl, width = 150.dp) { PlayerManager.play(l, i, "Exclus") } } } }
         }
         list(soon).takeIf { it.isNotEmpty() }?.let { l ->
             section("soon", "Bientôt", 1) { Carousel { items(l) { a -> Tile(a.title, listOfNotNull(a.artist, a.releaseDate).joinToString(" · "), a.coverUrl, width = 150.dp, zoomKey = "album:${a.source}:${a.sourceId}") { nav.album(a.source, a.sourceId) } } } }
@@ -155,7 +163,7 @@ private fun Quick(icon: ImageVector, title: String, modifier: Modifier, onClick:
 
 /** Rangée horizontale qui s'arrête sur une vignette, comme `Carousel`. */
 @Composable
-private fun Carousel(content: LazyListScope.() -> Unit) {
+internal fun Carousel(content: LazyListScope.() -> Unit) {
     val state = rememberLazyListState()
     LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), content = content)
 }
@@ -222,12 +230,7 @@ private fun SongPill(track: Track, onClick: () -> Unit) {
     }
 }
 
-/** Une radio : l'image du genre et son nom dessus. */
+/** Une radio : sa cover dessinée (voir [RadioArt]). */
 @Composable
-fun RadioCard(radio: RadioStation, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.aspectRatio(1f).pressable(onClick = onClick).clip(RoundedCornerShape(16.dp)).background(Tone.surfaceStrong)) {
-        AsyncImage(radio.pictureUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
-        Text(radio.title, style = Typo.headline, color = Color.White, maxLines = 2, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
-    }
-}
+fun RadioCard(radio: RadioStation, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    RadioArt(radio, modifier.aspectRatio(1f).semantics { contentDescription = "Radio ${radio.title}" }.pressable(onClick = onClick).clip(RoundedCornerShape(16.dp)))

@@ -67,6 +67,8 @@ data class UserPlaylist(
     @SerialName("import_status") val importStatus: String = "",
     @SerialName("import_total") val importTotal: Int? = null,
     @SerialName("import_done") val importDone: Int = 0,
+    @SerialName("import_missing") val importMissing: Int = 0,
+    @SerialName("import_error") val importError: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",
     val entries: List<PlaylistEntry>? = null,
     val visibility: String? = null,
@@ -76,6 +78,7 @@ data class UserPlaylist(
 ) {
     val tracks: List<Track> get() = entries.orEmpty().map { it.track }
     val importing: Boolean get() = importStatus == "importing"
+    val importFailed: Boolean get() = importStatus == "failed"
     val editable: Boolean get() = canEdit ?: true
     val mine: Boolean get() = isOwner ?: true
     val visibilityLabel: String get() = when (visibility) { "friends" -> "Visible par tes amis"; "collaborative" -> "À plusieurs"; else -> "Privée" }

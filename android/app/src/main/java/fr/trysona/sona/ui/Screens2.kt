@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -46,6 +47,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,7 @@ import fr.trysona.sona.net.updateSosie
 import fr.trysona.sona.net.sonadumpInfo
 import fr.trysona.sona.net.userPlaylist
 import fr.trysona.sona.player.PlayerManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // MARK: - Amis
@@ -236,7 +239,10 @@ private fun Ranked(rank: Int, title: String, subtitle: String, imageUrl: String?
 @Composable
 fun MyPlaylistsList(nav: Nav) {
     var refresh by remember { mutableStateOf(0) }
-    val state by load(refresh) { SonaApi.playlists() }
+    val state by loadKeeping(Unit, refresh) { SonaApi.playlists() }
+    // Import en cours : l'avancement se met à jour tout seul.
+    val following = (state as? Load.Done)?.value?.any { it.importing } == true
+    LaunchedEffect(following) { while (following) { delay(2000); refresh++ } }
     var creating by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -251,8 +257,39 @@ fun MyPlaylistsList(nav: Nav) {
             }
         }
     }
-    if (importing) NameDialog("Importer (lien Spotify, Apple Music, Deezer, YouTube…)", "", { importing = false }) { url -> scope.launch { runCatching { SonaApi.importPlaylist(url) }; refresh++ } }
+    if (importing) ImportDialog({ importing = false }) { importing = false; refresh++; nav.userPlaylist(it.id) }
     if (creating) NameDialog("Nouvelle playlist", "", { creating = false }) { name -> scope.launch { runCatching { SonaApi.createPlaylist(name) }; refresh++ } }
+}
+
+/** Import depuis un lien : le serveur lit la playlist avant de la créer ; s'il n'y arrive pas, la raison s'affiche ici et rien n'est créé. */
+@Composable
+private fun ImportDialog(onDismiss: () -> Unit, onStarted: (UserPlaylist) -> Unit) {
+    var link by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() }, containerColor = Color(0xFF1C1C1E), title = { Text("Importer une playlist", color = Color.White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Colle le lien d'une playlist publique Spotify, Apple Music, Deezer ou YouTube.", style = Typo.rowSubtitle, color = Tone.secondary)
+                OutlinedTextField(link, { link = it; error = null }, enabled = !sending, singleLine = true, isError = error != null)
+                when {
+                    sending -> Text("Lecture de la playlist…", style = Typo.rowSubtitle, color = Tone.secondary)
+                    error != null -> Text(error!!, style = Typo.rowSubtitle, color = Tone.danger)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                sending = true; error = null
+                scope.launch {
+                    try { onStarted(SonaApi.importPlaylist(link.trim())) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "L'import n'a pas marché." } finally { sending = false }
+                }
+            }, enabled = !sending && link.isNotBlank()) { Text(if (error == null) "Importer" else "Réessayer") }
+        },
+        dismissButton = { TextButton(onDismiss, enabled = !sending) { Text("Annuler") } },
+    )
 }
 
 @Composable
@@ -267,7 +304,9 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (Str
 @Composable
 fun UserPlaylistScreen(id: Int, nav: Nav) {
     var refresh by remember { mutableStateOf(0) }
-    val state by load(id to refresh) { SonaApi.userPlaylist(id) }
+    val state by loadKeeping(id, refresh) { SonaApi.userPlaylist(id) }
+    val following = (state as? Load.Done)?.value?.importing == true
+    LaunchedEffect(following) { while (following) { delay(1500); refresh++ } }
     val scope = rememberCoroutineScope()
     Loaded(state) { p ->
         val tracks = p.tracks
@@ -286,6 +325,19 @@ fun UserPlaylistScreen(id: Int, nav: Nav) {
                     if (p.origin != null && !p.importing) TextButton({ nav.open("import|${p.id}") }) { Text("Rapport d'import", color = Color.White) }
                     if (p.mine) TextButton({ scope.launch { runCatching { SonaApi.deletePlaylist(id) }; nav.back() } }) { Text("Supprimer la playlist", color = Tone.danger) }
                 }
+            }
+            if (p.importing) item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    val total = p.importTotal
+                    Text(if (total != null) "Import en cours… ${p.importDone} / $total titres" else "Import en cours…", style = Typo.rowSubtitle, color = Tone.secondary)
+                    if (total != null && total > 0) LinearProgressIndicator({ (p.importDone.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = Color.White, trackColor = Tone.surfaceStrong)
+                    else LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color.White, trackColor = Tone.surfaceStrong)
+                }
+            } else p.importError?.let { reason ->
+                item { Text(reason, style = Typo.rowSubtitle, color = if (p.importFailed) Tone.danger else Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+            }
+            if (!p.importing && !p.importFailed && p.entries.isNullOrEmpty()) item {
+                Text("Playlist vide : ajoute des titres depuis le lecteur ou d'un appui long sur un titre.", style = Typo.rowSubtitle, color = Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
             }
             itemsIndexed(p.entries.orEmpty(), key = { _, e -> e.entryId }) { i, e ->
                 TrackRow(e.track, { PlayerManager.play(tracks, i, p.name) }, onArtist = nav::artist, onAlbum = nav::album,
@@ -361,7 +413,6 @@ fun SettingsScreen(nav: Nav) {
         item { LinkRow("Mode voiture") { nav.open("car") } }
         item { LinkRow("Réveil musical") { nav.open("wake") } }
         item { LinkRow("Reconnaître un titre") { nav.open("recognize") } }
-        item { LinkRow("Exclus") { nav.open("exclusives") } }
         item { LinkRow("Liens de partage") { nav.open("shares") } }
         item { LinkRow("Page « J'écoute » publique") { nav.open("public") } }
         if (account?.managesPlayback == true) {
