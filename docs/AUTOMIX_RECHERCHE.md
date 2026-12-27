@@ -34,6 +34,19 @@ sur son premier temps. C'est la sortie en boucle et écho des DJ
 ([DJ TechTools](https://djtechtools.com/2015/04/05/bpm-transition-trick-using-loop-out-move/)°, [Digital DJ Tips](https://www.digitaldjtips.com/echo-out-any-bpm/)°).
 Le choix exact d'Apple entre ces effets n'est pas publié : les seuils sont les nôtres.
 
+**Troisième passage (décembre 2026).** Un journal de mix réel (17 enchaînements) n'en avait **aucun** de calé : tempos trop éloignés, ou temps jugés trop peu sûrs.
+Or iOS 27 est décrit comme capable de « remixer des morceaux d'intro ou d'outro, répéter des sections et ajuster le tempo » pour des titres de tempos différents
+([9to5Mac](https://9to5mac.com/2026/07/16/ios-27-makes-one-of-my-favorite-apple-music-features-even-better/)°). D'où la boucle qui rejoint le tempo (SPEC, 5 bis).
+Sur 300 paires fabriquées, avec des fins et des intros de longueur réaliste (71 titres mesurés d'après leurs paroles synchronisées) :
+
+| | Avant | Après |
+|---|---|---|
+| Mix calés sur les temps | 27 % | 47 % |
+| Simples fondus | 51 % | 36 % |
+
+Écart entre les temps des deux titres pendant la boucle, d'après la vérité du corpus : 2 ms en médiane, moins de 15 ms partout où les deux s'entendent.
+Sur le son rendu : aucun clic aux raccords, aucune saturation. Ces chiffres viennent de titres fabriqués, pas d'un téléphone ni de titres du commerce.
+
 ## Spotify Mix
 
 - **Documenté** : modes « Auto », « Fade », « Rise », réglage du volume, de l'EQ et des effets, tempo et tonalité affichés

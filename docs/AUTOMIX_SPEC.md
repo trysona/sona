@@ -125,6 +125,22 @@ Note de base, chaque critère allant de 0 à 1 :
 
 « Sûr » : temps à 0,85, « 1 » à 0,7, phrases à 0,7 des deux côtés.
 
+## 5 bis. Boucle qui rejoint le tempo (`ride`)
+
+Pour les tempos éloignés (jusqu'à 36 % après repli au double ou à la moitié), quand aucun des deux ne peut être joué à la vitesse de l'autre.
+
+- **Conditions** : style normal ou énergique, tempos réguliers des deux côtés, confiance d'au moins 0,8, « 1 » d'au moins 0,6. Un tempo régulier vérifié d'un bout à
+  l'autre (`trust`) compte pour 0,9 dès 0,7 : sur 114 titres fabriqués au tempo connu, toutes ces grilles étaient justes.
+- **Ce qui tourne** : 4, 2 ou 1 mesures de A **sans voix**. La suite du titre si elle convient, sinon les mesures d'avant, sinon le passage instrumental le plus proche
+  (moins de 200 s) placé pareil dans la phrase : la fin du titre est refaite avec sa propre musique. À défaut, une fin plus légère (jusqu'à 12 dB sous le titre).
+- **Tempo** : il glisse en 2, 4, 6 ou 8 mesures, à hauteur constante, sans dépasser 7,5 % par mesure. Il est atteint quand B entre, à la milliseconde du plan.
+- **Entrée de B** : sur son premier temps, ou son intro (jusqu'à 8 mesures) posée sur la boucle. Le relais est net : la boucle perd ses basses et s'éteint en écho léger (-11 dB).
+- **Intro très douce** (9 dB sous le titre) : la boucle baisse de 5 dB et la porte jusqu'à la batterie, même si B y chante, à condition que les tonalités s'accordent.
+- **Fichier** : jusqu'à l'entrée de B, c'est le lecteur de A qui porte la boucle ; il lui faut donc encore `lead + 2,4 s` de fichier. Un titre qui finit
+  juste après le dernier mot garde son écho ou son fondu.
+- **Note** : 0,62 (0,48 si les tempos sont proches : un vrai mélange vaut mieux) + 0,06 énergie + 0,08 phrase + tonalité + 0,05 superposition - 0,32 écart de tempo
+  - 0,03 par seconde de trou après le relais - musique perdue.
+
 ## 6. Sans calage
 
 - **Fondu** : 2 à 12 s (8 s souhaitées ; 10 en doux, 6 en énergique), posé sur une mesure si possible, enveloppant la fin de la musique :

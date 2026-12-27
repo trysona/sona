@@ -47,8 +47,8 @@ static void rules() {
     r.from = 199; CHECK(!plan(a, b, r).mixes()); r = {};
     // Position déjà avancée : le mix commence après.
     for (double from : {150.0, 170.0, 185.0, 190.0}) { r.from = from; Plan q = plan(a, b, r); if (q.mixes()) CHECK(q.aLead >= from); } r = {};
-    // Tempos incompatibles : jamais de calage ; double et moitié : calage.
-    CHECK(!plan(a, ideal(150, 210, 32, 180), r).beatMatched); { Plan q = plan(ideal(70, 200, 20, 150), ideal(141, 210, 32, 180), r); CHECK(q.beatMatched); NEAR(q.tempo, 141.0 / 140, 0.003); }
+    // Tempos incompatibles : jamais de calage, et entre les deux seulement par une boucle ; double et moitié : calage.
+    CHECK(!plan(a, ideal(175, 210, 32, 180), r).beatMatched); { Plan q = plan(a, ideal(150, 210, 32, 180), r); CHECK(!q.beatMatched || q.technique == Technique::ride); } { Plan q = plan(ideal(70, 200, 20, 150), ideal(141, 210, 32, 180), r); CHECK(q.beatMatched); NEAR(q.tempo, 141.0 / 140, 0.003); }
     { Plan q = plan(ideal(141, 200, 20, 150), ideal(70, 210, 32, 180), r); CHECK(q.beatMatched); }
     // Une grille douteuse interdit le calage, un style doux interdit les effets.
     { Analysis c = b; c.tempoConfidence = 0.3f; CHECK(!plan(a, c, r).beatMatched); c = b; c.beats.clear(); CHECK(!plan(a, c, r).beatMatched); c = b; c.meter = 3; CHECK(!plan(a, c, r).beatMatched); }
@@ -329,6 +329,46 @@ static void apart() {
     std::cout << "tempos éloignés : " << echo << " échos dont " << looped << " sur boucle, sur " << total << " mix sans calage\n"; CHECK(echo > total * 0.6); CHECK(looped > echo * 0.4);
 }
 
+/// Tempos éloignés, fin sans voix : la boucle rejoint le tempo du second titre, et chaque frappe tombe sur la sienne.
+static void ride() {
+    int seen = 0, total = 0, over = 0, far = 0, loops = 0;
+    for (Style s : {Style::normal, Style::energetic}) for (double ta : {92.0, 100.0, 124.0, 146.0}) for (double tb : {76.0, 104.0, 117.0, 131.0}) for (double d : {190.0, 191.3, 193.1}) for (double v1 : {150.0, 172.0, 181.0}) for (double vb : {0.4, 9.0, 25.0}) for (int hole : {0, 1}) {
+        Analysis a = ideal(ta, d, 12, v1), b = ideal(tb, 200, vb, 180); Request r; r.style = s;
+        if (hole) for (int i = (int)(v1 / kStep); i < (int)a.loud.size(); i++) a.loud[i] = -22;  // la batterie s'arrête avec le chant : la boucle vient d'ailleurs, ou reste légère
+        const Plan q = plan(a, b, r); total++; if (q.technique != Technique::ride) continue; seen++;
+        const double pa = 60 / ta, pb = 60 / tb; CHECK(q.beatMatched && q.score > 0.5); CHECK(q.aLead + q.lead + 2.3 <= d); NEAR(q.aAt(-q.lead), q.aLead, 1e-6); over += q.swap > 3 * pb; far += std::fabs(q.tempo - 1) > 0.2;
+        double before = 1; int jumps = 0;
+        for (size_t i = 1; i < q.map.size(); i++) {
+            auto& m = q.map[i - 1]; auto& n = q.map[i]; CHECK(n.t >= m.t - 1e-9);
+            if (n.jump) { jumps++; double e = n.a; for (size_t k = i + 1; k < q.map.size() && !q.map[k].jump && q.map[k].t < q.swap + 0.01; k++) e = q.map[k].a; for (double x = n.a + 0.1; x < e - 0.6; x += kStep) CHECK(a.voice[(int)(x / kStep)] < 0.5); continue; }
+            if (n.t - m.t < 1e-6) continue;
+            const double v = (n.a - m.a) / (n.t - m.t); CHECK(v > 0.71 && v < 1.41); if (n.t <= q.swap + 1e-6) { CHECK(std::fabs(v / before - 1) < 0.075); before = v; }  // jamais d'à-coup
+            const double beat = (n.a - 0.2) / pa; if (n.t < q.swap + 0.01) NEAR(2 * beat, std::round(2 * beat), 2e-3);
+            if (n.t >= -1e-6 && n.t < q.swap + 0.01) { const double k = (q.bStart + n.t - 0.2) / pb; NEAR(2 * k, std::round(2 * k), 2e-3); }
+        }
+        loops += jumps > 0; NEAR(std::fmod((q.bStart + q.swap - 0.2) / pb + 1e-3, 2), 0, 0.01);
+        for (double t = 0.1; t < q.swap - pb; t += kStep) if (b.voice[(int)((q.bStart + t) / kStep)] >= 0.5 && t <= q.swap - 1.2) { CHECK(!"voix avant le relais"); if (failures < 9) std::cerr << ta << " " << tb << " " << vb << " swap " << q.swap << " t " << t << "\n"; break; }
+        NEAR(q.lanes[aVolume].at(q.swap + 0.02), kMute, 1); NEAR(q.lanes[aVolume].at(q.swap - 0.1), 0, 0.1);
+    }
+    std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 20 % d'écart\n"; CHECK(seen > total * 0.3); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
+    // Le son : un claquement par temps ; après étirement, chacun tombe où le plan le dit, à moins de 5 ms.
+    for (double tb : {104.0, 146.0}) {
+        const double sr = 44100, ta = 124; Request r; r.style = Style::energetic; Plan p = plan(ideal(ta, 200, 20, 165), ideal(tb, 200, 25, 180), r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) continue; for (auto& l : p.lanes) l.points.clear();
+        std::vector<float> x((size_t)(200 * sr) * 2, 0); for (double t = 0.2; t < 199; t += 60 / ta) { const size_t c = (size_t)std::lround(t * sr); for (int j = 0; j < 400; j++) for (int ch = 0; ch < 2; ch++) x[(c + j) * 2 + ch] = 0.7f * (float)(std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / sr)); }
+        auto st = Stem::render(p, x.data(), (long)x.size() / 2, 0, sr, sr); CHECK(st != nullptr); if (!st) continue; double worst = 0; int hits = 0;
+        double ref = 0, rw = 0; for (int j = 0; j < 400; j++) { const double v = std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / sr); ref += v * v * j; rw += v * v; }
+        for (size_t i = 2; i + 1 < p.map.size(); i++) { if (p.map[i].jump || p.map[i].t > p.swap - 0.1) continue; const long c = std::lround((p.map[i].t + p.lead) * sr); double cen = 0, w = 0; for (long k = c - (long)(0.03 * sr); k < c + (long)(0.04 * sr); k++) { double v = st->data[k * 2]; v *= v; cen += v * (k - c); w += v; } worst = std::max(worst, std::fabs(cen / w - ref / rw) / sr); hits++; }
+        CHECK(hits > 12); NEAR(worst * 1000, 0, 5);
+    }
+    // Intro très douce : la boucle, baissée, la porte jusqu'à la batterie, au lieu de s'arrêter dans le vide.
+    { int bed = 0; for (double tb : {104.0, 131.0, 146.0}) for (double v1 : {150.0, 172.0}) { Analysis b = ideal(tb, 200, 40, 180); const double drop = 0.2 + 8 * 240 / tb; for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
+        const Plan q = plan(ideal(124, 192, 12, v1), b, {}); if (q.technique != Technique::ride) continue; bed++; NEAR(q.bStart + q.swap, drop, 0.05); NEAR(q.lanes[aVolume].at(q.swap - 0.5), -5, 0.2); NEAR(q.lanes[bVolume].at(q.swap * 0.6), 0, 0.1); }
+      CHECK(bed >= 3); }
+    // Un écho lancé avec la levée du second titre s'entend bien après le relais.
+    { const double sr = 44100; auto X = sine(400, sr, 60, 0.4f); Plan p = straight(30, 0.5, 5, 1); p.technique = Technique::echoOut; p.beatMatched = false; p.swap = 1.5; p.echoTime = 0.36; p.lanes[aEcho].points = {{1.0, kMute}, {1.25, -7}}; p.lanes[aVolume].points = {{1.5, 0}, {1.52, kMute}};
+      auto s = Stem::render(p, X.data(), (long)X.size() / 2, 0, sr, sr); double e = 0; for (long i = (long)(2.3 * sr); i < (long)(2.8 * sr); i++) e = std::max(e, std::fabs(s->data[i * 2] / 16384.0)); CHECK(e > 0.02); }
+}
+
 /// Départ avant la fin et boucles : paroles synchronisées, refrain repris, jamais au milieu d'une ligne.
 static void leave() {
     int left = 0, before = 0, phrase = 0, fresh = 0, echo = 0, total = 0; const double bar = 240.0 / 124;
@@ -341,11 +381,13 @@ static void leave() {
         double out = 0; for (auto& m : q.map) out = std::max(out, m.a); if (!q.beatMatched) out = q.aEntry;
         if (s == Style::soft) { CHECK(q.left == 0 && !q.loopBars); continue; }
         if (q.left > 0.6) {
-            left++; if (!same) fresh++; if (!q.beatMatched) { echo++; CHECK(q.technique == Technique::echoOut); }
+            left++; if (!same) fresh++; if (!q.beatMatched || q.technique == Technique::ride) { echo++; CHECK(q.technique == Technique::echoOut || q.technique == Technique::ride); CHECK(same); }
             CHECK(q.left <= (s == Style::normal ? 50.1 : 75.1)); CHECK(out >= (s == Style::normal ? 0.68 : 0.6) * d - 0.1); NEAR(out + q.left, d, 0.3);
             for (size_t i = 0; i < starts.size(); i++) CHECK(!(starts[i] < out - 0.4 && ends[i] > out + 0.35));  // aucune phrase coupée
         }
+        bool borrowed = q.technique == Technique::ride;  // la première reprise peut venir d'ailleurs dans le titre
         for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump) {
+            if (borrowed) { borrowed = false; continue; }
             NEAR(q.map[i - 1].a - q.map[i].a, q.loopBars * bar, 1e-3);
             if (q.map[i].t < q.swap - 0.1) before++;
             // Une boucle chantée reprend entre deux phrases, et une seule fois.
@@ -374,6 +416,6 @@ static void splice() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

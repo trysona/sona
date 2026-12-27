@@ -88,7 +88,7 @@ void store(Stem& st, std::vector<float> (&x)[2], long n, double sr, double rateO
 std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
     if (!plan.mixes() || plan.map.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
     const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
-    const bool echo = plan.technique == Technique::echoOut, reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 2.5 : reverb ? 1.5 : 0;
+    const bool echo = plan.technique == Technique::echoOut || !plan.lanes[aEcho].points.empty(), reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 2.5 : reverb ? 1.5 : 0;
     const double total = plan.lead + plan.length + tail; const long n = (long)std::ceil(total * sr); if (n <= 0 || total > 120) return nullptr;
     std::vector<float> x[2]; auto sample = [&](long i, int c) { return i >= 0 && i < frames ? pcm[i * 2 + c] : 0.0f; };
     // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
@@ -105,7 +105,7 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
         if ((i & 65535) == 0 && stopped()) return nullptr;
         double t = i / sr - plan.lead, t1 = t + step / sr; for (int c = 0; c < 2; c++) { if (eL) low[c].lowShelf(sr, kLowHz, au.at(aLow, t)); if (eM) mid[c].peak(sr, kMidHz, kMidQ, au.at(aMid, t)); if (eH) high[c].highShelf(sr, kHighHz, au.at(aHigh, t)); if (eP) hp[c].highPass(sr, std::max(20.0f, au.at(aHighPass, t))); }
         auto vol = [&](double q) { float d = au.at(aVolume, q); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d + au.at(makeUp, q)); }; float v1 = vol(t1); auto snd = [&](int k) { float d = au.at(k, t); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d); }; float se = ec ? snd(aEcho) : 0, sr2 = rv ? snd(aReverb) : 0;
-        if (t > 0.03) se = sr2 = 0;
+        if (t > plan.swap + 0.03) se = sr2 = 0;
         for (long j = i; j < std::min(n, i + step); j++) {
             float y[2]; for (int c = 0; c < 2; c++) { float q = x[c][j]; if (eL) q = low[c].run(q); if (eM) q = mid[c].run(q); if (eH) q = high[c].run(q); if (eP) q = hp[c].run(q); y[c] = q; }
             float g = v0 + (v1 - v0) * (float)(j - i) / step, wl = 0, wr = 0; if (!ec && !rv && j >= last) g = 0;

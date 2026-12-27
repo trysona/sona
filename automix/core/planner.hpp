@@ -7,7 +7,8 @@ namespace automix {
 
 enum class Style { soft, normal, energetic, automatic };  // `automatic` : d'après les deux titres, voir `suited`
 const char* name(Style);
-enum class Technique { none, fade, bassSwap, eq, filter, echoOut, reverbOut, loopOut, cut, dropSwap };
+enum class Technique { none, fade, bassSwap, eq, filter, echoOut, reverbOut, loopOut, cut, dropSwap, ride };
+constexpr int kTechniques = 11;
 const char* name(Technique);
 const char* label(Technique);  // en français, pour le journal de mix
 Technique techniqueNamed(const std::string&);
