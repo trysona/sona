@@ -180,8 +180,8 @@ jobs:
           if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = essai ]; then
             capture top -sonaTab home -sonaScreen top
             capture selection -sonaTab home -sonaScreen selection
-            capture nouveautes-1 -sonaTab new
-            capture accueil-3900 -sonaTab home -sonaScroll 3900
+            capture mix -sonaTab home -sonaScreen mix
+            capture annee -sonaTab home -sonaScreen annee
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi

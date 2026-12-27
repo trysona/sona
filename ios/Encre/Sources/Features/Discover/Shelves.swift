@@ -273,38 +273,122 @@ struct ChartArt: View {
     }
 }
 
-/// La vraie pochette d'un classement ou d'une sélection, celle de la vignette, en grand sur sa page.
-struct SelectionCover: View {
-    let id: String
-    let title: String
-    let coverURL: String?
-    private let side: CGFloat = 216
-
-    var body: some View {
-        Group {
-            if let chart = DiscoverCatalog.chart(id) {
-                ChartArt(chart: chart, scale: side / 157)
-            } else {
-                SelectionArt(title: title, coverURL: coverURL, scale: side / 157)
-            }
-        }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .shadow(color: .black.opacity(0.45), radius: 26, y: 12)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Le fond de cette page : les couleurs de la pochette, diffuses.
+/// Plein cadre en haut de la page d'un classement ou d'une sélection : les bandes du classement en mouvement, ou les
+/// pochettes des titres qui se fondent l'une dans l'autre (la première est celle de la vignette).
 struct SelectionBackdrop: View {
     let id: String
-    let coverURL: String?
+    let album: Album
 
     var body: some View {
         if let chart = DiscoverCatalog.chart(id) {
-            LinearGradient(colors: Array(chart.colors.prefix(2)), startPoint: .top, endPoint: .bottom).opacity(0.75)
+            LivingArt(motif: .stripes, colors: chart.colors)
         } else {
-            Artwork(url: coverURL, cornerRadius: 0).scaleEffect(1.3).blur(radius: 50).opacity(0.75)
+            CoverSlides(urls: covers).livingImage()
+                .overlay { Color.black.opacity(0.18) }
+        }
+    }
+
+    private var covers: [String] {
+        var seen = Set<String>()
+        let all = [album.coverURL].compactMap { $0 } + album.tracks.prefix(16).compactMap(\.coverURL)
+        return Array(all.filter { seen.insert($0).inserted }.prefix(6))
+    }
+}
+
+/// Des pochettes en fondu enchaîné, toutes les six secondes. Arrêtées hors de l'écran, en arrière-plan, en économie
+/// d'énergie et avec « Réduire les animations ».
+struct CoverSlides: View {
+    let urls: [String]
+    @State private var index = 0
+    @State private var previous = 0
+    @State private var visible = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            // La suivante est déjà là, transparente : son image arrive avant le fondu.
+            ForEach(shown, id: \.self) { rank in
+                Artwork(url: urls[rank], cornerRadius: 0)
+                    .opacity(rank == index || rank == previous ? 1 : 0)
+                    .zIndex(rank == index ? 2 : rank == previous ? 1 : 0)
+            }
+            if urls.isEmpty { Artwork(url: nil, cornerRadius: 0, symbol: "music.note.list") }
+        }
+        .onScrollVisibilityChange(threshold: 0.05) { visible = $0 }
+        .task(id: urls) {
+            guard urls.count > 1, !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                guard visible, UIApplication.shared.applicationState == .active, !ArtClock.shared.paused, !ProcessInfo.processInfo.isLowPowerModeEnabled else { continue }
+                previous = index
+                withAnimation(.easeInOut(duration: 1.6)) { index = (index + 1) % urls.count }
+                // Fondu fini : l'ancienne s'efface dessous, sans se voir.
+                try? await Task.sleep(for: .seconds(1.8))
+                previous = index
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var shown: [Int] {
+        guard !urls.isEmpty else { return [] }
+        return Array(Set([previous % urls.count, index % urls.count, (index + 1) % urls.count])).sorted()
+    }
+}
+
+/// Le nom d'un classement écrit en très grand sur ses bandes, à la place d'un titre ordinaire.
+struct ChartTitle: View {
+    let chart: DiscoverCatalog.Chart
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(chart.badge).font(.system(size: 22, weight: .semibold)).opacity(0.9)
+            Text(chart.name).font(.system(size: 60, weight: .heavy)).tracking(-2.4)
+            if chart.footer.count > 4 {
+                Text(chart.footer).font(.system(size: 26, weight: .medium)).opacity(0.85)
+            } else {
+                Text(chart.footer).font(.system(size: 100, weight: .black)).tracking(-6).padding(.vertical, -14)
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.5)
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.28), radius: 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Un visuel plein cadre sous la barre d'état, comme la pochette d'un album : il s'étire quand on tire vers le bas,
+/// défile plus lentement que la page et se fond dans le noir. `title` est posé en bas.
+struct ImmersiveHero<Media: View, Title: View>: View {
+    @ViewBuilder var media: Media
+    @ViewBuilder var title: Title
+
+    var body: some View {
+        Color.clear.aspectRatio(1 / 1.22, contentMode: .fit).overlay {
+            GeometryReader { proxy in
+                let minY = proxy.frame(in: .scrollView).minY
+                let shift = minY > 0 ? 0 : -minY * 0.4
+                let tall = proxy.size.height + max(0, minY)
+                let end = max(0.2, (tall - shift) / tall)
+                ZStack(alignment: .bottom) {
+                    media
+                        .frame(width: proxy.size.width, height: tall)
+                        .clipped()
+                        .mask {
+                            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6 * end), .init(color: .clear, location: end)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                        .overlay(alignment: .top) {
+                            LinearGradient(colors: [.black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom).frame(height: 150)
+                        }
+                        .opacity(max(0.3, 1 - Double(-minY / (proxy.size.height * 0.9))))
+                        .offset(y: minY > 0 ? -minY : shift)
+                    title.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.bottom, 8)
+                }
+                .clipped()
+            }
         }
     }
 }

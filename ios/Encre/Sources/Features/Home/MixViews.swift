@@ -7,32 +7,7 @@ final class MixStore {
     var mixes: [Mix] = []
 }
 
-struct MixCover: View {
-    let mix: Mix
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = proxy.size.width / 2
-            if mix.covers.count >= 4 {
-                VStack(spacing: 0) {
-                    ForEach(0..<2, id: \.self) { row in
-                        HStack(spacing: 0) {
-                            ForEach(0..<2, id: \.self) { column in
-                                Artwork(url: mix.covers[row * 2 + column], cornerRadius: 0)
-                                    .frame(width: side, height: side)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Artwork(url: mix.covers.first, cornerRadius: 0, symbol: "sparkles")
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-}
-
-/// Fiche d'un mix : pochette, Lecture / Aléatoire, titres.
+/// Fiche d'un mix : ses couleurs en mouvement plein cadre, comme sur sa vignette, Lecture / Aléatoire, titres.
 struct MixDetailView: View {
     let mixId: String
     @Binding var path: NavigationPath
@@ -44,20 +19,24 @@ struct MixDetailView: View {
         ScrollView {
             if let mix {
                 VStack(spacing: 18) {
-                    MixCover(mix: mix)
-                        .frame(width: 240, height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                        .padding(.top, 12)
-                    VStack(spacing: 6) {
-                        Text(mix.title).font(.system(size: 24, weight: .bold)).foregroundStyle(Tone.primary)
-                        Text(mix.subtitle)
-                            .font(Typo.rowSubtitle)
-                            .foregroundStyle(Tone.secondary)
-                            .multilineTextAlignment(.center)
-                        DownloadStatusLine(tracks: mix.tracks)
+                    ImmersiveHero {
+                        LivingMesh(colors: MixPoster.mesh(mix.id))
+                    } title: {
+                        VStack(spacing: 6) {
+                            Text(mix.title)
+                                .font(.system(size: 54, weight: .heavy)).tracking(-2)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                                .shadow(color: .black.opacity(0.28), radius: 16)
+                                .padding(.bottom, 14)
+                            Text("Sona").font(.system(size: 19, weight: .medium)).foregroundStyle(Tone.primary.opacity(0.85))
+                            Text(mix.subtitle)
+                                .font(Typo.rowSubtitle)
+                                .foregroundStyle(Tone.secondary)
+                                .multilineTextAlignment(.center)
+                            DownloadStatusLine(tracks: mix.tracks)
+                        }
                     }
-                    .padding(.horizontal, 24)
                     HStack(spacing: 12) {
                         PillButton(title: "Lecture", systemImage: "play.fill") {
                             if let first = mix.tracks.first { player.play(first, context: mix.tracks, name: mix.title) }
@@ -92,6 +71,9 @@ struct MixDetailView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .ignoresSafeArea(edges: .top)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .pageBackground()
         .listensAhead(mix?.tracks ?? [])
         .navigationBarTitleDisplayMode(.inline)

@@ -290,13 +290,18 @@ private struct ArtPainter {
         }
     }
 
+    /// Les bandes glissent sans fin vers la droite pendant qu'une lumière les traverse.
     private func stripes(_ context: GraphicsContext) {
         let count = 9
         let band = width / CGFloat(count)
-        for index in 0..<count {
-            let light = 0.5 + 0.5 * sin(time * 0.7 - Double(index) * 0.62)
-            context.fill(Path(CGRect(x: band * CGFloat(index), y: 0, width: band + 0.5, height: height)), with: .linearGradient(
-                Gradient(colors: [ink.opacity(0.08 + 0.5 * light), glow.opacity(0.04 + 0.34 * light)]),
+        let travel = time * 0.16
+        let slid = travel.rounded(.down)
+        for index in -1..<count {
+            let rank = Double(index) - slid
+            let light = 0.5 + 0.5 * sin(time * 0.9 - rank * 0.62)
+            let x = band * (CGFloat(index) + CGFloat(travel - slid))
+            context.fill(Path(CGRect(x: x, y: 0, width: band + 0.5, height: height)), with: .linearGradient(
+                Gradient(colors: [ink.opacity(0.06 + 0.54 * light), glow.opacity(0.03 + 0.4 * light)]),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: height)))
         }
     }

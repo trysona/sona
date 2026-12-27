@@ -187,7 +187,7 @@ struct AlbumDetailView: View {
             ZStack(alignment: .bottom) {
                 ZStack {
                     if isSelection {
-                        SelectionBackdrop(id: id, coverURL: album.coverURL)
+                        SelectionBackdrop(id: id, album: album)
                             .frame(width: proxy.size.width, height: mediaHeight)
                     } else {
                         Artwork(url: album.coverURL, cornerRadius: 0, symbol: "square.stack")
@@ -235,17 +235,19 @@ struct AlbumDetailView: View {
 
     private func titleBlock(_ album: Album) -> some View {
         VStack(spacing: 6) {
-            if isSelection {
-                SelectionCover(id: id, title: album.title, coverURL: album.coverURL).padding(.bottom, 12)
+            if isSelection, let chart = DiscoverCatalog.chart(id) {
+                ChartTitle(chart: chart).padding(.bottom, 14)
+            } else {
+                Text(album.title)
+                    .font(.system(size: isSelection ? 44 : 28, weight: .heavy))
+                    .tracking(isSelection ? -1.4 : 0)
+                    .foregroundStyle(Tone.primary)
+                    .themeTitle(size: isSelection ? 44 : 30)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+                    .shadow(color: .black.opacity(0.35), radius: 14)
             }
-            Text(album.title)
-                .font(.system(size: 28, weight: .heavy))
-                .foregroundStyle(Tone.primary)
-                .themeTitle(size: 30)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-                .shadow(color: .black.opacity(0.35), radius: 14)
             if let artists = album.artists, artists.count > 1 {
                 // Album en commun : on choisit la page à ouvrir.
                 Menu {
