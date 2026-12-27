@@ -72,12 +72,26 @@ extension View {
     /// Une page d'onglet : sans barre en haut, le contenu se fond sous l'heure en défilant.
     func rootPage(_ title: String) -> some View {
         scrollIndicators(.hidden)
-            .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 1) }
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .overlay(alignment: .top) { StatusShade() }
             .pageBackground()
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .modifier(CaptureScroll())
+    }
+}
+
+/// Le haut de l'écran s'assombrit derrière l'heure et la batterie : ce qui défile dessous ne les brouille pas.
+private struct StatusShade: View {
+    var body: some View {
+        Color.clear.frame(height: 0).frame(maxWidth: .infinity)
+            .background(alignment: .bottom) {
+                LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.75), location: 0.55), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 96)
+                    .offset(y: 26)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -202,11 +216,27 @@ struct SelectionTile: View {
         Button { path.append(selection.route) } label: {
             let album = store.selection(selection.id)
             ShelfTile(title: selection.title, subtitle: album?.trackCount.map { nb($0, "titre") } ?? "Playlist") {
-                Artwork(url: album?.coverURL, cornerRadius: Shelf.radius, symbol: "music.note.list").zoomSource(selection.route)
+                SelectionArt(title: selection.title, coverURL: album.flatMap(DiscoverCatalog.cover(of:))).zoomSource(selection.route)
             }
         }
         .buttonStyle(.pressable)
         .task { await store.load(selection.id) }
+    }
+}
+
+/// Le visuel d'une sélection : la pochette d'un de ses titres, son nom posé dessus.
+struct SelectionArt: View {
+    let title: String
+    let coverURL: String?
+
+    var body: some View {
+        Artwork(url: coverURL, cornerRadius: 0, symbol: "music.note.list")
+            .overlay { LinearGradient(colors: [.black.opacity(0.62), .black.opacity(0.1), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom) }
+            .overlay(alignment: .topLeading) {
+                Text(title).font(.system(size: 19, weight: .bold)).tracking(-0.4).foregroundStyle(.white)
+                    .lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading).padding(11)
+            }
+            .overlay(alignment: .bottomTrailing) { ArtMark().padding(11) }
     }
 }
 
@@ -368,7 +398,7 @@ struct SongPages: View {
                         player.play(track, context: tracks, name: name)
                     }
                     .frame(width: width)
-                    .overlay(alignment: .bottom) { Divider().overlay(Tone.separator).padding(.leading, 60) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.5).padding(.leading, 60) }
                 }
             }
             .scrollTargetLayout()
