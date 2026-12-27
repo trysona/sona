@@ -675,7 +675,7 @@ struct ConnectDevicesSection: View {
     }
 }
 
-/// « Se déconnecter de … » : l'iPhone arrête de piloter l'appareil, qui garde sa musique.
+/// Piloter un autre appareil : « Reprendre ici » (la musique vient sur l'iPhone) ou « Se déconnecter » (il garde la sienne).
 struct DisconnectSection: View {
     var done: () -> Void
     @ObservedObject private var connect = ConnectManager.shared
@@ -683,6 +683,14 @@ struct DisconnectSection: View {
     var body: some View {
         if let device = connect.remoteTarget {
             Section {
+                if connect.now(on: device).track != nil {
+                    Button {
+                        connect.listenHere(from: device)
+                        done()
+                    } label: {
+                        Label("Reprendre ici, sur cet iPhone", systemImage: "iphone").font(Typo.rowTitle)
+                    }
+                }
                 Button(role: .destructive) {
                     connect.release()
                     done()
@@ -690,7 +698,7 @@ struct DisconnectSection: View {
                     Label("Se déconnecter de \(device.name)", systemImage: "xmark.circle.fill").font(Typo.rowTitle)
                 }
             } footer: {
-                Text("La musique continue dessus. Ce que tu lances ensuite joue sur cet iPhone.")
+                Text("Reprendre ici : la musique continue sur l'iPhone, à la même seconde. Se déconnecter : elle reste sur \(device.name).")
             }
         }
     }
