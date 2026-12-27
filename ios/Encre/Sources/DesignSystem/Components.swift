@@ -470,8 +470,11 @@ struct SectionHeader: View {
                     Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Tone.tertiary)
                     Spacer(minLength: 0)
                 }
+                // Le doigt a 46 points de haut, sans décaler la rangée.
+                .padding(.vertical, 10)
             }
             .buttonStyle(.pressable(scale: 0.98))
+            .padding(.vertical, -10)
             .accessibilityHint(actionLabel)
         } else {
             label.frame(maxWidth: .infinity, alignment: .leading)

@@ -443,8 +443,10 @@ struct SimilarHeader: View {
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.vertical, 6)
         }
         .buttonStyle(.pressable(scale: 0.98))
+        .padding(.vertical, -6)
         .padding(.horizontal, Shelf.margin)
     }
 }
