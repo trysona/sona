@@ -1234,6 +1234,11 @@ final class PlayerManager: ObservableObject {
         let fetched = try await fetch()
         let tracks = PlayerManager.withoutDuplicates(fetched, excluding: [])
         guard let first = tracks.first else { throw StationError.empty }
+        // On pilote le PC : la station se lance dessus, comme un titre touché (voir `play`).
+        if let device = ConnectManager.shared.playsOnChosenDevice {
+            await ConnectManager.shared.play(tracks, name: name, on: device)
+            return
+        }
         endStation()
         resetQueueState(name: name)
         refill = fetch

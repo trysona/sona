@@ -17,6 +17,7 @@ struct DevicesView: View {
     var body: some View {
         NavigationStack {
             List {
+                DisconnectSection {}
                 Section {
                     if connect.saved.isEmpty {
                         Text("Aucun appareil enregistré pour l'instant.")
