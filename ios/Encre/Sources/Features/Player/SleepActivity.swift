@@ -40,7 +40,7 @@ final class SleepActivity {
             deadline: player.sleepDeadline,
             setAt: .now,
             label: timer == .endOfAlbum ? "À la fin de l'album" : "À la fin du titre",
-            title: player.current?.title,
+            title: player.current?.shownTitle,
             artist: player.current.map(TrackArtistsCache.shared.line(for:))
         )
         // Après l'heure, sans nouvelle de l'app, iOS la range.

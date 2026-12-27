@@ -19,8 +19,8 @@ struct ClipTile: View {
                             .background(.ultraThinMaterial, in: Circle())
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(item.track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                Text(item.track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                Text(item.track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                Text(item.track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
             }
             .frame(width: 220, alignment: .leading)
         }

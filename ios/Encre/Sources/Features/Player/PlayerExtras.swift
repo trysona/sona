@@ -283,7 +283,7 @@ struct AddMomentSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("Réagis à \(timeLabel) de « \(track.title) »").font(Typo.headline).foregroundStyle(Tone.primary)
+                Text("Réagis à \(timeLabel) de « \(track.shownTitle) »").font(Typo.headline).foregroundStyle(Tone.primary)
                     .multilineTextAlignment(.center)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                     ForEach(emojis, id: \.self) { value in
@@ -432,8 +432,8 @@ private struct StoryCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                 VStack(spacing: 4) {
-                    Text(track.title).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
-                    Text(track.artist).font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+                    Text(track.shownTitle).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                    Text(TrackArtistsCache.shared.line(for: track)).font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.8))
                 }
                 if let line {
                     Text("« \(line) »")

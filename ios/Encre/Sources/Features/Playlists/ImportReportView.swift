@@ -352,8 +352,8 @@ struct ImportFixSheet: View {
         HStack(spacing: 12) {
             Artwork(url: track.coverURL, cornerRadius: 6).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                Text("\(track.artist) · \(caption)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                Text(track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                Text("\(track.artistLine()) · \(caption)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let duration = track.durationSeconds {

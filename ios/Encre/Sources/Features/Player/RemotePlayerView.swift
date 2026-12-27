@@ -272,11 +272,11 @@ struct RemotePlayerView: View {
     private func titleRow(_ track: Track, device: ConnectDevice, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
+                Text(track.shownTitle)
                     .font(.system(size: compact ? 17 : 22, weight: .bold))
                     .foregroundStyle(Tone.primary)
                     .lineLimit(1)
-                Text(track.artist)
+                Text(TrackArtistsCache.shared.line(for: track))
                     .font(.system(size: compact ? 15 : 19, weight: .regular))
                     .foregroundStyle(Tone.secondary)
                     .lineLimit(1)

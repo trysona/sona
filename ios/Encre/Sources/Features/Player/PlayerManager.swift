@@ -2374,7 +2374,7 @@ final class PlayerManager: ObservableObject {
     private func updateNowPlayingInfo(for track: Track) {
         guard !RemoteNowPlaying.shared.isActive else { return }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyTitle: track.shownTitle,
             // « Ziak (feat. Gazo) » : les invités aussi, dès qu'on les connaît.
             MPMediaItemPropertyArtist: TrackArtistsCache.shared.line(for: track),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: positionSeconds,

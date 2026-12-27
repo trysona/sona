@@ -60,7 +60,7 @@ struct TrackRow: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        HighlightedText(text: track.title, highlight: highlight)
+                        HighlightedText(text: track.shownTitle, highlight: highlight)
                             .font(Typo.rowTitle)
                             .foregroundStyle(Tone.primary)
                             .lineLimit(1)
@@ -296,8 +296,8 @@ struct TrackTile: View {
                 Artwork(url: track.coverURL, cornerRadius: Shelf.radius)
                     .frame(width: size, height: size)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(track.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(track.artist).font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    Text(track.shownTitle).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(track.artistLine()).font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }
             .frame(width: size, alignment: .leading)
@@ -319,8 +319,8 @@ struct AlbumTile: View {
                     .frame(width: size, height: size)
                     .zoomSource(.album(source: album.source, id: album.sourceId))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(album.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text([album.artist, album.year].compactMap { $0 }.joined(separator: " · "))
+                    Text(album.shownTitle).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text([album.artistLine, album.year].compactMap { $0 }.joined(separator: " · "))
                         .font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }
@@ -349,8 +349,8 @@ struct UpcomingAlbumTile: View {
                     }
                     .zoomSource(.album(source: album.source, id: album.sourceId))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(album.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text([album.artist, ReleaseClock.dayLabel(moment)].joined(separator: " · "))
+                    Text(album.shownTitle).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text([album.artistLine, ReleaseClock.dayLabel(moment)].joined(separator: " · "))
                         .font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }

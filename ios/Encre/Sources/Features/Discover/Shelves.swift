@@ -437,7 +437,7 @@ struct SimilarHeader: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Dans le même genre que").font(.system(size: 14)).foregroundStyle(Tone.secondary)
                     HStack(spacing: 5) {
-                        Text(album.title).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(1)
+                        Text(album.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(1)
                         Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Tone.tertiary)
                     }
                 }

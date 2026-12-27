@@ -238,7 +238,7 @@ struct AlbumDetailView: View {
             if isSelection, let chart = DiscoverCatalog.chart(id) {
                 ChartTitle(chart: chart).padding(.bottom, 14)
             } else {
-                Text(album.title)
+                Text(album.shownTitle)
                     .font(.system(size: isSelection ? 44 : 28, weight: .heavy))
                     .tracking(isSelection ? -1.4 : 0)
                     .foregroundStyle(Tone.primary)
@@ -273,7 +273,7 @@ struct AlbumDetailView: View {
 
     private func artistName(_ album: Album) -> some View {
         // Une sélection est signée Sona : le prénom de qui la tient à jour n'apprend rien.
-        Text(isSelection ? "Sona" : album.artist)
+        Text(isSelection ? "Sona" : album.artistLine)
             .font(.system(size: 19, weight: .medium))
             .foregroundStyle(Tone.primary.opacity(0.85))
             .multilineTextAlignment(.center)

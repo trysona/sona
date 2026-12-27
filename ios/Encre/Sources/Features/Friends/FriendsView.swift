@@ -154,7 +154,7 @@ struct FriendCard: View {
                     if let playing = friend.nowPlaying {
                         HStack(spacing: 6) {
                             EqualizerBars(isAnimating: true).frame(width: 12, height: 11)
-                            Text("\(playing.track.title) · \(playing.track.artist)")
+                            Text("\(playing.track.shownTitle) · \(playing.track.artistLine())")
                                 .font(Typo.rowSubtitle)
                                 .foregroundStyle(Tone.primary.opacity(0.9))
                                 .lineLimit(1)

@@ -86,8 +86,8 @@ final class WidgetFeed: ObservableObject {
         let player = PlayerManager.shared
         let recent = Array(self.recent.prefix(9)), mixes = Array(HomeViewModel.saved.mixes.prefix(4))
         let next = player.onStation ? [] : Array(player.upNext.prefix(3))
-        async let recentItems = items(recent.map { ("recent:\($0.id)", $0.title, $0.artist, $0.coverURL) })
-        async let nextItems = items(next.map { ("next:\($0.id)", $0.title, $0.artist, $0.coverURL) })
+        async let recentItems = items(recent.map { ("recent:\($0.id)", $0.shownTitle, $0.artistLine(), $0.coverURL) })
+        async let nextItems = items(next.map { ("next:\($0.id)", $0.shownTitle, $0.artistLine(), $0.coverURL) })
         async let mixItems = items(mixes.map { ("mix:\($0.id)", $0.title, $0.subtitle, $0.covers.first) })
         async let pinItems = pinned()
         let shown = player.current
@@ -97,7 +97,7 @@ final class WidgetFeed: ObservableObject {
         // passage est déjà prévu.
         guard player.current?.id == shown?.id else { return nil }
         guard let track = player.current else { return result }
-        result.title = track.title
+        result.title = track.shownTitle
         result.artist = TrackArtistsCache.shared.line(for: track)
         result.liked = LikeStore.shared.contains(track)
         result.playing = player.isPlaying

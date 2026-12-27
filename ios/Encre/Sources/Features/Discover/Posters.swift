@@ -89,7 +89,7 @@ struct AlbumPoster: View {
 
     var body: some View {
         let route = Route.album(source: album.source, id: album.sourceId)
-        PosterCard(overline: overline, title: album.title, subtitle: album.artist) { path.append(route) } background: {
+        PosterCard(overline: overline, title: album.shownTitle, subtitle: album.artistLine) { path.append(route) } background: {
             AlbumPosterArt(album: album)
         }
     }

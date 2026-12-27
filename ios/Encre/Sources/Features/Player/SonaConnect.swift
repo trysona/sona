@@ -656,7 +656,7 @@ struct ConnectDevicesSection: View {
                 if device.playing, let track = device.track {
                     HStack(spacing: 6) {
                         EqualizerBars(isAnimating: true).frame(width: 12, height: 10)
-                        Text(track.title).lineLimit(1)
+                        Text(track.shownTitle).lineLimit(1)
                     }
                     .font(Typo.caption).foregroundStyle(Color.accentColor)
                 } else {
@@ -728,7 +728,7 @@ struct RemoteMiniPlayer: View {
             HStack(spacing: 12) {
                 Artwork(url: now.track?.coverURL, cornerRadius: 7).frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(now.track?.title ?? "Rien en lecture").font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(now.track?.shownTitle ?? "Rien en lecture").font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
                     Label("Sur \(device.name)", systemImage: connectDeviceSymbol(device.kind))
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor).lineLimit(1)
                 }
@@ -777,8 +777,8 @@ struct ConnectResumeBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.paused ? "REPRENDRE DEPUIS \(session.deviceName.uppercased())" : "EN LECTURE SUR \(session.deviceName.uppercased())")
                         .font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Color.accentColor).lineLimit(1)
-                    Text(session.track.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(session.track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    Text(session.track.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(session.track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Button {

@@ -333,8 +333,8 @@ struct SearchView: View {
                         .frame(width: 88, height: 88)
                         .zoomSource(route)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(album.title).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(2)
-                        Text("Album · \(album.artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(album.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(2)
+                        Text("Album · \(album.artistLine)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Tone.tertiary)
@@ -355,8 +355,8 @@ struct SearchView: View {
                     Artwork(url: track.coverURL, cornerRadius: 12, symbol: "music.note")
                         .frame(width: 88, height: 88)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(track.title).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2)
-                        Text("Titre · \(track.artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(track.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2)
+                        Text("Titre · \(track.artistLine())").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -476,7 +476,7 @@ struct SearchView: View {
                 let route = link.kind == .playlist
                     ? Route.playlist(source: album.source, id: album.sourceId)
                     : Route.album(source: album.source, id: album.sourceId)
-                linkCard(title: album.title, subtitle: album.artist, imageURL: album.coverURL, round: false, route: route)
+                linkCard(title: album.shownTitle, subtitle: album.artistLine, imageURL: album.coverURL, round: false, route: route)
             }
         case .artist:
             if let artist = link.artist {

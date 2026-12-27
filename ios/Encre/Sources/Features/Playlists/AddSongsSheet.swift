@@ -28,8 +28,8 @@ struct AddSongsSheet: View {
                     HStack(spacing: 12) {
                         Artwork(url: track.coverURL, cornerRadius: 6).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                            Text([track.artist, track.album].compactMap { $0 }.joined(separator: " · "))
+                            Text(track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                            Text([track.artistLine(), track.album].compactMap { $0 }.joined(separator: " · "))
                                 .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)

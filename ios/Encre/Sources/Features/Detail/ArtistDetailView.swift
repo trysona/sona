@@ -281,7 +281,7 @@ struct ArtistDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(["Dernière sortie", album.year].compactMap { $0 }.joined(separator: " · "))
                         .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
-                    Text(album.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(2)
+                    Text(album.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(2)
                     if let count = album.trackCount {
                         Text(count == 1 ? "1 morceau" : "\(count) morceaux")
                             .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary)
@@ -320,7 +320,7 @@ struct ArtistDetailView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Sortie \(ReleaseClock.dayLabel(moment).lowercased())")
                         .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                    Text(album.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(2)
+                    Text(album.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(2)
                     CountdownChip(target: moment)
                 }
                 Spacer(minLength: 0)
