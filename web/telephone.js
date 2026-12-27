@@ -1,5 +1,5 @@
 /* Le site sur téléphone, comme l'app iPhone : Accueil, Nouveautés, Radio, Bibliothèque et Recherche en bas ; amis, stats,
-   appareils et réglages derrière la photo du compte ; pochettes plein cadre et animées en haut des fiches.
+   appareils et réglages derrière la photo du compte. Le plein cadre animé des fiches reste réservé aux applications.
    L'ordinateur et l'application Windows n'utilisent rien d'ici (voir `phoneUI` dans app.js).
    Données : catalogue.js. Dessins animés : dessins.js. Styles : telephone.css.
    Chargé avant app.js : tout ce qui vient de lui (state, api, icons…) n'est lu qu'à l'appel. */
@@ -183,8 +183,8 @@ const Telephone = (() => {
   const mixNames = (m) => { const all = [...new Set(m.tracks.map(mainArtist))].filter(Boolean); return all.slice(0, 6).join(", ") + (all.length > 6 ? " et plus" : ""); };
   const mixPoster = (m) => `<a class="ph-poster ph-mix" href="#/mix/${enc(m.id)}" aria-label="${esc(m.title)}">${Dessins.html("mesh", Catalogue.mesh(m.id))}${MARK}<b>${esc(m.title)}</b><i>${esc(mixNames(m))}</i></a>`;
 
-  const chartTile = (c) => `<a class="card ph-tile" href="#/dplaylist/deezer/${c.id}"><span class="art-wrap ph-chart">${Dessins.html("stripes", c.hexes)}${MARK}
-    <b>${esc(c.badge)}</b><b>${esc(c.name)}</b><i class="${c.footer.length > 4 ? "" : "year"}">${esc(c.footer)}</i></span>
+  const chartArt = (c) => `${Dessins.html("stripes", c.hexes)}${MARK}<b>${esc(c.badge)}</b><b>${esc(c.name)}</b><i class="${c.footer.length > 4 ? "" : "year"}">${esc(c.footer)}</i>`;
+  const chartTile = (c) => `<a class="card ph-tile" href="#/dplaylist/deezer/${c.id}"><span class="art-wrap ph-chart">${chartArt(c)}</span>
     <span class="t">${esc(c.title)}</span><span class="s">${c.badge === "Top 100" ? "Classement" : "Playlist"}</span></a>`;
 
   /** Une sélection : la pochette d'un de ses titres, son nom posé dessus. Chargée quand la vignette approche. */
@@ -343,35 +343,33 @@ const Telephone = (() => {
     return all.sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 20);
   }
 
-  // ── Fiches : la pochette plein cadre ─────────────────────────────────────
+  // ── Fiches ─────────────────────────────────────
 
   // Vidéo d'une pochette ou d'un artiste : le navigateur doit lire le format d'Apple (tous les iPhone).
   const plays_hls = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
   const motionAttr = (kind, source, id) => (plays_hls && !calm.matches && source && source !== "exclusive" && id ? ` data-motion="${kind}/${enc(source)}/${enc(id)}"` : "");
 
-  /** `living` : ce qui bouge en haut de la page : `{ chart }`, `{ slides }` (pochettes en fondu), `{ mesh }` ou `{ motion: [kind, source, id] }`. */
-  function hero({ cover, covers, kind, title, by, byHref, byHtml, info, list, round, extra = "", living = {} }) {
-    const { chart, mesh, motion } = living, slides = living.slides || [];
-    const image = (url, cls = "") => `<img class="${cls}" src="${esc(big(url, 1000))}" alt="">`;
-    const media = chart ? Dessins.html("stripes", chart.hexes) : mesh ? Dessins.html("mesh", mesh)
-      : slides.length > 1 ? `<div class="ph-slides" data-slides>${slides.map((u, i) => image(u, i ? "" : "on")).join("")}</div>`
-        : !cover && covers?.length >= 4 ? `<div class="ph-mosaic">${covers.slice(0, 4).map((u) => image(u)).join("")}</div>` : cover || covers?.[0] ? image(cover || covers[0], "drift") : `<div class="ph-none">${icons.note}</div>`;
+  /** La pochette au centre, le nom dessous : le plein cadre animé reste réservé aux applications.
+      `drawn` : la pochette dessinée d'un classement (`{ chart }`) ou d'un mix (`{ mesh }`), ou `{ cover }`. */
+  function hero({ cover, covers, kind, title, by, byHref, byHtml, info, list, round, extra = "", drawn = {} }) {
+    const { chart, mesh } = drawn, image = (url) => `<img src="${esc(big(url, 600))}" alt="">`, one = drawn.cover || cover || covers?.[0];
+    const four = !cover && !drawn.cover && covers?.length >= 4;
+    const art = chart ? chartArt(chart) : mesh ? `${Dessins.html("mesh", mesh)}${MARK}<strong>${esc(title)}</strong>` : four ? covers.slice(0, 4).map(image).join("") : one ? image(one) : icons.note;
+    const look = chart ? "ph-chart" : mesh ? "" : four ? "mosaic" : round ? "round" : one ? "" : "none";
     const size = title.length > 34 ? "small" : title.length > 18 ? "mid" : "";
-    const name = chart ? `<h1 class="ph-chart-title" data-title="${esc(title)}"><small>${esc(chart.badge)}</small>${esc(chart.name)}<i class="${chart.footer.length > 4 ? "" : "year"}">${esc(chart.footer)}</i></h1>` : `<h1 class="${size}">${esc(title)}</h1>`;
     const line = [round ? "" : kind, info].filter(Boolean).join(" · ");
-    return `<div class="ph-hero"><div class="ph-media" aria-hidden="true"${motion ? motionAttr(...motion) : ""}>${media}</div>
-      <div class="ph-title">${name}${byHtml ? `<div class="by">${byHtml}</div>` : by ? (byHref ? `<a class="by" href="${esc(byHref)}">${esc(by)}</a>` : `<div class="by">${esc(by)}</div>`) : ""}${line ? `<div class="info">${esc(line)}</div>` : ""}</div></div>
+    return `<div class="ph-hero"><div class="ph-art ${look}">${art}</div>
+      <div class="ph-title"><h1 class="${size}">${esc(title)}</h1>${byHtml ? `<div class="by">${byHtml}</div>` : by ? (byHref ? `<a class="by" href="${esc(byHref)}">${esc(by)}</a>` : `<div class="by">${esc(by)}</div>`) : ""}${line ? `<div class="info">${esc(line)}</div>` : ""}</div></div>
       ${list ? `<div class="ph-actions"><button class="btn" data-play="${list}">${icons.play} Lecture</button><button class="btn ghost" data-shuffle="${list}">${icons.shuffle} Aléatoire</button></div>` : ""}
       <div class="ph-extra" hidden>${extra}</div>`;
   }
-  /** Ce qui bouge en haut d'une playlist : un classement, ou les pochettes de ses titres. */
-  function livingOf(id, tracks) {
+  /** La pochette d'une de nos playlists : celle de sa vignette. */
+  function drawnOf(id, tracks) {
     const chart = Catalogue.chart(id);
-    if (chart) return { chart };
-    return { slides: [...new Set(tracks.slice(0, 16).map((t) => t.cover_url).filter(Boolean))].slice(0, 6) };
+    return chart ? { chart } : Catalogue.title(id) ? { cover: Catalogue.cover({ tracks, source_id: id }) } : {};
   }
 
-  const heroTitle = () => { const h1 = $(".ph-hero h1"); return (h1?.dataset.title || h1?.textContent || "").trim(); };
+  const heroTitle = () => { return ($(".ph-hero h1")?.textContent || "").trim(); };
   /** L'épingle d'une fiche, dans son menu. */
   function pinItem() {
     const href = location.hash, name = heroTitle();
@@ -405,20 +403,6 @@ const Telephone = (() => {
   // ── Ce qui bouge ─────────────────────────────────────────────────────────
 
   const resting = () => document.hidden || state.npOpen;
-  function slide(box) {
-    if (calm.matches) return;
-    const images = [...box.children];
-    let at = 0;
-    const timer = setInterval(() => {
-      if (!box.isConnected) return clearInterval(timer);
-      if (resting()) return;
-      const next = (at + 1) % images.length;
-      if (!images[next].complete || !images[next].naturalWidth) return;
-      images.forEach((img, i) => { img.classList.toggle("was", i === at); img.classList.toggle("on", i === next); });
-      at = next;
-    }, 6000);
-  }
-
   /** La vidéo d'une pochette : cherchée une fois, montrée seulement pendant qu'on regarde la carte. */
   const watched = new IntersectionObserver((entries) => entries.forEach(({ target, intersectionRatio }) => {
     const on = intersectionRatio >= 0.6;
@@ -435,7 +419,7 @@ const Telephone = (() => {
     const video = Object.assign(document.createElement("video"), { muted: true, loop: true, playsInline: true, autoplay: true, src });
     video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
     video.addEventListener("playing", () => video.classList.add("on"), { once: true });
-    const after = $(".ph-cover, .ph-media > *", el);
+    const after = $(".ph-cover", el);
     if (after) after.after(video); else el.prepend(video);
     video.play().catch(() => {});   // économie d'énergie : la pochette fixe reste
   }
@@ -445,18 +429,7 @@ const Telephone = (() => {
     Dessins.watch(root);
     $$("[data-slot]", root).forEach((el) => { const s = slots.get(el.dataset.slot); if (s && !isFresh(el.dataset.slot, s.age)) { if (s.now) fill(el); else watchNear(el); } });
     $$("[data-sel]", root).forEach((el) => { if (!kept(`sel:${el.dataset.sel}`)) watchNear(el); });
-    $$("[data-slides]", root).forEach(slide);
     $$("[data-motion]", root).forEach((el) => watched.observe(el));
-  }
-  /** La pochette plein cadre défile moins vite que la page et s'éteint en partant. */
-  function scrolled(content) {
-    const media = $(".ph-media", content);
-    if (!media) return;
-    const y = Math.max(0, content.scrollTop), tall = media.offsetHeight || 1;
-    if (y > tall * 1.2 && media._y > tall) return;
-    media._y = y;
-    media.style.transform = `translate3d(0, ${(y * 0.4).toFixed(1)}px, 0)`;
-    media.style.opacity = String(Math.max(0.3, 1 - y / (tall * 0.9)));
   }
 
   // ── Compte ───────────────────────────────────────────────────────────────
@@ -505,7 +478,7 @@ const Telephone = (() => {
   });
 
   return {
-    TABS, LIB, ICONS, top, hero, livingOf, genreGrid, headerHtml, opened, wire, scrolled, stale, forget, pinItem,
+    TABS, LIB, ICONS, top, hero, drawnOf, genreGrid, headerHtml, opened, wire, stale, forget, pinItem,
     isRoot: (parts) => TABS.some(([id]) => id === parts[0]) && !(parts[0] === "library" && parts[1]),
     views: (parts) => ({ home: viewHome, new: viewNew, radio: viewRadio, genre: () => viewGenre(parts[1]), ...(parts[0] === "library" && !parts[1] ? { library: viewLibrary } : {}) }),
   };

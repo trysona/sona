@@ -83,10 +83,10 @@ const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth 
   await page.waitForSelector(".ph-hero");
   check((await page.evaluate(() => location.hash)).includes("1109890291"), "toucher « Titres du moment » ouvre la page");
 
-  // Fiche : pochette plein cadre, bord à bord, « ⋯ » avec l'épingle ; le retour revient.
-  await goTo(page, "#/album/deezer/101", ".ph-hero .ph-media img");
-  const hero = await page.$eval(".ph-media", (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top]; });
-  check(hero[0] <= 0 && hero[1] >= 390 && hero[2] <= 0, "fiche : la pochette va d'un bord à l'autre, jusqu'en haut");
+  // Fiche : pochette au centre (le plein cadre est réservé aux applications), sous les boutons du haut, « ⋯ » avec l'épingle ; le retour revient.
+  await goTo(page, "#/album/deezer/101", ".ph-hero .ph-art img");
+  const hero = await page.$eval(".ph-art", (e) => { const r = e.getBoundingClientRect(); return [r.left, 390 - r.right, r.top - document.querySelector("#mhead").getBoundingClientRect().bottom]; });
+  check(hero[0] > 40 && Math.abs(hero[0] - hero[1]) < 1 && hero[2] >= 0 && !(await page.locator(".ph-hero video").count()), `fiche : la pochette est au centre, jamais en plein cadre (${hero.map(Math.round)})`);
   check(await fits(page), "fiche : rien ne déborde sur le côté");
   await page.click('#mhead [data-ph="extras"]');
   await page.waitForSelector(".sheet");

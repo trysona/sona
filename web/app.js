@@ -798,9 +798,7 @@ function renderShell() {
     const head = $("#mhead");
     if (!head) return;
     const title = $(".page-title, .hero h1, .ph-title h1, .profile-head h1, .pa-name", content);
-    const immersive = title?.closest(".ph-hero");
-    const limit = title ? (immersive || title).offsetTop + (immersive || title).offsetHeight - (immersive ? 90 : 50) : 30;
-    if (immersive) Telephone.scrolled(content);
+    const limit = title ? title.offsetTop + title.offsetHeight - 50 : 30;
     head.classList.toggle("scrolled", content.scrollTop > Math.max(8, limit));
     head.classList.toggle("edge", content.scrollTop > 4);
   }, { passive: true });
@@ -1065,7 +1063,7 @@ async function route() {
     syncGta();
     content.innerHTML = page(`<div class="empty"><div class="big">${icons.warning}</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
   }
-  const head = $(".page-title, .hero h1, .ph-title h1, .profile-head h1, .pa-name", content), title = head?.dataset.title || head?.textContent || "";
+  const head = $(".page-title, .hero h1, .ph-title h1, .profile-head h1, .pa-name", content), title = head?.textContent || "";
   if (phoneUI()) Telephone.opened();
   nav.titles[hash] = title;
   if (desktop) { pageBackdrop(content); pinButton(content); }
@@ -2331,7 +2329,7 @@ async function viewAlbum(source, id, isPlaylist = false) {
   });
   return page(hero({
     cover: album.cover_url, kind: isPlaylist ? "Playlist" : "Album", title: name, by: curated ? "Sona" : album.artist,
-    living: isPlaylist ? Telephone.livingOf(id, tracks) : { motion: ["albums", source, id] },
+    drawn: isPlaylist ? Telephone.drawnOf(id, tracks) : {},
     // Album en commun : chaque nom mène à sa page.
     byHtml: album.artists?.length > 1 ? withMains("", album.artists.slice(0, -1).map((a) => goArtist(album, a.source_id, a.name)), ", ").slice(2) + " &amp; " + goArtist(album, album.artists.at(-1).source_id, album.artists.at(-1).name) : "",
     byHref: album.artist_source_id && !isPlaylist ? `#/artist/${album.source}/${album.artist_source_id}` : "",
@@ -2571,7 +2569,7 @@ async function viewArtist(source, id) {
     }).catch(() => {});
   });
   return page(hero({
-    cover: artist.picture_url, kind: "Artiste", title: artist.name, round: true, living: { motion: ["artists", source, id] },
+    cover: artist.picture_url, kind: "Artiste", title: artist.name, round: true,
     info: artist.fans ? `${artist.fans.toLocaleString("fr-FR")} fans` : "", list: top.length ? list : "",
     extra: `<button class="btn ghost" data-artist-radio>${icons.radio} Radio</button>` + likeButton("artist", artist.source, artist.source_id, state.likedArtists) + (exclusives.length || inAlbums.length ? privacyButton(added, privacy) : ""),
   }) + (exclusives.length ? `<section class="section exclusives"><div class="section-head"><h2>Exclus</h2></div>${trackTable(exclusives, `Exclus · ${artist.name}`, { showAlbum: false, numbers: false })}</section>` : "")
@@ -2696,7 +2694,7 @@ async function viewSmart(id) {
     state.smart.length ? state.smart : api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => []),
   ]);
   const meta = lists.find((s) => s.id === id) || { title: "Playlist intelligente", subtitle: "" };
-  return page(hero({ cover: tracks[0]?.cover_url, kind: "Playlist intelligente", title: meta.title, info: meta.subtitle, list: register(tracks, meta.title), living: Telephone.livingOf(id, tracks) })
+  return page(hero({ cover: tracks[0]?.cover_url, kind: "Playlist intelligente", title: meta.title, info: meta.subtitle, list: register(tracks, meta.title) })
     + (tracks.length ? trackTable(tracks, meta.title) : empty(icons.sparkles, "Rien pour l'instant", "Cette playlist se remplit toute seule avec tes écoutes.")));
 }
 
@@ -2704,7 +2702,7 @@ async function viewMix(id) {
   $("#content").innerHTML = skeleton("");
   const mix = (await api("/home/mixes")).find((m) => m.id === id);
   if (!mix) return page(empty(icons.note, "Mix introuvable", "Il a peut-être été renouvelé."));
-  return page(hero({ cover: mix.covers[0], kind: "Mix Sona", title: mix.title, info: mix.subtitle, list: register(mix.tracks, mix.title), living: { mesh: Catalogue.mesh(id) } })
+  return page(hero({ cover: mix.covers[0], kind: "Mix Sona", title: mix.title, info: mix.subtitle, list: register(mix.tracks, mix.title), drawn: { mesh: Catalogue.mesh(id) } })
     + trackTable(mix.tracks, mix.title));
 }
 
