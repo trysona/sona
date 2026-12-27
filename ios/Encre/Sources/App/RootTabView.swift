@@ -195,6 +195,8 @@ struct RootTabView: View {
             case let screen? where screen.hasPrefix("widgets"):
                 widgetsPart = CapturePart(id: screen.last?.wholeNumberValue ?? 1)
             case "account": showingAccount = true
+            case "top": homePath.append(DiscoverCatalog.topFrance.route)
+            case "selection": homePath.append(DiscoverCatalog.actuRap.route)
             case "genre": homePath.append(Route.genre(id: "rapfr"))
             case "friends": homePath.append(Route.friends)
             case "stats": homePath.append(Route.stats)
