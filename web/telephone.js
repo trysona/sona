@@ -490,6 +490,13 @@ const Telephone = (() => {
     year: (b) => (b.dataset.offset === undefined ? go(`#/dplaylist/deezer/${Catalogue.bestOfYear.id}`) : openRecap("year", Number(b.dataset.offset))),
   };
   document.addEventListener("click", (e) => {
+    // Bandeau « Installe Sona » de l'accueil (l'ordinateur branche le sien, voir `viewHome` dans app.js).
+    const install = phoneUI() && e.target.closest("#install [data-install], #install [data-install-close]");
+    if (install) {
+      if (install.matches("[data-install]")) return installApp();
+      store.set("sona.installDismissed", "1");
+      return $("#install").replaceChildren();
+    }
     const b = e.target.closest("[data-ph], [data-station]");
     if (!b) return;
     if (b.dataset.station) { e.preventDefault(); start(b.dataset.station); return; }

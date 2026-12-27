@@ -525,19 +525,19 @@ const contentLeft = (page) => page.evaluate(() => document.getElementById("conte
   await t.close();
 }
 
-// Mobile : pas de menu latéral, barre du bas + « Plus ».
+// Téléphone : pas de menu latéral, quatre onglets et la recherche en bas, le reste derrière la photo du compte.
 {
   const t = await open({ mock: signedIn(), viewport: { width: 390, height: 844 } });
   await t.page.waitForSelector(".tabbar");
   ok("mobile : pas de menu latéral", !(await t.page.locator("#sb").isVisible()));
   const btns = await t.page.locator(".tabbar button").count();
   const small = await t.page.evaluate(() => [...document.querySelectorAll(".tabbar button")].filter((b) => b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 44).length);
-  ok("mobile : 4 boutons + Plus, zones ≥ 44 px", btns === 5 && small === 0, `${btns} boutons, ${small} trop petits`);
+  ok("mobile : 4 onglets + Recherche, zones ≥ 44 px", btns === 5 && small === 0, `${btns} boutons, ${small} trop petits`);
   ok("mobile : pas de scroll horizontal", !(await hasScrollX(t.page)));
-  await t.page.click(".tabbar [data-more]");
-  await t.page.waitForSelector(".more-sheet");
-  const more = await text(t.page, ".more-sheet");
-  ok("mobile : « Plus » donne le contenu du panneau", /Stats/.test(more) && /Sessions/.test(more) && /Amis/.test(more) && /SonaBox/.test(more) && /playlists/i.test(more) && /Réglages/.test(more));
+  await t.page.click(".ph-me");
+  await t.page.waitForSelector(".ph-account");
+  const more = await text(t.page, ".ph-account");
+  ok("mobile : la photo du compte donne le reste", /Stats/.test(more) && /Écouter ensemble/.test(more) && /Amis/.test(more) && /SonaBox/.test(more) && /Appareils/.test(more) && /Réglages/.test(more) && !/Modération|Administration/.test(more), more);
   await t.page.screenshot({ path: "/tmp/claude-0/mobile-more.png" });
   await t.close();
 }
