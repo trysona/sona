@@ -77,6 +77,8 @@ struct FullPlayerView: View {
                 localPlayer
             }
         }
+        // Déconnecté de l'autre appareil et rien de chargé ici : il n'y a plus rien à montrer.
+        .onChange(of: remote.isRemote) { _, on in if !on, player.current == nil { dismiss() } }
         // Le lecteur est le seul écran qui tourne : en paysage, il change de disposition.
         .onAppear { OrientationLock.allowLandscape(true) }
         .onDisappear { OrientationLock.allowLandscape(false) }
