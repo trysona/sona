@@ -447,6 +447,12 @@ function viewAppOnly(parts) {
     lien d'ami). Sans page de présentation à cette adresse (serveur de l'API), rien ne change. */
 async function webClosed(params) {
   if (standalone || desktop || ["localhost", "127.0.0.1"].includes(location.hostname)) return false;
+  // Site d'essai (deploy/essai.sh) : dans un onglet, seulement la marche à suivre pour l'installer à côté du vrai.
+  if (location.pathname.startsWith("/essai/")) {
+    document.body.innerHTML = `<div class="app-only"><h1>Sona essai</h1><p>Touche ${icons.share} <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>, et ouvre Sona essai depuis son icône.</p>
+      <p>Ton Sona habituel ne change pas.</p></div>`;
+    return true;
+  }
   if (["token", "handoff", "link", "code", "error", "error_code", "ami", "connexion", "party"].some((k) => params.has(k))) return false;
   if (/access_token|type=recovery|type=signup|type=magiclink/.test(location.hash)) return false;
   try {

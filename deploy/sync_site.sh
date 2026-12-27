@@ -6,7 +6,7 @@ SITE_DIR=/var/www/trysona
 cd "$(dirname "$0")/.."
 [ -d "$SITE_DIR" ] || exit 0
 if command -v rsync >/dev/null; then
-    rsync -a --delete --exclude vercel.json web/ "$SITE_DIR/"
+    rsync -a --delete --exclude vercel.json --exclude /essai web/ "$SITE_DIR/"
 else
     # Pas de rsync : on remplace le contenu à la main.
     find "$SITE_DIR" -mindepth 1 -delete
@@ -14,3 +14,4 @@ else
     rm -f "$SITE_DIR/vercel.json"
 fi
 echo "Site mis à jour : $SITE_DIR"
+bash deploy/essai.sh || echo "Avertissement : site d'essai non mis à jour" >&2
