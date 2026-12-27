@@ -56,7 +56,9 @@ for (const [name, viewport] of [["bureau", { width: 1280, height: 800 }], ["tele
   await t.page.waitForSelector(".xa");
   ok(`propriétaire (${name}) : l'artiste privé est marqué`, /Privé/.test(await t.page.locator(".xa", { hasText: "Zecki" }).innerText()) && !/Privé/.test(await t.page.locator(".xa", { hasText: "Strano" }).innerText()));
   await t.page.locator(".xa", { hasText: "Zecki" }).click();
-  await t.page.click("[data-artist-privacy]");
+  // Téléphone : le bouton est rangé derrière « ⋯ », en haut à droite.
+  if (name === "telephone") { await t.page.click('#mhead [data-ph="extras"]'); await t.page.locator(".sheet button", { hasText: /Privé|Qui peut voir/ }).click(); }
+  else await t.page.click("[data-artist-privacy]");
   await t.page.waitForSelector(".privacy-sheet.open");
   ok(`propriétaire (${name}) : par défaut, personne d'autre`, (await t.page.locator("[data-private]").isChecked()) && /Personne d'autre que toi/.test(await t.page.locator("[data-allowed]").innerText()));
   await t.page.fill("[data-find]", "ali");
