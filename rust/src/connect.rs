@@ -50,6 +50,9 @@ struct Device {
     gone: bool,
     /// Requêtes d'attente ouvertes : tant qu'il y en a, l'appareil écoute, même sans nouvelle récente.
     waiting: u32,
+    /// Numéro de la dernière attente ouverte : une plus ancienne (téléphone sorti de veille, réseau changé) n'a plus
+    /// personne au bout, elle ne doit pas emporter les commandes.
+    turn: u64,
 }
 
 #[derive(Clone)]
@@ -78,13 +81,15 @@ struct Account {
     commands: HashMap<String, Vec<(f64, Value)>>,
     session: Option<Session>,
     handoff: Option<Handoff>,
+    /// Appareils à faire taire (qui a pris la main, quand), jusqu'à ce qu'ils se disent en pause : la commande a pu se perdre.
+    hushed: HashMap<String, (String, f64)>,
     /// Réveille les appareils qui attendent (voir `sync_wait`).
     wake: watch::Sender<u64>,
 }
 
 impl Default for Account {
     fn default() -> Self {
-        Account { devices: HashMap::new(), commands: HashMap::new(), session: None, handoff: None, wake: watch::channel(0).0 }
+        Account { devices: HashMap::new(), commands: HashMap::new(), session: None, handoff: None, hushed: HashMap::new(), wake: watch::channel(0).0 }
     }
 }
 
@@ -212,12 +217,28 @@ fn take_commands(a: &mut Account, device_id: &str, t: f64) -> Value {
 
 /// Les autres appareils qui jouent se mettent en pause : un seul lecteur à la fois.
 fn pause_others(a: &mut Account, t: f64, keep: &str, from: &str) {
+    a.hushed.remove(keep);
+    if let Some(waiting) = a.commands.get_mut(keep) {
+        waiting.retain(|(_, c)| c["action"] != "pause");
+    }
     let others: Vec<String> = a.devices.values().filter(|o| o.id != keep && o.playing && online(o, t)).map(|o| o.id.clone()).collect();
     for id in others {
         push(a, &id, json!({"action": "pause", "from": from}), t);
         if let Some(o) = a.devices.get_mut(&id) {
             o.playing = false;
         }
+        a.hushed.insert(id, (from.to_owned(), t));
+    }
+}
+
+/// Un appareil à faire taire donne des nouvelles : il joue encore, la pause lui est redonnée ; sinon c'est réglé.
+fn hush(a: &mut Account, t: f64, device_id: &str, paused: bool) {
+    let Some((from, at)) = a.hushed.get(device_id).cloned() else { return };
+    let other_plays = session_playing(a, t) && a.session.as_ref().is_some_and(|s| s.device_id != device_id);
+    if paused || t - at > PENDING_SECONDS || !other_plays {
+        a.hushed.remove(device_id);
+    } else if !a.commands.get(device_id).is_some_and(|q| q.iter().any(|(_, c)| c["action"] == "pause")) {
+        push(a, device_id, json!({"action": "pause", "from": from}), t);
     }
 }
 
@@ -275,10 +296,12 @@ impl Connect {
         if wait <= 0.0 || !no_commands {
             return result;
         }
-        self.with_account(user_id, |a, _| {
-            if let Some(d) = a.devices.get_mut(device_id) {
+        let turn = self.with_account(user_id, |a, _| {
+            a.devices.get_mut(device_id).map(|d| {
                 d.waiting += 1;
-            }
+                d.turn += 1;
+                d.turn
+            })
         });
         {
             let _waiting = Waiting { connect: self, user_id, device_id };
@@ -286,7 +309,8 @@ impl Connect {
         }
         self.with_account(user_id, |a, t| {
             let mut out = snapshot_of(a, Some(device_id), t);
-            out.insert("commands".into(), take_commands(a, device_id, t));
+            let lost = a.devices.get(device_id).map(|d| d.turn) != turn;
+            out.insert("commands".into(), if lost { json!([]) } else { take_commands(a, device_id, t) });
             Value::Object(out)
         })
     }
@@ -406,10 +430,13 @@ fn sync_in(a: &mut Account, t: f64, device_id: &str, name: &str, kind: &str, sta
             a.devices.insert(device_id.to_owned(), device);
             if claim {
                 pause_others(a, t, device_id, name);
+            } else {
+                hush(a, t, device_id, s.paused);
             }
         }
         None => {
             (device.playing, device.buffering) = (false, false);
+            a.hushed.remove(device_id);
             device.track = None;
             device.queue = Vec::new();
             device.index = 0;
@@ -483,6 +510,38 @@ mod tests {
         assert_eq!(c.sync(1, "phone-1", "iPhone", "iphone", None, false)["commands"][0]["action"], "pause");
         assert_eq!(c.command(1, "x", "inconnu", "play", Map::new()), Ok(false));
         assert_eq!(c.command(1, "x", "web-001", "danse", Map::new()), Err(CommandError::Unknown));
+    }
+
+    /// La TV prend la main mais la pause se perd en route : le téléphone jouait en même temps qu'elle.
+    #[test]
+    fn une_pause_perdue_est_redonnee() {
+        let c = Connect::default();
+        let play = |id: &str, paused: bool, claim: bool| c.sync(1, id, id, "web", Some(state(&["a"], paused)), claim)["commands"].clone();
+        play("phone-1", false, true);
+        play("tv-salon", false, true);
+        for _ in 0..2 {
+            assert_eq!(play("phone-1", false, false), json!([{"action": "pause", "from": "tv-salon"}]));
+        }
+        play("phone-1", true, false);
+        assert_eq!(play("phone-1", true, false), json!([]));
+        // Relancé à la main : c'est la TV qui s'arrête.
+        assert_eq!(play("phone-1", false, true), json!([]));
+        assert_eq!(play("phone-1", false, false), json!([]));
+        assert_eq!(play("tv-salon", false, false)[0]["action"], "pause");
+    }
+
+    /// Téléphone sorti de veille : son ancienne attente est encore ouverte ici, mais plus personne ne la lit.
+    #[tokio::test]
+    async fn une_attente_abandonnee_n_emporte_pas_les_commandes() {
+        let c = Connect::default();
+        c.sync(1, "tv-salon", "TV", "tv", None, false);
+        let send = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            c.command(1, "tv-salon", "phone-1", "pause", Map::new())
+        };
+        let (old, new, sent) = tokio::join!(c.sync_wait(1, "phone-1", "Web", "web", None, false, 5.0), c.sync_wait(1, "phone-1", "Web", "web", None, false, 5.0), send);
+        assert_eq!(sent, Ok(true));
+        assert_eq!((old["commands"].clone(), new["commands"][0]["action"].clone()), (json!([]), json!("pause")));
     }
 
     #[test]
