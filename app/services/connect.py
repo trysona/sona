@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 ONLINE_SECONDS = 30        # appareil considéré connecté (l'iPhone au repos se signale toutes les 20 s)
@@ -61,6 +62,9 @@ class Device:
     gone: bool = False
     # Requêtes d'attente ouvertes : tant qu'il y en a, l'appareil écoute, même sans nouvelle depuis 25 s.
     waiting: int = 0
+    # Numéro de la dernière attente ouverte : une plus ancienne (téléphone sorti de veille, réseau changé) n'a plus
+    # personne au bout, elle ne doit pas emporter les commandes.
+    turn: int = 0
 
 
 @dataclass
@@ -72,6 +76,8 @@ class Account:
     # « Écouter sur… » en attente : (cible, titre, heure). La lecture ne change
     # d'appareil qu'une fois la cible en train de jouer.
     handoff: tuple[str, str | None, float] | None = None
+    # Appareils à faire taire (qui a pris la main, quand), jusqu'à ce qu'ils se disent en pause : la commande a pu se perdre.
+    hushed: dict[str, tuple[str, float]] = field(default_factory=dict)
     # Réveil des appareils qui attendent (voir `sync_wait`).
     event: asyncio.Event | None = None
 
@@ -196,9 +202,15 @@ def sync(user_id: int, device_id: str, name: str, kind: str, state: dict | None,
                 "position": float(state.get("position") or 0), "paused": paused, "at": now,
                 "name": state.get("name") or "", "track": queue[index], "buffering": buffering,
             }
+        hush = account.hushed.get(device_id)
         if claim:
             _pause_others(account, now, device_id, name)
+        elif hush and (paused or now - hush[1] > PENDING_SECONDS or not _session_playing(account, now) or account.session["device_id"] == device_id):
+            account.hushed.pop(device_id)
+        elif hush and not any(c["action"] == "pause" for _, c in account.commands.get(device_id, [])):
+            _push(account, device_id, {"action": "pause", "from": hush[0]}, now)
     else:
+        account.hushed.pop(device_id, None)
         device.playing = device.buffering = False
         device.track = None
         device.queue, device.index = [], 0
@@ -222,9 +234,10 @@ def _signature(account: Account, now: float) -> tuple:
 
 
 async def sync_wait(user_id: int, device_id: str, name: str, kind: str, state: dict | None,
-                    claim: bool = False, wait: float = 0) -> dict:
+                    claim: bool = False, wait: float = 0, dropped: Callable[[], Awaitable[bool]] | None = None) -> dict:
     """`sync`, puis, s'il n'y a rien de neuf pour cet appareil, attente
-    (au plus `wait` secondes) d'une commande ou d'un changement de lecture."""
+    (au plus `wait` secondes) d'une commande ou d'un changement de lecture.
+    `dropped` : l'appareil a-t-il raccroché ? Ses commandes attendent alors sa prochaine requête."""
     result = sync(user_id, device_id, name, kind, state, claim)
     if wait <= 0 or result["commands"]:
         return result
@@ -232,6 +245,8 @@ async def sync_wait(user_id: int, device_id: str, name: str, kind: str, state: d
     event = account.waiter()
     device = account.devices[device_id]
     device.waiting += 1
+    device.turn += 1
+    turn = device.turn
     try:
         await asyncio.wait_for(event.wait(), timeout=wait)
     except asyncio.TimeoutError:
@@ -240,7 +255,8 @@ async def sync_wait(user_id: int, device_id: str, name: str, kind: str, state: d
         device.waiting -= 1
         device.last_seen = _now()
     account = _account(user_id)
-    return snapshot(user_id, device_id) | {"commands": _take(account, device_id, _now())}
+    lost = turn != device.turn or (dropped is not None and await dropped())
+    return snapshot(user_id, device_id) | {"commands": [] if lost else _take(account, device_id, _now())}
 
 
 def _device_position(device: Device, now: float) -> float:
@@ -318,10 +334,13 @@ def _take(account: Account, device_id: str, now: float) -> list[dict]:
 
 def _pause_others(account: Account, now: float, keep: str, sender: str) -> None:
     """Les autres appareils qui jouent se mettent en pause : un seul lecteur."""
+    account.hushed.pop(keep, None)
+    account.commands[keep] = [(at, c) for at, c in account.commands.get(keep, []) if c["action"] != "pause"]
     for other in account.devices.values():
         if other.id != keep and other.playing and _online(other, now):
             _push(account, other.id, {"action": "pause", "from": sender}, now)
             other.playing = False
+            account.hushed[other.id] = (sender, now)
 
 
 class NothingToPlay(Exception):

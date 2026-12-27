@@ -6611,7 +6611,10 @@ function expectHandoff(device, done) {
   let tries = 10;
   const check = async () => {
     await connectSync();
-    if (state.connect.session?.device_id === device.id) toast(done);
+    if (state.connect.session?.device_id === device.id) {
+      if (!audio.paused && !partyGuest()) audio.pause();   // l'autre joue : ici on se tait, même si sa commande s'est perdue
+      toast(done);
+    }
     else if (--tries) setTimeout(check, 2000);
     else toast(`${device.name} ne répond pas`);
   };
