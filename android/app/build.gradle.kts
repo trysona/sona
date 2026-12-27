@@ -23,6 +23,7 @@ android {
         versionCode = 100 + build
         versionName = "0.3.$build"
         // Adresse du serveur par défaut (modifiable depuis les réglages).
+        buildConfigField("boolean", "TRIAL", "false")
         buildConfigField("String", "API_URL", "\"https://141-253-108-13.sslip.io\"")
     }
     signingConfigs {
@@ -37,6 +38,13 @@ android {
         release {
             if (keyFile.exists()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
+        }
+        // « Sona essai » : s'installe à côté de Sona, sans la remplacer ni se mettre à jour toute seule (jamais publiée).
+        create("essai") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".essai"
+            versionNameSuffix = "-essai"
+            buildConfigField("boolean", "TRIAL", "true")
         }
     }
     buildFeatures { compose = true; buildConfig = true }

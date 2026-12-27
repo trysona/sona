@@ -205,7 +205,7 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: () -> Unit) {
                 },
             ) { t ->
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).graphicsLayer { translationX = shownDrag; alpha = 1 - (abs(shownDrag) / 600f).coerceAtMost(0.6f) }, Arrangement.Center) {
-                    Text(t.title, style = Typo.rowTitle.copy(fontSize = 15.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.shownTitle, style = Typo.rowTitle.copy(fontSize = 15.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(t.artistLine, style = Typo.rowSubtitle.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp)) {
                         val round = CornerRadius(size.height / 2)
@@ -399,7 +399,7 @@ private fun TitleRow(track: Track, compact: Boolean, modifier: Modifier, onClose
         AnimatedContent(track, Modifier.weight(1f), contentKey = { it.id }, label = "title", transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) }) { t ->
             Column {
                 // Un nom trop long défile, au lieu d'être coupé.
-                Text(t.title, style = Typo.title.copy(fontSize = if (compact) 17.sp else 23.sp), color = Color.White, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2_500, repeatDelayMillis = 2_500))
+                Text(t.shownTitle, style = Typo.title.copy(fontSize = if (compact) 17.sp else 23.sp), color = Color.White, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2_500, repeatDelayMillis = 2_500))
                 Text(
                     t.artistLine, style = Typo.body.copy(fontSize = if (compact) 15.sp else 19.sp), color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = t.artistSourceId != null) { onClose(); onOpenArtist(t) },
@@ -447,7 +447,7 @@ private fun PanelButton(icon: ImageVector, label: String, on: Boolean, onClick: 
 
 /** Barre sans poignée, fine au repos, qui s'épaissit, s'allume et s'élargit sous le doigt. */
 @Composable
-private fun Bar(fraction: Float, description: String, onDrag: (Float?) -> Unit, onRelease: (Float) -> Unit, modifier: Modifier = Modifier) {
+internal fun Bar(fraction: Float, description: String, onDrag: (Float?) -> Unit, onRelease: (Float) -> Unit, modifier: Modifier = Modifier) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val release by rememberUpdatedState(onRelease)
     val move by rememberUpdatedState(onDrag)
@@ -570,7 +570,7 @@ private fun QueuePage() {
                     Row(Modifier.fillMaxWidth().alpha(if (past) 0.6f else 1f).pressable(scale = 0.98f) { PlayerManager.skipTo(i) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Artwork(t.coverUrl, 44.dp, corner = 6.dp)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(t.title, style = Typo.rowTitle.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Medium), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.shownTitle, style = Typo.rowTitle.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Medium), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.artistLine, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (current) EqualizerBars(s.playing, Modifier.padding(end = 12.dp).size(16.dp))

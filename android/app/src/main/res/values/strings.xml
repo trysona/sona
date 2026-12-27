@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Sona</string>
     <string name="sc_recap">Mon récap</string>
     <string name="sc_shazam">Reconnaître un titre</string>
     <string name="sc_car">Mode voiture</string>

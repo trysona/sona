@@ -51,7 +51,7 @@ fun MomentsScreen(nav: Nav) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageTitleBar("Moments", nav)
         if (track == null) { EmptyState("Rien en lecture", "Lance un titre pour voir et poser des moments."); return@Column }
-        Text("${track.title} — ${track.artist}", style = Typo.headline, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("${track.shownTitle} — ${track.artistLine}", style = Typo.headline, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("🔥", "❤️", "😭", "🤯", "👏", "🎉").forEach { e ->
                 TextButton({ scope.launch { runCatching { SonaApi.addMoment(track, PlayerManager.positionMs() / 1000.0, e) }; refresh++ } }) { Text(e, style = Typo.title) }

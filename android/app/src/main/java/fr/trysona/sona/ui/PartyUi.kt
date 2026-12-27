@@ -59,7 +59,7 @@ fun PartyScreen(nav: Nav) {
             }
             (active as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Sessions en cours") }
-                items(list) { p -> CardRow("Session de ${p.hostName ?: "?"}", nb(p.members, "personne") + (p.track?.let { " · ${it.title}" } ?: ""), p.hostAvatarUrl, circle = true) { PartyManager.join(p.code) } }
+                items(list) { p -> CardRow("Session de ${p.hostName ?: "?"}", nb(p.members, "personne") + (p.track?.let { " · ${it.shownTitle}" } ?: ""), p.hostAvatarUrl, circle = true) { PartyManager.join(p.code) } }
             }
         } else {
             item {
@@ -78,7 +78,7 @@ fun PartyScreen(nav: Nav) {
                 Text(s.reactions.takeLast(8).joinToString("  ") { it.emoji }, Modifier.padding(horizontal = 20.dp), style = Typo.title)
             }
             player.current?.let { cur ->
-                if (!s.isHost) item { PillButton("Proposer « ${cur.title} »", { PartyManager.propose(cur) }, Modifier.padding(20.dp), secondary = true) }
+                if (!s.isHost) item { PillButton("Proposer « ${cur.shownTitle} »", { PartyManager.propose(cur) }, Modifier.padding(20.dp), secondary = true) }
             }
             if (s.queue.isNotEmpty()) {
                 item { SectionTitle("Propositions") }

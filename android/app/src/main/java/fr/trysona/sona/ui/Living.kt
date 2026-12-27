@@ -171,7 +171,7 @@ fun LivingBackground(colors: IntArray, playing: Boolean, tempo: Double?, modifie
 }
 
 /** Support blanc du maillage : seules les couleurs des sommets se voient. */
-private val solid: Bitmap by lazy { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) } }
+internal val solid: Bitmap by lazy { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) } }
 
 /**
  * La pochette immersive : pleine largeur, un peu plus haute que large, sous la barre d'état, fondue vers le bas dans le

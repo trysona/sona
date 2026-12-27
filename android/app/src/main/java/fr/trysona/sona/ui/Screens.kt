@@ -120,7 +120,6 @@ fun SearchScreen(nav: Nav) {
     var exclusives by remember { mutableStateOf(emptyList<Track>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val radios by load(Unit) { SonaApi.radioGroups() }
 
     fun run(text: String) {
         val q = text.trim(); if (q.isEmpty()) return
@@ -163,16 +162,19 @@ fun SearchScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader("Rechercher") { CircleButton(Icons.Filled.Mic, "Reconnaître un titre", { nav.open("recognize") }) }
+        PageHeader("Recherche", Modifier.padding(top = 14.dp, bottom = 12.dp))
         OutlinedTextField(
             query, { query = it; if (it.isBlank()) submitted = "" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), singleLine = true,
             placeholder = { Text("Titres, artistes, albums, liens", color = Tone.tertiary) },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Tone.tertiary) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ query = ""; submitted = "" }) { Icon(Icons.Filled.Close, "Effacer", tint = Tone.tertiary) } },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton({ query = ""; submitted = "" }) { Icon(Icons.Filled.Close, "Effacer", tint = Tone.tertiary) }
+                else IconButton({ nav.open("recognize") }) { Icon(Icons.Filled.Mic, "Reconnaître un titre", tint = Tone.secondary) }
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { run(query) }),
             shape = CircleShape,
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Tone.surface, unfocusedContainerColor = Tone.surface,
-                focusedBorderColor = Tone.surfaceStrong, unfocusedBorderColor = Color.Transparent, cursorColor = Color.White),
+                focusedBorderColor = Tone.surfaceStrong, unfocusedBorderColor = Color.Transparent, cursorColor = Tone.accent),
         )
         when {
             submitted.isEmpty() && suggestions.isNotEmpty() -> LazyColumn {
@@ -186,20 +188,7 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             }
-            submitted.isEmpty() -> Loaded(radios) { groups ->
-                // Champ vide : radios thématiques par genre.
-                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-                    groups.forEach { g ->
-                        item { SectionTitle(g.title) }
-                        items(g.radios.chunked(2)) { pair ->
-                            Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { r -> RadioCard(r, Modifier.weight(1f)) { scope.launch { runCatching { PlayerManager.playStation(r.title) { SonaApi.radioTracks(r.id) } } } } }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
+            submitted.isEmpty() -> LazyColumn(contentPadding = PaddingValues(top = 22.dp, bottom = 32.dp)) { item { ShelfHeader("Parcourir par genre"); GenreGrid(nav) } }
             else -> Column(Modifier.fillMaxSize()) {
                 Pills(listOf("Tout", "Titres", "Artistes", "Albums").map { it to it }, filter, Modifier.padding(top = 6.dp)) { filter = it }
                 error?.let { Text(it, color = Tone.danger, modifier = Modifier.padding(16.dp)) }
@@ -208,14 +197,14 @@ fun SearchScreen(nav: Nav) {
                 val top = remember(submitted, artists, tracks.firstOrNull()) { bestArtist(submitted, artists, tracks.firstOrNull()) }
                 val disc = remember(submitted, top, albums, tracks.firstOrNull()) { if (top == null) bestAlbum(submitted, albums, tracks.firstOrNull()) else null }
                 // Joue seul, puis la radio du titre prend le relais.
-                fun alone(t: Track) { scope.launch { runCatching { PlayerManager.playStation(null) { played -> if (played.isEmpty()) listOf(t) else SonaApi.djRadio(t, played) } } } }
+                fun alone(t: Track) { scope.launch { runCatching { PlayerManager.playStation(null) { played -> if (played.isEmpty()) listOf(t) else SonaApi.djRadio(t, played) } }.onFailure { PlayerManager.say(it.message ?: "Impossible pour le moment.") } } }
                 if (!busy && error == null && tracks.isEmpty() && artists.isEmpty() && albums.isEmpty() && exclusives.isEmpty()) EmptyState("Aucun résultat", "Rien pour « $submitted ». Vérifie l'orthographe ou essaie avec moins de mots.")
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (all) {
                         // Comme Musique : le meilleur résultat en grand, les titres juste dessous, puis le reste.
                         if (top != null) item { BestResult(top.name, "Artiste", top.pictureUrl, true) { nav.artist(top.source, top.sourceId) } }
-                        else if (disc != null) item { BestResult(disc.title, "Album · ${disc.artist}", disc.coverUrl, false) { nav.album(disc.source, disc.sourceId) } }
-                        else tracks.firstOrNull()?.let { t -> item { BestResult(t.title, "Titre · ${t.artistLine}", t.coverUrl, false) { alone(t) } } }
+                        else if (disc != null) item { BestResult(disc.shownTitle, "Album · ${disc.artistLine}", disc.coverUrl, false) { nav.album(disc.source, disc.sourceId) } }
+                        else tracks.firstOrNull()?.let { t -> item { BestResult(t.shownTitle, "Titre · ${t.artistLine}", t.coverUrl, false) { alone(t) } } }
                         val first = tracks.drop(if (top == null && disc == null) 1 else 0).take(5)
                         if (first.isNotEmpty()) item { SectionTitle("Titres") }
                         items(first) { t -> TrackRow(t, onClick = { alone(t) }, onArtist = nav::artist, onAlbum = nav::album) }
@@ -228,10 +217,10 @@ fun SearchScreen(nav: Nav) {
                     if (all) {
                         val others = artists.filter { it != top }
                         if (others.isNotEmpty()) { item { SectionTitle("Artistes") }; item { Carousel { items(others) { a -> Tile(a.name, null, a.pictureUrl, circle = true, width = 104.dp, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } } } } }
-                        if (albums.isNotEmpty()) { item { SectionTitle("Albums") }; item { Carousel { items(albums) { al -> Tile(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, width = 150.dp, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } } } } }
+                        if (albums.isNotEmpty()) { item { SectionTitle("Albums") }; item { Carousel { items(albums) { al -> Tile(al.shownTitle, listOfNotNull(al.artistLine, al.year).joinToString(" · "), al.coverUrl, width = 150.dp, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } } } } }
                     }
                     if (filter == "Artistes") items(artists) { a -> CardRow(a.name, null, a.pictureUrl, circle = true, zoomKey = "artist:${a.source}:${a.sourceId}") { nav.artist(a.source, a.sourceId) } }
-                    if (filter == "Albums") items(albums) { al -> CardRow(al.title, listOfNotNull(al.artist, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
+                    if (filter == "Albums") items(albums) { al -> CardRow(al.shownTitle, listOfNotNull(al.artistLine, al.year).joinToString(" · "), al.coverUrl, zoomKey = "album:${al.source}:${al.sourceId}") { nav.album(al.source, al.sourceId) } }
                     if (filter == "Titres") {
                         if (tracks.isNotEmpty() && exclusives.isNotEmpty()) item { SectionTitle("Titres") }
                         itemsIndexed(tracks) { i, t ->
@@ -285,46 +274,3 @@ private fun BestResult(title: String, detail: String, image: String?, circle: Bo
 }
 
 // MARK: - Bibliothèque
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun LibraryScreen(nav: Nav) {
-    var kind by rememberSaveable { mutableStateOf("track") }
-    val kinds = listOf("track" to "Titres", "album" to "Albums", "artist" to "Artistes", "playlist" to "Playlists", "mine" to "Mes playlists", "smart" to "Intelligentes", "dl" to "Téléchargés")
-    var refresh by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val page by load(kind to refresh) { if (kind == "mine") fr.trysona.sona.net.LibraryPage() else SonaApi.library(kind, 0, 200) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader("Bibliothèque")
-        PinnedRow(nav)
-        Pills(kinds, kind) { kind = it }
-        if (kind == "mine") { MyPlaylistsList(nav); return@Column }
-        if (kind == "dl") { DownloadsList(nav); return@Column }
-        if (kind == "smart") { SmartList(nav); return@Column }
-        Loaded(page) { p ->
-            if (p.items.isEmpty()) EmptyState("Rien ici pour l'instant", "Ajoute des titres, albums et artistes depuis leur menu.")
-            else {
-                val tracks = p.items.mapNotNull { it.track }
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    if (kind == "track" && tracks.isNotEmpty()) item {
-                        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton("Lecture", { PlayerManager.play(tracks, 0, "Ta bibliothèque") }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow)
-                            PillButton("Aléatoire", { PlayerManager.playShuffled(tracks, "Ta bibliothèque") }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true)
-                        }
-                    }
-                    items(p.items, key = { it.id }) { it ->
-                        Box(Modifier.animateItem().reveal(p.items.indexOf(it))) {
-                        fun remove() { scope.launch { runCatching { SonaApi.removeFromLibrary(it.kind, it.source, it.sourceId) }.onSuccess { _ -> if (it.kind == "track") Likes.removed("${it.source}:${it.sourceId}") }; refresh++ } }
-                        when (it.kind) {
-                            "track" -> it.track?.let { t -> TrackRow(t, { playFromList(t, tracks, "Ta bibliothèque") }, onArtist = nav::artist, onAlbum = nav::album, onRemove = ::remove) }
-                            "artist" -> CardRow(it.title, null, it.coverUrl, circle = true, zoomKey = "artist:${it.source}:${it.sourceId}") { nav.artist(it.source, it.sourceId) }
-                            "playlist" -> Box(Modifier.combinedClickable(onClick = { nav.playlist(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl, zoomKey = "playlist:${it.source}:${it.sourceId}") { nav.playlist(it.source, it.sourceId) } }
-                            else -> Box(Modifier.combinedClickable(onClick = { nav.album(it.source, it.sourceId) }, onLongClick = ::remove)) { CardRow(it.title, it.subtitle, it.coverUrl, zoomKey = "album:${it.source}:${it.sourceId}") { nav.album(it.source, it.sourceId) } }
-                        }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

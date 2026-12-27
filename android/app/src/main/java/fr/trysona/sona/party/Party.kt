@@ -121,7 +121,7 @@ object PartyManager {
     private fun guestTick(s: PartyState) {
         val track = s.track ?: return
         val p = PlayerManager.state.value
-        if (p.current?.id != track.id) { PlayerManager.play(listOf(track), 0, "Écoute ensemble · ${s.hostName ?: ""}"); if (held) PlayerManager.player.pause(); return }
+        if (p.current?.id != track.id) { PlayerManager.play(listOf(track), 0, "Écoute ensemble · ${s.hostName ?: ""}", here = true); if (held) PlayerManager.player.pause(); return }
         if (s.paused && p.playing) PlayerManager.player.pause()
         if (!s.paused && !p.playing && !held) PlayerManager.player.play()
         val drift = PlayerManager.positionMs() / 1000.0 - s.position

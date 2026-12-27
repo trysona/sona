@@ -117,7 +117,7 @@ fun ScreenHeader(title: String, actions: @Composable RowScope.() -> Unit = {}) {
 @Composable
 private fun TitleText(title: String) {
     val gta = LocalThemeMode.current == ThemeMode.Gta
-    Text(title, style = Typo.largeTitle, fontFamily = if (gta) PricedownFamily else DisplayFamily, color = if (gta) GtaColor.pink else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(title, style = if (gta) Typo.largeTitle.copy(fontFamily = PricedownFamily) else Typo.page, color = if (gta) GtaColor.pink else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** En-tête d'une page ouverte par-dessus un onglet : retour, titre. */

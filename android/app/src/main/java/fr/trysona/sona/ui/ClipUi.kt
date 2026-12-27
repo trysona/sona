@@ -162,7 +162,7 @@ private fun ClipBar(track: Track, clip: ClipPlayer, playing: Boolean, wide: Bool
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(52.dp).pressable(scale = 0.88f) { onTouch(); clip.toggle() }.clip(CircleShape).background(Color.White), Alignment.Center) { PlayPauseIcon(playing, 30.dp, Color.Black) }
             Column(Modifier.weight(1f)) {
-                Text(track.title, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.shownTitle, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artistLine, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             CircleButton(if (wide) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (wide) "Quitter le plein écran" else "Plein écran", onWide)
