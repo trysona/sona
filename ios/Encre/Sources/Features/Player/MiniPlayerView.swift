@@ -27,7 +27,7 @@ struct MiniPlayerView: View {
                     .scaleEffect(player.isPlaying ? 1 : 0.9)
                     .animation(Motion.bouncy, value: player.isPlaying)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(track.title)
+                    Text(track.shownTitle)
                         .font(Typo.rowTitle)
                         .foregroundStyle(Tone.primary)
                         .lineLimit(1)

@@ -118,7 +118,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.track.title).font(.system(size: 19, weight: .bold)).lineLimit(1)
+                Text(source.track.shownTitle).font(.system(size: 19, weight: .bold)).lineLimit(1)
                 Text(TrackArtistsCache.shared.line(for: source.track)).font(.system(size: 15)).foregroundStyle(Tone.secondary).lineLimit(1)
             }
             .foregroundStyle(Tone.primary)
@@ -207,7 +207,7 @@ struct LandscapePlayerView<LyricsContent: View, SubtitleContent: View>: View {
                 VStack {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(source.track.title).font(.system(size: 17, weight: .bold)).lineLimit(1)
+                            Text(source.track.shownTitle).font(.system(size: 17, weight: .bold)).lineLimit(1)
                             Text(TrackArtistsCache.shared.line(for: source.track)).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                         }
                         .shadow(radius: 8)

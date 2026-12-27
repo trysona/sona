@@ -65,8 +65,8 @@ struct FriendProfileView: View {
                         EqualizerBars(isAnimating: true).frame(width: 12, height: 11)
                         Text("EN TRAIN D'ÉCOUTER").font(Typo.caption).tracking(1.2).foregroundStyle(Tone.secondary)
                     }
-                    Text(playing.track.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(playing.track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    Text(playing.track.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(playing.track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: "play.circle.fill").font(.system(size: 32)).foregroundStyle(Tone.primary)

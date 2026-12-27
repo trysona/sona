@@ -244,7 +244,7 @@ struct WhatsPlayingIntent: AppIntent {
         guard let track = PlayerManager.shared.current else {
             return .result(dialog: "Rien en lecture sur Sona.")
         }
-        return .result(dialog: "\(track.title), de \(track.artist).")
+        return .result(dialog: "\(track.shownTitle), de \(track.artist).")
     }
 }
 

@@ -112,7 +112,7 @@ final class LyricsActivity {
         }
         let duration = player.durationSeconds > 0 ? player.durationSeconds : track.durationSeconds.map(Double.init)
         let state = LyricsActivityAttributes.ContentState(
-            title: track.title,
+            title: track.shownTitle,
             artist: TrackArtistsCache.shared.line(for: track),
             line: line,
             nextLine: nextLine,

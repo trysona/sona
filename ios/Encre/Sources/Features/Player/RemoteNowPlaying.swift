@@ -147,7 +147,7 @@ final class RemoteNowPlaying {
             return
         }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyTitle: track.shownTitle,
             MPMediaItemPropertyArtist: "\(TrackArtistsCache.shared.line(for: track)) · sur \(device.name)",
             MPNowPlayingInfoPropertyElapsedPlaybackTime: now.position,
             MPNowPlayingInfoPropertyPlaybackRate: now.paused ? 0.0 : 1.0,

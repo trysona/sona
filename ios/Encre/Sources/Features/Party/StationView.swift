@@ -167,8 +167,8 @@ private struct StationRoom: View {
                 .frame(maxWidth: 320)
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
             VStack(spacing: 4) {
-                Text(track.title).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2).multilineTextAlignment(.center)
-                Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                Text(track.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2).multilineTextAlignment(.center)
+                Text(track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
             }
             TrackRating(track: track).id(track.id)
             HStack(spacing: 10) {
@@ -344,7 +344,7 @@ private struct SoireeRoom: View {
             Text("\(soiree.artist) · \(soiree.title)").font(Typo.headline).foregroundStyle(Tone.primary)
             Text("\(state.listeners) dans la salle").font(Typo.caption).foregroundStyle(Tone.secondary)
             if let track = state.track {
-                Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).multilineTextAlignment(.center).lineLimit(2)
+                Text(track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).multilineTextAlignment(.center).lineLimit(2)
                 V3Button(title: player.liveHeld ? "Revenir au direct" : "Couper chez moi", systemImage: player.liveHeld ? "play.fill" : "pause.fill") {
                     player.togglePlayPause()
                 }

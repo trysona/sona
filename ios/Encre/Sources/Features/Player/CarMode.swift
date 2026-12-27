@@ -194,10 +194,10 @@ struct CarModeView: View {
         let centered = alignment == .center
         return VStack(alignment: alignment, spacing: 4) {
             if let track = player.current {
-                Text(track.title).font(.system(size: size, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.7)
+                Text(track.shownTitle).font(.system(size: size, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.7)
                 Text(artistsCache.line(for: track)).font(.system(size: size * 0.72, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 if !player.onStation, let next = player.upNext.first {
-                    Text("Ensuite : \(next.title)").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                    Text("Ensuite : \(next.shownTitle)").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 }
             } else {
                 Text("Rien en lecture").font(.system(size: size, weight: .bold))

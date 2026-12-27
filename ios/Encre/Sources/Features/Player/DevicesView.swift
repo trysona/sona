@@ -172,7 +172,7 @@ struct DevicesView: View {
                 if let now, let track = now.track, !now.paused {
                     HStack(spacing: 6) {
                         EqualizerBars(isAnimating: true).frame(width: 12, height: 10)
-                        Text(track.title).lineLimit(1)
+                        Text(track.shownTitle).lineLimit(1)
                     }
                     .font(Typo.caption).foregroundStyle(Color.accentColor)
                 } else {
