@@ -97,6 +97,7 @@ enum DiscoverCatalog {
         let footer: String
         let hexes: [UInt32]
         var id: String { selection.id }
+        var colors: [Color] { hexes.map { Color(hex: $0) } }
     }
 
     static let charts: [Chart] = [
@@ -135,7 +136,12 @@ enum DiscoverCatalog {
 
     static func isSelection(_ id: String) -> Bool { selectionIds.contains(id) }
 
-    private static let selectionIds = Set([topFrance, friday, bestOfYear.selection].map(\.id) + charts.map(\.id) + genres.flatMap(\.selections).map(\.id))
+    private static let selectionIds: Set<String> = {
+        var ids: Set<String> = [topFrance.id, friday.id, bestOfYear.selection.id]
+        for chart in charts { ids.insert(chart.id) }
+        for genre in genres { for selection in genre.selections { ids.insert(selection.id) } }
+        return ids
+    }()
 
     static func genre(_ id: String) -> Genre? { genres.first { $0.id == id } }
 

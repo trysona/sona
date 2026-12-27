@@ -215,19 +215,26 @@ struct ChartTile: View {
     let chart: DiscoverCatalog.Chart
     @Binding var path: NavigationPath
 
+    /// L'année en très grand, « En ce moment » en petit.
+    @ViewBuilder
+    private var footer: some View {
+        if chart.footer.count > 4 {
+            Text(chart.footer).font(.system(size: 20, weight: .medium)).opacity(0.8)
+        } else {
+            Text(chart.footer).font(.system(size: 50, weight: .semibold)).tracking(-2)
+        }
+    }
+
     var body: some View {
         Button { path.append(chart.selection.route) } label: {
             ShelfTile(title: chart.selection.title, subtitle: chart.badge == "Top 100" ? "Classement" : "Playlist") {
                 ZStack(alignment: .topLeading) {
-                    LivingArt(motif: .stripes, colors: chart.hexes.map { Color(hex: $0) })
+                    LivingArt(motif: .stripes, colors: chart.colors)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(chart.badge).font(.system(size: 16, weight: .semibold))
                         Spacer(minLength: 0)
                         Text(chart.name).font(.system(size: 20, weight: .bold))
-                        Text(chart.footer)
-                            .font(.system(size: chart.footer.count > 4 ? 20 : 50, weight: chart.footer.count > 4 ? .medium : .semibold))
-                            .tracking(chart.footer.count > 4 ? 0 : -2)
-                            .opacity(chart.footer.count > 4 ? 0.8 : 1)
+                        footer
                     }
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(.white)

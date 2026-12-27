@@ -76,6 +76,8 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       - name: Compiler pour le simulateur
+        # Une ligne trop compliquée peut bloquer le compilateur des dizaines de minutes : au-delà de 20 s, il la montre.
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build \
@@ -84,7 +86,8 @@ jobs:
             -configuration Debug \
             -destination "id=$UDID" \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-expression-time-threshold=20 -Xfrontend -warn-long-expression-type-checking=3000'
 
       - name: Installer, lancer, capturer
         run: |

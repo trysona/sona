@@ -78,7 +78,7 @@ struct NewView: View {
 
     private func load(force: Bool = false) async {
         await withTaskGroup(of: Void.self) { group in
-            for id in Set(Self.features.map(\.id) + [DiscoverCatalog.topFrance.id]) {
+            for id in [DiscoverCatalog.topFrance.id] + Self.features.map({ $0.id }) {
                 group.addTask { await DiscoverStore.shared.load(id, force: force) }
             }
         }

@@ -7,7 +7,10 @@ struct RadioView: View {
     @State private var groups: [RadioGroup] = []
     @State private var showingLive = false
 
-    private var artists: [Station] { launcher.artists.filter { $0.source == "deezer" }.prefix(12).map(Station.init(artist:)) }
+    private var artists: [Station] {
+        let known: [ArtistSummary] = launcher.artists.filter { $0.source == "deezer" }
+        return known.prefix(12).map { Station(artist: $0) }
+    }
 
     var body: some View {
         ScrollView {

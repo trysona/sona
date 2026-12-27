@@ -142,10 +142,11 @@ struct MixPoster: View {
     }
 
     static func mesh(_ id: String) -> [Color] {
-        let hexes: [UInt32] = switch id {
-        case "discoveries": [0xF5452F, 0xE8395B, 0xF4A08C, 0xC9283A, 0xFF6B57, 0xF7B3A5, 0xF08C8C, 0xEE5F70, 0xF6A6A6]
-        case "repeat": [0x5B2BD9, 0x7E3FF2, 0xF05FB0, 0x2D1B88, 0xA44BF0, 0xFF8A6B, 0x1D1460, 0x5A35C8, 0xE0559B]
-        default: [0x123C7A, 0x1E7F8C, 0x4CB944, 0x0F2A66, 0x2AA9B8, 0x62D26F, 0x14406F, 0x49BFD0, 0x3A9DB5]
+        let hexes: [UInt32]
+        switch id {
+        case "discoveries": hexes = [0xF5452F, 0xE8395B, 0xF4A08C, 0xC9283A, 0xFF6B57, 0xF7B3A5, 0xF08C8C, 0xEE5F70, 0xF6A6A6]
+        case "repeat": hexes = [0x5B2BD9, 0x7E3FF2, 0xF05FB0, 0x2D1B88, 0xA44BF0, 0xFF8A6B, 0x1D1460, 0x5A35C8, 0xE0559B]
+        default: hexes = [0x123C7A, 0x1E7F8C, 0x4CB944, 0x0F2A66, 0x2AA9B8, 0x62D26F, 0x14406F, 0x49BFD0, 0x3A9DB5]
         }
         return hexes.map { Color(hex: $0) }
     }
@@ -153,6 +154,8 @@ struct MixPoster: View {
 
 /// La grande carte de fin d'année, sur toute la largeur.
 struct YearCard: View {
+    private static let hexes: [UInt32] = [0xF2C14E, 0xF78154, 0xE84855, 0xF6AE2D, 0xF25C54, 0xB5179E, 0xF26419, 0x9D4EDD, 0x5A189A]
+    private static let colors: [Color] = hexes.map { Color(hex: $0) }
     let heading: String
     let year: String
     let caption: String
@@ -161,7 +164,7 @@ struct YearCard: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                LivingMesh(colors: [0xF2C14E, 0xF78154, 0xE84855, 0xF6AE2D, 0xF25C54, 0xB5179E, 0xF26419, 0x9D4EDD, 0x5A189A].map { Color(hex: $0) })
+                LivingMesh(colors: Self.colors)
                 Text(year).font(.system(size: 150, weight: .black)).tracking(-10).lineLimit(1).minimumScaleFactor(0.4)
                     .foregroundStyle(.white).padding(.horizontal, 16)
                 VStack(spacing: 0) {

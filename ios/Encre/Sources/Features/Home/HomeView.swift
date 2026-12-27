@@ -16,7 +16,11 @@ struct HomeView: View {
     /// Tes deux artistes du moment (la radio d'artiste vient de Deezer).
     private var fans: [ArtistSummary] { Array(viewModel.artists.filter { $0.source == "deezer" }.prefix(3)) }
 
-    private var isEmpty: Bool { viewModel.recentTracks.isEmpty && viewModel.libraryTracks.isEmpty }
+    private var yourStations: [Station] {
+        var list: [Station] = [DiscoverCatalog.mine, DiscoverCatalog.discovery]
+        for artist in viewModel.artists.prefix(8) where artist.source == "deezer" { list.append(Station(artist: artist)) }
+        return list
+    }
 
     var body: some View {
         ScrollView {
@@ -105,9 +109,7 @@ struct HomeView: View {
     @ViewBuilder
     private var stations: some View {
         ShelfSection(title: "Tes stations") {
-            Carousel(items: [DiscoverCatalog.mine, DiscoverCatalog.discovery] + viewModel.artists.prefix(8).filter { $0.source == "deezer" }.map(Station.init(artist:))) {
-                StationTile(station: $0)
-            }
+            Carousel(items: yourStations) { station in StationTile(station: station) }
         }
         if let album = viewModel.recentAlbums.first, let seed = viewModel.seed(for: album) {
             AlbumShelf(id: "similar-\(album.id)", path: $path) {
