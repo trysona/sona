@@ -267,6 +267,29 @@ static void analyzer() {
     CHECK(am_analyzer_finish(am_analyzer_new(44100, 2, nullptr), true) == nullptr); CHECK(am_analyzer_new(0, 2, nullptr) == nullptr); char* e = am_analyzer_finish(am_analyzer_new(44100, 2, nullptr), false); am_free(e);
 }
 
+/// Trap : grosses caisses en 3-3-2, souvent à contretemps, caisse claire sur le 3, accord sur le 1, voix brouillonne par-dessus.
+static void trap() {
+    const double sr = 22050, bpm = 140.3, off = 0.4, B = 60 / bpm; const int bars = 44;
+    for (double loud : {0.0, 0.2}) {
+        std::vector<float> x((size_t)(sr * (off + bars * 4 * B + 1)), 0); std::mt19937 g(5); std::normal_distribution<float> n(0, 1); std::uniform_real_distribution<double> u(0, 1);
+        auto add = [&](double t, double len, auto f) { size_t c = (size_t)(t * sr); for (int j = 0; j < len * sr && c + j < x.size(); j++) x[c + j] += (float)f(j / sr); };
+        for (int b = 0; b < bars; b++) {
+            const double t0 = off + b * 4 * B, root = 220 * std::pow(2, (b % 4 == 1 ? -4 : b % 4 == 2 ? 3 : b % 4 == 3 ? -2 : 0) / 12.0);
+            add(t0, 4 * B, [&](double t) { double v = 0; for (double k : {1.0, 1.1892, 1.4983}) v += std::sin(2 * kPi * root * k * t); return 0.06 * v * std::exp(-t / 0.7) * std::min(1.0, t / 0.004); });
+            if (b < 4) continue;
+            for (double q : b % 2 ? std::vector<double>{0.5, 2.5} : std::vector<double>{0, 1.5, 3.5}) add(t0 + q * B, 0.25, [&](double t) { return 0.5 * std::exp(-t / 0.09) * std::sin(2 * kPi * (48 + 90 * std::exp(-t / 0.02)) * t); });
+            add(t0 + 2 * B, 0.15, [&](double t) { return 0.2 * n(g) * std::exp(-t / 0.05); });
+            for (int h = 0; h < 8; h++) add(t0 + h * B / 2, 0.04, [&](double t) { return 0.06 * n(g) * std::exp(-t / 0.012); });
+        }
+        // Syllabes à des instants quelconques.
+        for (double t = off + 16 * B; t < off + bars * 4 * B; t += 0.09 + 0.16 * u(g)) { const double hz = 110 + 60 * u(g); add(t, 0.12, [&](double q) { double v = 0; for (int k = 1; k < 9; k++) v += std::sin(2 * kPi * hz * k * q) / k; return loud * v * std::sin(kPi * std::min(1.0, q / 0.12)); }); }
+        am_analyzer* a = am_analyzer_new(sr, 1, nullptr); am_analyzer_push(a, x.data(), (int)x.size()); char* t = am_analyzer_finish(a, false); CHECK(t); Analysis r; CHECK(Analysis::parse(t, r)); am_free(t);
+        NEAR(r.bpm < 100 ? r.bpm * 2 : r.bpm, bpm, 0.2); CHECK(r.steady); CHECK(r.tempoConfidence >= 0.6f); CHECK(r.beats.size() > 60); if (r.beats.size() < 60) continue;  // lire 70 convient aussi
+        std::vector<double> e; for (double q : r.beats) { q = (q - off) / B; e.push_back(std::fabs(q - std::round(q)) * B); } std::sort(e.begin(), e.end()); CHECK(e[e.size() / 2] < 0.015);
+        const double one = (r.beats[r.downbeat] - off) / B / (r.bpm < 100 ? 2 : 4);  // une mesure à 70 en vaut deux CHECK(std::fabs(one - std::round(one)) < 0.02);
+    }
+}
+
 static void vectors(const std::string& dir, bool update) {
     // Mêmes entrées, même plan : ces fichiers sont relus par les tests Swift et Kotlin.
     Json list; CHECK(Json::parse(slurp(dir + "/pairs.json"), list)); int n = 0;
@@ -351,6 +374,6 @@ static void splice() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

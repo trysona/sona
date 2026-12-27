@@ -33,6 +33,10 @@ actor MixStudio {
     }()
     private static let maxFiles = 4000
 
+    /// Pourquoi un fichier n'a pas pu être lu, pour le journal.
+    private var trouble: [URL: String] = [:]
+    func why(_ file: URL) -> String { trouble[file].map { " (\($0))" } ?? "" }
+
     /// Analyse déjà faite, sinon la fait. Deux demandes pour le même titre n'en font qu'une.
     func study(_ track: Track, key: String, file: URL) async -> Study? {
         if let known = studies[key] { return known }
@@ -181,7 +185,12 @@ actor MixStudio {
     /// Ouvre le fichier et donne à `body` de quoi le lire du début à la fin ; la lecture renvoie faux si elle s'est arrêtée avant.
     private func decode<T: Sendable>(_ file: URL, rate: Double, from: Double, to: Double?, on queue: DispatchQueue? = nil, _ body: @escaping @Sendable ((Sink) -> Bool) -> T?) async -> T? {
         let asset = AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-        guard let track = try? await asset.loadTracks(withMediaType: .audio).first, let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let track: AVAssetTrack, reader: AVAssetReader
+        do {
+            guard let first = try await asset.loadTracks(withMediaType: .audio).first else { trouble[file] = "pas de son dans le fichier"; return nil }
+            track = first
+            reader = try AVAssetReader(asset: asset)
+        } catch { trouble[file] = Self.brief(error); return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
@@ -191,7 +200,7 @@ actor MixStudio {
         reader.add(output)
         if let to { reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 48_000), end: CMTime(seconds: to, preferredTimescale: 48_000)) }
         let box = Reading(reader: reader, output: output)
-        return await onQueue(queue) {
+        let result: T? = await onQueue(queue) {
             guard box.reader.startReading() else { return nil }
             defer { if box.reader.status == .reading { box.reader.cancelReading() } }
             return body { sink in
@@ -209,6 +218,13 @@ actor MixStudio {
                 return box.reader.status == .completed
             }
         }
+        trouble[file] = result == nil ? box.reader.error.map(Self.brief) : nil
+        return result
+    }
+
+    private static func brief(_ error: Error) -> String {
+        let error = error as NSError, inner = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { ", \($0.code)" } ?? ""
+        return "lecture impossible, erreur \(error.code)\(inner)"
     }
 
     /// Lu sur une seule file à la fois.

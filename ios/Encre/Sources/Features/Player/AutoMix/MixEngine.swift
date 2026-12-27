@@ -277,8 +277,8 @@ final class MixEngine: ObservableObject {
         if let plain, plain.key == job.key { return try await follow(job, plain.reason) }
         step = Pace.hidden ? "analyse, app en arrière-plan" : "analyse"
         guard let studies = try await studies(job, a, fileA, b, fileB) else { return try await follow(job, "Pas de mix : pas prêt à temps (\(step))") }
-        guard let studyB = studies.b else { throw Stop.because("le titre suivant n'a pas pu être analysé") }
-        guard let studyA = studies.a else { throw Stop.because("le titre en cours n'a pas pu être analysé") }
+        guard let studyB = studies.b else { throw Stop.because("le titre suivant n'a pas pu être analysé\(await studio.why(fileB))") }
+        guard let studyA = studies.a else { throw Stop.because("le titre en cours n'a pas pu être analysé\(await studio.why(fileA))") }
 
         let gainB = host.gain(b.track, studyB.loudness)
         var request = MixRequest(style: "auto")

@@ -411,7 +411,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             double e = energyScore(A.end - 1, B.start, 6), sure = ga && A.tempoConfidence >= 0.7f ? 1 : 0;
             Candidate c; c.length = 4; c.swap = 0; c.s = {0, (float)harm, (float)e, 0, 0.5f, 1};
             double beatA = ga ? g.period((int)g.beats.size() - 8) : 0.5; c.entry = A.end; if (ga) { int q = (int)g.beats.size() - 1; while (q > 0 && g.time(q) > A.end + 0.05) q--; double next = g.time(q + 1); c.entry = next - A.end < 0.6 * beatA ? next : g.time(q); if (c.entry < A.end - 0.6 * beatA) c.entry = A.end; }
-            if (c.entry > from + 1) { if (sure > 0) { c.swap = std::min(drop, c.entry - from - 0.6); c.length = c.swap + clamp(beatA * 6, 2.5, 5.0); offer(c, Technique::echoOut, 0.53 + 0.06 * e); c.swap = 0; } c.length = 3.5; offer(c, Technique::reverbOut, 0.50 + 0.04 * (1 - e) + (sure > 0 ? 0 : 0.03)); }
+            if (c.entry > from + 1) { if (sure > 0) { c.swap = std::min(drop, c.entry - from - 0.6); c.length = c.swap + clamp(beatA * 6, 2.5, 5.0); offer(c, Technique::echoOut, 0.53 + 0.06 * e); c.swap = 0; } c.length = 3.5; offer(c, Technique::reverbOut, (sure > 0 ? 0.47 : 0.53) + 0.04 * (1 - e)); }
         }
     }
 

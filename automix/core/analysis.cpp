@@ -123,7 +123,9 @@ inline float at(const std::vector<float>& v, double x) {
     int i = (int)x; float f = (float)(x - i); return v[i] * (1 - f) + v[i + 1] * f;
 }
 
-struct Grid { std::vector<double> beats; double bpm = 0; float confidence = 0; bool steady = false; };
+struct Grid { std::vector<double> beats; double bpm = 0; float confidence = 0; bool steady = false; double contrast = 0; };
+/// Ce qui ne dépend pas du tempo retenu : attaques, périodes essayées et leur note, fenêtre par fenêtre.
+struct Pulse { int a = 0, b = 0, hop = 200, win = 1000; std::vector<float> e, total; std::vector<double> periods; std::vector<std::vector<float>> local; };
 
 /// Note d'une période (en trames) dans une autocorrélation : ses multiples doivent aussi répondre.
 float comb(const std::vector<float>& r, double p) {
@@ -131,22 +133,28 @@ float comb(const std::vector<float>& r, double p) {
     return w > 0 ? (float)(s / w) : 0;
 }
 
-Grid track(const Frames& f, double start, double end) {
-    Grid g; int a = clamp((int)(start * kFps), 0, f.n), b = clamp((int)(end * kFps), 0, f.n);
-    if (b - a < 1200) return g;
+Pulse pulse(const Frames& f, double start, double end) {
+    Pulse u; const int a = u.a = clamp((int)(start * kFps), 0, f.n), b = u.b = clamp((int)(end * kFps), 0, f.n);
+    if (b - a < 1200) return u;
     auto o = normalized(f.flux, 60), l = normalized(f.low, 60);
-    std::vector<float> e(f.n); for (int i = 0; i < f.n; i++) e[i] = std::min(4.0f, o[i]) + 0.6f * std::min(4.0f, l[i]);
+    auto& e = u.e; e.resize(f.n); for (int i = 0; i < f.n; i++) e[i] = std::min(4.0f, o[i]) + 0.6f * std::min(4.0f, l[i]);
     // Tempo par fenêtres de 10 s, puis chemin le plus régulier.
-    constexpr int maxLag = 480; int hop = 200, win = 1000; std::vector<std::vector<float>> acs;
+    constexpr int maxLag = 480; const int hop = u.hop, win = u.win; std::vector<std::vector<float>> acs;
     for (int s = a; s + win <= b; s += hop) acs.push_back(autocorr(e, s, s + win, maxLag));
-    if (acs.empty()) return g;
-    std::vector<double> periods; for (double q = 55; q <= 215; q *= 1.0075) periods.push_back(6000 / q);
-    int P = (int)periods.size(), T = (int)acs.size(); std::vector<float> total(P, 0); std::vector<std::vector<float>> local(T, std::vector<float>(P));
+    if (acs.empty()) return u;
+    auto& periods = u.periods; for (double q = 55; q <= 215; q *= 1.0075) periods.push_back(6000 / q);
+    int P = (int)periods.size(), T = (int)acs.size(); auto& total = u.total; total.assign(P, 0); auto& local = u.local; local.assign(T, std::vector<float>(P));
     for (int t = 0; t < T; t++) for (int p = 0; p < P; p++) {
         double q = 6000 / periods[p], prior = std::exp(-0.5 * std::pow(std::log2(q / 118) / 0.75, 2));
         local[t][p] = std::max(0.0f, comb(acs[t], periods[p])) * (float)(0.35 + 0.65 * prior); total[p] += local[t][p] / T;
     }
-    int best = (int)(std::max_element(total.begin(), total.end()) - total.begin());
+    return u;
+}
+
+/// Suit les temps autour de la période n° `best`.
+Grid follow(const Frames& f, const Pulse& u, double start, double end, int best) {
+    Grid g; const int a = u.a, b = u.b, hop = u.hop, win = u.win, P = (int)u.periods.size(), T = (int)u.local.size();
+    const auto& e = u.e; const auto& total = u.total; const auto& periods = u.periods; const auto& local = u.local;
     // Chemin : le tempo reste à moins de 15 % du tempo dominant et bouge peu d'une fenêtre à l'autre.
     int span = 19; int lo = std::max(0, best - span), hi = std::min(P - 1, best + span), W = hi - lo + 1;
     std::vector<std::vector<float>> cost(T, std::vector<float>(W)); std::vector<std::vector<int>> from(T, std::vector<int>(W, 0));
@@ -190,19 +198,32 @@ Grid track(const Frames& f, double start, double end) {
         double bp = guess; score = -1; for (double q = guess - reach; q <= guess + reach; q += 0.001) { double v = 0; for (auto& x : r) { double d = std::fabs(x.t - q); d = std::fmod(d, P1); d = std::min(d, P1 - d); if (d < 0.03) v += x.w * std::exp(-0.5 * d * d / 0.000036); } if (v > score) { score = v; bp = q; } } return bp;
     };
     double sc, phase = 0; { std::vector<double> r; double c = 0, d = 0; for (size_t i = 0; i < bt.size(); i++) { double q = 2 * kPi * (hit[i] - ref) / P1; c += power[i] * std::cos(q); d += power[i] * std::sin(q); } phase = phaseIn(start, end, std::atan2(d, c) / (2 * kPi) * P1, P1 * 0.12, sc); }
-    double inl = 0, drift = 0; { int n = 0, ok = 0; double total2 = sc / span2; for (double t = start; t + 12 <= end; t += 6) { double v, q = phaseIn(t, t + 12, phase, std::min(0.06, P1 * 0.2), v); if (v < total2 * 12 * 0.35) continue; n++; double e2 = std::fabs(q - phase); ok += e2 < 0.012; if (e2 < 0.03) drift = std::max(drift, e2); } inl = n ? (double)ok / n : 0; }
+    // Part des tranches de `length` secondes calées à 12 ms près sur la grille, et écart médian.
+    auto agree = [&](double length, double& off) {
+        int n = 0, ok = 0; std::vector<float> e; off = 1;
+        for (double t = start; t + length <= end; t += length / 2) { double v, q = phaseIn(t, t + length, phase, std::min(0.06, P1 * 0.2), v); if (v < sc / span2 * length * 0.35) continue; n++; double d = std::fabs(q - phase); ok += d < 0.012; e.push_back((float)d); }
+        if (n) off = median(e); return n ? (double)ok / n : 0.0;
+    };
+    double off = 1, inl = agree(12, off);
+    // Une voix forte brouille les tranches courtes : sur 36 s elle se moyenne, alors qu'un tempo joué à la main continue de dériver.
+    // `contrast` : attaques tombant sur la grille, contre le hasard (1).
+    double all = 0; for (auto& x : hits) all += x.w; const double contrast = all > 0 ? sc / (all * std::sqrt(2 * kPi) * 0.006 / P1) : 0;
+    g.contrast = contrast; double offLong = 1, half = 1; const bool firm = contrast >= 1.4 && off < 0.008 && agree(36, offLong) > 0.99 && offLong < 0.006 && agree(24, half) > 0.85;
     double tr = total[best]; float strength = 0; { double s = 0; for (size_t i = 0; i < bt.size(); i++) s += std::min(1.5, (double)sm[raw[i]] / 6); strength = (float)(s / bt.size()); }
-    if (inl > 0.85) {
+    if (inl > 0.85 || firm) {
         // Dernier réglage aux moindres carrés, sur les seules attaques de la grille.
         for (int it = 0; it < 6; it++) {
             double sw = 0, sk = 0, st = 0, skk = 0, skt = 0, c = it < 2 ? 0.012 : 0.006;
             for (auto& x : hits) { double q = (x.t - ref - phase) / P1, k = std::round(q), d = (q - k) * P1; if (std::fabs(d) > 0.02) continue; double w = x.w * std::exp(-0.5 * d * d / (c * c)); sw += w; sk += w * k; st += w * (x.t - ref); skk += w * k * k; skt += w * k * (x.t - ref); }
-            double den = sw * skk - sk * sk; if (den <= 0) break; double np = (sw * skt - sk * st) / den; if (std::fabs(np / P1 - 1) > 0.001) break; P1 = np; phase = (st - P1 * sk) / sw;
+            double den = sw * skk - sk * sk; if (den <= 0) break;
+            double np = (sw * skt - sk * st) / den; if (std::fabs(np / P1 - 1) > 0.001) break; P1 = np; phase = (st - P1 * sk) / sw;
         }
         g.steady = true; double t = ref + phase; t -= std::floor((t - start + 0.03) / P1) * P1;
         for (; t < end + 0.02; t += P1) if (t >= 0) g.beats.push_back(t);
         g.bpm = 60 / P1;
         g.confidence = (float)clamp(0.35 * inl + 0.35 * std::min(1.0f, strength) + 0.6 * std::min(0.5, tr), 0.0, 1.0);
+        // Batterie discrète sous la voix : une grille vérifiée d'un bout à l'autre suffit.
+        if (firm) g.confidence = std::max(g.confidence, (float)(0.7 + 0.15 * clamp((contrast - 1.4) / 0.2, 0.0, 1.0) * clamp((inl - 0.7) / 0.2, 0.0, 1.0)));
     } else {
         // Tempo vivant : chaque temps suit ses voisins (droite locale sur 9 temps).
         std::vector<double> s(bt.size()); double res = 0;
@@ -222,6 +243,20 @@ Grid track(const Frames& f, double start, double end) {
         if (g.bpm < 95 && off > 0.6 * on && on / g.beats.size() > 0.5) { std::vector<double> d; for (size_t i = 0; i < g.beats.size(); i++) { d.push_back(g.beats[i]); if (i + 1 < g.beats.size()) d.push_back((g.beats[i] + g.beats[i + 1]) / 2); } g.beats = d; g.bpm *= 2; }
     }
     return g;
+}
+
+Grid track(const Frames& f, double start, double end) {
+    const Pulse u = pulse(f, start, end); if (u.total.empty()) return {};
+    const int P = (int)u.periods.size(); Grid g = follow(f, u, start, end, (int)(std::max_element(u.total.begin(), u.total.end()) - u.total.begin()));
+    if (g.steady || g.bpm <= 0) return g;
+    // Grosses caisses en 3-3-2 (trap, drill, afro) : la période la plus nette vaut un temps et demi. On garde le rapport dont la grille tient
+    // d'un bout à l'autre ; un tempo joué à la main n'en a aucun et reste tel quel.
+    Grid kept = g; for (double ratio : {1.5, 2 / 3.0, 4 / 3.0, 0.75}) {
+        const double q = 6000 / (g.bpm * ratio); if (q > u.periods.front() || q < u.periods.back()) continue;
+        int best = 0; for (int i = 0; i < P; i++) if (std::fabs(u.periods[i] / q - 1) < 0.03 && (std::fabs(u.periods[best] / q - 1) >= 0.03 || u.total[i] > u.total[best])) best = i;
+        Grid h = follow(f, u, start, end, best); if (h.steady && h.contrast >= 1.4 && h.contrast > (kept.steady ? kept.contrast : 0)) kept = std::move(h);
+    }
+    return kept;
 }
 
 // MARK: - Tonalité
@@ -306,22 +341,25 @@ Analysis Analyzer::Impl::finish() {
     a.key = keyOf(f, a.start, a.end);
     double third = std::min(45.0, (a.end - a.start) / 3); a.introKey = keyOf(f, a.start, a.start + third); a.outroKey = keyOf(f, a.end - third, a.end);
 
-    int B = (int)a.beats.size();
-    if (B > 24) {
+    // Mesure et ruptures lues sur une suite de temps.
+    struct Bars { int meter = 4, downbeat = 0; float confidence = 0; double strength = 0, attack = 0; std::vector<float> peak, novelty; };
+    auto barsOf = [&](const std::vector<double>& beats) {
+        Bars o; const int B = (int)beats.size();
         // Par temps : attaque des graves, changement d'accord, timbre.
         auto low = normalized(f.low, 80), all = normalized(f.flux, 80);
-        std::vector<float> kick(B), snare(B), chord(B, 0), novelty(B, 0); std::vector<std::array<float, kBands>> tim(B); std::vector<std::array<float, 12>> chr(B);
+        std::vector<float> kick(B), snare(B), chord(B, 0); auto& novelty = o.novelty; novelty.assign(B, 0); std::vector<std::array<float, kBands>> tim(B); std::vector<std::array<float, 12>> chr(B);
         for (int i = 0; i < B; i++) {
-            int c = (int)std::lround(a.beats[i] * kFps), e = i + 1 < B ? (int)std::lround(a.beats[i + 1] * kFps) : c + 50; float k = 0, s = 0;
+            int c = (int)std::lround(beats[i] * kFps), e = i + 1 < B ? (int)std::lround(beats[i + 1] * kFps) : c + 50; float k = 0, s = 0;
             for (int j = c - 3; j <= c + 4; j++) if (j >= 0 && j < f.n) { k = std::max(k, low[j]); s = std::max(s, all[j]); }
             kick[i] = std::min(3.0f, k); snare[i] = std::min(3.0f, s);
             tim[i].fill(0); int n = 0; for (int j = std::max(0, c); j < std::min(e, f.n); j++) { for (int b = 0; b < kBands; b++) tim[i][b] += f.bands[(size_t)j * kBands + b]; n++; } if (n) for (auto& v : tim[i]) v /= n;
-            chr[i].fill(0); n = 0; for (int j = std::max(0, (int)std::ceil(a.beats[i] * 4)); j <= std::min((int)f.chroma.size() - 1, (int)((e / kFps) * 4)); j++) { for (int b = 0; b < 12; b++) chr[i][b] += f.chroma[j][b] + f.chromaBass[j][b]; n++; }
+            chr[i].fill(0); n = 0; for (int j = std::max(0, (int)std::ceil(beats[i] * 4)); j <= std::min((int)f.chroma.size() - 1, (int)((e / kFps) * 4)); j++) { for (int b = 0; b < 12; b++) chr[i][b] += f.chroma[j][b] + f.chromaBass[j][b]; n++; }
         }
         auto cosd = [](const float* x, const float* y, int n) { double s = 0, p = 0, q = 0; for (int i = 0; i < n; i++) { s += x[i] * y[i]; p += x[i] * x[i]; q += y[i] * y[i]; } return p > 0 && q > 0 ? 1 - s / std::sqrt(p * q) : 0; };
         for (int i = 2; i + 2 < B; i++) {
             std::array<float, 12> p{}, q{}; for (int b = 0; b < 12; b++) { p[b] = chr[i - 2][b] + chr[i - 1][b]; q[b] = chr[i][b] + chr[i + 1][b]; } chord[i] = (float)cosd(p.data(), q.data(), 12);
         }
+        for (float v : snare) o.attack += v / B;
         // Ruptures de timbre et d'accompagnement : 16 temps avant contre 16 temps après.
         for (int i = 8; i + 8 < B; i++) {
             std::array<float, kBands> p{}, q{}; int R = std::min({16, i, B - i}); for (int k = 1; k <= R; k++) for (int b = 0; b < kBands; b++) { p[b] += tim[i - k][b] / R; q[b] += tim[i + k - 1][b] / R; }
@@ -329,15 +367,36 @@ Analysis Analyzer::Impl::finish() {
         }
         auto unit = [](std::vector<float> v) { double m = 0; for (float x : v) m += x; m /= v.size(); double s = 0; for (float x : v) s += (x - m) * (x - m); s = std::sqrt(s / v.size()) + 1e-9; for (auto& x : v) x = (float)((x - m) / s); return v; };
         auto K = unit(kick), S = unit(snare), C = unit(chord);
-        std::vector<float> peak(B, 0); for (int i = 1; i + 1 < B; i++) if (novelty[i] >= novelty[i - 1] && novelty[i] > novelty[i + 1]) { bool top = true; for (int k = -6; k <= 6; k++) if (i + k >= 0 && i + k < B && novelty[i + k] > novelty[i]) top = false; if (top) peak[i] = novelty[i]; }
+        auto& peak = o.peak; peak.assign(B, 0); for (int i = 1; i + 1 < B; i++) if (novelty[i] >= novelty[i - 1] && novelty[i] > novelty[i + 1]) { bool top = true; for (int k = -6; k <= 6; k++) if (i + k >= 0 && i + k < B && novelty[i + k] > novelty[i]) top = false; if (top) peak[i] = novelty[i]; }
         auto N = unit(peak);
         auto phaseScore = [&](int meter, int ph) { double s = 0; int n = 0; for (int i = ph; i < B; i += meter) { s += 0.5 * K[i] + 1.0 * C[i] + 0.9 * N[i] + 0.15 * S[i]; if (meter == 4 && i + 2 < B) s -= 0.0 * S[i + 1]; n++; } return n ? s / n : 0; };
-        double best = -9, second = -9, four_[4]; for (int ph = 0; ph < 4; ph++) { four_[ph] = phaseScore(4, ph); if (four_[ph] > best) { best = four_[ph]; a.downbeat = ph; } }
-        const double odd = std::max(four_[(a.downbeat + 1) % 4], four_[(a.downbeat + 3) % 4]), half = four_[(a.downbeat + 2) % 4];
+        double best = -9, second = -9, four_[4]; for (int ph = 0; ph < 4; ph++) { four_[ph] = phaseScore(4, ph); if (four_[ph] > best) { best = four_[ph]; o.downbeat = ph; } }
+        const double odd = std::max(four_[(o.downbeat + 1) % 4], four_[(o.downbeat + 3) % 4]), half = four_[(o.downbeat + 2) % 4];
         double t3 = -9; int p3 = 0; for (int ph = 0; ph < 3; ph++) { double v = phaseScore(3, ph); if (v > t3) { t3 = v; p3 = ph; } }
-        if (t3 > best * 1.2 + 0.02) { a.meter = 3; a.downbeat = p3; second = best; best = t3; a.downbeatConfidence = (float)clamp((best - second) / 0.55, 0.0, 1.0); }
+        if (t3 > best * 1.2 + 0.02) { o.meter = 3; o.downbeat = p3; second = best; best = t3; o.confidence = (float)clamp((best - second) / 0.55, 0.0, 1.0); }
         // Se tromper d'une demi-mesure (trap lue à la moitié du tempo) est bénin ; d'un temps, non.
-        else a.downbeatConfidence = (float)(clamp((best - odd) / 0.55, 0.0, 1.0) * (0.55 + 0.45 * clamp((best - half) / 0.55, 0.0, 1.0)));
+        else o.confidence = (float)(clamp((best - odd) / 0.55, 0.0, 1.0) * (0.55 + 0.45 * clamp((best - half) / 0.55, 0.0, 1.0)));
+        o.strength = best; return o;
+    };
+    int B = (int)a.beats.size();
+    if (B > 24) {
+        Bars m = barsOf(a.beats);
+        // Grosses caisses à contretemps (trap) : la grille peut tomber pile entre les temps, et le « 1 » n'y ressort pas. S'il devient plus fort
+        // une demi-période plus loin, sur des attaques au moins aussi marquées, c'est là que sont les temps.
+        if (a.steady) {
+            std::vector<double> between; for (int i = 0; i + 1 < B; i++) between.push_back((a.beats[i] + a.beats[i + 1]) / 2);
+            const double step = a.beats[1] - a.beats[0]; if (between[0] - step > a.start - 0.03) between.insert(between.begin(), between[0] - step);
+            if (between.back() + step < a.end + 0.02) between.push_back(between.back() + step);
+            Bars n = barsOf(between); if (n.meter == m.meter && n.confidence >= m.confidence && n.strength > 1.25 * m.strength && n.attack > 0.98 * m.attack) { m = std::move(n); a.beats = std::move(between); B = (int)a.beats.size(); }
+        }
+        // Boom bap lu au double (croches aussi fortes que les temps) : un temps sur deux donne un « 1 » bien plus net. La drum and bass, elle, garde le sien.
+        if (a.steady && a.bpm > 150) {
+            for (int k : {0, 1}) {
+                std::vector<double> z; for (int i = k; i < B; i += 2) z.push_back(a.beats[i]);
+                Bars n = barsOf(z); if (n.meter == 4 && n.confidence >= m.confidence && n.strength > 1.65 * m.strength) { m = std::move(n); a.beats = std::move(z); B = (int)a.beats.size(); a.bpm /= 2; break; }
+            }
+        }
+        a.meter = m.meter; a.downbeat = m.downbeat; a.downbeatConfidence = m.confidence; const auto &peak = m.peak, &novelty = m.novelty;
         // Phrases de 8 mesures : la position qui tombe le plus souvent sur les ruptures.
         int bars = a.bars(); std::vector<double> ph(8, 0);
         for (int b = 0; b < bars; b++) { int i = a.downbeat + b * a.meter; double v = 0; for (int k = -2; k <= 1; k++) if (i + k >= 0 && i + k < B) v = std::max(v, (double)peak[i + k]); ph[b % 8] += v; }

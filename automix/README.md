@@ -52,4 +52,6 @@ for f in corpus/*.wav; do ./build/automix/automix analyze "$f" -o "analyses/$(ba
 python automix/corpus/bench.py corpus analyses analyses_serveur sortie --tool build/automix/automix --legacy …
 ```
 
+`corpus/rap.py` fabrique 36 raps à batterie clairsemée sous une voix forte, et vérifie la lecture du tempo.
+
 `analyses_serveur` et `--legacy` servent à la comparaison avec l'ancien AutoMix (voir l'en-tête de `bench.py` et `corpus/legacy`).

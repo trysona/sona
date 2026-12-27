@@ -34,6 +34,11 @@ Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Change
 | `opening` | `beat`, `ambient`, `voice` |
 | `key`, `introKey`, `outroKey` | position sur la roue de Camelot |
 
+**Tempo sous une voix forte.** La grille est fixe si 85 % des tranches de 12 s tombent à 12 ms près, ou, quand la voix brouille ces tranches, si toutes
+celles de 36 s tombent juste (médiane sous 6 ms) et que les attaques suivent la grille 1,4 fois plus que le hasard. Un tempo joué à la main dérive et
+n'y arrive pas. Si aucune grille ne tient, on essaie 3/2, 2/3, 4/3 et 3/4 du tempo : les grosses caisses en 3-3-2 (trap, drill, afro) font lire 93 pour
+140. Puis on vérifie qu'on n'est pas entre deux temps (« 1 » 1,25 fois plus fort une demi-période plus loin, attaques aussi marquées) ni au double.
+
 ### Où l'on chante
 
 1. Paroles synchronisées (au moins 4 lignes) : elles font foi. Une ligne vide arrête le chant. Une synchro devinée est ignorée.
@@ -125,7 +130,7 @@ Note de base, chaque critère allant de 0 à 1 :
 - **Fondu** : 2 à 12 s (8 s souhaitées ; 10 en doux, 6 en énergique), posé sur une mesure si possible, enveloppant la fin de la musique :
   `0,17 + 0,10 énergie + 0,12 place + 0,10 durée + 0,16 voix - musique perdue`. A garde sa place tant qu'il chante.
 - **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
-- **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,50 à 0,57) : seulement si A se termine net. B part au temps suivant.
+- **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,53 à 0,57, temps incertains ; 0,06 de moins sinon) : seulement si A se termine net. B part au temps suivant.
 - **Boucle et écho** (0,50 + 0,06 énergie + 0,08 phrase, +0,06 en boucle, moins la musique perdue ; +0,07 en énergique et +0,02 en normal si B frappe
   d'entrée) : tempos trop éloignés, temps de A à 0,8 et « 1 » à 0,6. La dernière mesure de A revient deux fois en perdant ses basses, un passe-haut monte
   à 420 Hz, tout s'arrête et part en écho **sur le premier temps de B**. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
