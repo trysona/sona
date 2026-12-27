@@ -77,8 +77,7 @@ check(!(await hidden()), "lecteur classique : l'interface reste visible (pas d'i
 await page.keyboard.press("h");
 check(await waitHidden(true, 1500), "H : l'interface se cache aussitôt");
 // Ce qu'on VOIT : titre, barre, boutons (les enfants de .np-ctrl, qui n'a pas de boîte), onglets, barre du haut.
-await page.waitForTimeout(800);
-const faded = await page.evaluate(() => [".np-top", ".np-tabs", ".np-meta", ".np-progress", ".np-transport"].every((s) => { const e = document.querySelector(s); return !e || getComputedStyle(e).opacity === "0"; }));
+const faded = await page.waitForFunction(() => [".np-top", ".np-tabs", ".np-meta", ".np-progress", ".np-transport"].every((s) => { const e = document.querySelector(s); return !e || getComputedStyle(e).opacity === "0"; }), null, { timeout: 2500 }).then(() => true, () => false);
 check(faded, "barre du haut, onglets, titre, barre de lecture et boutons sont effacés");
 check(await page.evaluate(() => document.documentElement.classList.contains("np-hush")), "les boutons de la fenêtre s'effacent avec le lecteur");
 check(await page.evaluate(() => getComputedStyle(document.querySelector("#np")).cursor === "none"), "le curseur disparaît");
@@ -169,6 +168,39 @@ check(await page.evaluate(() => store.get("sona.clipQuality") === "720"), "régl
 await page.click("[data-player-reset]");
 check(await page.evaluate(() => ["sona.ambient", "sona.clipSubs", "sona.clipFit", "sona.clipQuality", "sona.clip"].every((k) => store.get(k) === null)), "réglages : « Réinitialiser le lecteur » remet tout par défaut");
 check(await page.$$eval("[data-player]", (l) => l.find((i) => i.dataset.player === "ambient").checked && !l.find((i) => i.dataset.player === "clip").checked), "réglages : les interrupteurs reviennent à leur valeur d'origine");
+
+// 11. téléphone : une grande pochette qui n'arrive jamais en entier laisse la petite, au lieu d'une image coupée
+{
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await phone.newPage();
+  p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  await phone.addInitScript(() => { window.__mock = { session: true, profile: { id: "u1", username: "t", display_name: "Test", avatar_url: null, bio: null, role: "user", status: "active", onboarding_completed: true } }; });
+  let release;
+  const whole = new Promise((r) => (release = r));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await p.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === "images.test") { if (url.pathname.includes("1000x1000")) await whole; return route.fulfill({ status: 200, contentType: "image/png", body: png }).catch(() => {}); }
+    if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return route.fulfill({ status: 200, body: "" });
+    if (url.pathname.startsWith("/web")) return route.continue();
+    if (url.pathname.startsWith("/stream/")) return ranged(route, audioBody, "audio/wav");
+    if (url.pathname === "/auth/me") return route.fulfill({ json: { status: "approved", username: "t", display_name: "Test", id: 1 } });
+    return route.fulfill({ status: 404, json: { detail: "rien" } });
+  });
+  await p.goto(`http://localhost:${port}/web/#/search`);
+  await p.waitForSelector(".search-hero", { timeout: 8000 });
+  await p.evaluate((t) => { playList([t], 0, "Essai"); openNowPlaying("art"); }, { ...track(1), cover_url: "https://images.test/cover/abc/500x500-000000-80-0-0.jpg" });
+  const src = () => p.$eval(".np-art", (i) => i.getAttribute("src"));
+  await p.waitForFunction(() => document.querySelector(".np-art")?.naturalWidth > 0, null, { timeout: 5000 });
+  await p.waitForTimeout(400);
+  check((await src()).includes("/300x300"), "téléphone : la grande pochette n'est pas là, la petite s'affiche");
+  release();
+  await p.waitForFunction(() => document.querySelector(".np-art").getAttribute("src").includes("/1000x1000"), null, { timeout: 5000 }).catch(() => {});
+  check((await src()).includes("/1000x1000"), "téléphone : arrivée en entier, la grande la remplace");
+  await p.evaluate(() => renderNowPlaying());
+  check((await src()).includes("/1000x1000"), "téléphone : pause ou lecture ne repasse pas par la petite");
+  await phone.close();
+}
 
 await browser.close();
 closeServer();
