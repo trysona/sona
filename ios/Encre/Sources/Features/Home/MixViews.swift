@@ -7,61 +7,6 @@ final class MixStore {
     var mixes: [Mix] = []
 }
 
-/// Vignette de mix : mosaïque de pochettes sous un voile coloré, titre
-/// posé dessus, et bouton lecture direct.
-struct MixTile: View {
-    let mix: Mix
-    var action: () -> Void
-    var onPlay: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .bottomLeading) {
-                    MixCover(mix: mix)
-                    LinearGradient(colors: [.clear, tint.opacity(0.9)], startPoint: .top, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(mix.title)
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text("\(mix.tracks.count) titres")
-                            .font(Typo.caption)
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                    .padding(12)
-                    Button(action: onPlay) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(.white))
-                    }
-                    .buttonStyle(.pressable(scale: 0.85))
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                Text(mix.subtitle)
-                    .font(Typo.rowSubtitle)
-                    .foregroundStyle(Tone.secondary)
-                    .lineLimit(2)
-                    .frame(width: 170, alignment: .leading)
-            }
-        }
-        .buttonStyle(.pressable)
-    }
-
-    private var tint: Color {
-        switch mix.id {
-        case "daily": Color(red: 0.36, green: 0.22, blue: 0.85)
-        case "discoveries": Color(red: 0.05, green: 0.55, blue: 0.5)
-        default: Color(red: 0.8, green: 0.25, blue: 0.35)
-        }
-    }
-}
-
 struct MixCover: View {
     let mix: Mix
 

@@ -7,7 +7,12 @@ struct PartyView: View {
     @ObservedObject private var party = PartyManager.shared
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
-    @State private var publicTab = StationManager.shared.isOn
+    @State private var publicTab: Bool
+
+    /// `live` : ouverte sur les radios publiques.
+    init(live: Bool = false) {
+        _publicTab = State(initialValue: live || StationManager.shared.isOn)
+    }
 
     var body: some View {
         NavigationStack {
@@ -93,6 +98,7 @@ private struct PartyLobby: View {
                                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white))
                         }
                         .buttonStyle(.pressable(scale: 0.9))
+                        .accessibilityLabel("Rejoindre")
                         .disabled(code.count != 5)
                         .opacity(code.count == 5 ? 1 : 0.4)
                     }
@@ -370,9 +376,10 @@ private struct PartyRoom: View {
                             results.removeAll { $0.id == track.id }
                         }
                     } label: {
-                        Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(Tone.primary)
+                        Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(Tone.primary).frame(width: 44, height: 44)
                     }
                     .buttonStyle(.pressable(scale: 0.85))
+                    .accessibilityLabel("Proposer \(track.title)")
                 }
             }
         }

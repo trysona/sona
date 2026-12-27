@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Ligne de morceau : pochette, titre, artiste (tapable vers sa fiche),
-/// durée — et un égaliseur animé à la place du numéro/de la durée quand
-/// c'est le morceau en cours.
+/// Ligne de morceau : pochette, titre, artiste, bouton « … » — et un égaliseur
+/// animé à la place du numéro ou sur la pochette quand c'est le morceau en cours.
 struct TrackRow: View {
     let track: Track
     var index: Int?
@@ -38,7 +37,7 @@ struct TrackRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 if let index {
                     ZStack {
                         if current {
@@ -51,15 +50,15 @@ struct TrackRow: View {
                 }
                 if showsArtwork {
                     ZStack {
-                        Artwork(url: track.coverURL, cornerRadius: 6)
+                        Artwork(url: track.coverURL, cornerRadius: 5)
                         if current && index == nil {
                             Color.black.opacity(0.45)
                             EqualizerBars(isAnimating: animating).frame(width: 16, height: 16)
                         }
                     }
-                    .frame(width: 50, height: 50)
+                    .frame(width: 48, height: 48)
                 }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         HighlightedText(text: track.title, highlight: highlight)
                             .font(Typo.rowTitle)
@@ -82,9 +81,8 @@ struct TrackRow: View {
                 }
                 downloadBadge
                 if track.isReleased {
-                    Text(track.durationLabel)
-                        .font(Typo.mono)
-                        .foregroundStyle(Tone.tertiary)
+                    // La place du bouton « … », posé par-dessus la ligne.
+                    Color.clear.frame(width: 26, height: 1)
                 } else {
                     // Titre pas encore sorti : grisé, avec son jour de sortie.
                     HStack(spacing: 4) {
@@ -95,7 +93,8 @@ struct TrackRow: View {
                     .foregroundStyle(Tone.secondary)
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 3.5)
+            .frame(minHeight: 55)
         }
         // Le doigt se pose : le serveur cherche déjà le titre.
         .buttonStyle(TrackRowStyle { ListenAhead.shared.announce([track], after: .zero) })
@@ -117,74 +116,18 @@ struct TrackRow: View {
                 Task { try? await APIClient.shared.deleteExclusive(id: track.sourceId) }
             }
         }
-        .contextMenu {
-            if PartyManager.shared.isGuest {
-                Button { Task { await PartyManager.shared.propose(track) } } label: {
-                    Label("Proposer à la session", systemImage: "person.2.wave.2")
+        .overlay(alignment: .trailing) {
+            // Le même menu qu'en appui long, à portée de pouce. Hors du bouton : il ne lance pas le titre.
+            if track.isReleased {
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Tone.primary)
+                        .frame(width: 40, height: 48, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
-            }
-            Button { toggleLike() } label: {
-                Label(likes.contains(track) ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: likes.contains(track) ? "heart.slash" : "heart")
-            }
-            Button { playNext() } label: {
-                Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
-            }
-            // Sona Connect : lancer le titre sur un PC allumé.
-            ForEach(ConnectManager.shared.otherDevices.filter { $0.kind != "iphone" }) { device in
-                Button {
-                    Task { await ConnectManager.shared.play([track], on: device) }
-                } label: {
-                    Label("Écouter sur \(device.name)", systemImage: "laptopcomputer")
-                }
-            }
-            Button {
-                PlayerManager.shared.playLater([track])
-                ActionToast.shared.show("Ajouté à la file", icon: "text.line.last.and.arrowtriangle.forward")
-            } label: {
-                Label("Lire après", systemImage: "text.line.last.and.arrowtriangle.forward")
-            }
-            if downloads.isDownloaded(track) {
-                Button(role: .destructive) { downloads.remove(track) } label: {
-                    Label("Supprimer le téléchargement", systemImage: "arrow.down.circle.dotted")
-                }
-            } else {
-                Button { downloads.download([track]) } label: {
-                    Label("Télécharger", systemImage: "arrow.down.circle")
-                }
-            }
-            if let addToPlaylist {
-                Button { addToPlaylist([track]) } label: {
-                    Label("Ajouter à une playlist…", systemImage: "text.badge.plus")
-                }
-            }
-            if track.isExclusive {
-                Button { panel = .quality } label: {
-                    Label("Qualité" + (track.quality.map { " · \($0)" } ?? ""), systemImage: "waveform")
-                }
-                if AuthManager.shared.account?.isAdmin == true {
-                    Button { panel = .editor } label: {
-                        Label("Modifier l'exclu", systemImage: "pencil")
-                    }
-                    Button(role: .destructive) { confirmsDelete = true } label: {
-                        Label("Supprimer l'exclu", systemImage: "trash")
-                    }
-                }
-            }
-            if !track.isExclusive, AuthManager.shared.account?.managesPlayback == true {
-                Button { panel = .diagnostic } label: { Label("Diagnostic de lecture", systemImage: "waveform.path.ecg") }
-            }
-            Button { panel = .credits } label: { Label("Crédits du titre", systemImage: "list.bullet.rectangle") }
-            Button { panel = .share } label: { Label("Partager…", systemImage: "link") }
-            if let onOpenArtist {
-                Button(action: onOpenArtist) { Label("Voir l'artiste", systemImage: "person.crop.circle") }
-            }
-            if let onOpenAlbum {
-                Button(action: onOpenAlbum) { Label("Voir l'album", systemImage: "square.stack") }
-            }
-            if let onRemove {
-                Button(role: .destructive, action: onRemove) { Label("Retirer de la bibliothèque", systemImage: "trash") }
+                .accessibilityLabel("Plus d'actions pour \(track.title)")
             }
         }
+        .contextMenu { menuItems }
         // En dernier, pour couper aussi le menu contextuel d'un titre pas encore sorti.
         .allowsHitTesting(track.isReleased)
     }
@@ -208,6 +151,76 @@ struct TrackRowStyle: ButtonStyle {
 }
 
 extension TrackRow {
+    @ViewBuilder
+    private var menuItems: some View {
+        if PartyManager.shared.isGuest {
+            Button { Task { await PartyManager.shared.propose(track) } } label: {
+                Label("Proposer à la session", systemImage: "person.2.wave.2")
+            }
+        }
+        Button { toggleLike() } label: {
+            Label(likes.contains(track) ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: likes.contains(track) ? "heart.slash" : "heart")
+        }
+        Button { playNext() } label: {
+            Label("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward")
+        }
+        // Sona Connect : lancer le titre sur un PC allumé.
+        ForEach(ConnectManager.shared.otherDevices.filter { $0.kind != "iphone" }) { device in
+            Button {
+                Task { await ConnectManager.shared.play([track], on: device) }
+            } label: {
+                Label("Écouter sur \(device.name)", systemImage: "laptopcomputer")
+            }
+        }
+        Button {
+            PlayerManager.shared.playLater([track])
+            ActionToast.shared.show("Ajouté à la file", icon: "text.line.last.and.arrowtriangle.forward")
+        } label: {
+            Label("Lire après", systemImage: "text.line.last.and.arrowtriangle.forward")
+        }
+        if downloads.isDownloaded(track) {
+            Button(role: .destructive) { downloads.remove(track) } label: {
+                Label("Supprimer le téléchargement", systemImage: "arrow.down.circle.dotted")
+            }
+        } else {
+            Button { downloads.download([track]) } label: {
+                Label("Télécharger", systemImage: "arrow.down.circle")
+            }
+        }
+        if let addToPlaylist {
+            Button { addToPlaylist([track]) } label: {
+                Label("Ajouter à une playlist…", systemImage: "text.badge.plus")
+            }
+        }
+        if track.isExclusive {
+            Button { panel = .quality } label: {
+                Label("Qualité" + (track.quality.map { " · \($0)" } ?? ""), systemImage: "waveform")
+            }
+            if AuthManager.shared.account?.isAdmin == true {
+                Button { panel = .editor } label: {
+                    Label("Modifier l'exclu", systemImage: "pencil")
+                }
+                Button(role: .destructive) { confirmsDelete = true } label: {
+                    Label("Supprimer l'exclu", systemImage: "trash")
+                }
+            }
+        }
+        if !track.isExclusive, AuthManager.shared.account?.managesPlayback == true {
+            Button { panel = .diagnostic } label: { Label("Diagnostic de lecture", systemImage: "waveform.path.ecg") }
+        }
+        Button { panel = .credits } label: { Label("Crédits du titre", systemImage: "list.bullet.rectangle") }
+        Button { panel = .share } label: { Label("Partager…", systemImage: "link") }
+        if let onOpenArtist {
+            Button(action: onOpenArtist) { Label("Voir l'artiste", systemImage: "person.crop.circle") }
+        }
+        if let onOpenAlbum {
+            Button(action: onOpenAlbum) { Label("Voir l'album", systemImage: "square.stack") }
+        }
+        if let onRemove {
+            Button(role: .destructive, action: onRemove) { Label("Retirer de la bibliothèque", systemImage: "trash") }
+        }
+    }
+
     private func playNext() {
         PlayerManager.shared.playNext([track])
         ActionToast.shared.show("Lu juste après", icon: "text.line.first.and.arrowtriangle.forward")
@@ -274,17 +287,17 @@ struct EqualizerBars: View {
 /// Vignette carrée d'un morceau (accueil).
 struct TrackTile: View {
     let track: Track
-    var size: CGFloat = 150
+    var size: CGFloat = Shelf.tile
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Artwork(url: track.coverURL, cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 7) {
+                Artwork(url: track.coverURL, cornerRadius: Shelf.radius)
                     .frame(width: size, height: size)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(track.artist).font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }
             .frame(width: size, alignment: .leading)
@@ -296,19 +309,19 @@ struct TrackTile: View {
 /// Vignette d'album : pochette, titre, artiste · année.
 struct AlbumTile: View {
     let album: Album
-    var size: CGFloat = 150
+    var size: CGFloat = Shelf.tile
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Artwork(url: album.coverURL, cornerRadius: 10, symbol: "square.stack")
+            VStack(alignment: .leading, spacing: 7) {
+                Artwork(url: album.coverURL, cornerRadius: Shelf.radius, symbol: "square.stack")
                     .frame(width: size, height: size)
                     .zoomSource(.album(source: album.source, id: album.sourceId))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(album.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
                     Text([album.artist, album.year].compactMap { $0 }.joined(separator: " · "))
-                        .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        .font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }
             .frame(width: size, alignment: .leading)
@@ -321,13 +334,13 @@ struct AlbumTile: View {
 struct UpcomingAlbumTile: View {
     let album: Album
     let moment: Date
-    var size: CGFloat = 150
+    var size: CGFloat = Shelf.tile
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Artwork(url: album.coverURL, cornerRadius: 10, symbol: "square.stack")
+            VStack(alignment: .leading, spacing: 7) {
+                Artwork(url: album.coverURL, cornerRadius: Shelf.radius, symbol: "square.stack")
                     .frame(width: size, height: size)
                     .overlay(alignment: .bottomLeading) {
                         CountdownChip(target: moment)
@@ -335,10 +348,10 @@ struct UpcomingAlbumTile: View {
                             .padding(8)
                     }
                     .zoomSource(.album(source: album.source, id: album.sourceId))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(album.title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
                     Text([album.artist, ReleaseClock.dayLabel(moment)].joined(separator: " · "))
-                        .font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        .font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
             }
             .frame(width: size, alignment: .leading)
@@ -367,7 +380,7 @@ struct ArtistBubble: View {
                 }
                 .frame(width: size, height: size)
                 Text(name)
-                    .font(Typo.rowTitle)
+                    .font(Typo.tileTitle)
                     .foregroundStyle(Tone.primary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -381,7 +394,7 @@ struct ArtistBubble: View {
 /// Carte de radio thématique : image de la station, nom posé en bas.
 struct RadioTile: View {
     let radio: RadioStation
-    var size: CGFloat = 150
+    var size: CGFloat = Shelf.tile
     var isLoading = false
     var action: () -> Void
 
@@ -389,13 +402,13 @@ struct RadioTile: View {
         Button(action: action) {
             ZStack {
                 RadioArt(radio: radio, size: size)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Shelf.radius, style: .continuous))
                 if isLoading {
                     ProgressView()
                         .tint(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.black.opacity(0.35))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Shelf.radius, style: .continuous))
                 }
             }
             .frame(width: size, height: size)
@@ -405,7 +418,6 @@ struct RadioTile: View {
     }
 }
 
-/// Titre de section, avec une action optionnelle à droite.
 /// Des éléments côte à côte qui passent à la ligne quand ils ne tiennent plus (les actions de l'en-tête d'accueil).
 struct FlowLayout: Layout {
     var spacing: CGFloat = 10
@@ -443,42 +455,46 @@ struct FlowLayout: Layout {
     }
 }
 
+/// Titre de section ; quand il mène quelque part, il porte un chevron et se touche en entier (`actionLabel` : ce que dit
+/// VoiceOver).
 struct SectionHeader: View {
     let title: String
     var actionLabel: String?
     var action: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22)
-            Spacer()
-            if let actionLabel, let action {
-                Button(action: action) {
-                    HStack(spacing: 2) {
-                        Text(actionLabel)
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                    }
-                    .font(Typo.rowSubtitle)
-                    .foregroundStyle(Tone.secondary)
+        if let action, let actionLabel {
+            Button(action: action) {
+                HStack(spacing: 5) {
+                    label
+                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Tone.tertiary)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.pressable)
             }
+            .buttonStyle(.pressable(scale: 0.98))
+            .accessibilityHint(actionLabel)
+        } else {
+            label.frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var label: some View {
+        Text(title).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(1).minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Rangée horizontale défilante avec la marge de l'écran et l'effet de
-/// respiration des vignettes (`carouselItem`).
+/// Rangée horizontale défilante avec la marge de l'écran, qui s'arrête toujours au bord d'une vignette.
 struct Carousel<Item: Identifiable, Content: View>: View {
     let items: [Item]
-    var spacing: CGFloat = 14
+    var spacing: CGFloat = Shelf.gap
     @ViewBuilder var content: (Item) -> Content
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: spacing) {
                 ForEach(items) { item in
-                    content(item).carouselItem()
+                    content(item)
                 }
             }
             .scrollTargetLayout()

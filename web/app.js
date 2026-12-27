@@ -4582,11 +4582,11 @@ function renderNowPlayingView() {
         <div class="np-progress"><div class="np-seek-wrap"><input type="range" class="slider" id="np-seek" min="0" max="1000" value="0" aria-label="Position"><div class="moments" id="np-moments"></div></div>
           <div class="np-times"><span id="np-cur">0:00</span><span id="np-rem">-0:00</span></div></div>
         <div class="np-transport">
-          <button class="tbtn small ${state.shuffle ? "on" : ""}" data-np="shuffle">${icons.shuffle}</button>
-          <button class="tbtn" data-np="prev">${icons.prev}</button>
-          <button class="tbtn big" data-np="toggle" id="np-toggle">${audio.paused ? icons.play : icons.pause}</button>
-          <button class="tbtn" data-np="next">${icons.next}</button>
-          <button class="tbtn small ${state.repeat ? "on" : ""}" data-np="repeat">${icons.repeat}</button>
+          <button class="tbtn small ${state.shuffle ? "on" : ""}" data-np="shuffle" aria-label="Aléatoire" title="Aléatoire">${icons.shuffle}</button>
+          <button class="tbtn" data-np="prev" aria-label="Précédent" title="Précédent">${icons.prev}</button>
+          <button class="tbtn big" data-np="toggle" id="np-toggle" aria-label="Lecture/Pause">${audio.paused ? icons.play : icons.pause}</button>
+          <button class="tbtn" data-np="next" aria-label="Suivant" title="Suivant">${icons.next}</button>
+          <button class="tbtn small ${state.repeat ? "on" : ""}" data-np="repeat" aria-label="Répéter" title="Répéter">${icons.repeat}</button>
         </div>
         <div class="np-dock">${npVolumeRow()}<div class="np-sing" id="np-sing"></div></div>
         </div>
@@ -4619,8 +4619,8 @@ function renderNowPlayingMobile(np, t) {
         ? `<div class="np-stage" data-np-swipe><img class="np-art" ${art(t, 1000)} alt=""></div>`
         : `<div class="np-mini-head"><img ${art(t, 200)} alt="" data-np="art">
             <div class="np-meta-s"><div class="t">${esc(t.title)}</div><div class="a">${artistHtml(t)}</div></div>
-            <button class="tbtn ${liked ? "on" : ""}" data-np="like">${liked ? icons.heartFill : icons.heart}</button>
-            <button class="tbtn" data-np="more">${icons.more}</button></div>
+            <button class="tbtn ${liked ? "on" : ""}" data-np="like" aria-label="J'aime">${liked ? icons.heartFill : icons.heart}</button>
+            <button class="tbtn" data-np="more" aria-label="Plus d'options">${icons.more}</button></div>
           <div class="np-stage np-panel" id="np-right"></div>`}
       ${view === "art" ? `<div class="np-meta"><div style="min-width:0"><div class="t">${esc(t.title)}${tagHtml(t)}</div>
           <div class="a">${artistHtml(t)}${t.album ? ` · ${albumHtml(t)}` : ""}</div>${SonaVis.chip(t)}</div>

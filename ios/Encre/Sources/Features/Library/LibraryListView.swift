@@ -247,7 +247,7 @@ struct LibraryListView: View {
                         Artwork(url: item.coverURL, cornerRadius: 30, symbol: "person.fill")
                             .frame(width: 60, height: 60)
                             .zoomSource(route)
-                        Text(item.title).font(Typo.headline).foregroundStyle(Tone.primary)
+                        Text(item.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.tertiary)
                     }

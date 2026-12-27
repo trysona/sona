@@ -66,6 +66,9 @@ import kotlin.math.sin
 /** Police de la marque (celle de « Sona » à l'ouverture), réservée aux titres. */
 val DisplayFamily = FontFamily(Font(R.font.familjen_grotesk_bold, FontWeight.Bold))
 
+/** « 1 titre », « 12 titres ». */
+fun nb(count: Int, word: String): String = "$count $word${if (count > 1) "s" else ""}"
+
 /** Enfoncement au toucher, comme `PressableStyle` d'iOS : léger rétrécissement et atténuation. */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.pressable(enabled: Boolean = true, scale: Float = 0.96f, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {

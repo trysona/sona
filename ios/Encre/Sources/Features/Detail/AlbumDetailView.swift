@@ -117,6 +117,7 @@ struct AlbumDetailView: View {
                             .contentTransition(.symbolEffect(.replace))
                             .symbolEffect(.bounce, value: libraryBounce)
                     }
+                    .accessibilityLabel(inLibrary ? "Retirer de la bibliothèque" : "Ajouter à la bibliothèque")
                     .sensoryFeedback(.success, trigger: libraryBounce)
                 }
             }
@@ -258,7 +259,8 @@ struct AlbumDetailView: View {
     }
 
     private func artistName(_ album: Album) -> some View {
-        Text(album.artist)
+        // Le créateur d'une sélection est un salarié de Deezer : son prénom n'apprend rien.
+        Text(isPlaylist && DiscoverCatalog.isSelection(id) ? "Sélection Deezer" : album.artist)
             .font(.system(size: 19, weight: .medium))
             .foregroundStyle(Tone.primary.opacity(0.85))
             .multilineTextAlignment(.center)
@@ -385,17 +387,17 @@ struct AlbumDetailView: View {
                 }
                 TrackRow(
                     track: track,
-                    index: showsDiscs ? (track.trackNumber ?? index + 1) : index + 1,
-                    showsArtwork: false,
+                    // Une playlist mélange les albums : la pochette de chacun, plutôt qu'un numéro.
+                    index: isPlaylist ? nil : showsDiscs ? (track.trackNumber ?? index + 1) : index + 1,
+                    showsArtwork: isPlaylist,
                     isCurrent: player.current?.id == track.id,
                     isPlaying: player.isPlaying,
                     onOpenArtist: track.artistSourceId.map { id in { path.append(Route.artist(source: track.artistRouteSource, id: id)) } }
                 ) {
                     player.play(track, context: list.filter(\.isReleased), name: album.title)
                 }
-                .padding(.vertical, 4)
                 if index < list.count - 1 {
-                    Divider().overlay(Tone.separator).padding(.leading, 40)
+                    Divider().overlay(Tone.separator).padding(.leading, isPlaylist ? 60 : 38)
                 }
             }
         }

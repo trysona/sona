@@ -94,7 +94,7 @@ struct AppGate: View {
     @StateObject private var auth = AuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    /// `-sonaTab home|library|friends|stats|search` au lancement : montre l'app sans compte. Absent des compilations
+    /// `-sonaTab home|new|radio|library|search` au lancement : montre l'app sans compte. Absent des compilations
     /// de distribution.
     private static var previewTab: AppTab? {
         #if DEBUG
@@ -103,8 +103,8 @@ struct AppGate: View {
         switch args[at + 1] {
         case "home": return .home
         case "library": return .library
-        case "friends": return .friends
-        case "stats": return .stats
+        case "new": return .new
+        case "radio": return .radio
         case "search": return .search
         default: return nil
         }

@@ -59,7 +59,7 @@ fun PartyScreen(nav: Nav) {
             }
             (active as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("Sessions en cours") }
-                items(list) { p -> CardRow("Session de ${p.hostName ?: "?"}", "${p.members} personnes" + (p.track?.let { " · ${it.title}" } ?: ""), p.hostAvatarUrl, circle = true) { PartyManager.join(p.code) } }
+                items(list) { p -> CardRow("Session de ${p.hostName ?: "?"}", nb(p.members, "personne") + (p.track?.let { " · ${it.title}" } ?: ""), p.hostAvatarUrl, circle = true) { PartyManager.join(p.code) } }
             }
         } else {
             item {

@@ -425,6 +425,7 @@ struct ExclusiveReleaseView: View {
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tone.surfaceStrong))
                     }
                     .buttonStyle(.pressable)
+                    .accessibilityLabel("Ajouter à une playlist")
                 }
             }
             .padding(.horizontal, 20)

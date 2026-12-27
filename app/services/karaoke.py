@@ -116,7 +116,7 @@ def engine_available() -> bool:
 
 
 def _safe(text: str) -> str:
-    return "".join(ch for ch in text if ch.isalnum() or ch in "-_") or "track"
+    return "".join(ch for ch in text if ch.isalnum() or ch in "-_")[:100] or "track"
 
 
 def stem_path(settings: Settings, source: str, source_id: str, stem: str, quality: str = "hq") -> Path:

@@ -50,9 +50,6 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var isSearching = false
     @Published private(set) var errorMessage: String?
     @Published var resolvedLink: ResolvedLink?
-    /// Radios thématiques, affichées quand le champ est vide (le « Parcourir »
-    /// de l'onglet Recherche d'Apple Music).
-    @Published private(set) var radioGroups: [RadioGroup] = []
 
     var libraryCount: Int { libraryTracks.count + libraryPlaylists.count }
 
@@ -222,11 +219,6 @@ final class SearchViewModel: ObservableObject {
 
     private static func findAlbums(_ text: String) async -> [Album] {
         (try? await APIClient.shared.searchAlbums(query: text)) ?? []
-    }
-
-    func loadRadios() async {
-        guard radioGroups.isEmpty else { return }
-        radioGroups = (try? await APIClient.shared.radioGroups()) ?? []
     }
 
     private func resolve(_ text: String) async {

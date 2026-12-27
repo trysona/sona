@@ -180,8 +180,11 @@ const Sidebar = (() => {
     }).join("");
   }
 
-  function playlistsHtml() {
-    const list = (state.playlists || []).slice(0, 40);
+  /** Les playlists ; `rest` : sans celles déjà épinglées juste au-dessus. */
+  function playlistsHtml(rest = false) {
+    const pinnedHere = new Set(rest && desktop ? pinList().map((p) => p.href) : []);
+    const all = state.playlists || [], list = all.filter((p) => !pinnedHere.has(`#/playlist/${p.id}`)).slice(0, 40);
+    if (all.length && !list.length) return "";
     return list.length
       ? list.map((p) => `<a class="sb-link" href="#/playlist/${p.id}" data-nav="playlist/${p.id}"><img class="thumb" src="${h(p.cover_url || (p.covers || [])[0] || "")}" alt="" loading="lazy"><span class="sb-label">${h(p.name)}</span></a>`).join("")
       : `<p class="sb-empty">Aucune playlist pour l'instant</p>`;
@@ -213,7 +216,7 @@ const Sidebar = (() => {
         <hr class="sb-sep">
         <div class="sb-group" role="group" aria-label="Favoris">${linkHtml(entries().find((it) => it.id === FAV))}</div>
         <div class="sb-group sb-pins" id="sb-pins" role="group" aria-label="Épinglés">${pinsHtml()}</div>
-        <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><div class="sb-pl" id="sb-pl">${playlistsHtml()}</div></div>
+        <div class="sb-group sb-pl-wrap" role="group" aria-label="Playlists"><div class="sb-pl" id="sb-pl">${playlistsHtml(true)}</div></div>
       </div>
       <div class="sb-foot">
         ${profileHtml()}
@@ -355,7 +358,7 @@ const Sidebar = (() => {
 
   function renderLists() {
     const pl = document.getElementById("sb-pl");
-    if (pl) pl.innerHTML = playlistsHtml();
+    if (pl) pl.innerHTML = playlistsHtml(true);
     const pins = document.getElementById("sb-pins");
     if (pins) pins.innerHTML = pinsHtml();
     mark();

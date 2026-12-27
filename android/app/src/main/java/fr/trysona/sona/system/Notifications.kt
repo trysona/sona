@@ -1,5 +1,6 @@
 package fr.trysona.sona.system
 
+import fr.trysona.sona.ui.nb
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -61,8 +62,8 @@ class DailyWorker(private val context: Context, params: WorkerParameters) : Coro
         val cal = Calendar.getInstance()
         if (Notifs.releases) runCatching { fr.trysona.sona.net.SonaApi.let { with(it) { releases() } } }.getOrNull()?.firstOrNull { it.ageLabel == "Aujourd'hui" || it.ageLabel == "Hier" }?.let { Notifs.post(context, 4, "Nouvelle sortie", "${it.title} — ${it.artist}", "encre://album?source=${it.source}&id=${it.sourceId}") }
         if (Notifs.recaps) {
-            if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY) runCatching { SonaApi.stats("week", -1) }.getOrNull()?.takeIf { it.plays > 0 }?.let { Notifs.post(context, 2, "Ton récap de la semaine", "${it.minutes} minutes d'écoute, ${it.plays} titres.", "encre://recap?period=week") }
-            if (cal.get(Calendar.DAY_OF_MONTH) == 1) runCatching { SonaApi.stats("month", -1) }.getOrNull()?.takeIf { it.plays > 0 }?.let { Notifs.post(context, 3, "Ton récap du mois", "${it.minutes} minutes d'écoute, ${it.plays} titres.", "encre://recap?period=month") }
+            if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY) runCatching { SonaApi.stats("week", -1) }.getOrNull()?.takeIf { it.plays > 0 }?.let { Notifs.post(context, 2, "Ton récap de la semaine", "${it.minutes} minutes d'écoute, ${nb(it.plays, "titre")}.", "encre://recap?period=week") }
+            if (cal.get(Calendar.DAY_OF_MONTH) == 1) runCatching { SonaApi.stats("month", -1) }.getOrNull()?.takeIf { it.plays > 0 }?.let { Notifs.post(context, 3, "Ton récap du mois", "${it.minutes} minutes d'écoute, ${nb(it.plays, "titre")}.", "encre://recap?period=month") }
         }
         return Result.success()
     }

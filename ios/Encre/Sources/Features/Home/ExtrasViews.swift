@@ -2,38 +2,6 @@ import CoreMotion
 import MapKit
 import SwiftUI
 
-// MARK: - Nouvelles sorties
-
-/// Accueil : albums, EP et singles sortis ces 3 dernières semaines chez tes
-/// artistes les plus écoutés.
-struct ReleasesSection: View {
-    let releases: [Release]
-    let onOpen: (Release) -> Void
-
-    var body: some View {
-        Carousel(items: releases) { release in
-            Button { onOpen(release) } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Artwork(url: release.coverURL, cornerRadius: 10)
-                        .frame(width: 150, height: 150)
-                        .overlay(alignment: .topLeading) {
-                            Text(release.kind.uppercased())
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(Capsule().fill(.white))
-                                .padding(8)
-                        }
-                    Text(release.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text("\(release.artist) · \(release.ageLabel)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                }
-                .frame(width: 150, alignment: .leading)
-            }
-            .buttonStyle(.pressable)
-        }
-    }
-}
-
 // MARK: - Carte des écoutes
 
 struct ListeningMapView: View {
@@ -107,7 +75,11 @@ struct ListeningMapView: View {
             HStack {
                 Text("\(place.plays) écoute\(place.plays > 1 ? "s" : "") ici").font(Typo.headline).foregroundStyle(Tone.primary)
                 Spacer()
-                Button { withAnimation { selected = nil } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.secondary) }
+                Button { withAnimation { selected = nil } } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(Tone.secondary).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.pressable(scale: 0.85))
+                .accessibilityLabel("Fermer")
             }
             ForEach(Array(place.topTracks.prefix(3).enumerated()), id: \.offset) { index, top in
                 Text("\(index + 1). \(top.title) — \(top.artist ?? "") · \(top.plays)")

@@ -64,7 +64,7 @@ pub struct Karaoke {
 }
 
 fn safe(text: &str) -> String {
-    let kept: String = text.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
+    let kept: String = text.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').take(100).collect();
     if kept.is_empty() { "track".into() } else { kept }
 }
 

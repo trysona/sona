@@ -3,7 +3,7 @@
 
 html.desktop {
   --font: "Bricolage", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --canvas: #0a0a0a; --bg: #0a0a0a; --bg-elevated: #151515; --text: #f5f5f5; --text-2: #8f8f8f; --text-3: #6e6e6e;
+  --canvas: #0a0a0a; --bg: #0a0a0a; --bg-elevated: #151515; --text: #f5f5f5; --text-2: #8f8f8f; --text-3: #7f7f7f;
   --hairline: #262626; --fill: #141414; --fill-strong: #1f1f1f; --g-tint: #0a0a0a;
   --r-panel: 8px; --r-card: 6px; --r-art: 6px; --r-ctl: 6px;
   --gap: 0px; --bar-h: 72px; --sb-rail: 84px; --sb-gap: 0px;

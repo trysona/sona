@@ -1000,6 +1000,7 @@ for (const found of [true, false]) {
   ok("clic droit sur une playlist du menu : épingler, renommer, supprimer", ["Épingler", "Renommer", "Supprimer la playlist"].every((l) => menu.includes(l)), menu.join(" | "));
   await pick("Épingler");
   ok("la playlist est épinglée", (await t.page.locator('#sb-pins a[href="#/playlist/4"]').count()) === 1);
+  ok("une playlist épinglée n'est pas répétée dans la liste", (await t.page.locator('#sb-pl a[href="#/playlist/4"]').count()) === 0);
 
   await t.page.click('#topbar [data-act="queue"]');
   await t.page.waitForSelector(".qrow.next", { timeout: 5000 });

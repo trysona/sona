@@ -76,6 +76,8 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       - name: Compiler pour le simulateur
+        # Une ligne trop compliquée peut bloquer le compilateur des dizaines de minutes : au-delà de 20 s, il la montre.
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build \
@@ -84,7 +86,8 @@ jobs:
             -configuration Debug \
             -destination "id=$UDID" \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-expression-time-threshold=20 -Xfrontend -warn-long-expression-type-checking=3000'
 
       - name: Installer, lancer, capturer
         run: |
@@ -93,7 +96,7 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-          APP=$(find build/Build/Products -name "Encre.app" -maxdepth 3 | head -1)
+          APP=$(find build/Build/Products -name "Sona.app" -maxdepth 3 | head -1)
           # Les widgets (extensions) ne servent pas aux captures, et le simulateur refuse leur installation non signée.
           rm -rf "$APP/PlugIns"
           xcrun simctl install "$UDID" "$APP"
@@ -148,6 +151,24 @@ jobs:
             capture radios -sonaTab search
             capture lecteur -sonaTab home -sonaTrack 1 -sonaScreen player
             capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = refonte ]; then
+            capture accueil-1 -sonaTab home
+            for Y in 700 1500 2300 3100 3900 4700; do capture "accueil-$Y" -sonaTab home -sonaScroll "$Y"; done
+            capture nouveautes-1 -sonaTab new
+            capture nouveautes-700 -sonaTab new -sonaScroll 700
+            capture nouveautes-1600 -sonaTab new -sonaScroll 1600
+            capture radio-1 -sonaTab radio -sonaTrack 1
+            capture radio-800 -sonaTab radio -sonaTrack 1 -sonaScroll 800
+            capture bibliotheque -sonaTab library -sonaTrack 1
+            capture recherche -sonaTab search -sonaTrack 1
+            capture compte -sonaTab home -sonaScreen account
+            capture genre -sonaTab home -sonaScreen genre
+            capture album -sonaTab home -sonaScreen album
+            capture lecteur -sonaTab home -sonaTrack 2 -sonaScreen player
+            capture stats -sonaTab home -sonaScreen stats
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi

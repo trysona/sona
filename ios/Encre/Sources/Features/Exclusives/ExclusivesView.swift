@@ -208,7 +208,7 @@ struct ExclusivesShowcase: View {
             Label("Seulement sur Sona", systemImage: "sparkles")
                 .font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.75))
             Spacer(minLength: 0)
-            Text("Exclus").font(Bricolage.font(46, .extrabold)).tracking(-1.5).foregroundStyle(.white)
+            Text("Exclus").font(.system(size: 40, weight: .bold)).foregroundStyle(.white)
             Text("\(store.tracks.count) titre\(store.tracks.count > 1 ? "s" : "") inédit\(store.tracks.count > 1 ? "s" : ""), introuvable\(store.tracks.count > 1 ? "s" : "") ailleurs")
                 .font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 10) {

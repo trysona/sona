@@ -48,7 +48,7 @@ private struct SmartPlaylistTile: View {
             }
             .frame(width: 140, height: 140)
             Text(playlist.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-            Text("\(playlist.count) titres").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+            Text(nb(playlist.count, "titre")).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
         }
         .frame(width: 140, alignment: .leading)
     }

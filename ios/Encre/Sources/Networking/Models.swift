@@ -1516,17 +1516,6 @@ struct Release: Codable, Hashable, Identifiable {
     }
 
     var id: String { "\(source):\(sourceId)" }
-
-    /// « il y a 3 jours », « aujourd'hui »…
-    var ageLabel: String {
-        guard let date = ISO8601DateFormatter.day.date(from: releaseDate) else { return releaseDate }
-        let days = Calendar.current.dateComponents([.day], from: date, to: Date()).day ?? 0
-        switch days {
-        case ..<1: return "Aujourd'hui"
-        case 1: return "Hier"
-        default: return "Il y a \(days) jours"
-        }
-    }
 }
 
 extension ISO8601DateFormatter {

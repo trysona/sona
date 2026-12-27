@@ -288,6 +288,7 @@ struct FullPlayerView: View {
                     .frame(width: 40, height: 40)
             }
             .buttonStyle(.pressable(scale: 0.85))
+            .accessibilityLabel("Réduire le lecteur")
             Spacer()
             VStack(spacing: 6) {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
@@ -756,6 +757,7 @@ struct FullPlayerView: View {
                 )
         }
         .buttonStyle(.pressable(scale: 0.85))
+        .accessibilityLabel(target == .queue ? "File d'attente" : "Paroles")
         .sensoryFeedback(.selection, trigger: panel)
     }
 
@@ -852,6 +854,7 @@ private struct TransportRow: View {
                         .frame(width: 70, height: 70)
                 }
                 .buttonStyle(.pressable(scale: 0.8))
+                .accessibilityLabel("Précédent")
                 Spacer()
             }
             Button {
@@ -878,6 +881,7 @@ private struct TransportRow: View {
                 }
             }
             .buttonStyle(.pressable(scale: 0.82))
+            .accessibilityLabel(player.isPlaying || player.isLoading ? "Pause" : "Lecture")
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
             if !player.onStation {
@@ -891,6 +895,7 @@ private struct TransportRow: View {
                         .frame(width: 70, height: 70)
                 }
                 .buttonStyle(.pressable(scale: 0.8))
+                .accessibilityLabel("Suivant")
                 .sensoryFeedback(.impact(weight: .light), trigger: forwardTaps)
                 Spacer()
             }

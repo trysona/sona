@@ -113,7 +113,10 @@ class SoundcloudClient:
                 raise SoundcloudError("Introuvable sur SoundCloud (privé ou supprimé ?).")
             if response.status_code != 200:
                 raise SoundcloudError(f"SoundCloud a répondu {response.status_code}")
-            return response.json()
+            try:
+                return response.json()
+            except ValueError as exc:  # page d'erreur en HTML
+                raise SoundcloudError("réponse SoundCloud illisible") from exc
         raise SoundcloudError("SoundCloud refuse l'accès.")
 
     async def resolve(self, url: str) -> dict:
