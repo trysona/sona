@@ -7,7 +7,12 @@ struct PartyView: View {
     @ObservedObject private var party = PartyManager.shared
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
-    @State private var publicTab = StationManager.shared.isOn
+    @State private var publicTab: Bool
+
+    /// `live` : ouverte sur les radios publiques.
+    init(live: Bool = false) {
+        _publicTab = State(initialValue: live || StationManager.shared.isOn)
+    }
 
     var body: some View {
         NavigationStack {
@@ -302,8 +307,8 @@ private struct PartyRoom: View {
                             Text(state.paused ? "EN PAUSE" : "EN CE MOMENT")
                                 .font(Typo.caption).tracking(1.2).foregroundStyle(Tone.secondary)
                         }
-                        Text(track.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
-                        Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(track.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
+                        Text(track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                 }
                 if !state.isHost {
@@ -361,8 +366,8 @@ private struct PartyRoom: View {
                 HStack(spacing: 12) {
                     Artwork(url: track.coverURL, cornerRadius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                        Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                        Text(track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                     Spacer()
                     Button {
@@ -387,7 +392,7 @@ private struct PartyRoom: View {
                 HStack(spacing: 12) {
                     Artwork(url: item.track.coverURL, cornerRadius: 6).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.track.title).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                        Text(item.track.shownTitle).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
                         Text("par \(item.by)").font(Typo.caption).foregroundStyle(Tone.secondary)
                     }
                     Spacer()

@@ -1,177 +1,208 @@
 import SwiftUI
 
+/// Accueil : les grandes cartes « Pour toi », puis les rangées tirées de tes écoutes.
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var player: PlayerManager
-    @EnvironmentObject private var auth: AuthManager
     @Binding var path: NavigationPath
-    @State private var startingRadioId: String?
-    @State private var radioError: String?
-    @State private var releases: [Release] = []
+    @State private var releases: [Album] = []
     @State private var soon: [Album] = []
     @State private var clips: [ClipItem] = []
     @State private var clipLaunch: ClipLaunch?
+    @State private var year: SonadumpInfo?
+    @State private var recap: RecapLaunch?
+    @State private var mood = DiscoverCatalog.mood(at: Date())
+
+    /// Tes deux artistes du moment (la radio d'artiste vient de Deezer).
+    private var fans: [ArtistSummary] { Array(viewModel.artists.filter { $0.source == "deezer" }.prefix(3)) }
+
+    private var yourStations: [Station] {
+        var list: [Station] = [DiscoverCatalog.mine, DiscoverCatalog.discovery]
+        for artist in viewModel.artists.prefix(8) where artist.source == "deezer" { list.append(Station(artist: artist)) }
+        return list
+    }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 34) {
-                header.reveal(0)
-
-                ConnectResumeBanner()
-
-                if let hero = viewModel.heroTrack {
-                    heroCard(hero).padding(.horizontal, 20).reveal(0)
+            LazyVStack(alignment: .leading, spacing: Shelf.spacing) {
+                VStack(alignment: .leading, spacing: 14) {
+                    PageHeader(title: "Accueil")
+                    ConnectResumeBanner()
+                    forYou
                 }
-
-                if !viewModel.mixes.isEmpty {
-                    section("Faits pour toi", index: 1) {
-                        Carousel(items: viewModel.mixes) { mix in
-                            MixTile(mix: mix) {
-                                path.append(Route.mix(id: mix.id))
-                            } onPlay: {
-                                if let first = mix.tracks.first { player.play(first, context: mix.tracks, name: mix.title) }
-                            }
-                            .zoomSource(.mix(id: mix.id))
-                        }
-                    }
-                }
-
-                ExclusivesShowcase(path: $path).reveal(1)
-
-                if !clips.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(title: "Clips", actionLabel: "Tout voir") { path.append(Route.clips) }
-                            .padding(.horizontal, 20)
-                        Carousel(items: clips) { item in
-                            ClipTile(item: item) {
-                                clipLaunch = ClipLaunch(tracks: clips.map(\.track), index: clips.firstIndex(of: item) ?? 0)
-                            }
-                        }
-                    }
-                    .reveal(1)
-                }
-
-                if !soon.isEmpty {
-                    section("Bientôt", index: 1) {
-                        Carousel(items: soon) { album in
-                            if let moment = album.releaseMoment {
-                                UpcomingAlbumTile(album: album, moment: moment) {
-                                    path.append(Route.album(source: album.source, id: album.sourceId))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if !releases.isEmpty {
-                    section("Nouvelles sorties", index: 1) {
-                        ReleasesSection(releases: releases) { release in
-                            path.append(Route.album(source: release.source, id: release.sourceId))
-                        }
-                    }
-                }
-
-                if !viewModel.playlists.isEmpty {
-                    section("Tes playlists", index: 1) {
-                        Carousel(items: viewModel.playlists) { playlist in
-                            let route = Route.userPlaylist(id: playlist.id)
-                            Button { path.append(route) } label: {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    PlaylistCover(playlist: playlist)
-                                        .frame(width: 150, height: 150)
-                                        .zoomSource(route)
-                                    Text(playlist.name).font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
-                                    Text(playlist.trackCountLabel).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
-                                }
-                                .frame(width: 150, alignment: .leading)
-                            }
-                            .buttonStyle(.pressable)
-                        }
-                    }
-                }
-
-                if !viewModel.recentTracks.isEmpty {
-                    section("Écouté récemment", index: 1) {
-                        Carousel(items: viewModel.recentTracks) { track in
-                            TrackTile(track: track) { player.play(track, context: viewModel.recentTracks, name: "Écoutés récemment") }
-                        }
-                    }
-                }
-
-                if !viewModel.radios.isEmpty {
-                    section("Radios", index: 2) {
-                        Carousel(items: viewModel.radios) { radio in
-                            RadioTile(radio: radio, isLoading: startingRadioId == radio.id) { startRadio(radio) }
-                        }
-                    }
-                }
-
-                if let radioError {
-                    Text(radioError).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, 20)
-                }
-
-                if !viewModel.artists.isEmpty {
-                    section("Tes artistes", index: 3) {
-                        Carousel(items: viewModel.artists, spacing: 18) { artist in
-                            let route = Route.artist(source: artist.source, id: artist.artistSourceId)
-                            ArtistBubble(name: artist.name, pictureURL: artist.coverURL, route: route) {
-                                path.append(route)
-                            }
-                        }
-                    }
-                }
-
-                if !viewModel.libraryTracks.isEmpty {
-                    section("Tes titres", index: 4) {
-                        LazyVStack(spacing: 2) {
-                            ForEach(viewModel.libraryTracks) { track in
-                                TrackRow(
-                                    track: track,
-                                    isCurrent: player.current?.id == track.id,
-                                    isPlaying: player.isPlaying,
-                                    onOpenArtist: track.artistSourceId.map { id in { path.append(Route.artist(source: track.artistRouteSource, id: id)) } },
-                                    onOpenAlbum: track.albumSourceId.map { id in { path.append(Route.album(source: track.source, id: id)) } }
-                                ) {
-                                    player.play(track, context: viewModel.libraryTracks, name: "Bibliothèque")
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                }
-
-                if viewModel.recentTracks.isEmpty && viewModel.libraryTracks.isEmpty && !viewModel.isLoading {
-                    EmptyState(
-                        systemImage: "music.note",
-                        title: "Rien à afficher pour l'instant",
-                        message: "Lance une radio ou cherche un titre : ton historique et ta bibliothèque apparaîtront ici."
-                    )
-                }
-
                 if let message = viewModel.errorMessage {
-                    Text(message).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, 20)
+                    Text(message).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, Shelf.margin)
                 }
+                yours
+                stations
+                more
             }
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.top, 4)
+            .padding(.bottom, 32)
         }
-        .scrollIndicators(.hidden)
-        .pageBackground()
-        .navigationTitle("Écouter")
-        .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if viewModel.isLoading && viewModel.recentTracks.isEmpty && viewModel.libraryTracks.isEmpty {
-                ProgressView().tint(.white)
-            }
-        }
+        .rootPage("Accueil")
         .task { await viewModel.load() }
         .task { await loadExtras() }
-        .fullScreenCover(item: $clipLaunch) { launch in
-            ClipPlayerView(tracks: launch.tracks, index: launch.index)
-        }
+        .onAppear { mood = DiscoverCatalog.mood(at: Date()) }
+        .fullScreenCover(item: $clipLaunch) { launch in ClipPlayerView(tracks: launch.tracks, index: launch.index) }
+        .fullScreenCover(item: $recap) { launch in RecapView(period: launch.period, offset: launch.offset) }
         .refreshable {
             await viewModel.load()
             await loadExtras()
+        }
+    }
+
+    // MARK: - Pour toi
+
+    private var forYou: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Pour toi").padding(.horizontal, Shelf.margin)
+            PosterShelf {
+                if let album = viewModel.recentAlbums.first { AlbumPoster(overline: "Écouter à nouveau", album: album, path: $path) }
+                StationPoster(station: DiscoverCatalog.discovery)
+                StationPoster(overline: "Humeur du moment", station: mood)
+                if let release = releases.first { AlbumPoster(overline: "Nouveauté", album: release, path: $path) }
+                StationPoster(station: DiscoverCatalog.mine)
+                if viewModel.recentAlbums.count > 1 { AlbumPoster(overline: "Écouter à nouveau", album: viewModel.recentAlbums[1], path: $path) }
+            }
+        }
+    }
+
+    // MARK: - Tes écoutes
+
+    @ViewBuilder
+    private var yours: some View {
+        if !viewModel.recentAlbums.isEmpty {
+            ShelfSection(title: "Écoutés récemment", more: { path.append(Route.recentPlays) }) {
+                AlbumRow(albums: viewModel.recentAlbums, path: $path)
+            }
+        }
+        if !releases.isEmpty {
+            ShelfSection(title: "Nouveautés de tes artistes") { AlbumRow(albums: releases, path: $path) }
+        }
+        ExclusivesShowcase(path: $path)
+        AlbumShelf(id: "forgotten", path: $path) {
+            ((try? await APIClient.shared.smartPlaylist("forgotten")) ?? []).albums()
+        } header: {
+            SectionHeader(title: "À réécouter", actionLabel: "Tes titres oubliés") { path.append(Route.smart(id: "forgotten", title: "Oubliés")) }
+                .padding(.horizontal, Shelf.margin)
+        }
+        if let artist = fans.first { fanShelf(artist) }
+    }
+
+    /// Les albums que passe la radio de l'artiste, sans les siens.
+    private func fanShelf(_ artist: ArtistSummary) -> some View {
+        AlbumShelf(id: "fans-\(artist.id)", path: $path) {
+            let tracks = (try? await APIClient.shared.artistRadio(source: artist.source, id: artist.artistSourceId)) ?? []
+            return tracks.filter { $0.artistSourceId != artist.artistSourceId }.albums()
+        } header: {
+            SectionHeader(title: "Les fans de \(artist.name) écoutent", actionLabel: "Voir l'artiste") {
+                path.append(Route.artist(source: artist.source, id: artist.artistSourceId))
+            }
+            .padding(.horizontal, Shelf.margin)
+        }
+        .id(artist.id)
+    }
+
+    // MARK: - Stations et sur mesure
+
+    @ViewBuilder
+    private var stations: some View {
+        ShelfSection(title: "Tes stations") {
+            Carousel(items: yourStations) { station in StationTile(station: station) }
+        }
+        if let album = viewModel.recentAlbums.first, let seed = viewModel.seed(for: album) {
+            AlbumShelf(id: "similar-\(album.id)", path: $path) {
+                let tracks = (try? await APIClient.shared.djRadio(seed: seed, exclude: [seed.sourceId])) ?? []
+                return tracks.albums(without: [album.id])
+            } header: {
+                SimilarHeader(album: album) { path.append(Route.album(source: album.source, id: album.sourceId)) }
+            }
+            .id(album.id)
+        }
+        ShelfSection(title: "Selon ton humeur") {
+            Carousel(items: DiscoverCatalog.moods) { StationTile(station: $0) }
+        }
+        if !viewModel.mixes.isEmpty {
+            ShelfSection(title: "Tes playlists sur mesure") {
+                Carousel(items: viewModel.mixes) { mix in
+                    MixPoster(mix: mix) { path.append(Route.mix(id: mix.id)) }.zoomSource(.mix(id: mix.id))
+                }
+            }
+        }
+        if !viewModel.playlists.isEmpty {
+            ShelfSection(title: "Tes playlists", more: { path.append(Route.libraryList(kind: LibraryKind.playlists.rawValue)) }) {
+                Carousel(items: viewModel.playlists) { playlist in
+                    let route = Route.userPlaylist(id: playlist.id)
+                    Button { path.append(route) } label: {
+                        ShelfTile(title: playlist.name, subtitle: playlist.trackCountLabel) { PlaylistCover(playlist: playlist).zoomSource(route) }
+                    }
+                    .buttonStyle(.pressable)
+                }
+            }
+        }
+        yearCard
+    }
+
+    @ViewBuilder
+    private var yearCard: some View {
+        if let year, year.available {
+            YearCard(heading: "Ton année", year: String(year.year), caption: "Tes titres, tes artistes et tes minutes : ton bilan est prêt.") {
+                recap = RecapLaunch(period: "year", offset: year.offset)
+            }
+        } else {
+            YearCard(heading: "Le meilleur de l'année", year: DiscoverCatalog.bestOfYear.year, caption: DiscoverCatalog.bestOfYear.selection.title) {
+                path.append(DiscoverCatalog.bestOfYear.selection.route)
+            }
+        }
+    }
+
+    // MARK: - La suite
+
+    @ViewBuilder
+    private var more: some View {
+        if fans.count > 1 { fanShelf(fans[1]) }
+        if !clips.isEmpty {
+            ShelfSection(title: "Clips", more: { path.append(Route.clips) }) {
+                Carousel(items: clips) { item in
+                    ClipTile(item: item) { clipLaunch = ClipLaunch(tracks: clips.map(\.track), index: clips.firstIndex(of: item) ?? 0) }
+                }
+            }
+        }
+        if !soon.isEmpty {
+            ShelfSection(title: "Bientôt") {
+                Carousel(items: soon) { album in
+                    if let moment = album.releaseMoment {
+                        UpcomingAlbumTile(album: album, moment: moment) { path.append(Route.album(source: album.source, id: album.sourceId)) }
+                    }
+                }
+            }
+        }
+        genreShelf("rapfr")
+        if fans.count > 2 { fanShelf(fans[2]) }
+        genreShelf("sport", title: "S'entraîner")
+        genreShelf("fete", title: "Faire la fête")
+        if !viewModel.artists.isEmpty {
+            ShelfSection(title: "Tes artistes", more: { path.append(Route.libraryList(kind: LibraryKind.artists.rawValue)) }) {
+                Carousel(items: viewModel.artists, spacing: 18) { artist in
+                    let route = Route.artist(source: artist.source, id: artist.artistSourceId)
+                    ArtistBubble(name: artist.name, pictureURL: artist.coverURL, route: route) { path.append(route) }
+                }
+            }
+        }
+        if !viewModel.libraryTracks.isEmpty {
+            ShelfSection(title: "Tes titres", more: { path.append(Route.libraryList(kind: LibraryKind.tracks.rawValue)) }) {
+                SongPages(tracks: viewModel.libraryTracks, name: "Bibliothèque", path: $path)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func genreShelf(_ id: String, title: String? = nil) -> some View {
+        if let genre = DiscoverCatalog.genre(id) {
+            ShelfSection(title: title ?? genre.title, more: { path.append(Route.genre(id: id)) }) {
+                Carousel(items: genre.selections) { SelectionTile(selection: $0, path: $path) }
+            }
         }
     }
 
@@ -180,7 +211,8 @@ struct HomeView: View {
         async let ahead = try? APIClient.shared.upcomingReleases()
         async let special: Void? = try? ExclusivesStore.shared.load()
         async let clipsHome = try? APIClient.shared.clipsHome()
-        releases = await fresh ?? releases
+        async let dump = try? APIClient.shared.sonadumpInfo()
+        if let fresh = await fresh { releases = fresh.map(\.asAlbum) }
         soon = await ahead ?? soon
         _ = await special
         // Tes titres en clip d'abord, puis les nouvelles sorties, puis ce qui tourne sur Sona.
@@ -192,101 +224,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    /// L'en-tête v3 de l'accueil (comme `accueilV3` sur Windows) : salut, grand titre selon l'heure, et les trois actions.
-    private var header: some View {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let title = hour >= 5 && hour < 12 ? "Ce matin." : hour >= 12 && hour < 18 ? "Cet après-midi." : "Ce soir."
-        let name = auth.account.map { $0.displayName ?? $0.username }
-        let hello = hour >= 5 && hour < 18 ? "Bonjour" : "Bonsoir"
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(name.map { "\(hello), \($0)" } ?? hello)
-                .font(Typo.rowSubtitle)
-                .foregroundStyle(Tone.secondary)
-            Text(title).v3Title(72)
-                .padding(.bottom, 10)
-            VStack(spacing: 10) {
-                if let mix = viewModel.mixes.first, let first = mix.tracks.first {
-                    V3Button(title: "Lecture", systemImage: "play.fill", solid: true) {
-                        player.play(first, context: mix.tracks, name: mix.title)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                HStack(spacing: 10) {
-                    V3Button(title: "Sessions", systemImage: "headphones", fills: true) { open("encre://party") }
-                    V3Button(title: "Reconnaître", systemImage: "shazam.logo.fill", fills: true) { open("encre://shazam") }
-                }
-                V3Button(title: "Mode voiture", systemImage: "car.fill", fills: true) { open("encre://car") }
-            }
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private func open(_ link: String) {
-        if let url = URL(string: link) { UIApplication.shared.open(url) }
-    }
-
-    private func section<Content: View>(_ title: String, index: Int, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: title).padding(.horizontal, 20)
-            content()
-        }
-        .reveal(index)
-    }
-
-    /// « Reprendre l'écoute » : la pochette en grand, fondue dans un voile
-    /// sombre, titre et bouton lecture posés dessus.
-    private func heroCard(_ track: Track) -> some View {
-        Button {
-            player.play(track, context: viewModel.recentTracks, name: "Écoutés récemment")
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                Artwork(url: track.coverURL, cornerRadius: 10)
-                    .frame(height: 300)
-                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("REPRENDRE")
-                            .font(Typo.caption)
-                            .tracking(1.5)
-                            .foregroundStyle(Tone.secondary)
-                        Text(track.title)
-                            .font(Typo.largeTitle)
-                            .foregroundStyle(Tone.primary).themeTitle(size: 32)
-                            .lineLimit(2)
-                        Text(track.artist)
-                            .font(Typo.body)
-                            .foregroundStyle(Tone.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 12)
-                    Image(systemName: player.current?.id == track.id && player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 54, height: 54)
-                        .background(Circle().fill(.white))
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .padding(20)
-            }
-        }
-        .buttonStyle(.pressable(scale: 0.97))
-    }
-
-    private func startRadio(_ radio: RadioStation) {
-        guard startingRadioId == nil else { return }
-        startingRadioId = radio.id
-        radioError = nil
-        let radioId = radio.id
-        Task {
-            do {
-                try await player.playStation(name: radio.title) { try await APIClient.shared.radioTracks(id: radioId) }
-            } catch {
-                radioError = "« \(radio.title) » : \(error.localizedDescription)"
-            }
-            startingRadioId = nil
-        }
+        year = await dump ?? year
     }
 }

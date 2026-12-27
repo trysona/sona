@@ -57,10 +57,10 @@ struct StatsView: View {
         .navigationTitle("Stats")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.recentPlays) { Image(systemName: "clock.arrow.circlepath") }.accessibilityLabel("Écoutes récentes")
             }
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showingMap = true } label: { Image(systemName: "map") }.accessibilityLabel("Carte des écoutes")
             }
             ToolbarItem(placement: .topBarTrailing) {

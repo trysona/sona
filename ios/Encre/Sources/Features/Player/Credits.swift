@@ -48,7 +48,7 @@ struct CreditsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(track.title)
+                    Text(track.shownTitle)
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Tone.primary)
                         .padding(.bottom, 14)

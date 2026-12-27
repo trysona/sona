@@ -20,6 +20,9 @@ final class ConnectManager: ObservableObject {
     /// Appareil choisi dans « Appareils » pour le piloter (gardé d'un
     /// lancement à l'autre).
     @Published private(set) var controlId: String? = UserDefaults.standard.string(forKey: "encre.connectControl")
+    /// Appareil quitté (« Se déconnecter », « Reprendre ici ») : il garde la dernière lecture du compte, mais on ne le pilote
+    /// plus tant qu'il n'est pas choisi de nouveau. Sans ça, l'iPhone y restait accroché.
+    @Published private(set) var releasedId: String? = UserDefaults.standard.string(forKey: "encre.connectReleased")
     /// Appareils enregistrés du compte (PC…), allumés ou non.
     @Published private(set) var saved: [SavedDevice] = []
     /// L'iPhone sert vraiment de télécommande (appareil choisi, ou une
@@ -87,7 +90,7 @@ final class ConnectManager: ObservableObject {
     var remoteTarget: ConnectDevice? {
         guard !PlayerManager.shared.isPlaying else { return nil }
         if let chosen = chosenDevice { return chosen }
-        guard let session, session.deviceId != deviceId else { return nil }
+        guard let session, session.deviceId != deviceId, session.deviceId != releasedId else { return nil }
         return devices.first { $0.id == session.deviceId && !$0.isMe }
     }
 
@@ -251,6 +254,7 @@ final class ConnectManager: ObservableObject {
         // Annoncé seulement si ça a changé : un relevé identique redessinait tout ce qui observe Sona Connect.
         if devices != freshDevices { devices = freshDevices }
         if session != fresh { session = fresh }
+        if fresh?.deviceId == deviceId { setReleased(nil) }  // la main est revenue ici : la suite est comme avant
         if activeDeviceId != response.activeDeviceId { activeDeviceId = response.activeDeviceId }
         if loginRequest == nil,
            let ask = response.loginRequests?.first(where: { !answeredLoginCodes.contains($0.userCode) }) {
@@ -360,9 +364,22 @@ final class ConnectManager: ObservableObject {
     /// Choisit l'appareil à piloter (nil : plus aucun).
     func setControl(_ id: String?) {
         controlId = id
-        if id == nil { engaged = false }
+        if id == nil { engaged = false } else { setReleased(nil) }
         UserDefaults.standard.set(id, forKey: "encre.connectControl")
         publishRemote()
+    }
+
+    private func setReleased(_ id: String?) {
+        guard id != releasedId else { return }
+        releasedId = id
+        UserDefaults.standard.set(id, forKey: "encre.connectReleased")
+    }
+
+    /// L'iPhone redevient un lecteur, tout de suite et sans rien demander au serveur ; l'autre appareil continue.
+    func release() {
+        if let session, session.deviceId != deviceId { setReleased(session.deviceId) }
+        expectedPaused = nil
+        setControl(nil)
     }
 
     /// Dit aux listes quel titre joue sur l'appareil piloté (rien si l'iPhone joue lui-même).
@@ -421,12 +438,12 @@ final class ConnectManager: ObservableObject {
 
     /// « Écouter sur cet iPhone » depuis la télécommande d'un appareil.
     func listenHere(from device: ConnectDevice) {
-        setControl(nil)
+        let playing = self.now(on: device)
+        release()  // sans attendre que le son ait chargé
         if session?.deviceId == device.id {
             resumeHere()
             return
         }
-        let playing = self.now(on: device)
         guard let track = playing.track else { return }
         land(track, from: device.name)
         // Sa file entière, pas seulement le titre en cours. La pause lui arrive quand la musique joue ici.
@@ -475,7 +492,7 @@ final class ConnectManager: ObservableObject {
     @discardableResult
     func listen(on device: ConnectDevice) async -> Bool {
         if device.isMe {
-            setControl(nil)
+            release()
             resumeHere()
             return true
         }
@@ -497,6 +514,7 @@ final class ConnectManager: ObservableObject {
     /// Déconnexion : rien du compte précédent ne reste à l'écran.
     func reset() {
         setControl(nil)
+        setReleased(nil)
         devices = []
         session = nil
         activeDeviceId = nil
@@ -595,9 +613,12 @@ struct ConnectDevicesSection: View {
 
     var body: some View {
         let devices = connect.devices.filter { includeSelf || !$0.isMe }
+        DisconnectSection { dismiss() }
         Section {
             ForEach(devices) { device in
                 Button {
+                    // Déjà connecté, et c'est lui qui joue : rien à lui renvoyer.
+                    if connect.remoteTarget?.id == device.id, connect.session?.deviceId == device.id { return dismiss() }
                     Task {
                         await connect.listen(on: device)
                         dismiss()
@@ -635,7 +656,7 @@ struct ConnectDevicesSection: View {
                 if device.playing, let track = device.track {
                     HStack(spacing: 6) {
                         EqualizerBars(isAnimating: true).frame(width: 12, height: 10)
-                        Text(track.title).lineLimit(1)
+                        Text(track.shownTitle).lineLimit(1)
                     }
                     .font(Typo.caption).foregroundStyle(Color.accentColor)
                 } else {
@@ -649,6 +670,35 @@ struct ConnectDevicesSection: View {
             } else if !device.playing {
                 Text(device.isMe ? "Écouter ici" : "Écouter dessus")
                     .font(Typo.caption).foregroundStyle(Color.accentColor)
+            }
+        }
+    }
+}
+
+/// Piloter un autre appareil : « Reprendre ici » (la musique vient sur l'iPhone) ou « Se déconnecter » (il garde la sienne).
+struct DisconnectSection: View {
+    var done: () -> Void
+    @ObservedObject private var connect = ConnectManager.shared
+
+    var body: some View {
+        if let device = connect.remoteTarget {
+            Section {
+                if connect.now(on: device).track != nil {
+                    Button {
+                        connect.listenHere(from: device)
+                        done()
+                    } label: {
+                        Label("Reprendre ici, sur cet iPhone", systemImage: "iphone").font(Typo.rowTitle)
+                    }
+                }
+                Button(role: .destructive) {
+                    connect.release()
+                    done()
+                } label: {
+                    Label("Se déconnecter de \(device.name)", systemImage: "xmark.circle.fill").font(Typo.rowTitle)
+                }
+            } footer: {
+                Text("Reprendre ici : la musique continue sur l'iPhone, à la même seconde. Se déconnecter : elle reste sur \(device.name).")
             }
         }
     }
@@ -678,7 +728,7 @@ struct RemoteMiniPlayer: View {
             HStack(spacing: 12) {
                 Artwork(url: now.track?.coverURL, cornerRadius: 7).frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(now.track?.title ?? "Rien en lecture").font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(now.track?.shownTitle ?? "Rien en lecture").font(Typo.rowTitle).foregroundStyle(Tone.primary).lineLimit(1)
                     Label("Sur \(device.name)", systemImage: connectDeviceSymbol(device.kind))
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor).lineLimit(1)
                 }
@@ -727,8 +777,8 @@ struct ConnectResumeBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.paused ? "REPRENDRE DEPUIS \(session.deviceName.uppercased())" : "EN LECTURE SUR \(session.deviceName.uppercased())")
                         .font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Color.accentColor).lineLimit(1)
-                    Text(session.track.title).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
-                    Text(session.track.artist).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                    Text(session.track.shownTitle).font(Typo.headline).foregroundStyle(Tone.primary).lineLimit(1)
+                    Text(session.track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Button {

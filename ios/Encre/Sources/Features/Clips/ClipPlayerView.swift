@@ -119,8 +119,8 @@ struct ClipPlayerView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).font(Typo.headline).lineLimit(1)
-                Text(track.artist).font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                Text(track.shownTitle).font(Typo.headline).lineLimit(1)
+                Text(track.artistLine()).font(Typo.rowSubtitle).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
             }
             .shadow(radius: 8)
             Spacer()

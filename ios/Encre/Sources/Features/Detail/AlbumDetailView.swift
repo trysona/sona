@@ -164,7 +164,7 @@ struct AlbumDetailView: View {
     private func header(_ album: Album) -> some View {
         VStack(spacing: 18) {
             Color.clear
-                .aspectRatio(1 / 1.12, contentMode: .fit)
+                .aspectRatio(isSelection ? 1 / 1.22 : 1 / 1.12, contentMode: .fit)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { coverHeight = $0 }
                 .overlay { immersiveCover(album) }
             if let moment = album.releaseMoment { upcomingBlock(album, moment) }
@@ -172,6 +172,9 @@ struct AlbumDetailView: View {
         }
         .padding(.bottom, 20)
     }
+
+    /// Classement ou sélection de Sona (onglets Accueil, Nouveautés et Radio).
+    private var isSelection: Bool { isPlaylist && source == "deezer" && DiscoverCatalog.isSelection(id) }
 
     private func immersiveCover(_ album: Album) -> some View {
         GeometryReader { proxy in
@@ -183,9 +186,14 @@ struct AlbumDetailView: View {
             let fadeEnd = max(0.2, (mediaHeight - shift) / mediaHeight)
             ZStack(alignment: .bottom) {
                 ZStack {
-                    Artwork(url: album.coverURL, cornerRadius: 0, symbol: "square.stack")
-                        .frame(width: proxy.size.width, height: mediaHeight)
-                        .livingImage()
+                    if isSelection {
+                        SelectionBackdrop(id: id, album: album)
+                            .frame(width: proxy.size.width, height: mediaHeight)
+                    } else {
+                        Artwork(url: album.coverURL, cornerRadius: 0, symbol: "square.stack")
+                            .frame(width: proxy.size.width, height: mediaHeight)
+                            .livingImage()
+                    }
                     // Pochette animée d'Apple Music, par-dessus la fixe, quand l'album en a une.
                     if let motionURL {
                         MotionOverlay(url: motionURL)
@@ -227,14 +235,19 @@ struct AlbumDetailView: View {
 
     private func titleBlock(_ album: Album) -> some View {
         VStack(spacing: 6) {
-            Text(album.title)
-                .font(.system(size: 28, weight: .heavy))
-                .foregroundStyle(Tone.primary)
-                .themeTitle(size: 30)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-                .shadow(color: .black.opacity(0.35), radius: 14)
+            if isSelection, let chart = DiscoverCatalog.chart(id) {
+                ChartTitle(chart: chart).padding(.bottom, 14)
+            } else {
+                Text(album.shownTitle)
+                    .font(.system(size: isSelection ? 44 : 28, weight: .heavy))
+                    .tracking(isSelection ? -1.4 : 0)
+                    .foregroundStyle(Tone.primary)
+                    .themeTitle(size: isSelection ? 44 : 30)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+                    .shadow(color: .black.opacity(0.35), radius: 14)
+            }
             if let artists = album.artists, artists.count > 1 {
                 // Album en commun : on choisit la page à ouvrir.
                 Menu {
@@ -259,7 +272,8 @@ struct AlbumDetailView: View {
     }
 
     private func artistName(_ album: Album) -> some View {
-        Text(album.artist)
+        // Une sélection est signée Sona : le prénom de qui la tient à jour n'apprend rien.
+        Text(isSelection ? "Sona" : album.artistLine)
             .font(.system(size: 19, weight: .medium))
             .foregroundStyle(Tone.primary.opacity(0.85))
             .multilineTextAlignment(.center)
@@ -386,17 +400,17 @@ struct AlbumDetailView: View {
                 }
                 TrackRow(
                     track: track,
-                    index: showsDiscs ? (track.trackNumber ?? index + 1) : index + 1,
-                    showsArtwork: false,
+                    // Une playlist mélange les albums : la pochette de chacun, plutôt qu'un numéro.
+                    index: isPlaylist ? nil : showsDiscs ? (track.trackNumber ?? index + 1) : index + 1,
+                    showsArtwork: isPlaylist,
                     isCurrent: player.current?.id == track.id,
                     isPlaying: player.isPlaying,
                     onOpenArtist: track.artistSourceId.map { id in { path.append(Route.artist(source: track.artistRouteSource, id: id)) } }
                 ) {
                     player.play(track, context: list.filter(\.isReleased), name: album.title)
                 }
-                .padding(.vertical, 4)
                 if index < list.count - 1 {
-                    Divider().overlay(Tone.separator).padding(.leading, 40)
+                    Divider().overlay(Tone.separator).padding(.leading, isPlaylist ? 60 : 38)
                 }
             }
         }
@@ -441,9 +455,14 @@ struct AlbumDetailView: View {
 
     private func load() async {
         do {
-            let loaded: Album
+            var loaded: Album
             if isPlaylist {
                 loaded = try await APIClient.shared.playlist(source: source, id: id)
+                // Une sélection de Sona garde le nom et l'image de sa vignette.
+                if source == "deezer", let title = DiscoverCatalog.title(ofSelection: id) {
+                    loaded.title = title
+                    loaded.coverURL = DiscoverCatalog.cover(of: loaded)
+                }
             } else {
                 loaded = try await APIClient.shared.album(source: source, id: id)
             }
@@ -452,7 +471,11 @@ struct AlbumDetailView: View {
                 reminded = await NotificationManager.shared.hasReminder(for: loaded)
                 showsLock = ReleaseActivity.isShowing(loaded)
             }
-            palette = await ArtworkPalette.colors(for: loaded.coverURL)
+            if let chart = isPlaylist ? DiscoverCatalog.chart(id) : nil {
+                palette = [chart.colors[0], chart.colors[1], chart.colors[0], chart.colors[1]]
+            } else {
+                palette = await ArtworkPalette.colors(for: loaded.coverURL)
+            }
             if !isPlaylist {
                 Task { motionURL = await MotionStore.albumURL(source: source, id: id) }
                 versions = (try? await APIClient.shared.albumVersions(source: source, id: id)) ?? []

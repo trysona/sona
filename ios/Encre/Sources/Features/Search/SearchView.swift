@@ -4,8 +4,6 @@ struct SearchView: View {
     @StateObject private var viewModel = SearchViewModel()
     @EnvironmentObject private var player: PlayerManager
     @Binding var path: NavigationPath
-    @State private var loadingRadioId: String?
-    @State private var radioError: String?
 
     var body: some View {
         ScrollView {
@@ -19,12 +17,11 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .pageBackground()
         .listensAhead(viewModel.results)
-        .navigationTitle("Rechercher")
+        .navigationTitle("Recherche")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $viewModel.query, prompt: "Artistes, titres, albums ou lien")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .task { await viewModel.loadRadios() }
     }
 
     @ViewBuilder
@@ -336,8 +333,8 @@ struct SearchView: View {
                         .frame(width: 88, height: 88)
                         .zoomSource(route)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(album.title).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(2)
-                        Text("Album · \(album.artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(album.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).themeTitle(size: 22).lineLimit(2)
+                        Text("Album · \(album.artistLine)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Tone.tertiary)
@@ -358,8 +355,8 @@ struct SearchView: View {
                     Artwork(url: track.coverURL, cornerRadius: 12, symbol: "music.note")
                         .frame(width: 88, height: 88)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(track.title).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2)
-                        Text("Titre · \(track.artist)").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
+                        Text(track.shownTitle).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(2)
+                        Text("Titre · \(track.artistLine())").font(Typo.rowSubtitle).foregroundStyle(Tone.secondary).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -404,24 +401,8 @@ struct SearchView: View {
 
     @ViewBuilder
     private var browse: some View {
-        if let radioError {
-            Text(radioError).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, 20)
-        }
         if !viewModel.recents.isEmpty { recentsSection }
-        ForEach(Array(viewModel.radioGroups.enumerated()), id: \.offset) { index, group in
-            section(group.title, index: index) {
-                Carousel(items: group.radios) { radio in
-                    RadioTile(radio: radio, isLoading: loadingRadioId == radio.id) { startRadio(radio) }
-                }
-            }
-        }
-        if viewModel.radioGroups.isEmpty {
-            EmptyState(
-                systemImage: "magnifyingglass",
-                title: "Cherche un artiste, un titre, un album",
-                message: "Ou colle un lien Deezer, Spotify, Apple Music ou YouTube."
-            )
-        }
+        ShelfSection(title: "Parcourir") { GenreGrid(path: $path) }
     }
 
     /// Recherches récentes, avec de quoi les retirer une à une ou toutes d'un coup.
@@ -475,21 +456,6 @@ struct SearchView: View {
         .reveal(index)
     }
 
-    private func startRadio(_ radio: RadioStation) {
-        guard loadingRadioId == nil else { return }
-        loadingRadioId = radio.id
-        radioError = nil
-        let radioId = radio.id
-        Task {
-            do {
-                try await player.playStation(name: radio.title) { try await APIClient.shared.radioTracks(id: radioId) }
-            } catch {
-                radioError = "« \(radio.title) » : \(error.localizedDescription)"
-            }
-            loadingRadioId = nil
-        }
-    }
-
     // MARK: - Lien collé
 
     @ViewBuilder
@@ -510,7 +476,7 @@ struct SearchView: View {
                 let route = link.kind == .playlist
                     ? Route.playlist(source: album.source, id: album.sourceId)
                     : Route.album(source: album.source, id: album.sourceId)
-                linkCard(title: album.title, subtitle: album.artist, imageURL: album.coverURL, round: false, route: route)
+                linkCard(title: album.shownTitle, subtitle: album.artistLine, imageURL: album.coverURL, round: false, route: route)
             }
         case .artist:
             if let artist = link.artist {

@@ -82,7 +82,6 @@ final class WakeAlarm: ObservableObject {
     /// « Écouter » : le mix du jour (sinon « En boucle »), le son qui monte
     /// en une minute — sur l'iPhone, même s'il pilotait le PC la veille.
     func startMusic() async {
-        ConnectManager.shared.setControl(nil)
         var tracks = (try? await APIClient.shared.mixes())?.first(where: { !$0.tracks.isEmpty })?.tracks ?? []
         var name = "Mix du jour"
         if tracks.isEmpty {
@@ -90,6 +89,7 @@ final class WakeAlarm: ObservableObject {
             name = "En boucle"
         }
         guard let first = tracks.first else { return }
+        ConnectManager.shared.release()
         let target = max(0.3, SystemVolume.current)
         SystemVolume.set(0.1)
         PlayerManager.shared.play(first, context: tracks, name: name)

@@ -14,7 +14,6 @@ struct EncreApp: App {
         // un cache HTTP généreux (mémoire + disque) rend les listes fluides
         // et les allers-retours instantanés.
         URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
-        Self.styleNavigationBars()
         // Téléchargements intelligents de la nuit : à déclarer avant la fin
         // du lancement, sinon iOS refuse la tâche.
         SmartDownloads.registerBackgroundTask()
@@ -29,17 +28,6 @@ struct EncreApp: App {
         LikeIntentBridge.handler = { await PlayerManager.shared.likeFromControl() }
         // Après l'ouverture : préparer les widgets ne retarde pas le premier écran.
         Task { @MainActor in WidgetFeed.shared.bind(PlayerManager.shared) }
-    }
-
-    /// Les titres des barres de navigation (« Bibliothèque », « Stats »…) prennent la police de Sona : Bricolage
-    /// ExtraBold et interlettrage serré pour les grands titres, comme `.v3-title` sur Windows. Sans la police
-    /// (non trouvée), le système garde la sienne.
-    private static func styleNavigationBars() {
-        guard let large = UIFont(name: "BricolageGrotesque-ExtraBold", size: 38),
-              let small = UIFont(name: "BricolageGrotesque-Bold", size: 17) else { return }
-        let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: large, .kern: -1.6]
-        bar.titleTextAttributes = [.font: small]
     }
 
     var body: some Scene {
@@ -94,7 +82,7 @@ struct AppGate: View {
     @StateObject private var auth = AuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    /// `-sonaTab home|library|friends|stats|search` au lancement : montre l'app sans compte. Absent des compilations
+    /// `-sonaTab home|new|radio|library|search` au lancement : montre l'app sans compte. Absent des compilations
     /// de distribution.
     private static var previewTab: AppTab? {
         #if DEBUG
@@ -103,8 +91,8 @@ struct AppGate: View {
         switch args[at + 1] {
         case "home": return .home
         case "library": return .library
-        case "friends": return .friends
-        case "stats": return .stats
+        case "new": return .new
+        case "radio": return .radio
         case "search": return .search
         default: return nil
         }

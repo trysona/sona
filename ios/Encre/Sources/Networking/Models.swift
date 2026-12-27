@@ -236,13 +236,17 @@ struct ExclusiveDiscography: Codable {
 
 /// « Titre (feat. X) » : le feat se lit à part, sous le titre, comme sur une pochette.
 enum FeatSplit {
+    /// « Titre feat. X » sans parenthèses (YouTube, SoundCloud, exclus) : tout ce qui suit est l'invité.
+    private static let loose = try? NSRegularExpression(
+        pattern: #"\s+(?:feat\.?|ft\.?|featuring)\s+([^()\[\]]+)$"#, options: [.caseInsensitive]
+    )
     private static let regex = try? NSRegularExpression(
-        pattern: #"\s*[(\[]\s*(?:feat|ft)\.?\s+([^)\]]+)[)\]]"#, options: [.caseInsensitive]
+        pattern: #"\s*[(\[]\s*(?:feat|ft|featuring)\.?\s+([^)\]]+)[)\]]"#, options: [.caseInsensitive]
     )
 
     static func split(_ text: String) -> (title: String, feat: String?) {
         let range = NSRange(text.startIndex..., in: text)
-        guard let regex, let match = regex.firstMatch(in: text, range: range),
+        guard let match = regex?.firstMatch(in: text, range: range) ?? loose?.firstMatch(in: text, range: range),
               let whole = Range(match.range, in: text), let guest = Range(match.range(at: 1), in: text)
         else { return (text, nil) }
         var title = text
@@ -320,9 +324,15 @@ struct TrackArtist: Codable, Hashable {
 }
 
 extension Track {
-    /// « Ziak (feat. Gazo) » : les invités qui ne sont pas déjà dans le nom de
-    /// l'artiste ni dans le titre (« (feat. X) »). `extra` : artistes lus
-    /// ailleurs quand la fiche n'en porte pas.
+    /// Le titre à l'écran, sans son « (feat. X) » : les invités s'affichent avec l'artiste. `title` reste intact (recherche
+    /// du son, des paroles, statistiques).
+    var shownTitle: String {
+        let split = FeatSplit.split(title)
+        return split.title.isEmpty ? title : split.title
+    }
+
+    /// « Ziak (feat. Gazo) » : les invités, lus sur la fiche ou dans le titre, qui ne sont pas déjà dans le nom de
+    /// l'artiste. `extra` : artistes lus ailleurs quand la fiche n'en porte pas.
     func artistLine(extra: [TrackArtist]? = nil) -> String {
         let others = featuredArtists(extra: extra)
         // Un titre en commun : « Gazo & Tiakola », « Werenoi, Damso & Ninho » ; les invités restent en « feat. ».
@@ -332,15 +342,37 @@ extension Track {
         return feats.isEmpty ? line : "\(line) (feat. \(feats.joined(separator: ", ")))"
     }
 
-    /// Les invités à montrer : ceux qui ne sont pas déjà dans le nom de l'artiste ni dans le titre.
+    /// Les invités à montrer : ceux qui ne sont pas déjà dans le nom de l'artiste.
     func featuredArtists(extra: [TrackArtist]? = nil) -> [TrackArtist] {
         let all = (artists?.isEmpty == false ? artists : extra) ?? []
-        guard !all.isEmpty else { return [] }
-        let seen = " " + Track.words("\(artist) \(title)") + " "
-        return all.filter { a in
+        let split = FeatSplit.split(title)
+        let inTitle = split.title.isEmpty ? nil : split.feat
+        guard !all.isEmpty || inTitle != nil else { return [] }
+        let seen = " " + Track.words("\(artist) \(split.title)") + " "
+        let named = inTitle.map { " " + Track.words($0) + " " } ?? ""
+        var out = all.filter { a in
             let w = Track.words(a.name)
             return !w.isEmpty && !seen.contains(" " + w + " ")
         }
+        // Le titre dit qui est l'invité, même quand la fiche le compte parmi les artistes principaux.
+        for i in out.indices where named.contains(" " + Track.words(out[i].name) + " ") { out[i].role = "featured" }
+        // Fiche sans ses artistes (listes, recherche) : les noms du titre suffisent.
+        for name in Track.names(inTitle) {
+            let w = Track.words(name)
+            let known = out.contains { a in
+                let other = Track.words(a.name)
+                return (" " + w + " ").contains(" " + other + " ") || (" " + other + " ").contains(" " + w + " ")
+            }
+            if !w.isEmpty, !known, !seen.contains(" " + w + " ") { out.append(TrackArtist(name: name, sourceId: nil, role: "featured")) }
+        }
+        return out
+    }
+
+    /// « Niska & Gazo », « Niska, Gazo and SDM » → les noms, un par un.
+    private static func names(_ feat: String?) -> [String] {
+        guard let feat else { return [] }
+        return feat.replacingOccurrences(of: #"\s*,\s*|\s+(?:&|and|et|x)\s+"#, with: "\u{1F}", options: [.regularExpression, .caseInsensitive])
+            .components(separatedBy: "\u{1F}").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     private static func words(_ text: String) -> String {
@@ -348,6 +380,15 @@ extension Track {
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+}
+
+extension Album {
+    /// « FLEURS (feat. Tiakola) » : l'invité passe du nom de l'album à la ligne de l'artiste, comme pour un titre.
+    var shownTitle: String { FeatSplit.split(title).title.isEmpty ? title : FeatSplit.split(title).title }
+    var artistLine: String {
+        guard shownTitle != title, let feat = FeatSplit.split(title).feat else { return artist }
+        return "\(artist) (feat. \(feat))"
     }
 }
 
@@ -1516,17 +1557,6 @@ struct Release: Codable, Hashable, Identifiable {
     }
 
     var id: String { "\(source):\(sourceId)" }
-
-    /// « il y a 3 jours », « aujourd'hui »…
-    var ageLabel: String {
-        guard let date = ISO8601DateFormatter.day.date(from: releaseDate) else { return releaseDate }
-        let days = Calendar.current.dateComponents([.day], from: date, to: Date()).day ?? 0
-        switch days {
-        case ..<1: return "Aujourd'hui"
-        case 1: return "Hier"
-        default: return "Il y a \(days) jours"
-        }
-    }
 }
 
 extension ISO8601DateFormatter {

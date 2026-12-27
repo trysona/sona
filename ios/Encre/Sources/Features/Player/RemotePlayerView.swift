@@ -134,16 +134,33 @@ struct RemotePlayerView: View {
             Spacer()
             VStack(spacing: 6) {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
-                // La seule différence avec la lecture ici : à qui on parle.
-                Label {
-                    Text("Connecté à \(device.name)").lineLimit(1)
-                } icon: {
-                    Image(systemName: connectDeviceSymbol(device.kind))
+                // À qui on parle ; un appui propose de reprendre ici ou de se déconnecter.
+                Menu {
+                    if connect.now(on: device).track != nil {
+                        Button("Reprendre ici, sur cet iPhone", systemImage: "iphone") { connect.listenHere(from: device) }
+                    }
+                    Button("Se déconnecter de \(device.name)", systemImage: "xmark.circle", role: .destructive) { connect.release() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: connectDeviceSymbol(device.kind))
+                        Text("Connecté à \(device.name)").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .font(Typo.caption)
+                    .foregroundStyle(Tone.primary)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(0.15)))
                 }
-                .font(Typo.caption)
-                .foregroundStyle(Tone.primary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Capsule().fill(Color.white.opacity(0.15)))
+                if connect.now(on: device).track != nil {
+                    Button { connect.listenHere(from: device) } label: {
+                        Label("Reprendre ici", systemImage: "iphone")
+                            .font(Typo.caption).foregroundStyle(.black)
+                            .padding(.horizontal, 14).frame(height: 30)
+                            .background(Capsule().fill(.white))
+                    }
+                    .buttonStyle(.pressable(scale: 0.95))
+                    .accessibilityHint("La musique continue sur cet iPhone, à la même seconde")
+                }
             }
             Spacer()
             clipButton(device)
@@ -255,11 +272,11 @@ struct RemotePlayerView: View {
     private func titleRow(_ track: Track, device: ConnectDevice, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
+                Text(track.shownTitle)
                     .font(.system(size: compact ? 17 : 22, weight: .bold))
                     .foregroundStyle(Tone.primary)
                     .lineLimit(1)
-                Text(track.artist)
+                Text(TrackArtistsCache.shared.line(for: track))
                     .font(.system(size: compact ? 15 : 19, weight: .regular))
                     .foregroundStyle(Tone.secondary)
                     .lineLimit(1)

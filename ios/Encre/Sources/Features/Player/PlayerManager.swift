@@ -1122,6 +1122,11 @@ final class PlayerManager: ObservableObject {
         let fetched = try await fetch()
         let tracks = PlayerManager.withoutDuplicates(fetched, excluding: [])
         guard let first = tracks.first else { throw StationError.empty }
+        // On pilote le PC : la station se lance dessus, comme un titre touché (voir `play`).
+        if let device = ConnectManager.shared.playsOnChosenDevice {
+            await ConnectManager.shared.play(tracks, name: name, on: device)
+            return
+        }
         endStation()
         resetQueueState(name: name)
         refill = fetch
@@ -2369,7 +2374,7 @@ final class PlayerManager: ObservableObject {
     private func updateNowPlayingInfo(for track: Track) {
         guard !RemoteNowPlaying.shared.isActive else { return }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyTitle: track.shownTitle,
             // « Ziak (feat. Gazo) » : les invités aussi, dès qu'on les connaît.
             MPMediaItemPropertyArtist: TrackArtistsCache.shared.line(for: track),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: positionSeconds,

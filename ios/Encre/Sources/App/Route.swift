@@ -33,4 +33,9 @@ enum Route: Hashable {
     case libraryList(kind: String)
     /// La page Clips.
     case clips
+    /// Un genre ou une occasion (voir `DiscoverCatalog.genres`).
+    case genre(id: String)
+    /// Ce qu'écoutent tes amis, et tes stats (ouverts depuis le compte).
+    case friends
+    case stats
 }

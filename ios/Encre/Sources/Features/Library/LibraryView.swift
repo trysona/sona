@@ -47,6 +47,7 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel("Plus")
             }
+            ToolbarItem(placement: .topBarTrailing) { AccountButton(size: 32) }.sharedBackgroundVisibility(.hidden)
         }
         .task { await model.load() }
         .refreshable { await model.load() }
@@ -74,7 +75,7 @@ struct LibraryView: View {
                         pinCover(pin)
                             .aspectRatio(1, contentMode: .fit)
                         Text(pin.title)
-                            .font(Bricolage.font(14, .semibold))
+                            .font(Typo.tileTitle)
                             .foregroundStyle(Tone.primary)
                             .lineLimit(1)
                     }
@@ -108,7 +109,7 @@ struct LibraryView: View {
                             .font(.system(size: 22, weight: .regular))
                             .foregroundStyle(Tone.primary)
                             .frame(width: 30)
-                        Text(section.title).font(Bricolage.font(20, .semibold)).foregroundStyle(Tone.primary)
+                        Text(section.title).font(.system(size: 20)).foregroundStyle(Tone.primary)
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
@@ -130,7 +131,7 @@ struct LibraryView: View {
 
     private var recentGrid: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Ajouts récents").font(Bricolage.font(24, .bold)).foregroundStyle(Tone.primary)
+            Text("Ajouts récents").font(Typo.title).foregroundStyle(Tone.primary)
                 .padding(.horizontal, 20)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 22) {
                 ForEach(model.recent) { tile in

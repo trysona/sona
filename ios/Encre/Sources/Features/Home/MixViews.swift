@@ -7,88 +7,7 @@ final class MixStore {
     var mixes: [Mix] = []
 }
 
-/// Vignette de mix : mosaïque de pochettes sous un voile coloré, titre
-/// posé dessus, et bouton lecture direct.
-struct MixTile: View {
-    let mix: Mix
-    var action: () -> Void
-    var onPlay: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .bottomLeading) {
-                    MixCover(mix: mix)
-                    LinearGradient(colors: [.clear, tint.opacity(0.9)], startPoint: .top, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(mix.title)
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text(nb(mix.tracks.count, "titre"))
-                            .font(Typo.caption)
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                    .padding(12)
-                    Button(action: onPlay) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(.white))
-                    }
-                    .buttonStyle(.pressable(scale: 0.85))
-                    .accessibilityLabel("Écouter \(mix.title)")
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                Text(mix.subtitle)
-                    .font(Typo.rowSubtitle)
-                    .foregroundStyle(Tone.secondary)
-                    .lineLimit(2)
-                    .frame(width: 170, alignment: .leading)
-            }
-        }
-        .buttonStyle(.pressable)
-    }
-
-    private var tint: Color {
-        switch mix.id {
-        case "daily": Color(red: 0.36, green: 0.22, blue: 0.85)
-        case "discoveries": Color(red: 0.05, green: 0.55, blue: 0.5)
-        default: Color(red: 0.8, green: 0.25, blue: 0.35)
-        }
-    }
-}
-
-struct MixCover: View {
-    let mix: Mix
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = proxy.size.width / 2
-            if mix.covers.count >= 4 {
-                VStack(spacing: 0) {
-                    ForEach(0..<2, id: \.self) { row in
-                        HStack(spacing: 0) {
-                            ForEach(0..<2, id: \.self) { column in
-                                Artwork(url: mix.covers[row * 2 + column], cornerRadius: 0)
-                                    .frame(width: side, height: side)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Artwork(url: mix.covers.first, cornerRadius: 0, symbol: "sparkles")
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-}
-
-/// Fiche d'un mix : pochette, Lecture / Aléatoire, titres.
+/// Fiche d'un mix : ses couleurs en mouvement plein cadre, comme sur sa vignette, Lecture / Aléatoire, titres.
 struct MixDetailView: View {
     let mixId: String
     @Binding var path: NavigationPath
@@ -100,20 +19,24 @@ struct MixDetailView: View {
         ScrollView {
             if let mix {
                 VStack(spacing: 18) {
-                    MixCover(mix: mix)
-                        .frame(width: 240, height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                        .padding(.top, 12)
-                    VStack(spacing: 6) {
-                        Text(mix.title).font(.system(size: 24, weight: .bold)).foregroundStyle(Tone.primary)
-                        Text(mix.subtitle)
-                            .font(Typo.rowSubtitle)
-                            .foregroundStyle(Tone.secondary)
-                            .multilineTextAlignment(.center)
-                        DownloadStatusLine(tracks: mix.tracks)
+                    ImmersiveHero {
+                        LivingMesh(colors: MixPoster.mesh(mix.id))
+                    } title: {
+                        VStack(spacing: 6) {
+                            Text(mix.title)
+                                .font(.system(size: 54, weight: .heavy)).tracking(-2)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                                .shadow(color: .black.opacity(0.28), radius: 16)
+                                .padding(.bottom, 14)
+                            Text("Sona").font(.system(size: 19, weight: .medium)).foregroundStyle(Tone.primary.opacity(0.85))
+                            Text(mix.subtitle)
+                                .font(Typo.rowSubtitle)
+                                .foregroundStyle(Tone.secondary)
+                                .multilineTextAlignment(.center)
+                            DownloadStatusLine(tracks: mix.tracks)
+                        }
                     }
-                    .padding(.horizontal, 24)
                     HStack(spacing: 12) {
                         PillButton(title: "Lecture", systemImage: "play.fill") {
                             if let first = mix.tracks.first { player.play(first, context: mix.tracks, name: mix.title) }
@@ -148,6 +71,9 @@ struct MixDetailView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .ignoresSafeArea(edges: .top)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .pageBackground()
         .listensAhead(mix?.tracks ?? [])
         .navigationBarTitleDisplayMode(.inline)

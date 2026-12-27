@@ -77,6 +77,8 @@ struct FullPlayerView: View {
                 localPlayer
             }
         }
+        // Déconnecté de l'autre appareil et rien de chargé ici : il n'y a plus rien à montrer.
+        .onChange(of: remote.isRemote) { _, on in if !on, player.current == nil { dismiss() } }
         // Le lecteur est le seul écran qui tourne : en paysage, il change de disposition.
         .onAppear { OrientationLock.allowLandscape(true) }
         .onDisappear { OrientationLock.allowLandscape(false) }
@@ -478,7 +480,7 @@ struct FullPlayerView: View {
                 HStack(spacing: 8) {
                     // Un titre trop long défile, au lieu d'être coupé.
                     Marquee(id: track.id) {
-                        Text(track.title)
+                        Text(track.shownTitle)
                             .font(.system(size: compact ? 17 : 22, weight: .bold))
                             .foregroundStyle(Tone.primary)
                             .themeTitle(size: compact ? 18 : 24)
@@ -1114,11 +1116,11 @@ struct QueueRow: View {
                     Artwork(url: track.coverURL, cornerRadius: 6)
                         .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
+                        Text(track.shownTitle)
                             .font(Typo.rowTitle)
                             .foregroundStyle(Tone.primary)
                             .lineLimit(1)
-                        Text(track.artist)
+                        Text(track.artistLine())
                             .font(Typo.rowSubtitle)
                             .foregroundStyle(Tone.secondary)
                             .lineLimit(1)
