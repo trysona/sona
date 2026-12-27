@@ -47,6 +47,7 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel("Plus")
             }
+            ToolbarItem(placement: .topBarTrailing) { AccountButton(size: 32) }.sharedBackgroundVisibility(.hidden)
         }
         .task { await model.load() }
         .refreshable { await model.load() }

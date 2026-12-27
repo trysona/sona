@@ -89,8 +89,8 @@ def reponse(chemin):
                 "cover_url": POCHETTE, "track_count": len(COMMUNS), "duration_seconds": 600, "tracks": COMMUNS,
                 "artists": [{"name": "Premier", "source_id": "77", "role": "main"}, {"name": "Second", "source_id": "78", "role": "main"}]}
     if chemin == "/library/track":
-        return {"total": len(TITRES), "items": [{"source": t["source"], "source_id": t["source_id"], "title": t["title"],
-                                                 "subtitle": t["artist"], "cover_url": POCHETTE, "track": t} for t in TITRES[1:]]}
+        return {"total": len(TITRES), "items": [{"kind": "track", "added_at": "2026-12-20T10:00:00Z", "source": t["source"], "source_id": t["source_id"], "title": t["title"],
+                                                 "subtitle": t["artist"], "cover_url": POCHETTE, "track": t} for t in titres(deezer("artist/5288900/radio?limit=25")) or TITRES[1:]]}
     if chemin == "/search":
         return {"query_id": "q", "provider": "deezer", "total": len(TITRES), "tracks": TITRES}
     if trouve := re.fullmatch(r"/tracks/deezer/(\w+)/clip", chemin):

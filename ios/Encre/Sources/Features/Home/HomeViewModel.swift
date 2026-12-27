@@ -120,7 +120,14 @@ final class HomeViewModel: ObservableObject {
         do {
             async let playsTask = Self.recentlyPlayed()
             async let libraryPage = APIClient.shared.library(kind: "track", limit: 15)
-            let (played, library) = try await (playsTask, libraryPage)
+            let played = await playsTask
+            // Affichées tout de suite : une bibliothèque lente ou en panne ne cache pas les écoutes.
+            if !played.tracks.isEmpty {
+                recentTracks = played.tracks
+                recentAlbums = played.albums
+                refreshArtists()
+            }
+            let library = try await libraryPage
 
             if played.tracks.isEmpty {
                 // Pas encore d'écoute enregistrée : l'historique des fiches
@@ -129,9 +136,6 @@ final class HomeViewModel: ObservableObject {
                 let history = try await APIClient.shared.history(limit: 15)
                 recentTracks = try await resolve(history.items.map { ($0.source, $0.sourceId) })
                 recentAlbums = recentTracks.albums()
-            } else {
-                recentTracks = played.tracks
-                recentAlbums = played.albums
             }
             // Fiches fournies par la bibliothèque ; les anciennes, sans
             // fiche, sont redemandées (une seule fois : le serveur la garde).

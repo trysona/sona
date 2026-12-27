@@ -134,6 +134,21 @@ enum DiscoverCatalog {
         }
     }
 
+    /// Une pochette de la sélection, à la place du visuel de Deezer. Le rang dépend du numéro : deux sélections qui
+    /// commencent par le même titre n'ont pas la même image.
+    static func cover(of album: Album) -> String? {
+        let covers = album.tracks.prefix(8).compactMap(\.coverURL)
+        guard !covers.isEmpty else { return album.coverURL }
+        return covers[(Int(album.sourceId) ?? 0) / 10 % covers.count]
+    }
+
+    static func title(ofSelection id: String) -> String? {
+        for selection in [topFrance, friday, bestOfYear.selection] where selection.id == id { return selection.title }
+        for chart in charts where chart.id == id { return chart.selection.title }
+        for genre in genres { for selection in genre.selections where selection.id == id { return selection.title } }
+        return nil
+    }
+
     static func isSelection(_ id: String) -> Bool { selectionIds.contains(id) }
 
     private static let selectionIds: Set<String> = {

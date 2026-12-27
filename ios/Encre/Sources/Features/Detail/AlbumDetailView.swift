@@ -442,9 +442,14 @@ struct AlbumDetailView: View {
 
     private func load() async {
         do {
-            let loaded: Album
+            var loaded: Album
             if isPlaylist {
                 loaded = try await APIClient.shared.playlist(source: source, id: id)
+                // Une sélection de Sona garde le nom et l'image de sa vignette.
+                if source == "deezer", let title = DiscoverCatalog.title(ofSelection: id) {
+                    loaded.title = title
+                    loaded.coverURL = DiscoverCatalog.cover(of: loaded)
+                }
             } else {
                 loaded = try await APIClient.shared.album(source: source, id: id)
             }

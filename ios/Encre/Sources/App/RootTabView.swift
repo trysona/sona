@@ -343,13 +343,11 @@ struct RootTabView: View {
         NavigationStack(path: path) {
             content()
                 .toolbar {
-                    // Accueil, Nouveautés et Radio portent la photo du compte sur la ligne de leur titre.
-                    if tab == .library || tab == .search {
+                    // Les autres onglets posent eux-mêmes la photo du compte.
+                    if tab == .search {
                         ToolbarItem(placement: .topBarTrailing) { AccountButton(size: 32) }.sharedBackgroundVisibility(.hidden)
                     }
                 }
-                // Le bleu est pour l'onglet actif : dans les pages, boutons et retours restent blancs.
-                .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : .white)
                 .navigationDestination(for: Route.self) { route in
                     Group {
                         switch route {
@@ -395,6 +393,8 @@ struct RootTabView: View {
                 }
         }
         .environment(\.zoomNamespace, zoomNamespace)
+        // Le bleu est pour l'onglet actif : dans les pages, boutons et retours restent blancs, barre du haut comprise.
+        .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : .white)
     }
 }
 
