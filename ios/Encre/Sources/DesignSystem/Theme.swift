@@ -87,8 +87,7 @@ extension ButtonStyle where Self == PressableStyle {
     static func pressable(scale: CGFloat) -> PressableStyle { PressableStyle(scale: scale) }
 }
 
-/// Bouton plein (blanc sur noir) ou contour, pleine largeur, angles à peine arrondis comme `.v3-solid` / `.v3-outline`
-/// sur Windows — les « Lecture » / « Aléatoire » des fiches.
+/// Gélule pleine largeur, blanche ou grise — les « Lecture » / « Aléatoire » des fiches.
 struct PillButton: View {
     enum Kind { case primary, secondary }
 
@@ -112,22 +111,14 @@ struct PillButton: View {
             .foregroundStyle(kind == .primary ? Tone.background : Tone.primary)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(kind == .primary ? Color.white : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.22), lineWidth: kind == .primary ? 0 : 1)
-            )
+            .background(Capsule().fill(kind == .primary ? Color.white : Color.white.opacity(0.16)))
         }
         .buttonStyle(.pressable)
         .disabled(isLoading)
     }
 }
 
-/// Les boutons d'action d'une page v3 (`.v3-solid` / `.v3-outline`) : 40 pt de haut, angles à peine arrondis.
-/// Plein pour l'action principale (Lecture), contour pour le reste.
+/// Les petits boutons d'action d'une page : 40 pt de haut, blanc pour l'action principale (Lecture), gris pour le reste.
 struct V3Button: View {
     let title: String
     var systemImage: String?
@@ -147,8 +138,7 @@ struct V3Button: View {
             .padding(.horizontal, solid ? 22 : 18)
             .frame(maxWidth: fills ? .infinity : nil)
             .frame(height: 40)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(solid ? Color.white : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(solid ? 0 : 0.22), lineWidth: 1))
+            .background(Capsule().fill(solid ? Color.white : Color.white.opacity(0.16)))
         }
         .buttonStyle(.pressable(scale: 0.95))
     }

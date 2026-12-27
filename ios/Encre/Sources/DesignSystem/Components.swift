@@ -463,7 +463,7 @@ struct SectionHeader: View {
     var action: (() -> Void)?
 
     var body: some View {
-        if let action {
+        if let action, let actionLabel {
             Button(action: action) {
                 HStack(spacing: 5) {
                     label
@@ -472,7 +472,7 @@ struct SectionHeader: View {
                 }
             }
             .buttonStyle(.pressable(scale: 0.98))
-            .accessibilityHint(actionLabel ?? "Tout voir")
+            .accessibilityHint(actionLabel)
         } else {
             label.frame(maxWidth: .infinity, alignment: .leading)
         }

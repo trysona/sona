@@ -17,7 +17,6 @@ struct ArtistDetailView: View {
     @State private var otherVersions: [Album] = []
     @State private var related: [Artist] = []
     @State private var errorMessage: String?
-    @State private var showsAllTracks = false
     @State private var isStartingRadio = false
     @State private var radioError: String?
     @State private var inLibrary = false
@@ -337,28 +336,7 @@ struct ArtistDetailView: View {
     }
 
     private var popular: some View {
-        let visible = showsAllTracks ? topTracks : Array(topTracks.prefix(5))
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(
-                title: "Populaires",
-                actionLabel: topTracks.count > 5 ? (showsAllTracks ? "Moins" : "Tout voir") : nil,
-                action: { withAnimation(Motion.smooth) { showsAllTracks.toggle() } }
-            )
-            LazyVStack(spacing: 2) {
-                ForEach(visible) { track in
-                    TrackRow(
-                        track: track,
-                        isCurrent: player.current?.id == track.id,
-                        isPlaying: player.isPlaying,
-                        onOpenAlbum: track.albumSourceId.map { id in { path.append(Route.album(source: track.source, id: id)) } }
-                    ) {
-                        player.play(track, context: topTracks, name: artist?.name)
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            }
-        }
-        .padding(.horizontal, 20)
+        ShelfSection(title: "Les meilleurs titres") { SongPages(tracks: topTracks, name: artist?.name ?? "", path: $path) }
     }
 
     /// Les exclus de l'artiste (ajoutés à la main), avec l'année et la pastille Exclu / Inédit.

@@ -133,6 +133,10 @@ enum DiscoverCatalog {
         }
     }
 
+    static func isSelection(_ id: String) -> Bool { selectionIds.contains(id) }
+
+    private static let selectionIds = Set([topFrance, friday, bestOfYear.selection].map(\.id) + charts.map(\.id) + genres.flatMap(\.selections).map(\.id))
+
     static func genre(_ id: String) -> Genre? { genres.first { $0.id == id } }
 
     static let genres: [Genre] = [
