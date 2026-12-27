@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalView
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Hub.ensureService()
         Updater.start(application)
         setContent {
             SonaTheme {
@@ -25,6 +24,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Hub.onShown()
         Updater.onShown()
     }
 

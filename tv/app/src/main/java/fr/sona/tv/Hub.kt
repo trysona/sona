@@ -200,6 +200,8 @@ object Hub {
             }
         })
         player = p
+        // Le système avait coupé le service en arrière-plan : la file affichée reprend là où elle en était.
+        if (queue.value.isNotEmpty()) p.setMediaItems(queue.value.map(::mediaItem), index.value.coerceIn(0, queue.value.lastIndex), positionMs.value)
         startTicker()
         return p
     }
@@ -233,6 +235,14 @@ object Hub {
                 delay(250)
             }
         }
+    }
+
+    /** Sona revient à l'écran. Le système arrête le service peu après qu'on a quitté l'app, sans fermer l'écran : au retour,
+     * la TV n'était plus joignable (« Éteint » sur le téléphone) et montrait la dernière lecture connue. */
+    fun onShown() {
+        ensureService()
+        startConnect()
+        kick.trySend(Unit)
     }
 
     /** Démarre le service de lecture (notification, session média, Sona Connect). */

@@ -150,7 +150,22 @@ const coverSeen = new IntersectionObserver((entries) => entries.forEach(async ({
 document.addEventListener("load", (e) => {
   const img = e.target;
   if (img.tagName === "IMG" && img.dataset.find && img.getAttribute("src") === BLANK) coverSeen.observe(img);
+  if (img.tagName === "IMG" && img.dataset.full) sharpen(img);
 }, true);
+/** Une grande pochette (`data-full` : sa taille) s'affiche d'abord en petit, puis en grand une fois arrivée en entier :
+    chargement coupé en route (réseau, veille), l'iPhone n'en montrait que le haut. La dernière reste prête. */
+let sharp = null;
+async function sharpen(img) {
+  const small = img.getAttribute("src"), url = big(small, +img.dataset.full);
+  if (url === small) return;
+  if (sharp?.src !== url) {
+    const full = Object.assign(new Image(), { src: url });
+    try { await full.decode(); } catch { return; }   // la petite reste
+    sharp = full;
+  }
+  if (img.isConnected && img.getAttribute("src") === small) img.src = url;
+}
+const sharpArt = (t, size) => (sharp && sharp.src === big(t.cover_url, size) ? art(t, size) : `${art(t, 300)} data-full="${size}"`);
 const sameTrack = (a, b) => a && b && a.source === b.source && a.source_id === b.source_id;
 const trackKey = (t) => `${t.source}:${t.source_id}`;
 /** Fiche de titre au format de l'API (playlists, soirée, TV…). */
@@ -4616,7 +4631,7 @@ function renderNowPlayingMobile(np, t) {
       <div class="np-grab" data-np="close" aria-label="Fermer"><span></span></div>
       ${view === "art" ? `<div class="np-from"><span>Lecture depuis</span><b>${esc(state.station ? `${state.station.name} · radio` : state.name || "ta file d'attente")}</b></div>` : ""}
       ${view === "art"
-        ? `<div class="np-stage" data-np-swipe><img class="np-art" ${art(t, 1000)} alt=""></div>`
+        ? `<div class="np-stage" data-np-swipe><img class="np-art" ${sharpArt(t, 1000)} alt=""></div>`
         : `<div class="np-mini-head"><img ${art(t, 200)} alt="" data-np="art">
             <div class="np-meta-s"><div class="t">${esc(t.title)}</div><div class="a">${artistHtml(t)}</div></div>
             <button class="tbtn ${liked ? "on" : ""}" data-np="like" aria-label="J'aime">${liked ? icons.heartFill : icons.heart}</button>

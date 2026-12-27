@@ -22,7 +22,12 @@ class Api(private val settings: Settings) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        // Connexion morte (veille de la box, Wi-Fi perdu) : repérée en 20 s, pas au bout de la minute d'attente.
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
+
+    /** Sona Connect : le serveur répond en 25 s au plus ; au-delà, la requête est perdue et repart. */
+    private val live = client.newBuilder().callTimeout(40, TimeUnit.SECONDS).build()
 
     private fun request(path: String, query: Map<String, String> = emptyMap()): Request.Builder {
         val url = (settings.server + path).toHttpUrl().newBuilder().apply {
@@ -34,7 +39,7 @@ class Api(private val settings: Settings) {
         }
     }
 
-    private suspend fun call(request: Request): String = suspendCancellableCoroutine { cont ->
+    private suspend fun call(request: Request, client: OkHttpClient = this.client): String = suspendCancellableCoroutine { cont ->
         val call: Call = client.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -153,7 +158,7 @@ class Api(private val settings: Settings) {
     // ── Sona Connect ─────────────────────────────────────────────────────────
 
     suspend fun sync(input: SyncIn): SyncOut = SonaJson.decodeFromString(
-        call(request("/connect/sync").post(body(input)).build()),
+        call(request("/connect/sync").post(body(input)).build(), live),
     )
 
     suspend fun command(input: CommandIn) {
