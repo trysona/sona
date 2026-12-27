@@ -228,15 +228,84 @@ struct SelectionTile: View {
 struct SelectionArt: View {
     let title: String
     let coverURL: String?
+    var scale: CGFloat = 1
 
     var body: some View {
         Artwork(url: coverURL, cornerRadius: 0, symbol: "music.note.list")
             .overlay { LinearGradient(colors: [.black.opacity(0.62), .black.opacity(0.1), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom) }
             .overlay(alignment: .topLeading) {
-                Text(title).font(.system(size: 19, weight: .bold)).tracking(-0.4).foregroundStyle(.white)
-                    .lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading).padding(11)
+                Text(title).font(.system(size: 19 * scale, weight: .bold)).tracking(-0.4 * scale).foregroundStyle(.white)
+                    .lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading).padding(11 * scale)
             }
-            .overlay(alignment: .bottomTrailing) { ArtMark().padding(11) }
+            .overlay(alignment: .bottomTrailing) { ArtMark(size: 16 * scale).padding(11 * scale) }
+    }
+}
+
+/// La pochette d'un classement, sur sa vignette comme sur sa page : bandes de couleur, son nom, et l'année en très grand
+/// (« En ce moment » en petit). `scale` vaut 1 à la taille d'une vignette.
+struct ChartArt: View {
+    let chart: DiscoverCatalog.Chart
+    var scale: CGFloat = 1
+
+    @ViewBuilder
+    private var footer: some View {
+        if chart.footer.count > 4 {
+            Text(chart.footer).font(.system(size: 20 * scale, weight: .medium)).opacity(0.8)
+        } else {
+            Text(chart.footer).font(.system(size: 50 * scale, weight: .semibold)).tracking(-2 * scale)
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LivingArt(motif: .stripes, colors: chart.colors)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(chart.badge).font(.system(size: 16 * scale, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(chart.name).font(.system(size: 20 * scale, weight: .bold))
+                footer
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundStyle(.white)
+            .padding(10 * scale)
+            ArtMark(size: 16 * scale).padding(11 * scale).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+}
+
+/// La vraie pochette d'un classement ou d'une sélection, celle de la vignette, en grand sur sa page.
+struct SelectionCover: View {
+    let id: String
+    let title: String
+    let coverURL: String?
+    private let side: CGFloat = 216
+
+    var body: some View {
+        Group {
+            if let chart = DiscoverCatalog.chart(id) {
+                ChartArt(chart: chart, scale: side / 157)
+            } else {
+                SelectionArt(title: title, coverURL: coverURL, scale: side / 157)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.45), radius: 26, y: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le fond de cette page : les couleurs de la pochette, diffuses.
+struct SelectionBackdrop: View {
+    let id: String
+    let coverURL: String?
+
+    var body: some View {
+        if let chart = DiscoverCatalog.chart(id) {
+            LinearGradient(colors: Array(chart.colors.prefix(2)), startPoint: .top, endPoint: .bottom).opacity(0.75)
+        } else {
+            Artwork(url: coverURL, cornerRadius: 0).scaleEffect(1.3).blur(radius: 50).opacity(0.75)
+        }
     }
 }
 
@@ -245,32 +314,10 @@ struct ChartTile: View {
     let chart: DiscoverCatalog.Chart
     @Binding var path: NavigationPath
 
-    /// L'année en très grand, « En ce moment » en petit.
-    @ViewBuilder
-    private var footer: some View {
-        if chart.footer.count > 4 {
-            Text(chart.footer).font(.system(size: 20, weight: .medium)).opacity(0.8)
-        } else {
-            Text(chart.footer).font(.system(size: 50, weight: .semibold)).tracking(-2)
-        }
-    }
-
     var body: some View {
         Button { path.append(chart.selection.route) } label: {
             ShelfTile(title: chart.selection.title, subtitle: chart.badge == "Top 100" ? "Classement" : "Playlist") {
-                ZStack(alignment: .topLeading) {
-                    LivingArt(motif: .stripes, colors: chart.colors)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(chart.badge).font(.system(size: 16, weight: .semibold))
-                        Spacer(minLength: 0)
-                        Text(chart.name).font(.system(size: 20, weight: .bold))
-                        footer
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundStyle(.white)
-                    .padding(10)
-                    ArtMark().padding(11).frame(maxWidth: .infinity, alignment: .trailing)
-                }
+                ChartArt(chart: chart)
                 .zoomSource(chart.selection.route)
             }
         }
@@ -406,6 +453,8 @@ struct SongPages: View {
         }
         .scrollTargetBehavior(.viewAligned)
         .scrollClipDisabled()
+        // Glisser vers la gauche montre les titres suivants : « Lire ensuite » reste dans le menu de la ligne.
+        .environment(\.rowSwipes, false)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(260, $0 - 67) }
     }
 }

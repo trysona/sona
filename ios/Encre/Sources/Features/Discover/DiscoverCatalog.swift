@@ -158,6 +158,8 @@ enum DiscoverCatalog {
         return ids
     }()
 
+    static func chart(_ id: String) -> Chart? { charts.first { $0.id == id } }
+
     static func genre(_ id: String) -> Genre? { genres.first { $0.id == id } }
 
     static let genres: [Genre] = [
