@@ -7,6 +7,31 @@ final class MixStore {
     var mixes: [Mix] = []
 }
 
+struct MixCover: View {
+    let mix: Mix
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = proxy.size.width / 2
+            if mix.covers.count >= 4 {
+                VStack(spacing: 0) {
+                    ForEach(0..<2, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(0..<2, id: \.self) { column in
+                                Artwork(url: mix.covers[row * 2 + column], cornerRadius: 0)
+                                    .frame(width: side, height: side)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Artwork(url: mix.covers.first, cornerRadius: 0, symbol: "sparkles")
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
 /// Fiche d'un mix : pochette, Lecture / Aléatoire, titres.
 struct MixDetailView: View {
     let mixId: String
