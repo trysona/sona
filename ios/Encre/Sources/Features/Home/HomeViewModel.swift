@@ -18,19 +18,18 @@ struct ArtistSummary: Identifiable, Hashable {
 final class HomeViewModel: ObservableObject {
     @Published var recentTracks: [Track] = []
     @Published var libraryTracks: [Track] = []
+    /// Les albums de tes dernières écoutes, du plus récent au plus ancien.
+    @Published var recentAlbums: [Album] = []
     @Published var artists: [ArtistSummary] = []
-    /// Une station par univers (rap, pop, électro...) : de quoi lancer
-    /// quelque chose d'un tap même avec un historique vide.
-    @Published var radios: [RadioStation] = []
     @Published var mixes: [Mix] = []
     @Published var playlists: [UserPlaylist] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    /// L'API n'a pas (encore) de "Mix de la semaine" éditorial : plutôt que
-    /// d'en inventer un, la mise en avant reprend simplement le dernier
-    /// morceau écouté ("Reprendre l'écoute").
-    var heroTrack: Track? { recentTracks.first }
+    /// Un titre écouté de cet album : le point de départ des rangées « dans le même genre ».
+    func seed(for album: Album) -> Track? {
+        recentTracks.first { $0.albumSourceId == album.sourceId && $0.source == album.source }
+    }
 
     /// Dernier accueil affiché, gardé sur l'iPhone : à l'ouverture, il
     /// s'affiche tout de suite, et se met à jour dès que le serveur répond.
@@ -39,7 +38,8 @@ final class HomeViewModel: ObservableObject {
         var library: [Track]
         var mixes: [Mix]
         var playlists: [UserPlaylist]
-        var radios: [RadioStation]
+        /// Absent des accueils gardés par une version d'avant.
+        var albums: [Album]?
     }
 
     private static var snapshotURL: URL {
@@ -56,6 +56,7 @@ final class HomeViewModel: ObservableObject {
     static func forget() {
         try? FileManager.default.removeItem(at: snapshotURL)
         MixStore.shared.mixes = []
+        StationLauncher.shared.artists = []
         WidgetFeed.shared.changed()
     }
 
@@ -66,13 +67,13 @@ final class HomeViewModel: ObservableObject {
         libraryTracks = snapshot.library
         mixes = snapshot.mixes
         playlists = snapshot.playlists
-        radios = snapshot.radios
+        recentAlbums = snapshot.albums ?? recentTracks.albums()
         MixStore.shared.mixes = snapshot.mixes
         refreshArtists()
     }
 
     private func saveSnapshot() {
-        let snapshot = Snapshot(recent: recentTracks, library: libraryTracks, mixes: mixes, playlists: playlists, radios: radios)
+        let snapshot = Snapshot(recent: recentTracks, library: libraryTracks, mixes: mixes, playlists: playlists, albums: recentAlbums)
         if let data = try? JSONEncoder().encode(snapshot) {
             try? data.write(to: Self.snapshotURL, options: .atomic)
             WidgetFeed.shared.changed()
@@ -80,12 +81,17 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func refreshArtists() {
+        artists = Self.artists(of: recentTracks + libraryTracks)
+        StationLauncher.shared.artists = artists
+    }
+
+    static func artists(of tracks: [Track]) -> [ArtistSummary] {
         // Sans `artistSourceId`, impossible d'ouvrir une vraie fiche
         // artiste (voir `ArtistDetailView`) : ces morceaux-là n'alimentent
         // pas "Tes artistes" plutôt que d'y figurer comme une bulle qui ne
         // mène nulle part.
         var seen = Set<String>()
-        artists = (recentTracks + libraryTracks).compactMap { t -> ArtistSummary? in
+        return tracks.compactMap { t -> ArtistSummary? in
             guard let artistSourceId = t.artistSourceId else { return nil }
             let key = "\(t.artistRouteSource):\(artistSourceId)"
             guard seen.insert(key).inserted else { return nil }
@@ -96,7 +102,7 @@ final class HomeViewModel: ObservableObject {
     func load() async {
         isLoading = true
         errorMessage = nil
-        // Mixes, playlists et radios à part : un calcul de mix lent (le
+        // Mixes et playlists à part : un calcul de mix lent (le
         // premier du jour) ne retarde pas le reste de l'accueil.
         Task {
             if let fresh = try? await APIClient.shared.mixes() {
@@ -111,26 +117,21 @@ final class HomeViewModel: ObservableObject {
                 saveSnapshot()
             }
         }
-        if radios.isEmpty {
-            Task {
-                if let groups = try? await APIClient.shared.radioGroups() {
-                    radios = groups.compactMap(\.radios.first)
-                }
-            }
-        }
         do {
             async let playsTask = Self.recentlyPlayed()
             async let libraryPage = APIClient.shared.library(kind: "track", limit: 15)
             let (played, library) = try await (playsTask, libraryPage)
 
-            if played.isEmpty {
+            if played.tracks.isEmpty {
                 // Pas encore d'écoute enregistrée : l'historique des fiches
                 // consultées, en ne gardant que les titres (il contient aussi
                 // des albums et artistes, qu'on ne peut pas lire).
                 let history = try await APIClient.shared.history(limit: 15)
                 recentTracks = try await resolve(history.items.map { ($0.source, $0.sourceId) })
+                recentAlbums = recentTracks.albums()
             } else {
-                recentTracks = played
+                recentTracks = played.tracks
+                recentAlbums = played.albums
             }
             // Fiches fournies par la bibliothèque ; les anciennes, sans
             // fiche, sont redemandées (une seule fois : le serveur la garde).
@@ -151,8 +152,8 @@ final class HomeViewModel: ObservableObject {
     /// Derniers titres réellement écoutés (les écoutes des stats), sans
     /// doublon : ils portent déjà tout ce qu'il faut pour les relancer, pas
     /// besoin de redemander chaque fiche.
-    private static func recentlyPlayed() async -> [Track] {
-        guard let plays = try? await APIClient.shared.recentPlays(limit: 80) else { return [] }
+    private static func recentlyPlayed() async -> (tracks: [Track], albums: [Album]) {
+        guard let plays = try? await APIClient.shared.recentPlays(limit: 80) else { return ([], []) }
         var seen = Set<String>()
         var tracks: [Track] = []
         for play in plays {
@@ -163,9 +164,8 @@ final class HomeViewModel: ObservableObject {
                 album: play.album, year: nil, durationSeconds: play.durationSeconds, coverURL: play.coverURL,
                 artistSourceId: play.artistSourceId, albumSourceId: play.albumSourceId
             ))
-            if tracks.count == 15 { break }
         }
-        return tracks
+        return (Array(tracks.prefix(15)), tracks.albums())
     }
 
     /// L'historique et la bibliothèque ne portent que des résumés (titre,

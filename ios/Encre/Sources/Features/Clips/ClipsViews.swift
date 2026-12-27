@@ -37,7 +37,7 @@ struct ClipsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                Text("Clips").v3Title(56).padding(.horizontal, 20)
+                Text("Clips").font(Typo.page).padding(.horizontal, 20)
                 if let home {
                     let sections = home.sections.filter { !$0.items.isEmpty }
                     ForEach(sections) { section in

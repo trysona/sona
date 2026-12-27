@@ -151,6 +151,24 @@ jobs:
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = refonte ]; then
+            capture accueil-1 -sonaTab home
+            for Y in 700 1500 2300 3100 3900 4700; do capture "accueil-$Y" -sonaTab home -sonaScroll "$Y"; done
+            capture nouveautes-1 -sonaTab new
+            capture nouveautes-700 -sonaTab new -sonaScroll 700
+            capture nouveautes-1600 -sonaTab new -sonaScroll 1600
+            capture radio-1 -sonaTab radio -sonaTrack 1
+            capture radio-800 -sonaTab radio -sonaTrack 1 -sonaScroll 800
+            capture bibliotheque -sonaTab library -sonaTrack 1
+            capture recherche -sonaTab search -sonaTrack 1
+            capture compte -sonaTab home -sonaScreen account
+            capture genre -sonaTab home -sonaScreen genre
+            capture album -sonaTab home -sonaScreen album
+            capture lecteur -sonaTab home -sonaTrack 2 -sonaScreen player
+            capture stats -sonaTab home -sonaScreen stats
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
           capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
           capture exclus -sonaTab home -sonaScreen exclusives
           capture onglet-home -sonaTab home

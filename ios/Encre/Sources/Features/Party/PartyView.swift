@@ -7,7 +7,12 @@ struct PartyView: View {
     @ObservedObject private var party = PartyManager.shared
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
-    @State private var publicTab = StationManager.shared.isOn
+    @State private var publicTab: Bool
+
+    /// `live` : ouverte sur les radios publiques.
+    init(live: Bool = false) {
+        _publicTab = State(initialValue: live || StationManager.shared.isOn)
+    }
 
     var body: some View {
         NavigationStack {

@@ -4,8 +4,6 @@ struct SearchView: View {
     @StateObject private var viewModel = SearchViewModel()
     @EnvironmentObject private var player: PlayerManager
     @Binding var path: NavigationPath
-    @State private var loadingRadioId: String?
-    @State private var radioError: String?
 
     var body: some View {
         ScrollView {
@@ -19,12 +17,11 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .pageBackground()
         .listensAhead(viewModel.results)
-        .navigationTitle("Rechercher")
+        .navigationTitle("Recherche")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $viewModel.query, prompt: "Artistes, titres, albums ou lien")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .task { await viewModel.loadRadios() }
     }
 
     @ViewBuilder
@@ -404,24 +401,8 @@ struct SearchView: View {
 
     @ViewBuilder
     private var browse: some View {
-        if let radioError {
-            Text(radioError).font(Typo.rowSubtitle).foregroundStyle(Tone.danger).padding(.horizontal, 20)
-        }
         if !viewModel.recents.isEmpty { recentsSection }
-        ForEach(Array(viewModel.radioGroups.enumerated()), id: \.offset) { index, group in
-            section(group.title, index: index) {
-                Carousel(items: group.radios) { radio in
-                    RadioTile(radio: radio, isLoading: loadingRadioId == radio.id) { startRadio(radio) }
-                }
-            }
-        }
-        if viewModel.radioGroups.isEmpty {
-            EmptyState(
-                systemImage: "magnifyingglass",
-                title: "Cherche un artiste, un titre, un album",
-                message: "Ou colle un lien Deezer, Spotify, Apple Music ou YouTube."
-            )
-        }
+        ShelfSection(title: "Parcourir") { GenreGrid(path: $path) }
     }
 
     /// Recherches récentes, avec de quoi les retirer une à une ou toutes d'un coup.
@@ -473,21 +454,6 @@ struct SearchView: View {
             content()
         }
         .reveal(index)
-    }
-
-    private func startRadio(_ radio: RadioStation) {
-        guard loadingRadioId == nil else { return }
-        loadingRadioId = radio.id
-        radioError = nil
-        let radioId = radio.id
-        Task {
-            do {
-                try await player.playStation(name: radio.title) { try await APIClient.shared.radioTracks(id: radioId) }
-            } catch {
-                radioError = "« \(radio.title) » : \(error.localizedDescription)"
-            }
-            loadingRadioId = nil
-        }
     }
 
     // MARK: - Lien collé

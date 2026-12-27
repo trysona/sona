@@ -1,0 +1,374 @@
+import SwiftUI
+
+/// Les mesures communes d'Accueil, Nouveautés et Radio.
+enum Shelf {
+    static let margin: CGFloat = 20
+    static let gap: CGFloat = 12
+    static let tile: CGFloat = 157
+    static let radius: CGFloat = 9
+    /// Grandes cartes (« Pour toi », « Tes playlists sur mesure »).
+    static let poster = CGSize(width: 242, height: 322)
+    static let posterRadius: CGFloat = 14
+    static let spacing: CGFloat = 38
+}
+
+// MARK: - En-tête de page
+
+private struct OpenAccountKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    /// Ouvre le compte (amis, stats, appareils, réglages).
+    var openAccount: () -> Void {
+        get { self[OpenAccountKey.self] }
+        set { self[OpenAccountKey.self] = newValue }
+    }
+}
+
+/// La photo du compte, en haut à droite de chaque onglet.
+struct AccountButton: View {
+    var size: CGFloat = 36
+    @EnvironmentObject private var auth: AuthManager
+    @Environment(\.openAccount) private var openAccount
+
+    var body: some View {
+        Button(action: openAccount) {
+            Group {
+                if let url = auth.account?.avatarURL {
+                    Artwork(url: url, cornerRadius: size / 2, symbol: "person.fill")
+                } else {
+                    ZStack {
+                        Circle().fill(Tone.surfaceStrong)
+                        Text(String((auth.account?.name ?? "S").prefix(1)).uppercased())
+                            .font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Tone.primary)
+                    }
+                }
+            }
+            .frame(width: size, height: size)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable(scale: 0.9))
+        .accessibilityLabel("Compte, amis, stats et réglages")
+    }
+}
+
+/// Le grand titre d'un onglet, avec la photo du compte sur la même ligne.
+struct PageHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack(alignment: .center) {
+            Text(title).font(Typo.page).foregroundStyle(Tone.primary).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            AccountButton()
+        }
+        .padding(.horizontal, Shelf.margin)
+    }
+}
+
+extension View {
+    /// Une page d'onglet : sans barre en haut, le contenu se fond sous l'heure en défilant.
+    func rootPage(_ title: String) -> some View {
+        scrollIndicators(.hidden)
+            .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 1) }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .pageBackground()
+            .navigationTitle(title)
+            .toolbar(.hidden, for: .navigationBar)
+            .modifier(CaptureScroll())
+    }
+}
+
+/// Captures de la CI : `-sonaScroll 900` descend dans la page (compilation Debug seulement).
+private struct CaptureScroll: ViewModifier {
+    #if DEBUG
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        if let y = CapturePreview.value("-sonaScroll").flatMap(Double.init) {
+            content.scrollPosition($position).task {
+                // Par étapes : les rangées ne se chargent qu'en approchant.
+                try? await Task.sleep(for: .seconds(4))
+                var at = 0.0
+                while at < y {
+                    at = min(y, at + 300)
+                    withAnimation(.linear(duration: 0.3)) { position.scrollTo(y: at) }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+            }
+        } else {
+            content
+        }
+    }
+    #else
+    func body(content: Content) -> some View { content }
+    #endif
+}
+
+// MARK: - Vignettes
+
+/// Une vignette carrée : image ou dessin, titre, sous-titre.
+struct ShelfTile<Cover: View>: View {
+    let title: String
+    var subtitle: String?
+    var size: CGFloat = Shelf.tile
+    @ViewBuilder var cover: Cover
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            cover.frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: Shelf.radius, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Typo.tileTitle).foregroundStyle(Tone.primary).lineLimit(1)
+                if let subtitle { Text(subtitle).font(Typo.tileSubtitle).foregroundStyle(Tone.secondary).lineLimit(1) }
+            }
+        }
+        .frame(width: size, alignment: .leading)
+    }
+}
+
+/// Le petit logo Sona posé sur les visuels dessinés.
+struct ArtMark: View {
+    var size: CGFloat = 16
+    var body: some View {
+        SonaMark().fill(.white.opacity(0.92)).frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+/// Une station : son dessin animé, ou la pochette de l'artiste.
+struct StationTile: View {
+    let station: Station
+    @ObservedObject private var launcher = StationLauncher.shared
+
+    var body: some View {
+        Button { launcher.start(station) } label: {
+            ShelfTile(title: station.title, subtitle: "Station de radio") {
+                ZStack {
+                    if let cover = station.coverURL {
+                        ArtistStationArt(name: station.title, coverURL: cover, hexes: station.hexes)
+                    } else {
+                        LivingArt(motif: station.motif, colors: station.colors)
+                    }
+                    ArtMark().padding(11).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    if launcher.loadingId == station.id { LoadingVeil() }
+                }
+            }
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("Station \(station.title)")
+    }
+}
+
+struct LoadingVeil: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4)
+            ProgressView().tint(.white)
+        }
+    }
+}
+
+/// La pochette d'un artiste dans un rond, sur ses propres couleurs.
+private struct ArtistStationArt: View {
+    let name: String
+    let coverURL: String
+    let hexes: [UInt32]
+    @State private var palette: [Color] = ArtworkPalette.fallback
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = proxy.size.width
+            ZStack {
+                LinearGradient(colors: [palette[0], palette[3]], startPoint: .top, endPoint: .bottom)
+                Artwork(url: coverURL, cornerRadius: side, symbol: "person.fill")
+                    .frame(width: side * 0.68, height: side * 0.68)
+                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            }
+            .frame(width: side, height: side)
+        }
+        .task(id: coverURL) { palette = await ArtworkPalette.colors(for: coverURL) }
+    }
+}
+
+/// Une sélection : sa pochette, chargée quand la vignette apparaît.
+struct SelectionTile: View {
+    let selection: Selection
+    @Binding var path: NavigationPath
+    @ObservedObject private var store = DiscoverStore.shared
+
+    var body: some View {
+        Button { path.append(selection.route) } label: {
+            let album = store.selection(selection.id)
+            ShelfTile(title: selection.title, subtitle: album?.trackCount.map { nb($0, "titre") } ?? "Playlist") {
+                Artwork(url: album?.coverURL, cornerRadius: Shelf.radius, symbol: "music.note.list").zoomSource(selection.route)
+            }
+        }
+        .buttonStyle(.pressable)
+        .task { await store.load(selection.id) }
+    }
+}
+
+/// Un classement : bandes lumineuses, nom et année en grand.
+struct ChartTile: View {
+    let chart: DiscoverCatalog.Chart
+    @Binding var path: NavigationPath
+
+    var body: some View {
+        Button { path.append(chart.selection.route) } label: {
+            ShelfTile(title: chart.selection.title, subtitle: chart.badge == "Top 100" ? "Classement" : "Playlist") {
+                ZStack(alignment: .topLeading) {
+                    LivingArt(motif: .stripes, colors: chart.hexes.map { Color(hex: $0) })
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(chart.badge).font(.system(size: 16, weight: .semibold))
+                        Spacer(minLength: 0)
+                        Text(chart.name).font(.system(size: 20, weight: .bold))
+                        Text(chart.footer)
+                            .font(.system(size: chart.footer.count > 4 ? 20 : 50, weight: chart.footer.count > 4 ? .medium : .semibold))
+                            .tracking(chart.footer.count > 4 ? 0 : -2)
+                            .opacity(chart.footer.count > 4 ? 0.8 : 1)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    ArtMark().padding(11).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .zoomSource(chart.selection.route)
+            }
+        }
+        .buttonStyle(.pressable)
+    }
+}
+
+// MARK: - Rangées
+
+/// Un titre de section et sa rangée.
+struct ShelfSection<Content: View>: View {
+    let title: String
+    var more: (() -> Void)?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: title, actionLabel: more == nil ? nil : "Tout voir", action: more).padding(.horizontal, Shelf.margin)
+            content
+        }
+    }
+}
+
+/// « Plus de contenu similaire à » : la pochette de départ, puis son nom.
+struct SimilarHeader: View {
+    let album: Album
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Artwork(url: album.coverURL, cornerRadius: 5).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Dans le même genre que").font(.system(size: 14)).foregroundStyle(Tone.secondary)
+                    HStack(spacing: 5) {
+                        Text(album.title).font(Typo.title).foregroundStyle(Tone.primary).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Tone.tertiary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(.pressable(scale: 0.98))
+        .padding(.horizontal, Shelf.margin)
+    }
+}
+
+/// Une rangée d'albums chargée quand on s'en approche ; elle disparaît si rien ne vient.
+struct AlbumShelf<Header: View>: View {
+    let id: String
+    @Binding var path: NavigationPath
+    let load: () async -> [Album]
+    @ViewBuilder var header: Header
+    @State private var albums: [Album]?
+
+    var body: some View {
+        if albums?.isEmpty != true {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                if let albums {
+                    AlbumRow(albums: albums, path: $path).transition(.opacity)
+                } else {
+                    ShelfSkeleton()
+                }
+            }
+            .task(id: id) {
+                guard albums == nil else { return }
+                let found = await load()
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.25)) { albums = found }
+            }
+        }
+    }
+}
+
+struct AlbumRow: View {
+    let albums: [Album]
+    @Binding var path: NavigationPath
+
+    var body: some View {
+        Carousel(items: albums) { album in
+            AlbumTile(album: album) { path.append(Route.album(source: album.source, id: album.sourceId)) }
+        }
+    }
+}
+
+/// Les cases grises d'une rangée qui arrive.
+struct ShelfSkeleton: View {
+    var body: some View {
+        HStack(spacing: Shelf.gap) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 7) {
+                    RoundedRectangle(cornerRadius: Shelf.radius, style: .continuous).fill(Tone.surface).frame(width: Shelf.tile, height: Shelf.tile)
+                    Capsule().fill(Tone.surface).frame(width: 96, height: 10)
+                    Capsule().fill(Tone.surface).frame(width: 64, height: 10)
+                }
+            }
+        }
+        .padding(.leading, Shelf.margin)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Les titres d'une sélection, quatre par quatre, à faire glisser de côté.
+struct SongPages: View {
+    let tracks: [Track]
+    let name: String
+    @Binding var path: NavigationPath
+    @EnvironmentObject private var player: PlayerManager
+    @State private var width: CGFloat = 326
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHGrid(rows: Array(repeating: GridItem(.fixed(55), spacing: 0), count: 4), spacing: Shelf.gap) {
+                ForEach(tracks) { track in
+                    TrackRow(
+                        track: track,
+                        isCurrent: player.current?.id == track.id,
+                        isPlaying: player.isPlaying,
+                        onOpenArtist: track.artistSourceId.map { id in { path.append(Route.artist(source: track.artistRouteSource, id: id)) } },
+                        onOpenAlbum: track.albumSourceId.map { id in { path.append(Route.album(source: track.source, id: id)) } }
+                    ) {
+                        player.play(track, context: tracks, name: name)
+                    }
+                    .frame(width: width)
+                    .overlay(alignment: .bottom) { Divider().overlay(Tone.separator).padding(.leading, 60) }
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, Shelf.margin)
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollClipDisabled()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(260, $0 - 67) }
+    }
+}

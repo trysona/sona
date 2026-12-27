@@ -6,7 +6,7 @@ import UIKit
 private struct CapturePart: Identifiable { let id: Int }
 
 enum AppTab: Hashable {
-    case home, library, friends, stats, search
+    case home, new, radio, library, search
 }
 
 /// Coquille de l'app : vraie `TabView` système (Liquid Glass natif,
@@ -30,9 +30,10 @@ struct RootTabView: View {
     }
     @State private var homePath = NavigationPath()
     @State private var libraryPath = NavigationPath()
-    @State private var statsPath = NavigationPath()
-    @State private var friendsPath = NavigationPath()
+    @State private var newPath = NavigationPath()
+    @State private var radioPath = NavigationPath()
     @State private var searchPath = NavigationPath()
+    @State private var showingAccount = false
     @State private var showingSettings = false
     @State private var showingDevices = false
     @State private var showingPlayer = false
@@ -49,22 +50,22 @@ struct RootTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Écouter", systemImage: "play.circle.fill", value: AppTab.home) {
+            Tab("Accueil", systemImage: "house.fill", value: AppTab.home) {
                 tab(.home, path: $homePath) { HomeView(path: $homePath) }
             }
-            Tab("Bibliothèque", systemImage: "square.stack.fill", value: AppTab.library) {
+            Tab("Nouveautés", systemImage: "square.grid.2x2.fill", value: AppTab.new) {
+                tab(.new, path: $newPath) { NewView(path: $newPath) }
+            }
+            Tab("Radio", systemImage: "dot.radiowaves.left.and.right", value: AppTab.radio) {
+                tab(.radio, path: $radioPath) { RadioView(path: $radioPath) }
+            }
+            Tab("Bibliothèque", systemImage: "music.note.square.stack.fill", value: AppTab.library) {
                 tab(.library, path: $libraryPath) { LibraryView(path: $libraryPath) }
-            }
-            Tab("Amis", systemImage: "person.2.fill", value: AppTab.friends) {
-                tab(.friends, path: $friendsPath) { FriendsView(path: $friendsPath) }
-            }
-            Tab("Stats", systemImage: "chart.bar.fill", value: AppTab.stats) {
-                tab(.stats, path: $statsPath) { StatsView(path: $statsPath) }
             }
             Tab(value: AppTab.search, role: .search) {
                 tab(.search, path: $searchPath) { SearchView(path: $searchPath) }
             } label: {
-                Label("Rechercher", systemImage: "magnifyingglass")
+                Label("Recherche", systemImage: "magnifyingglass")
             }
         }
         .tabViewBottomAccessory(isEnabled: hasTrack || remote.isRemote) {
@@ -80,10 +81,33 @@ struct RootTabView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .onReceive(player.$current.map { $0 != nil }.removeDuplicates()) { hasTrack = $0 }
-        .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : .white)
+        .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : Tone.accent)
         .fontDesign(archive.on && !gta.on ? .monospaced : nil)
         .environmentObject(player)
         .environment(\.zoomNamespace, zoomNamespace)
+        .environment(\.openAccount) { showingAccount = true }
+        // Le lecteur recouvre tout : les visuels animés d'en dessous s'arrêtent.
+        .onChange(of: showingPlayer) { _, shown in ArtClock.shared.paused = shown }
+        .sheet(isPresented: $showingAccount) {
+            AccountSheet { route in
+                showingAccount = false
+                openRoute(route)
+            } run: { action in
+                showingAccount = false
+                Task {
+                    // La feuille finit de se fermer avant d'ouvrir la suite.
+                    try? await Task.sleep(for: .milliseconds(450))
+                    switch action {
+                    case .party: showingParty = true
+                    case .recognize: showingRecognize = true
+                    case .car: carMode.enter(play: false)
+                    case .devices: showingDevices = true
+                    }
+                }
+            }
+            .environmentObject(AuthManager.shared)
+            .environmentObject(player)
+        }
         .fullScreenCover(isPresented: $showingPlayer) {
             FullPlayerView(player: player, onOpenRoute: openRoute(_:))
                 .navigationTransition(.zoom(sourceID: "player", in: playerNamespace))
@@ -117,7 +141,7 @@ struct RootTabView: View {
         }
         .modifier(PartyInviteBanner { showingParty = true })
         .modifier(AnnouncementPresenter(
-            busy: showingPlayer || showingSettings || showingDevices || showingParty || recap != nil,
+            busy: showingPlayer || showingAccount || showingSettings || showingDevices || showingParty || recap != nil,
             go: openAnnouncement
         ))
         .fullScreenCover(isPresented: $carMode.requested) {
@@ -170,6 +194,10 @@ struct RootTabView: View {
             case "car": carMode.requested = true
             case let screen? where screen.hasPrefix("widgets"):
                 widgetsPart = CapturePart(id: screen.last?.wholeNumberValue ?? 1)
+            case "account": showingAccount = true
+            case "genre": homePath.append(Route.genre(id: "rapfr"))
+            case "friends": homePath.append(Route.friends)
+            case "stats": homePath.append(Route.stats)
             case "artist": homePath.append(Route.exclusiveArtist(key: "exclusive:77"))
             default: break
             }
@@ -186,13 +214,13 @@ struct RootTabView: View {
                 if let info = try? await APIClient.shared.sonadumpInfo(), info.available {
                     recap = RecapLaunch(period: "year", offset: info.offset)
                 } else {
-                    selectedTab = .stats
+                    openRoute(.stats)
                 }
                 return
             }
             switch news.link {
-            case "#/stats": selectedTab = .stats
-            case "#/friends": selectedTab = .friends
+            case "#/stats": openRoute(.stats)
+            case "#/friends": openRoute(.friends)
             case "#/library": selectedTab = .library
             case "#/settings": showingSettings = true
             case "#/exclusives":
@@ -223,6 +251,7 @@ struct RootTabView: View {
     private func open(_ url: URL) {
         guard url.scheme == "encre" else { return }
         showingPlayer = false
+        showingAccount = false
         showingSettings = false
         showingDevices = false
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -280,6 +309,7 @@ struct RootTabView: View {
     /// s'affichait qu'une fois ceux-ci refermés à la main.
     private func openCarMode() async {
         showingPlayer = false
+        showingAccount = false
         showingSettings = false
         showingDevices = false
         showingParty = false
@@ -302,8 +332,8 @@ struct RootTabView: View {
         switch selectedTab {
         case .home: homePath.append(route)
         case .library: libraryPath.append(route)
-        case .stats: statsPath.append(route)
-        case .friends: friendsPath.append(route)
+        case .new: newPath.append(route)
+        case .radio: radioPath.append(route)
         case .search: searchPath.append(route)
         }
     }
@@ -313,19 +343,13 @@ struct RootTabView: View {
         NavigationStack(path: path) {
             content()
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { showingDevices = true } label: {
-                            Image(systemName: "laptopcomputer.and.iphone")
-                        }
-                        .accessibilityLabel("Appareils")
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showingSettings = true } label: {
-                            Image(systemName: "gearshape")
-                        }
-                        .accessibilityLabel("Réglages")
+                    // Accueil, Nouveautés et Radio portent la photo du compte sur la ligne de leur titre.
+                    if tab == .library || tab == .search {
+                        ToolbarItem(placement: .topBarTrailing) { AccountButton(size: 32) }.sharedBackgroundVisibility(.hidden)
                     }
                 }
+                // Le bleu est pour l'onglet actif : dans les pages, boutons et retours restent blancs.
+                .tint(gta.on ? GtaColor.pink : archive.on ? ArchiveColor.gold : .white)
                 .navigationDestination(for: Route.self) { route in
                     Group {
                         switch route {
@@ -357,6 +381,12 @@ struct RootTabView: View {
                             ExclusiveReleaseView(source: source, id: id, persona: persona, album: album, path: path)
                         case .clips:
                             ClipsView()
+                        case .genre(let id):
+                            GenreView(genre: DiscoverCatalog.genre(id) ?? DiscoverCatalog.genres[0], path: path)
+                        case .friends:
+                            FriendsView(path: path)
+                        case .stats:
+                            StatsView(path: path)
                         case .libraryList(let kind):
                             LibraryListView(kind: LibraryKind(rawValue: kind) ?? .playlists, path: path)
                         }
