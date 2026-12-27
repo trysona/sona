@@ -77,9 +77,6 @@
   .sheet, .devices-pop.as-sheet { left: 0 !important; right: 0 !important; margin-inline: auto; width: min(560px, calc(100vw - var(--safe-left) - var(--safe-right) - 24px)); max-height: calc(100dvh - 14px); }
   .sheet-wrap.tall .sheet { height: calc(100dvh - 14px); }
   .devices-pop.as-sheet { overflow-y: auto; }
-  .more-sheet { columns: 2; column-gap: 20px; }
-  .more-sheet > * { break-inside: avoid; }
-  .more-sheet .sb-title { break-after: avoid; }
   .confirm-sheet .sheet-title { margin: 6px 0 16px; }
   .confirm-sheet .pill-row { flex-direction: row; }
   .confirm-sheet .pill-row .btn { flex: 1; width: auto; }

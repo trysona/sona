@@ -213,6 +213,8 @@ const artistsText = (t) => {
     `@media` « téléphone » des feuilles de style ; la disposition couchée est dans paysage.css. */
 const phoneScreen = matchMedia("(max-width: 760px), (max-width: 1080px) and (max-height: 500px) and (pointer: coarse)");
 const isMobile = () => phoneScreen.matches;
+/** Le site sur téléphone (telephone.js), sur le modèle de l'app iPhone. L'application Windows garde le sien. */
+const phoneUI = () => isMobile() && !desktop;
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const haptic = () => { try { navigator.vibrate?.(8); } catch {} };
@@ -647,6 +649,7 @@ function signOutLocal(silent) {
   token = null;
   account = null;
   heardCache = { at: 0, data: null }; // les écoutes proposées sont celles du compte qui part
+  Telephone.forget();
   Sona.auth.signOut().catch(() => {});
   audio.pause();
   partyLeave(true);
@@ -788,8 +791,10 @@ function renderShell() {
   content.addEventListener("scroll", () => {
     const head = $("#mhead");
     if (!head) return;
-    const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content);
-    const limit = title ? title.offsetTop + title.offsetHeight - 50 : 30;
+    const title = $(".page-title, .hero h1, .ph-title h1, .profile-head h1, .pa-name", content);
+    const immersive = title?.closest(".ph-hero");
+    const limit = title ? (immersive || title).offsetTop + (immersive || title).offsetHeight - (immersive ? 90 : 50) : 30;
+    if (immersive) Telephone.scrolled(content);
     head.classList.toggle("scrolled", content.scrollTop > Math.max(8, limit));
     head.classList.toggle("edge", content.scrollTop > 4);
   }, { passive: true });
@@ -919,7 +924,7 @@ const coverFlight = (() => {
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || reduce.matches) return;
     const card = e.target.closest("a.card");
-    if (!card || e.target.closest("[data-play]") || !ROUTES.test(card.getAttribute("href") || "")) return;
+    if (!card || phoneUI() || e.target.closest("[data-play]") || !ROUTES.test(card.getAttribute("href") || "")) return;
     const art = card.querySelector(".art-wrap");
     if (!art) return;
     const r = art.getBoundingClientRect();
@@ -986,7 +991,9 @@ async function route() {
   if (state.connect.open) closeDevices();
   if (nav.current) nav.scroll[nav.current] = content.scrollTop;
   // Pile de l'onglet : racine, page suivante, ou retour en arrière.
-  const isRoot = TABS.some(([id]) => id === parts[0]);
+  if (phoneUI() && parts[0] === "radios") return location.replace("#/radio");   // la page des radios est un onglet sur téléphone
+  if (phoneUI() && !Telephone.TABS.some(([id]) => id === nav.tab)) nav.tab = "home";
+  const isRoot = phoneUI() ? Telephone.isRoot(parts) : TABS.some(([id]) => id === parts[0]);
   let direction = "none";
   if (isRoot) {
     nav.tab = parts[0];
@@ -1015,6 +1022,8 @@ async function route() {
     stats: viewStats, recent: viewRecent, radios: viewRadios, clips: () => ClipShow.view(), exclusives: () => viewExclusives(parts[1], parts[2]), party: () => viewParty(parts[1]),
     settings: () => settingsRoute(parts[1]), appearance: viewAppearance, link: () => viewLink(parts[1]), admin: () => SonaAdmin.view(parts[1]), s: () => viewShared(parts[1]), health: viewHealth, devices: viewDevices, status: viewStatus,
     ...(desktop ? { iphone: viewIphone } : {}),
+    // Pages du téléphone : un lien ouvert sur ordinateur tombe sur l'équivalent.
+    radio: viewRadios, genre: viewRadios, ...(phoneUI() ? Telephone.views(parts) : {}),
     ...(desktop?.cd ? { cd: viewCd } : {}),
   };
   const view = webOnly && !["link", "settings"].includes(parts[0]) ? () => viewAppOnly(parts) : views[parts[0]] || viewHome;
@@ -1050,7 +1059,8 @@ async function route() {
     syncGta();
     content.innerHTML = page(`<div class="empty"><div class="big">${icons.warning}</div><h3>Impossible d'afficher cette page</h3><p>${esc(e.message)}</p></div>`);
   }
-  const title = $(".page-title, .hero h1, .profile-head h1, .pa-name", content)?.textContent || "";
+  const head = $(".page-title, .hero h1, .ph-title h1, .profile-head h1, .pa-name", content), title = head?.dataset.title || head?.textContent || "";
+  if (phoneUI()) Telephone.opened();
   nav.titles[hash] = title;
   if (desktop) { pageBackdrop(content); pinButton(content); }
   $("#mhead .mh-title")?.replaceChildren(document.createTextNode(title));
@@ -1066,8 +1076,8 @@ function renderHeader(parts, isRoot) {
   const prev = stack.length > 1 ? stack[stack.length - 2] : null;
   const tabLabel = TABS.find(([id]) => id === nav.tab)?.[1] || "Retour";
   const backLabel = prev ? (nav.titles[prev] || tabLabel) : tabLabel;
-  head.className = "mhead";
-  head.innerHTML = `<div class="mh-left">${isRoot ? "" : `<button class="mh-back" data-mh="back">${icons.left}<span>${esc(backLabel.length > 14 ? "Retour" : backLabel)}</span></button>`}</div>
+  head.className = `mhead ${phoneUI() && isRoot ? "root" : ""}`;
+  head.innerHTML = phoneUI() ? Telephone.headerHtml(parts, isRoot) : `<div class="mh-left">${isRoot ? "" : `<button class="mh-back" data-mh="back">${icons.left}<span>${esc(backLabel.length > 14 ? "Retour" : backLabel)}</span></button>`}</div>
     <div class="mh-title"></div>
     <div class="mh-right">${parts[0] === "devices" ? "" : `<button class="mh-btn ${chosenDevice() ? "on" : ""}" data-mh="devices" aria-label="Appareils">${icons.devices}</button>`}${parts[0] === "settings" ? "" : `<button class="mh-btn" data-mh="settings" aria-label="Réglages">${icons.gear}</button>`}</div>`;
   head.onclick = (e) => {
@@ -1086,7 +1096,7 @@ function bindPullToRefresh(content) {
   spinner.innerHTML = `<span></span>`;
   content.before(spinner);
   content.addEventListener("touchstart", (e) => {
-    startY = content.scrollTop <= 0 && !e.target.closest(".shelf, .track-grid, input, .np") ? e.touches[0].clientY : null;
+    startY = content.scrollTop <= 0 && !e.target.closest(".shelf, .track-grid, .ph-songs, input, .np") ? e.touches[0].clientY : null;
     pulled = 0;
   }, { passive: true });
   content.addEventListener("touchmove", (e) => {
@@ -1096,7 +1106,7 @@ function bindPullToRefresh(content) {
     spinner.classList.toggle("ready", pulled > 90);
   }, { passive: true });
   content.addEventListener("touchend", () => {
-    if (startY != null && pulled > 90) { haptic(); spinner.classList.add("spin"); route().finally(() => spinner.classList.remove("spin")); }
+    if (startY != null && pulled > 90) { haptic(); spinner.classList.add("spin"); Telephone.stale(); route().finally(() => spinner.classList.remove("spin")); }
     startY = null;
     spinner.style.setProperty("--pull", 0);
     spinner.classList.remove("ready");
@@ -1190,7 +1200,9 @@ function trackGrid(tracks, name, { solo = false } = {}) {
       <span></span></button>`).join("")}</div>`;
 }
 
-function hero({ cover, covers, kind, title, by, byHref, byHtml, info, list, round, extra = "" }) {
+function hero(options) {
+  if (phoneUI()) return Telephone.hero(options);
+  const { cover, covers, kind, title, by, byHref, byHtml, info, list, round, extra = "" } = options;
   const art = covers && covers.length >= 4 && !cover
     ? `<div class="hero-art mosaic">${covers.slice(0, 4).map((c) => `<img src="${esc(big(c, 300))}" alt="">`).join("")}</div>`
     : `<img class="hero-art ${round ? "round" : ""}" src="${esc(big(cover || covers?.[0], 600))}" alt="">`;
@@ -1212,6 +1224,7 @@ const empty = (icon, title, text) => `<div class="empty"><div class="big">${icon
 
 function bindPage(root) {
   if (!root) return; // la page a changé avant la fin d'un affichage : plus rien à brancher
+  if (phoneUI()) Telephone.wire(root);
   // Page ouverte : ses premiers titres sont les plus probables.
   const first = $("[data-play]", root)?.dataset.play || $("[data-list]", root)?.dataset.list;
   if (first) listenAhead(registry.get(first)?.tracks.slice(0, 2), 900);
@@ -1860,7 +1873,8 @@ async function libraryMatches(q) {
 
 /** Page de recherche sans saisie : des titres à lancer d'un toucher, choisis d'après tes écoutes. */
 async function drawDiscover(box, seq) {
-  box.innerHTML = `<div id="sx-for-you"></div><div id="sx-often"></div><div id="sx-artists"></div><div id="sx-radios"></div>`;
+  box.innerHTML = `${phoneUI() ? Telephone.genreGrid() : ""}<div id="sx-for-you"></div><div id="sx-often"></div><div id="sx-artists"></div><div id="sx-radios"></div>`;
+  if (phoneUI()) Telephone.wire(box);
   const fill = (id, html) => {
     const el = $(`#${id}`, box);
     if (seq !== runSearch.seq || !el || !html) return;
@@ -1886,7 +1900,7 @@ async function drawDiscover(box, seq) {
 
 async function viewSearch(q) {
   searchUI.filter = "all";
-  const html = page(`<h1 class="page-title">Rechercher</h1>
+  const html = page(`${phoneUI() ? Telephone.top("Recherche") : `<h1 class="page-title">Rechercher</h1>`}
     <div class="search-box">
       <label class="search-hero">${icons.search}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q)}" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
         <button class="search-clear ${q ? "" : "hidden"}" type="button" id="q-clear" aria-label="Effacer la recherche">${icons.close}</button></label>
@@ -2291,7 +2305,8 @@ async function viewAlbum(source, id, isPlaylist = false) {
   pnl.pending = !isPlaylist && !!pnlMember(album.artist);
   const tracks = (album.tracks || []).map((t) => isPlaylist ? t : ({ ...t, cover_url: t.cover_url || album.cover_url, album: t.album || album.title, album_source_id: t.album_source_id || album.source_id }));
   const total = tracks.reduce((s, t) => s + (t.duration_seconds || 0), 0);
-  const list = register(tracks, album.title);
+  const curated = isPlaylist && phoneUI() && Catalogue.title(id), name = curated || album.title;   // nos sélections portent le nom de leur vignette
+  const list = register(tracks, name);
   const tableOpts = { showAlbum: isPlaylist, discs: !isPlaylist };
   setTimeout(() => {
     bindPageSearch({ tracks, name: album.title, opts: tableOpts, noun: isPlaylist ? "cette playlist" : "cet album" });
@@ -2309,7 +2324,8 @@ async function viewAlbum(source, id, isPlaylist = false) {
     }).catch(() => {});
   });
   return page(hero({
-    cover: album.cover_url, kind: isPlaylist ? "Playlist" : "Album", title: album.title, by: album.artist,
+    cover: album.cover_url, kind: isPlaylist ? "Playlist" : "Album", title: name, by: curated ? "Sona" : album.artist,
+    living: isPlaylist ? Telephone.livingOf(id, tracks) : { motion: ["albums", source, id] },
     // Album en commun : chaque nom mène à sa page.
     byHtml: album.artists?.length > 1 ? withMains("", album.artists.slice(0, -1).map((a) => goArtist(album, a.source_id, a.name)), ", ").slice(2) + " &amp; " + goArtist(album, album.artists.at(-1).source_id, album.artists.at(-1).name) : "",
     byHref: album.artist_source_id && !isPlaylist ? `#/artist/${album.source}/${album.artist_source_id}` : "",
@@ -2549,7 +2565,7 @@ async function viewArtist(source, id) {
     }).catch(() => {});
   });
   return page(hero({
-    cover: artist.picture_url, kind: "Artiste", title: artist.name, round: true,
+    cover: artist.picture_url, kind: "Artiste", title: artist.name, round: true, living: { motion: ["artists", source, id] },
     info: artist.fans ? `${artist.fans.toLocaleString("fr-FR")} fans` : "", list: top.length ? list : "",
     extra: `<button class="btn ghost" data-artist-radio>${icons.radio} Radio</button>` + likeButton("artist", artist.source, artist.source_id, state.likedArtists) + (exclusives.length || inAlbums.length ? privacyButton(added, privacy) : ""),
   }) + (exclusives.length ? `<section class="section exclusives"><div class="section-head"><h2>Exclus</h2></div>${trackTable(exclusives, `Exclus · ${artist.name}`, { showAlbum: false, numbers: false })}</section>` : "")
@@ -2674,7 +2690,7 @@ async function viewSmart(id) {
     state.smart.length ? state.smart : api(`/smart?tz=${encodeURIComponent(tz())}`).catch(() => []),
   ]);
   const meta = lists.find((s) => s.id === id) || { title: "Playlist intelligente", subtitle: "" };
-  return page(hero({ cover: tracks[0]?.cover_url, kind: "Playlist intelligente", title: meta.title, info: meta.subtitle, list: register(tracks, meta.title) })
+  return page(hero({ cover: tracks[0]?.cover_url, kind: "Playlist intelligente", title: meta.title, info: meta.subtitle, list: register(tracks, meta.title), living: Telephone.livingOf(id, tracks) })
     + (tracks.length ? trackTable(tracks, meta.title) : empty(icons.sparkles, "Rien pour l'instant", "Cette playlist se remplit toute seule avec tes écoutes.")));
 }
 
@@ -2682,7 +2698,7 @@ async function viewMix(id) {
   $("#content").innerHTML = skeleton("");
   const mix = (await api("/home/mixes")).find((m) => m.id === id);
   if (!mix) return page(empty(icons.note, "Mix introuvable", "Il a peut-être été renouvelé."));
-  return page(hero({ cover: mix.covers[0], kind: "Mix Sona", title: mix.title, info: mix.subtitle, list: register(mix.tracks, mix.title) })
+  return page(hero({ cover: mix.covers[0], kind: "Mix Sona", title: mix.title, info: mix.subtitle, list: register(mix.tracks, mix.title), living: { mesh: Catalogue.mesh(id) } })
     + trackTable(mix.tracks, mix.title));
 }
 
@@ -2773,8 +2789,9 @@ async function deleteUpload(t) {
 
 async function viewLibrary(kind) {
   if (!LIB_KINDS.some(([k]) => k === kind)) kind = "playlists";
-  const seg = `<nav class="segmented lib-tabs" aria-label="Bibliothèque">${LIB_KINDS.map(([k, label, icon]) => `<a href="#/library/${k}" ${k === kind ? 'class="on" aria-current="page"' : ""}>${icons[icon]}${label}</a>`).join("")}</nav>`;
-  $("#content").innerHTML = page(`<h1 class="page-title">Bibliothèque</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
+  const title = phoneUI() ? Telephone.LIB[kind] : "Bibliothèque";   // sur téléphone, chaque rubrique est une page
+  const seg = phoneUI() ? "" : `<nav class="segmented lib-tabs" aria-label="Bibliothèque">${LIB_KINDS.map(([k, label, icon]) => `<a href="#/library/${k}" ${k === kind ? 'class="on" aria-current="page"' : ""}>${icons[icon]}${label}</a>`).join("")}</nav>`;
+  $("#content").innerHTML = page(`<h1 class="page-title">${title}</h1>${seg}<div class="loading-row"><span class="spinner"></span></div>`);
   // Sur téléphone les onglets défilent : celui de la page doit se voir.
   const showTab = () => $(".lib-tabs .on")?.scrollIntoView({ inline: "center", block: "nearest" });
   setTimeout(showTab, 400);
@@ -2823,7 +2840,7 @@ async function viewLibrary(kind) {
       href: `#/${k}/${i.source}/${i.source_id}`, cover: i.cover_url, title: i.title, subtitle: i.subtitle || "", round: k === "artist",
     })).join("")}</div>` : empty(k === "album" ? icons.disc : icons.mic, "Rien ici pour l'instant", `Ajoute ${k === "album" ? "un album" : "un artiste"} avec le cœur de sa fiche.`);
   }
-  return page(`<h1 class="page-title">Bibliothèque</h1>${seg}${body}`);
+  return page(`<h1 class="page-title">${title}</h1>${seg}${body}`);
 }
 
 async function newPlaylist(tracks = []) {
@@ -3858,6 +3875,7 @@ function closeNowPlaying() {
   const np = $("#np");
   if (np) { np.classList.remove("open"); np.style.transform = ""; }
   document.body.classList.remove("np-open");
+  Dessins.wake();
   renderTopbar();
   if (state.drawer) renderDrawer();
 }

@@ -266,11 +266,8 @@ const Sidebar = (() => {
       if (on) a.setAttribute("aria-current", current === hash ? "page" : "true"); else a.removeAttribute("aria-current");
     });
     document.getElementById("sb-more")?.classList.toggle("active", inMore);
-    // Barre du bas : « Plus » s'allume quand la page courante n'est pas l'un des 4 onglets.
     const tab = nav?.tab;
     document.querySelectorAll(".tabbar [data-tab]").forEach((b) => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-    const more = document.querySelector(".tabbar [data-more]");
-    if (more) more.classList.toggle("active", !BAR.some(([id]) => id === tab));
     placeLiquid(true);
   }
 
@@ -380,11 +377,6 @@ const Sidebar = (() => {
       if (link && !link.dataset.baseLabel) link.dataset.baseLabel = link.querySelector(".sb-label")?.textContent || "";
       if (link && link.dataset.baseLabel) link.setAttribute("aria-label", n > 0 ? `${link.dataset.baseLabel}, ${n} nouveau${n > 1 ? "x" : ""}` : link.dataset.baseLabel);
     });
-    // Barre mobile : pastille sur Amis, point sur Plus.
-    const friends = document.querySelector('.tabbar [data-tab="friends"] .tb-dot');
-    if (friends) friends.hidden = !(s.counts.friendRequests > 0);
-    const more = document.querySelector(".tabbar [data-more] .tb-dot");
-    if (more) more.hidden = !(s.counts.invites > 0 || s.counts.unread > 0);
   }
 
   document.addEventListener("sona:notifications", (e) => {
@@ -462,35 +454,14 @@ const Sidebar = (() => {
     ]);
   }
 
-  // ── Mobile : barre du bas (4 boutons larges + Plus) et tiroir « Plus » ────
-
-  const BAR = [["home", "Écouter", "listen"], ["search", "Rechercher", "search"], ["library", "Bibliothèque", "library"], ["friends", "Amis", "friends"]];
+  // ── Téléphone : la barre du bas (les onglets de telephone.js, la recherche à part) ────
 
   function tabbarHtml() {
-    return `${BAR.map(([id, label, icon]) => `<button type="button" data-tab="${id}" aria-label="${h(label)}">${icons[icon]}<span>${h(label)}</span>${id === "friends" ? '<i class="tb-dot" hidden></i>' : ""}</button>`).join("")}
-      <button type="button" data-more aria-haspopup="dialog" aria-label="Plus">${icons.more}<span>Plus</span><i class="tb-dot" hidden></i></button>`;
+    const button = ([id, label, icon], cls = "") => `<button type="button" class="${cls}" data-tab="${id}" aria-label="${h(label)}">${Telephone.ICONS[icon] || icons[icon]}<span>${h(label)}</span></button>`;
+    return `<div class="tb-pill">${Telephone.TABS.slice(0, -1).map((tab) => button(tab)).join("")}</div>${button(Telephone.TABS.at(-1), "tb-search")}`;
   }
 
-  function bindTabbar() {
-    document.querySelectorAll(".tabbar [data-tab]").forEach((b) => (b.onclick = () => selectTab(b.dataset.tab)));
-    document.querySelector(".tabbar [data-more]")?.addEventListener("click", moreSheet);
-  }
-
-  /** Tiroir mobile : le même contenu que le panneau (sections, playlists, profil). */
-  function moreSheet() {
-    const name = account.display_name || account.username || "Moi";
-    const wrap = openSheet(`<div class="more-sheet">
-      <button class="more-profile sb-link" data-sheet-profile style="height:auto">${avatar(account.avatar_url, name)}<span class="sb-label"><b>${h(name)}</b><br><small style="color:var(--text-3)">${account.guest ? "Compte temporaire" : account.username ? `@${h(account.username)}` : ""}</small></span></button>
-      ${groups()}
-      <h2 class="sb-title"><span>Plus</span></h2>
-      ${[...SECONDARY, ...staff(), { id: "exclusives", label: "Exclus", icon: "sparkles" }, { id: "devices", label: "Appareils", icon: "devices" }, { id: "recent", label: "Écoutes récentes", icon: "clock" }, { id: "settings", label: "Réglages", icon: "gear" }].map(linkHtml).join("")}
-      <h2 class="sb-title"><span>Playlists</span></h2><div class="sb-pl">${playlistsHtml()}</div></div>`);
-    wrap.querySelectorAll("[data-key]").forEach((a) => a.removeAttribute("data-key"));
-    wrap.querySelectorAll("a[data-nav]").forEach((a) => a.addEventListener("click", () => wrap.close()));
-    wrap.querySelector("[data-sheet-profile]")?.addEventListener("click", () => { wrap.close(); profileMenu(); });
-    document.querySelectorAll(".more-sheet .sb-badge").forEach((b) => { const n = s.counts[b.dataset.badge] || 0; b.hidden = n <= 0; b.textContent = n > 9 ? "9+" : String(n); });
-    mark();
-  }
+  function bindTabbar() { document.querySelectorAll(".tabbar [data-tab]").forEach((b) => (b.onclick = () => selectTab(b.dataset.tab))); }
 
   // ── Clavier : Ctrl/Cmd + B, Alt + 1…7 ────────────────────────────────────
 
@@ -515,7 +486,7 @@ const Sidebar = (() => {
   // phoneScreen vient d'app.js, chargé après ce fichier.
   addEventListener("DOMContentLoaded", () => phoneScreen.addEventListener?.("change", () => { if (root()) applyMode(); }));
 
-  return { html, mount, mark, placeLiquid, renderLists, renderCd, renderAccount, tabbarHtml, bindTabbar, toggle, moreSheet, applyMode, BAR };
+  return { html, mount, mark, placeLiquid, renderLists, renderCd, renderAccount, tabbarHtml, bindTabbar, toggle, profileMenu, applyMode };
 })();
 
 // Noms attendus par app.js et par les réglages.

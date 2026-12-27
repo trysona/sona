@@ -12,6 +12,7 @@ const Telephone = (() => {
     fresh: solid('<rect x="3.500" y="3.500" width="7.700" height="7.700" rx="1.700"/><rect x="12.800" y="3.500" width="7.700" height="7.700" rx="1.700"/><rect x="3.500" y="12.800" width="7.700" height="7.700" rx="1.700"/><rect x="12.800" y="12.800" width="7.700" height="7.700" rx="1.700"/>'),
     library: solid('<path d="M7.300 2.500h9.400a.8.8 0 0 1 0 1.600H7.300a.8.8 0 0 1 0-1.600zM5.700 5.300h12.600a.8.8 0 0 1 0 1.600H5.700a.8.8 0 0 1 0-1.600z"/><path fill-rule="evenodd" d="M6.200 8.200h11.600A2.200 2.200 0 0 1 20 10.400v8.900a2.200 2.200 0 0 1-2.200 2.200H6.200A2.200 2.200 0 0 1 4 19.300v-8.900a2.200 2.200 0 0 1 2.200-2.200zm9.200 2.300-4.900 1a.8.8 0 0 0-.7.8v3.600a2 2 0 1 0 1.300 1.900v-3.600l3.700-.8v1.700a2 2 0 1 0 1.300 1.900v-5.700a.6.6 0 0 0-.7-.8z"/>'),
   };
+  ICONS.bell = solid('<path d="M12 2.500a1.300 1.300 0 0 1 1.300 1.300v.500a6 6 0 0 1 4.700 5.900v3.900l1.600 2.500c.400.700-.100 1.500-.900 1.500H5.300c-.800 0-1.300-.800-.900-1.500L6 14.100v-3.900a6 6 0 0 1 4.700-5.900v-.500A1.300 1.300 0 0 1 12 2.500zM9.500 19.300h5a2.500 2.500 0 0 1-5 0z"/>');
   /** Les onglets du bas ; la recherche a son propre bouton rond. */
   const TABS = [["home", "Accueil", "home"], ["new", "Nouveautés", "fresh"], ["radio", "Radio", "radio"], ["library", "Bibliothèque", "library"], ["search", "Recherche", "search"]];
   const LIB = { playlists: "Playlists", artists: "Artistes", albums: "Albums", files: "Mes fichiers", downloads: "Téléchargements" };
@@ -122,11 +123,21 @@ const Telephone = (() => {
     el.innerHTML = s.draw(data);
     bindPage(el);
   }
-  const near = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
-    if (!isIntersecting) return;
-    near.unobserve(target);
-    if (target.dataset.slot !== undefined) fill(target); else fillSelection(target);
-  }), { rootMargin: "500px 300px" });
+  // L'avance se compte depuis la zone qui défile : mesurée sur l'écran, elle ne servirait à rien.
+  const near = { root: null, seen: null };
+  function watchNear(el) {
+    const root = $("#content");
+    if (near.root !== root) {
+      near.seen?.disconnect();
+      near.root = root;
+      near.seen = new IntersectionObserver((entries, seen) => entries.forEach(({ target, isIntersecting }) => {
+        if (!isIntersecting) return;
+        seen.unobserve(target);
+        if (target.dataset.slot !== undefined) fill(target); else fillSelection(target);
+      }), { root, rootMargin: "500px 300px", scrollMargin: "0px 300px" });
+    }
+    near.seen.observe(el);
+  }
 
   // ── Stations ─────────────────────────────────────────────────────────────
 
@@ -346,7 +357,7 @@ const Telephone = (() => {
       : slides.length > 1 ? `<div class="ph-slides" data-slides>${slides.map((u, i) => image(u, i ? "" : "on")).join("")}</div>`
         : !cover && covers?.length >= 4 ? `<div class="ph-mosaic">${covers.slice(0, 4).map((u) => image(u)).join("")}</div>` : cover || covers?.[0] ? image(cover || covers[0], "drift") : `<div class="ph-none">${icons.note}</div>`;
     const size = title.length > 34 ? "small" : title.length > 18 ? "mid" : "";
-    const name = chart ? `<h1 class="ph-chart-title"><small>${esc(chart.badge)}</small>${esc(chart.name)}<i class="${chart.footer.length > 4 ? "" : "year"}">${esc(chart.footer)}</i></h1>` : `<h1 class="${size}">${esc(title)}</h1>`;
+    const name = chart ? `<h1 class="ph-chart-title" data-title="${esc(title)}"><small>${esc(chart.badge)}</small>${esc(chart.name)}<i class="${chart.footer.length > 4 ? "" : "year"}">${esc(chart.footer)}</i></h1>` : `<h1 class="${size}">${esc(title)}</h1>`;
     const line = [round ? "" : kind, info].filter(Boolean).join(" · ");
     return `<div class="ph-hero"><div class="ph-media" aria-hidden="true"${motion ? motionAttr(...motion) : ""}>${media}</div>
       <div class="ph-title">${name}${byHtml ? `<div class="by">${byHtml}</div>` : by ? (byHref ? `<a class="by" href="${esc(byHref)}">${esc(by)}</a>` : `<div class="by">${esc(by)}</div>`) : ""}${line ? `<div class="info">${esc(line)}</div>` : ""}</div></div>
@@ -360,9 +371,10 @@ const Telephone = (() => {
     return { slides: [...new Set(tracks.slice(0, 16).map((t) => t.cover_url).filter(Boolean))].slice(0, 6) };
   }
 
+  const heroTitle = () => { const h1 = $(".ph-hero h1"); return (h1?.dataset.title || h1?.textContent || "").trim(); };
   /** L'épingle d'une fiche, dans son menu. */
   function pinItem() {
-    const href = location.hash, name = $(".ph-hero h1")?.textContent.trim();
+    const href = location.hash, name = heroTitle();
     if (!FICHE.test(href) || !name) return null;
     const on = pinList().some((p) => p.href === href);
     return { icon: icons.tack, label: on ? "Détacher de la bibliothèque" : "Épingler dans la bibliothèque", run: () => {
@@ -376,7 +388,7 @@ const Telephone = (() => {
   function openExtras() {
     const list = extras(), options = list.find((b) => b.matches("[data-pl-menu]"));
     if (options) return options.click();
-    actionSheet($(".ph-hero h1")?.textContent || "", [pinItem(), ...list.map((b) => ({ icon: $("svg", b)?.outerHTML || "", label: b.title || b.textContent.trim(), run: () => b.click() }))]);
+    actionSheet(heroTitle(), [pinItem(), ...list.map((b) => ({ icon: $("svg", b)?.outerHTML || "", label: b.title || b.textContent.trim(), run: () => b.click() }))]);
   }
 
   /** En haut de la page ouverte : le retour en rond, et « ⋯ » quand la fiche a des options. */
@@ -431,8 +443,8 @@ const Telephone = (() => {
   /** Branche ce qui vient d'être écrit dans la page (appelé par `bindPage`). */
   function wire(root) {
     Dessins.watch(root);
-    $$("[data-slot]", root).forEach((el) => { const s = slots.get(el.dataset.slot); if (s && !isFresh(el.dataset.slot, s.age)) { if (s.now) fill(el); else near.observe(el); } });
-    $$("[data-sel]", root).forEach((el) => { if (!kept(`sel:${el.dataset.sel}`)) near.observe(el); });
+    $$("[data-slot]", root).forEach((el) => { const s = slots.get(el.dataset.slot); if (s && !isFresh(el.dataset.slot, s.age)) { if (s.now) fill(el); else watchNear(el); } });
+    $$("[data-sel]", root).forEach((el) => { if (!kept(`sel:${el.dataset.sel}`)) watchNear(el); });
     $$("[data-slides]", root).forEach(slide);
     $$("[data-motion]", root).forEach((el) => watched.observe(el));
   }
@@ -461,7 +473,7 @@ const Telephone = (() => {
     const act = (id, label, icon, n) => `<button type="button" data-ph="${id}">${icon}<span>${label}</span>${pill(n)}</button>`;
     openSheet(`<div class="ph-account"><h2 class="ph-account-title">Compte</h2>
       <div class="ph-group"><button type="button" class="ph-who" data-ph="profile">${avatar(account.avatar_url, name)}<span><b>${esc(name)}</b><small>${account.guest ? "Compte temporaire" : account.username ? `@${esc(account.username)}` : ""}</small></span>${icons.right}</button>
-        ${account.guest ? "" : act("notifications", "Notifications", icons.bell || icons.note, counts.unread)}</div>
+        ${account.guest ? "" : act("notifications", "Notifications", ICONS.bell, counts.unread)}</div>
       <div class="ph-group">${link("friends", "Amis", icons.friends, counts.friendRequests)}${link("stats", "Stats et récaps", icons.stats)}${link("recent", "Écoutes récentes", icons.clock)}</div>
       <div class="ph-group">${link("party", "Écouter ensemble", icons.headphones, counts.invites)}${canRecognize() ? act("recognize", "Reconnaître un titre", icons.wave) : ""}${act("car", "Mode voiture", Voiture.icon())}${link("devices", "Appareils", icons.devices)}</div>
       <div class="ph-group">${link("ideas", "SonaBox", icons.bulb)}${account.is_team ? link("admin", account.is_admin ? "Administration" : account.is_staff ? "Modération" : "Communauté", icons.lock) : ""}${link("settings", "Réglages", icons.gear)}</div></div>`, { cls: "ph-sheet" });
