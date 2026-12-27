@@ -1,11 +1,11 @@
 name: AutoMix (lecteurs)
 
 # Le moteur AutoMix de l'iPhone avec de vrais lecteurs d'Apple, sur un Mac : cherche les blancs au passage d'un titre à l'autre. Ne publie rien.
-# Pousser une branche où `automix/tests/lecteurs/**` a changé, ou lancer à la main.
+# Pousser une branche où le banc, le cœur ou le moteur iPhone a changé, ou lancer à la main.
 on:
   push:
     branches-ignore: [master]
-    paths: ["automix/tests/lecteurs/**", ".github/workflows/automix-lecteurs.yml"]
+    paths: ["automix/tests/lecteurs/**", "automix/core/**", "ios/Encre/Sources/Features/Player/AutoMix/**", ".github/workflows/automix-lecteurs.yml"]
   workflow_dispatch:
 
 concurrency:
