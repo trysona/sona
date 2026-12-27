@@ -349,3 +349,44 @@ def test_loading_closing_and_remote_pause(monkeypatch):
     seen = connect.sync(1, "iphone-123", "iPhone", "iphone", None)
     assert [d["id"] for d in seen["devices"]] == ["iphone-123"]
     assert seen["session"]["paused"] and seen["session"]["position"] == 5
+
+
+def test_a_lost_pause_is_sent_again_until_the_device_is_quiet(client):
+    """La TV prend la main mais la pause se perd en route : le téléphone jouait en même temps qu'elle."""
+    me = login(client, "alice")
+    playing = {"queue": [TRACK], "paused": False}
+    sync(client, me, "web-iphone", "Safari · iPhone", state=playing, claim=True)
+    sync(client, me, "tv-salon1", "MIBOX4", "tv", playing, claim=True)
+    assert [c["action"] for c in sync(client, me, "web-iphone", "Safari · iPhone", state=playing)["commands"]] == ["pause"]  # perdue
+    assert [c["action"] for c in sync(client, me, "web-iphone", "Safari · iPhone", state=playing)["commands"]] == ["pause"]
+    sync(client, me, "web-iphone", "Safari · iPhone", state=playing | {"paused": True})
+    assert sync(client, me, "web-iphone", "Safari · iPhone", state=playing | {"paused": True})["commands"] == []
+    # Relancé ici à la main : on ne le fait plus taire, c'est la TV qui s'arrête.
+    assert sync(client, me, "web-iphone", "Safari · iPhone", state=playing, claim=True)["commands"] == []
+    assert sync(client, me, "web-iphone", "Safari · iPhone", state=playing)["commands"] == []
+    assert [c["action"] for c in sync(client, me, "tv-salon1", "MIBOX4", "tv", playing)["commands"]] == ["pause"]
+
+
+def test_an_abandoned_wait_does_not_swallow_commands():
+    """Téléphone sorti de veille : son ancienne attente est encore ouverte ici, mais plus personne ne la lit."""
+    import asyncio
+
+    async def scenario():
+        connect.sync(1, "tv-salon1", "MIBOX4", "tv", None)
+        old = asyncio.create_task(connect.sync_wait(1, "web-iphone", "Safari", "web", None, wait=5))
+        await asyncio.sleep(0.02)
+        new = asyncio.create_task(connect.sync_wait(1, "web-iphone", "Safari", "web", None, wait=5))
+        await asyncio.sleep(0.02)
+        assert connect.command(1, "tv-salon1", "web-iphone", "pause")
+        results = await asyncio.gather(old, new)
+
+        async def gone():
+            return True
+        alone = asyncio.create_task(connect.sync_wait(1, "web-iphone", "Safari", "web", None, wait=5, dropped=gone))
+        await asyncio.sleep(0.02)
+        assert connect.command(1, "tv-salon1", "web-iphone", "next")
+        return [*results, await alone, connect.sync(1, "web-iphone", "Safari", "web", None)]
+
+    old, new, dropped, after = asyncio.run(scenario())
+    assert old["commands"] == [] and [c["action"] for c in new["commands"]] == ["pause"]
+    assert dropped["commands"] == [] and [c["action"] for c in after["commands"]] == ["next"]
