@@ -91,8 +91,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun FriendsScreen(nav: Nav) {
     val state by load(Unit) { SonaApi.friends() }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader("Amis")
+    Column(Modifier.fillMaxSize()) {
+        PageTitleBar("Amis", nav)
         Loaded(state) { friends ->
             if (friends.isEmpty()) EmptyState("Pas encore d'amis", "Tes amis apparaissent ici avec ce qu'ils écoutent en direct.")
             else LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,7 +106,7 @@ fun FriendsScreen(nav: Nav) {
 @Composable
 private fun FriendCard(f: fr.trysona.sona.net.Friend, onClick: () -> Unit) {
     val live = f.nowPlaying?.track
-    val title = live?.title ?: f.lastPlay?.title
+    val title = live?.title?.let { fr.trysona.sona.net.FeatSplit.split(it).first.ifEmpty { it } } ?: f.lastPlay?.title
     val artist = live?.artist ?: f.lastPlay?.artist
     val cover = live?.coverUrl ?: f.lastPlay?.coverUrl
     Row(Modifier.fillMaxWidth().pressable(scale = 0.98f, onClick = onClick).background(Tone.surface, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,8 +164,8 @@ fun StatsScreen(nav: Nav) {
     val state by load(period to offset) { SonaApi.stats(period, offset) }
     // Serveur pas à jour ou hors saison : pas de carte.
     val dump by load(Unit) { runCatching { SonaApi.sonadumpInfo() }.getOrNull()?.takeIf { it.available } }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader("Stats") { CircleButton(Icons.Rounded.Map, "Carte d'écoute", { nav.open("map") }) }
+    Column(Modifier.fillMaxSize()) {
+        BackHeader("Stats", nav.back) { CircleButton(Icons.Rounded.Map, "Carte d'écoute", { nav.open("map") }) }
         Pills(periods, period) { period = it; offset = 0 }
         (dump as? Load.Done)?.value?.let { d -> SonadumpEntry(d) { nav.open("recap|year|${d.offset}") } }
         Loaded(state) { r ->
@@ -452,7 +452,7 @@ fun SettingsScreen(nav: Nav) {
                 Text("Version du serveur : ${(version as? Load.Done)?.value ?: "…"}  ·  appli ${BuildConfig.VERSION_NAME}", style = Typo.caption, color = Tone.tertiary)
             }
         }
-        item { UpdateRow() }
+        if (!BuildConfig.TRIAL) item { UpdateRow() }
         item { PillButton("Se déconnecter", { scope.launch { AuthManager.signOut() } }, Modifier.padding(20.dp), secondary = true) }
     }
 }
@@ -492,7 +492,7 @@ fun DownloadsList(nav: Nav) {
         }
         if (s.queue.isNotEmpty()) {
             item { SectionTitle("En attente") }
-            items(s.queue) { t -> Text("${t.title} — ${s.failures[t.id] ?: if (s.activeId == t.id) "téléchargement…" else "en file"}", color = Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+            items(s.queue) { t -> Text("${t.shownTitle} — ${s.failures[t.id] ?: if (s.activeId == t.id) "téléchargement…" else "en file"}", color = Tone.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         }
         itemsIndexed(tracks) { i, t -> TrackRow(t, { PlayerManager.play(tracks, i, "Téléchargés") }, onArtist = nav::artist, onAlbum = nav::album) }
     }

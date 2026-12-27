@@ -95,7 +95,7 @@ async def sync(payload: SyncIn, request: Request, deps: ApiDeps = Depends(requir
     if deps.account is not None:
         device_login.seen(device_login.network_key(client_ip(request)), deps.user_id)
     result = await connect.sync_wait(
-        deps.user_id, payload.device_id, payload.name, payload.kind, state, payload.claim, payload.wait
+        deps.user_id, payload.device_id, payload.name, payload.kind, state, payload.claim, payload.wait, request.is_disconnected
     )
     return result | {"login_requests": login_requests(deps, request)}
 

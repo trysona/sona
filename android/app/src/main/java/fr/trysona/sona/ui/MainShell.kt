@@ -6,22 +6,23 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -42,12 +43,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -73,11 +74,11 @@ import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.launch
 
 enum class AppTab(val title: String, val icon: ImageVector) {
-    Home("Écouter", Icons.Rounded.PlayCircle),
-    Library("Bibliothèque", Icons.Rounded.Layers),
-    Friends("Amis", Icons.Rounded.People),
-    Stats("Stats", Icons.Rounded.BarChart),
-    Search("Rechercher", Icons.Rounded.Search),
+    Home("Accueil", Icons.Rounded.Home),
+    New("Nouveautés", Icons.Rounded.GridView),
+    Radio("Radio", Icons.Rounded.Sensors),
+    Library("Bibliothèque", Icons.Rounded.LibraryMusic),
+    Search("Recherche", Icons.Rounded.Search),
 }
 
 sealed interface Dest {
@@ -110,6 +111,11 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val stacks = remember { AppTab.entries.associateWith { mutableStateListOf<Dest>() } }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var showCar by rememberSaveable { mutableStateOf(false) }
+    var showAccount by rememberSaveable { mutableStateOf(false) }
+    var clip by remember { mutableStateOf<fr.trysona.sona.net.Track?>(null) }
+    // « Lancé depuis ton PC », « Salon ne répond pas » : dit où qu'on soit dans l'appli.
+    val notice by fr.trysona.sona.connect.ConnectManager.message.collectAsStateCompat()
+    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { PlayerManager.say(it); fr.trysona.sona.connect.ConnectManager.message.value = null } }
     androidx.compose.runtime.LaunchedEffect(Unit) { fr.trysona.sona.player.Pins.sync() }
     val player by PlayerManager.state.collectAsStateCompat()
     val stack = stacks.getValue(tab)
@@ -162,10 +168,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
             // Le Sonadump s'il est prêt, sinon les stats.
             news.style == "sonadump" -> newsScope.launch {
                 val info = runCatching { with(SonaApi) { sonadumpInfo() } }.getOrNull()
-                show(AppTab.Stats, info?.takeIf { it.available }?.let { "recap|year|${it.offset}" })
+                show(AppTab.Home, info?.takeIf { it.available }?.let { "recap|year|${it.offset}" } ?: "stats")
             }
-            news.link == "#/stats" -> show(AppTab.Stats)
-            news.link == "#/friends" -> show(AppTab.Friends)
+            news.link == "#/stats" -> show(AppTab.Home, "stats")
+            news.link == "#/friends" -> show(AppTab.Home, "friends")
             news.link == "#/library" -> show(AppTab.Library)
             news.link == "#/exclusives" -> show(AppTab.Home, "exclusives")
             news.link == "#/settings" -> nav.settings()
@@ -179,8 +185,10 @@ fun MainShell(startOnLibrary: Boolean = false) {
     val bg = when (mode) { ThemeMode.Gta -> Brush.verticalGradient(listOf(GtaColor.night, Color(0xFF3B0A5E), GtaColor.night)); ThemeMode.Archive -> Brush.verticalGradient(listOf(ArchiveColor.canvas, ArchiveColor.canvas)); else -> Brush.verticalGradient(listOf(Color.Black, Color.Black)) }
     androidx.compose.runtime.CompositionLocalProvider(LocalThemeMode provides mode, androidx.compose.material3.LocalTextStyle provides (if (mode == ThemeMode.Archive) androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) else androidx.compose.material3.LocalTextStyle.current)) {
     SharedTransitionLayout {
-    CompositionLocalProvider(LocalSharedScope provides this) {
+    CompositionLocalProvider(LocalSharedScope provides this, LocalOpenAccount provides { showAccount = true }, LocalOpenClip provides { clip = it }) {
     Box(Modifier.fillMaxSize().background(bg)) {
+        // Rien ne s'anime sous le lecteur, le mode voiture ou un clip.
+        CompositionLocalProvider(LocalArtPaused provides (showPlayer || showCar || clip != null)) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = { Dock(mode, tab, player.current != null, !showPlayer, { if (tab == it) stacks.getValue(it).clear() else tab = it }) { showPlayer = true } },
@@ -197,8 +205,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 CompositionLocalProvider(LocalPageScope provides this) {
                 val key = d?.zoomKey()
                 // Les affiches (artiste, album) montent sous la barre d'état.
-                val top = if (d is Dest.Artist || d is Dest.Album || d is Dest.ExclusiveArtist || d is Dest.ExclusiveAlbum) 0.dp else padding.calculateTopPadding()
-                Box((if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()).padding(top = top)) {
+                val top = if (d is Dest.Artist || d is Dest.Album || d is Dest.ExclusiveArtist || d is Dest.ExclusiveAlbum || d == null || d is Dest.Page && d.name.startsWith("mix|")) 0.dp else padding.calculateTopPadding()
+                Box((if (key != null) Modifier.fillMaxSize().zoom(key, 20.dp).background(Color.Black) else Modifier.fillMaxSize()).padding(top = top).consumeWindowInsets(PaddingValues(top = top))) {
                 when (d) {
                     is Dest.Album -> AlbumScreen(d.source, d.id, d.playlist, nav)
                     is Dest.Artist -> ArtistScreen(d.source, d.id, nav)
@@ -216,14 +224,23 @@ fun MainShell(startOnLibrary: Boolean = false) {
                         "discover" -> DiscoverScreen(nav)
                         "moments" -> MomentsScreen(nav); "map" -> MapScreen(nav)
                         "downloads" -> Column { PageTitleBar("Téléchargés", nav); DownloadsList(nav) }
-                        else -> if (d.name.startsWith("import|")) ImportReportScreen(d.name.substringAfter("|").toInt(), nav) else if (d.name.startsWith("recap|")) d.name.split("|").let { RecapScreen(it[1], it[2].toInt(), nav) } else EmptyState("Bientôt")
+                        "friends" -> FriendsScreen(nav); "stats" -> StatsScreen(nav); "recents" -> RecentsScreen(nav)
+                        else -> d.name.split("|").let { p -> when (p[0]) {
+                            "mix" -> MixScreen(p[1], nav)
+                            "genre" -> fr.trysona.sona.player.DiscoverCatalog.genre(p[1])?.let { g -> Column { PageTitleBar(g.title, nav); GenreScreen(g, nav) } }
+                            "list" -> LibraryListScreen(p[1], nav)
+                            "smart" -> SmartScreen(p[1], p.getOrElse(2) { "Playlist" }, nav)
+                            "import" -> ImportReportScreen(p[1].toInt(), nav)
+                            "recap" -> RecapScreen(p[1], p[2].toInt(), nav)
+                            else -> EmptyState("Bientôt")
+                        } }
                     }
                     null -> when (shown) {
                         AppTab.Home -> HomeScreen(nav)
                         AppTab.Library -> LibraryScreen(nav)
                         AppTab.Search -> SearchScreen(nav)
-                        AppTab.Friends -> FriendsScreen(nav)
-                        AppTab.Stats -> StatsScreen(nav)
+                        AppTab.New -> NewScreen(nav)
+                        AppTab.Radio -> RadioScreen(nav)
                     }
                 }
                 }
@@ -231,6 +248,8 @@ fun MainShell(startOnLibrary: Boolean = false) {
                 }
             }
         }
+        }
+        if (showAccount) AccountSheet(nav) { showAccount = false }
         // Le lecteur grandit depuis le mini-lecteur (transition zoom d'iOS) et y retourne.
         AnimatedVisibility(showPlayer && player.current != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(260, delayMillis = 60))) {
             Box(playerBounds(this)) {
@@ -246,6 +265,7 @@ fun MainShell(startOnLibrary: Boolean = false) {
         }
         // Par-dessus tout : en roulant, ni onglets ni mini-lecteur.
         AnimatedVisibility(showCar, enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) { CarScreen { showCar = false } }
+        AnimatedVisibility(clip != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) { val shown = remember { clip }; if (shown != null) ClipScreen(shown) { clip = null } }
     }
     }
     }
@@ -260,6 +280,7 @@ internal fun Dest.zoomKey(): String? = when (this) {
     is Dest.Album -> "${if (playlist) "playlist" else "album"}:$source:$id"
     is Dest.Artist -> "artist:$source:$id"
     is Dest.UserPlaylist -> "mine:$id"
+    is Dest.Page -> name.takeIf { it.startsWith("mix|") }?.replace('|', ':')
     is Dest.ExclusiveArtist -> "exclu:$key"
     is Dest.ExclusiveAlbum -> "release:${release.artist}:${release.title}"
     else -> null
@@ -277,12 +298,12 @@ private fun SharedTransitionScope.playerBounds(visibility: AnimatedVisibilitySco
 /** Bas d'écran façon Cider : la carte du mini-lecteur, puis une pilule d'icônes où seul l'onglet actif montre son nom. */
 @Composable
 private fun Dock(mode: ThemeMode, tab: AppTab, hasTrack: Boolean, miniVisible: Boolean, select: (AppTab) -> Unit, openPlayer: () -> Unit) {
-    val remote by fr.trysona.sona.connect.ConnectManager.remoteTarget.collectAsStateCompat()
+    val remote = rememberRemote()
     val shared = LocalSharedScope.current ?: return
     val player by PlayerManager.state.collectAsStateCompat()
     val tint = Tint(rememberCoverColor(player.current?.coverUrl))
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-        if (remote != null) RemoteMiniPlayer()
+        if (remote != null) RemoteMiniPlayer(remote)
         else if (hasTrack) AnimatedVisibility(miniVisible, Modifier.fillMaxWidth().height(68.dp), enter = fadeIn(), exit = fadeOut()) {
             MiniPlayer(with(shared) { playerBounds(this@AnimatedVisibility) }, openPlayer)
         }

@@ -17,7 +17,9 @@ class ExclusivesTest {
     @Test fun invitesAffichesUneSeuleFois() {
         val t = Track("deezer", "1", "Urus", "Favé", artists = listOf(TrackArtist("FAVE"), TrackArtist("RnBoi"), TrackArtist("Gazo")))
         assertEquals("Favé (feat. RnBoi, Gazo)", t.artistLine)
-        assertEquals("Favé", t.copy(title = "Urus (feat. RnBoi & Gazo)").artistLine)
+        // Les invités vont à côté de l'artiste, jamais dans le titre.
+        val written = t.copy(title = "Urus (feat. RnBoi & Gazo)")
+        assertEquals("Urus" to "Favé (feat. RnBoi, Gazo)", written.shownTitle to written.artistLine)
         assertEquals("Favé", t.copy(artists = null).artistLine)
         // « Naps » n'est pas « Napson » : seul un nom entier compte.
         assertEquals("Napson (feat. Naps)", t.copy(artist = "Napson", artists = listOf(TrackArtist("Naps"))).artistLine)

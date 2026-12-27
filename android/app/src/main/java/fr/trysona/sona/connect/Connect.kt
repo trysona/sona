@@ -5,7 +5,9 @@ import android.media.AudioManager
 import androidx.media3.common.Player
 import fr.trysona.sona.net.Api
 import fr.trysona.sona.net.Prefs
+import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.Track
+import fr.trysona.sona.net.connectQueue
 import fr.trysona.sona.party.PartyManager
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.CoroutineScope
@@ -151,7 +153,7 @@ object ConnectManager {
             "repeat" -> p.cycleRepeat()
             "play_tracks", "transfer" -> c.queue?.takeIf { it.isNotEmpty() }?.let { q ->
                 if (guest) PartyManager.leave()  // sinon la session reprenait la main
-                p.play(q, (c.index ?: 0).coerceIn(0, q.size - 1), c.name)
+                p.play(q, (c.index ?: 0).coerceIn(0, q.size - 1), c.name, here = true)
                 if (c.action == "transfer") (c.position ?: 0.0).takeIf { it > 0 }?.let { pos -> p.player.seekTo(p.player.currentMediaItemIndex, (pos * 1000).toLong()) }
                 c.from?.let { message.value = (if (c.action == "transfer") "Musique reprise depuis " else "Lancé depuis ") + it }
             }
@@ -179,10 +181,52 @@ object ConnectManager {
         }
     }
 
+    /** L'appareil sur lequel partent les titres touchés ici : celui qu'on pilote, s'il est toujours là. */
+    val chosen: ConnectDevice? get() = remoteTarget.value?.let { id -> devices.value.firstOrNull { it.id == id && !it.isMe } }
+
+    /** Lance [tracks] sur [device] ; ce qui joue ici s'arrête quand il joue vraiment (le serveur envoie alors la pause). */
+    fun play(tracks: List<Track>, index: Int, name: String?, device: ConnectDevice) {
+        // 150 titres au plus, autour du titre choisi (au-delà du 150e, un autre se lançait).
+        val first = (index - 20).coerceAtMost(tracks.size - 150).coerceAtLeast(0)
+        val queue = tracks.drop(first).take(150)
+        val at = (index - first).coerceIn(queue.indices)
+        message.value = "« ${queue[at].shownTitle} » part sur ${device.name}"
+        command(device.id, "play_tracks", index = at, queue = queue, name = name) { confirm(device) }
+    }
+
+    /** L'autre appareil confirme en jouant ; sans réponse, on le dit. */
+    private fun confirm(device: ConnectDevice) {
+        scope.launch {
+            delay(20_000); sync()
+            // Entre-temps, on a pu se déconnecter de lui : plus rien à attendre.
+            if (remoteTarget.value == device.id && session.value?.deviceId != device.id) message.value = "${device.name} ne répond pas"
+        }
+    }
+
+    /** « Se déconnecter » : l'effet est immédiat, rien n'attend le serveur. L'appareil continue sa musique. */
+    fun release() = setRemote(null)
+
     /** « Reprendre ici » : la session d'un autre appareil continue sur ce téléphone, à la même position. */
     fun takeOver(s: ConnectSession) {
-        PlayerManager.play(s.queue, s.index.coerceIn(0, (s.queue.size - 1).coerceAtLeast(0)), s.name)
-        if (s.position > 0) PlayerManager.player.seekTo(PlayerManager.player.currentMediaItemIndex, (s.position * 1000).toLong())
+        release()
+        resume(s.queue.ifEmpty { listOf(s.track) }, s.index, s.position, s.name)
+    }
+
+    /** « Reprendre ici » depuis la télécommande : sa file entière, pas seulement le titre en cours. */
+    fun listenHere(device: ConnectDevice) {
+        release()  // sans attendre que le son ait chargé
+        session.value?.takeIf { it.deviceId == device.id }?.let { takeOver(it); return }
+        val track = device.track ?: return
+        scope.launch {
+            val queue = runCatching { SonaApi.connectQueue(device.id) }.getOrNull()?.takeIf { it.queue.isNotEmpty() }
+            resume(queue?.queue ?: listOf(track), queue?.index ?: 0, device.position ?: 0.0, queue?.name)
+        }
+    }
+
+    private fun resume(queue: List<Track>, index: Int, position: Double, name: String?) {
+        if (guest) PartyManager.leave()
+        PlayerManager.play(queue, index.coerceIn(0, (queue.size - 1).coerceAtLeast(0)), name, here = true)
+        if (position > 0) PlayerManager.player.seekTo(PlayerManager.player.currentMediaItemIndex, (position * 1000).toLong())
         claimPending = true  // l'autre appareil s'arrête quand la musique joue ici, pas avant
     }
 

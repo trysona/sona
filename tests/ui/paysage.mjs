@@ -81,10 +81,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 852, height: 393 }
   await ctx.close();
 }
 
-// Pages dont l'en-tête porte des boutons : rien ne passe sous « Appareils » et « Réglages », en haut à droite.
+// Pages dont l'en-tête porte des boutons : rien ne passe sous ceux de la barre du haut.
 for (const viewport of [{ width: 852, height: 393 }, { width: 667, height: 320 }]) {
   const { ctx, page } = await open(viewport);
-  for (const [hash, head] of [["#/home", ".home-head"], ["#/friends", ".friends-head"], ["#/party", ".page-title"]]) {
+  for (const [hash, head] of [["#/home", ".ph-top"], ["#/library", ".ph-top"], ["#/friends", ".friends-head"], ["#/party", ".page-title"]]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await page.waitForSelector(`#content ${head}`);
     await page.waitForTimeout(150);

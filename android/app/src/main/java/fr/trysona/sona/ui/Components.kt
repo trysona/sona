@@ -122,7 +122,7 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, style = Typo.title, fontFamily = DisplayFamily, color = Tone.primary, modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp))
+    Text(text, style = Typo.title, color = Tone.primary, modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp))
 
 @Composable
 fun ScreenTitle(text: String) = ScreenHeader(text)
@@ -145,7 +145,7 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
             Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(track.coverUrl, 56.dp)
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(track.title, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.shownTitle, style = Typo.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(track.artistLine, style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -171,6 +171,9 @@ fun TrackMenu(track: Track, onArtist: ((Track) -> Unit)? = null, onAlbum: ((Trac
         }
     }
 }
+
+/** Faux dans une rangée qui défile de côté : glisser y montre la suite, « Lire ensuite » reste dans le menu de la ligne. */
+val LocalRowSwipes = androidx.compose.runtime.compositionLocalOf { true }
 
 /** Glisser une ligne vers la gauche : « Lire ensuite ». Elle suit le doigt, accroche passé le seuil, puis revient. */
 @Composable
@@ -221,7 +224,7 @@ fun TrackRow(
     val enabled = track.isReleased
     val accent = LocalThemeMode.current.accent()
     TrackMenu(track, onArtist, onAlbum, onRemove) { open ->
-        SwipeToNext(track, enabled, modifier) { Row(
+        SwipeToNext(track, enabled && LocalRowSwipes.current, modifier) { Row(
             Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = open).padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -236,7 +239,7 @@ fun TrackRow(
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(track.title, style = Typo.rowTitle, color = if (!enabled) Tone.tertiary else if (playing) accent else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.shownTitle, style = Typo.rowTitle, color = if (!enabled) Tone.tertiary else if (playing) accent else Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(track.artistLine.takeIf { it.isNotBlank() }, track.tag).joinToString(" · "),
                     style = Typo.rowSubtitle, color = Tone.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -253,8 +256,8 @@ fun TrackRow(
 fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateCompat(): State<T> = collectAsState()
 
 @Composable
-fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, zoomKey: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun CardRow(title: String, subtitle: String?, imageUrl: String?, circle: Boolean = false, zoomKey: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(imageUrl, 60.dp, if (zoomKey != null) Modifier.zoom(zoomKey) else Modifier, circle = circle, corner = 10.dp)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(title, style = Typo.rowTitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)

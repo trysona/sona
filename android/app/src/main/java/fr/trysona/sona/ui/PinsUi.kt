@@ -40,28 +40,7 @@ fun PinButton(pin: Pin) {
     CircleButton(if (on) Icons.Rounded.PushPin else Icons.Outlined.PushPin, if (on) "Désépingler" else "Épingler", { Pins.toggle(pin) })
 }
 
-/** Les épinglés, en haut de la bibliothèque ; appui long pour en retirer un. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun PinnedRow(nav: Nav) {
-    val all by Pins.all.collectAsStateCompat()
-    val pins = remember(all) { Pins.shown(all) }
-    if (pins.isEmpty()) return
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(pins, key = { it.key }) { pin ->
-            var menu by remember { mutableStateOf(false) }
-            Box(Modifier.animateItem()) {
-                Column(Modifier.width(100.dp).combinedClickable(onLongClickLabel = "Désépingler", onLongClick = { menu = true }) { nav.open(pin) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Artwork(pin.cover, 100.dp, corner = 12.dp, circle = pin.isArtist)
-                    Text(pin.title, style = Typo.rowSubtitle, color = Tone.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                }
-                DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Désépingler") }, { menu = false; Pins.toggle(pin) }) }
-            }
-        }
-    }
-}
-
-private fun Nav.open(pin: Pin) {
+internal fun Nav.open(pin: Pin) {
     val p = pin.place
     when (p.firstOrNull()) {
         "playlist" -> userPlaylist(p[1].toInt())
