@@ -154,14 +154,12 @@ jobs:
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
-          # La version d'essai, en six écrans : le jeu complet de la refonte ne tient pas toujours dans la limite de temps.
+          # La version d'essai, en quelques écrans : le jeu complet de la refonte ne tient pas toujours dans la limite de temps.
           if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = essai ]; then
-            capture lecteur -sonaTab home -sonaTrack 2 -sonaScreen player
-            capture accueil-1 -sonaTab home
-            capture radio-1 -sonaTab radio -sonaTrack 1
+            capture top -sonaTab home -sonaScreen top
+            capture selection -sonaTab home -sonaScreen selection
             capture nouveautes-1 -sonaTab new
-            capture bibliotheque -sonaTab library -sonaTrack 1
-            capture accueil-2300 -sonaTab home -sonaScroll 2300
+            capture accueil-3900 -sonaTab home -sonaScroll 3900
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
