@@ -88,7 +88,7 @@ private struct StatusShade: View {
                 LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.75), location: 0.55), .init(color: .clear, location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: 96)
-                    .offset(y: 26)
+                    .offset(y: 10)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
