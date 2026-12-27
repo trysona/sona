@@ -1,5 +1,6 @@
 package fr.trysona.sona.player
 
+import fr.trysona.sona.connect.ConnectManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -129,16 +130,18 @@ object PlayerManager {
         .setMediaMetadata(card(t)).build()
 
     /** La fiche de l'écran verrouillé, invités compris. */
-    private fun card(t: Track) = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artistLine).setAlbumTitle(t.album).setArtworkUri(t.coverUrl?.toUri()).build()
+    private fun card(t: Track) = MediaMetadata.Builder().setTitle(t.shownTitle).setArtist(t.artistLine).setAlbumTitle(t.album).setArtworkUri(t.coverUrl?.toUri()).build()
 
     // MARK: - Lancer
 
     /** Joue [tracks] à partir de [index]. [refill] : radio sans fin (tirage demandé quand la file s'épuise). */
-    fun play(tracks: List<Track>, index: Int = 0, name: String? = null, refill: Refill? = null) {
+    /** [here] : sur ce téléphone quoi qu'il arrive ; sinon, sur l'appareil piloté s'il y en a un (Sona Connect). */
+    fun play(tracks: List<Track>, index: Int = 0, name: String? = null, refill: Refill? = null, here: Boolean = false) {
         // Le même titre deux fois (playlist) ferait revenir « suivant » en arrière.
         val playable = tracks.filter { it.isReleased }.distinctBy { it.id }
         if (playable.isEmpty()) return
         val start = tracks.getOrNull(index)?.let { s -> playable.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
+        if (!here) ConnectManager.chosen?.let { ConnectManager.play(playable, start, name, it); return }
         this.refill = refill
         failures = 0; retried = null
         played = mutableListOf()
@@ -158,7 +161,7 @@ object PlayerManager {
     /** Radio : un premier tirage, puis d'autres tant que la file s'épuise. */
     suspend fun playStation(name: String?, fetch: Refill) {
         val first = fetch(emptyList())
-        if (first.isEmpty()) { _state.update { it.copy(error = "Cette radio n'a rien renvoyé.") }; return }
+        if (first.isEmpty()) error("Cette station n'a rien renvoyé.")
         play(first, 0, name, fetch)
     }
 
@@ -236,7 +239,7 @@ object PlayerManager {
         setSleepTimer(null)
         listenTrack = null
         featsJob?.cancel(); aheadJob?.cancel()
-        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); Pins.clear(); fr.trysona.sona.system.WidgetFeed.forget()
+        fr.trysona.sona.net.ExclusiveStore.clear(); Likes.clear(); Pins.clear(); fr.trysona.sona.system.WidgetFeed.forget(); HomeStore.forget(); fr.trysona.sona.ui.HomeFeed.forget(); fr.trysona.sona.ui.forgetLibrary()
         refill = null; originalUpNext = null; played = mutableListOf()
         player.stop(); player.clearMediaItems()
         _state.value = PlayerState(repeat = player.repeatMode)
@@ -344,7 +347,7 @@ object PlayerManager {
     private var waking = false
     fun startWake(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        play(tracks, 0, "Réveil"); waking = true
+        play(tracks, 0, "Réveil", here = true); waking = true
         scope.launch {
             for (i in 1..60) { fadeFactor = i / 60f; applyVolume(); delay(1000) }
             fadeFactor = 1f; applyVolume(); waking = false

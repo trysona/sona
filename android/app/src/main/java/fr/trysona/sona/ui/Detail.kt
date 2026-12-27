@@ -76,6 +76,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -86,6 +87,7 @@ import fr.trysona.sona.net.Album
 import fr.trysona.sona.net.SonaApi
 import fr.trysona.sona.net.artistExclusives
 import fr.trysona.sona.net.personas
+import fr.trysona.sona.player.DiscoverCatalog
 import fr.trysona.sona.player.DownloadManager
 import fr.trysona.sona.player.Pin
 import fr.trysona.sona.player.Pins
@@ -96,8 +98,12 @@ import kotlinx.coroutines.launch
 
 /** Image plein cadre sous la barre d'état : zoom lent, parallaxe au défilement, fondu dans la page. */
 @Composable
-internal fun Poster(url: String?, list: LazyListState, modifier: Modifier, solid: Float, content: @Composable BoxScope.() -> Unit) {
-    val breathe = if (reduceMotion()) 1f else rememberInfiniteTransition(label = "poster")
+internal fun Poster(url: String?, list: LazyListState, modifier: Modifier, solid: Float, content: @Composable BoxScope.() -> Unit) = Poster(list, modifier, solid, { AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }, breathes = true, content = content)
+
+/** La même affiche, avec n'importe quel visuel : dessin animé, pochettes en fondu, pochette animée. */
+@Composable
+internal fun Poster(list: LazyListState, modifier: Modifier, solid: Float, media: @Composable BoxScope.() -> Unit, breathes: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+    val breathe = if (!breathes || reduceMotion()) 1f else rememberInfiniteTransition(label = "poster")
         .animateFloat(1f, 1.08f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom").value
     Box(modifier.fillMaxWidth()) {
         Box(
@@ -108,16 +114,20 @@ internal fun Poster(url: String?, list: LazyListState, modifier: Modifier, solid
                     drawRect(Brush.verticalGradient(0f to Color.Black, solid to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
         ) {
-            AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer {
+            Box(Modifier.fillMaxSize().graphicsLayer {
                 val y = list.scrolled()
                 scaleX = breathe; scaleY = breathe
                 translationY = y * 0.4f
                 alpha = (1f - y / (size.height * 0.9f)).coerceAtLeast(0.3f)
-            }, contentScale = ContentScale.Crop)
+            }, content = media)
         }
         content()
     }
 }
+
+/** Les boutons du haut restent lisibles sur une image claire. */
+@Composable
+internal fun TopShade() = Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))))
 
 private fun LazyListState.scrolled(): Float = if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else 10_000f
 
@@ -148,7 +158,7 @@ private fun ReleaseCard(album: Album, label: String, detail: String?, onClick: (
         Artwork(album.coverUrl, 76.dp, corner = 10.dp)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(3.dp)) {
             Text(label, style = Typo.rowSubtitle, color = Tone.secondary)
-            Text(album.title, style = Typo.headline, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(album.shownTitle, style = Typo.headline, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             detail?.let { Text(it, style = Typo.rowSubtitle, color = Tone.secondary) }
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tone.tertiary)
@@ -164,7 +174,7 @@ private fun LazyListScope.albumRow(title: String, albums: List<Album>, nav: Nav)
     item { SectionTitle(title) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(albums) { x -> Tile(x.title, x.year, x.coverUrl, width = 150.dp, zoomKey = "album:${x.source}:${x.sourceId}") { nav.album(x.source, x.sourceId) } }
+            items(albums) { x -> Tile(x.shownTitle, x.year, x.coverUrl, width = 150.dp, zoomKey = "album:${x.source}:${x.sourceId}") { nav.album(x.source, x.sourceId) } }
         }
     }
 }
@@ -199,12 +209,13 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
         val accent = brand?.accent?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color.White
         val tint = lerp(rememberCoverColor(a.pictureUrl), Color.Black, 0.35f)
         val tintEnd = with(LocalDensity.current) { 1100.dp.toPx() }
-        fun radio() { scope.launch { runCatching { PlayerManager.playStation("Radio · ${a.name}") { SonaApi.artistRadio(source, id) } } } }
+        fun radio() { scope.launch { runCatching { PlayerManager.playStation("Radio · ${a.name}") { SonaApi.artistRadio(source, id) } }.onFailure { PlayerManager.say(it.message ?: "Impossible pour le moment.") } } }
 
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint, Color.Black), endY = tintEnd))) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 28.dp)) {
                 item {
                     Poster(a.pictureUrl, list, Modifier.height(500.dp), solid = 0.55f) {
+                        TopShade()
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 12.dp).reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
                             val logo = brand?.logo
                             // Logo Apple Music quand il existe ; sombre, on le dessine en blanc.
@@ -306,7 +317,13 @@ fun ArtistScreen(source: String, id: String, nav: Nav) {
 
 @Composable
 fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
-    val state by load(Triple(source, id, isPlaylist)) { if (isPlaylist) SonaApi.playlist(source, id) else SonaApi.album(source, id) }
+    val state by load(Triple(source, id, isPlaylist)) { 
+        if (!isPlaylist) SonaApi.album(source, id)
+        // Une sélection de Sona garde le nom et l'image de sa vignette.
+        else SonaApi.playlist(source, id).let { a -> if (source == "deezer") DiscoverCatalog.title(id)?.let { a.copy(title = it, artist = "Sona", artistSourceId = null, artists = emptyList(), coverUrl = DiscoverCatalog.cover(a)) } ?: a else a }
+    }
+    val selection = isPlaylist && source == "deezer" && DiscoverCatalog.isSelection(id)
+    val chart = if (selection) DiscoverCatalog.chart(id) else null
     val scope = rememberCoroutineScope()
     val kind = if (isPlaylist) "playlist" else "album"
     var liked by remember { mutableStateOf(false) }
@@ -314,23 +331,25 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
     val context = LocalContext.current
     Loaded(state) { album ->
         AnnounceTop(album.tracks)
-        val tint = lerp(rememberCoverColor(album.coverUrl), Color.Black, 0.35f)
+        val tint = lerp(chart?.let { hex(it.hexes[1]) } ?: rememberCoverColor(album.coverUrl), Color.Black, 0.35f)
         val tintEnd = with(LocalDensity.current) { 900.dp.toPx() }
         val count = "${album.tracks.size} titre${if (album.tracks.size > 1) "s" else ""}"
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint, Color.Black), endY = tintEnd))) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 28.dp)) {
                 item {
-                    Poster(album.coverUrl, list, Modifier.aspectRatio(1f / 1.12f), solid = 0.6f) {
-                        // Les boutons du haut restent lisibles sur une pochette claire.
-                        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+                    val still: @Composable BoxScope.() -> Unit = { AsyncImage(album.coverUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); if (!isPlaylist) MotionCover(source, id, Modifier.fillMaxSize()) }
+                    Poster(list, Modifier.aspectRatio(if (selection) 1f / 1.22f else 1f / 1.12f), 0.6f, if (selection) ({ SelectionBackdrop(id, album) }) else still, breathes = !selection) {
+                        TopShade()
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp).reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(album.title, style = Typo.largeTitle.copy(fontSize = 28.sp), fontFamily = DisplayFamily, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            if (chart != null) ChartTitle(chart)
+                            else if (selection) FitText(album.title, 44f, FontWeight.ExtraBold, tracking = -1.4f, align = TextAlign.Center, maxLines = 3, min = 0.6f)
+                            else Text(album.shownTitle, style = Typo.largeTitle.copy(fontSize = 28.sp), fontFamily = DisplayFamily, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (album.artist.isNotBlank()) Box {
                                 // Album en commun : on choisit la page à ouvrir.
                                 val people = album.artists.filter { it.sourceId != null }
                                 var choosing by remember { mutableStateOf(false) }
                                 Text(
-                                    album.artist, style = Typo.body.copy(fontSize = 19.sp), color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    album.artistLine, style = Typo.body.copy(fontSize = 19.sp), color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 6.dp).clickable(enabled = album.artistSourceId != null) { if (people.size > 1) choosing = true else nav.artist(album.source, album.artistSourceId!!) },
                                 )
                                 DropdownMenu(choosing, { choosing = false }) { people.forEach { a -> DropdownMenuItem({ Text(a.name) }, { choosing = false; nav.artist(album.source, a.sourceId!!) }) } }
@@ -342,12 +361,12 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
                 }
                 item {
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).reveal(1), Arrangement.spacedBy(12.dp)) {
-                        PillButton("Lecture", { PlayerManager.play(album.tracks, 0, album.title) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow, enabled = album.tracks.isNotEmpty())
-                        PillButton("Aléatoire", { PlayerManager.playShuffled(album.tracks, album.title) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true, enabled = album.tracks.isNotEmpty())
+                        PillButton("Lecture", { PlayerManager.play(album.tracks, 0, album.shownTitle) }, Modifier.weight(1f), icon = Icons.Filled.PlayArrow, enabled = album.tracks.isNotEmpty())
+                        PillButton("Aléatoire", { PlayerManager.playShuffled(album.tracks, album.shownTitle) }, Modifier.weight(1f), icon = Icons.Filled.Shuffle, secondary = true, enabled = album.tracks.isNotEmpty())
                     }
                 }
                 itemsIndexed(album.tracks) { i, t ->
-                    TrackRow(t, { PlayerManager.play(album.tracks, i, album.title) }, Modifier.reveal(minOf(i, 6) + 1), number = i + 1, showCover = isPlaylist, onArtist = nav::artist, onAlbum = nav::album)
+                    TrackRow(t, { PlayerManager.play(album.tracks, i, album.shownTitle) }, Modifier.reveal(minOf(i, 6) + 1), number = i + 1, showCover = isPlaylist, onArtist = nav::artist, onAlbum = nav::album)
                 }
                 item {
                     val minutes = album.tracks.sumOf { it.durationSeconds ?: 0 } / 60
@@ -357,9 +376,9 @@ fun AlbumScreen(source: String, id: String, isPlaylist: Boolean, nav: Nav) {
                     }
                 }
             }
-            TopBar(album.title, list, 300.dp, nav.back) {
+            TopBar(album.shownTitle, list, 300.dp, nav.back) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PinButton(if (isPlaylist) Pin.playlist(source, id, album.title, album.coverUrl) else Pin.album(source, id, album.title, album.artist, album.coverUrl))
+                    PinButton(if (isPlaylist) Pin.playlist(source, id, album.shownTitle, album.coverUrl) else Pin.album(source, id, album.shownTitle, album.artistLine, album.coverUrl))
                     CircleButton(if (liked) Icons.Rounded.Check else Icons.Rounded.Add, if (liked) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque", {
                         liked = !liked
                         scope.launch { runCatching { if (liked) SonaApi.addToLibrary(kind, source, id) else SonaApi.removeFromLibrary(kind, source, id) } }

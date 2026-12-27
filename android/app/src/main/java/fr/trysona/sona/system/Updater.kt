@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import fr.trysona.sona.BuildConfig
 import fr.trysona.sona.net.Api
 import fr.trysona.sona.player.PlayerManager
 import kotlinx.coroutines.CancellationException
@@ -84,7 +85,8 @@ object Updater {
         app = context.applicationContext
         foreground = true
         whenLeft?.cancel()
-        if (System.currentTimeMillis() - checkedAt > EVERY) checkNow()
+        // La version d'essai n'est pas publiée : la mise à jour officielle est une autre appli.
+        if (!BuildConfig.TRIAL && System.currentTimeMillis() - checkedAt > EVERY) checkNow()
     }
 
     /** On a quitté Sona : si rien ne joue et que le système le permet, on installe sans déranger. */

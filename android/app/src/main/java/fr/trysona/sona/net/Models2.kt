@@ -5,6 +5,22 @@ import kotlinx.serialization.Serializable
 
 /** Modèles de l'API (équivalents de `Models.swift`) : mêmes noms JSON, tous les champs optionnels hors identité. */
 
+/** « Titre (feat. X) » : le feat se lit à part, sous le titre, comme sur une pochette (`FeatSplit` sur iPhone). */
+object FeatSplit {
+    private val inside = Regex("""\s*[(\[]\s*(?:feat|ft|featuring)\.?\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
+    /** « Titre feat. X » sans parenthèses (YouTube, SoundCloud, exclus) : tout ce qui suit est l'invité. */
+    private val loose = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s+([^()\[\]]+)$""", RegexOption.IGNORE_CASE)
+    private val between = Regex("""\s*,\s*|\s+(?:&|and|et|x)\s+""", RegexOption.IGNORE_CASE)
+
+    fun split(text: String): Pair<String, String?> {
+        val m = inside.find(text) ?: loose.find(text) ?: return text to null
+        return text.removeRange(m.range).trim() to m.groupValues[1].trim()
+    }
+
+    /** « Niska & Gazo », « Niska, Gazo and SDM » → les noms, un par un. */
+    fun names(feat: String?): List<String> = feat?.split(between).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+}
+
 @Serializable
 data class TrackArtist(
     val name: String = "",
@@ -43,13 +59,35 @@ data class Track(
     val artistRouteSource: String get() = artistSource ?: source
     val isReleased: Boolean get() = released ?: true
 
+    /** Le titre à l'écran, sans son « (feat. X) » : les invités s'affichent avec l'artiste. [title] reste intact (son, paroles, stats). */
+    val shownTitle: String get() = FeatSplit.split(title).first.ifEmpty { title }
+
+    /** Les invités à montrer, lus sur la fiche ou dans le titre : ceux qui ne sont pas déjà dans le nom de l'artiste. */
+    val featuredArtists: List<TrackArtist>
+        get() {
+            val (shown, feat) = FeatSplit.split(title)
+            val inTitle = feat.takeIf { shown.isNotEmpty() }
+            val all = artists.orEmpty()
+            if (all.isEmpty() && inTitle == null) return emptyList()
+            val seen = " ${words("$artist $shown")} "
+            val named = inTitle?.let { " ${words(it)} " }.orEmpty()
+            // Le titre dit qui est l'invité, même quand la fiche le compte parmi les artistes principaux.
+            val out = all.filter { a -> words(a.name).let { it.isNotEmpty() && " $it " !in seen } }
+                .map { if (" ${words(it.name)} " in named) it.copy(role = "featured") else it }.toMutableList()
+            // Fiche sans ses artistes (listes, recherche) : les noms du titre suffisent.
+            for (name in FeatSplit.names(inTitle)) {
+                val w = words(name)
+                val known = out.any { a -> words(a.name).let { " $it " in " $w " || " $w " in " $it " } }
+                if (w.isNotEmpty() && !known && " $w " !in seen) out += TrackArtist(name, role = "featured")
+            }
+            return out
+        }
+
     /** « Favé (feat. RnBoi) » : l'artiste et ses invités, sauf ceux déjà lisibles dans son nom ou dans le titre. */
     val artistLine: String
         get() {
-            val seen = " ${words("$artist $title")} "
-            val others = artists.orEmpty().filter { it.name.isNotBlank() && " ${words(it.name)} " !in seen }
             // Un titre en commun : « Gazo & Tiakola », « Werenoi, Damso & Ninho » ; les invités restent en « feat. ».
-            val (mains, guests) = others.partition { it.role == "main" }
+            val (mains, guests) = featuredArtists.partition { it.role == "main" }
             val line = if (mains.isEmpty()) artist else "${(listOf(artist) + mains.dropLast(1).map { it.name }).joinToString(", ")} & ${mains.last().name}"
             return if (guests.isEmpty()) line else "$line (feat. ${guests.joinToString(", ") { it.name }})"
         }
@@ -72,7 +110,12 @@ data class Album(
     val upcoming: Boolean? = null,
     /** Album en commun : ses artistes ([artist] les nomme déjà tous). */
     val artists: List<TrackArtist> = emptyList(),
-) { val id: String get() = "$source:$sourceId" }
+) {
+    val id: String get() = "$source:$sourceId"
+    /** « FLEURS (feat. Tiakola) » : l'invité passe du nom de l'album à la ligne de l'artiste, comme pour un titre. */
+    val shownTitle: String get() = FeatSplit.split(title).first.ifEmpty { title }
+    val artistLine: String get() = FeatSplit.split(title).let { (shown, feat) -> if (shown.isEmpty() || feat == null) artist else "$artist (feat. $feat)" }
+}
 
 @Serializable
 data class Artist(

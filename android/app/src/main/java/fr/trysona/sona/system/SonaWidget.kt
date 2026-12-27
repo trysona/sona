@@ -178,7 +178,7 @@ object WidgetFeed {
         fun dress(layout: Int) = views(layout).apply {
             setInt(R.id.w_fill, "setColorFilter", tint)
             if (cover != null) setImageViewBitmap(R.id.w_cover, cover)
-            s.current?.let { setTextViewText(R.id.w_title, it.title); setTextViewText(R.id.w_artist, it.artistLine) }
+            s.current?.let { setTextViewText(R.id.w_title, it.shownTitle); setTextViewText(R.id.w_artist, it.artistLine) }
             setImageViewResource(R.id.w_play, if (s.playing) R.drawable.w_pause else R.drawable.w_play)
             setContentDescription(R.id.w_play, if (s.playing) "Pause" else "Lecture")
             setOnClickPendingIntent(R.id.w_play, if (Prefs.hasCredentials) tap("toggle") else open("encre://player"))
@@ -198,7 +198,7 @@ object WidgetFeed {
             removeAllViews(R.id.w_rows)
             for (t in rows) addView(R.id.w_rows, views(R.layout.widget_row).apply {
                 cover(t.coverUrl, 120)?.let { setImageViewBitmap(R.id.w_cover, it) }
-                setTextViewText(R.id.w_title, t.title); setTextViewText(R.id.w_artist, t.artistLine)
+                setTextViewText(R.id.w_title, t.shownTitle); setTextViewText(R.id.w_artist, t.artistLine)
                 setOnClickPendingIntent(R.id.w_item, tap(if (next.isEmpty()) "recent" else "queue", t.id))
             })
         }
@@ -211,7 +211,7 @@ object WidgetFeed {
     /** `play` : la pochette ouvre la page, ce bouton posé dessus lance l'écoute. */
     private class Cell(val title: String, val tap: PendingIntent, val cover: Bitmap? = null, val icon: Int = 0, val play: PendingIntent? = null)
 
-    internal suspend fun recent() = grids("Écoutés récemment", 0xFF2B2B31.toInt(), kept.recent.take(8).map { Cell(it.title, tap("recent", it.id), cover(it.coverUrl, 200)) })
+    internal suspend fun recent() = grids("Écoutés récemment", 0xFF2B2B31.toInt(), kept.recent.take(8).map { Cell(it.shownTitle, tap("recent", it.id), cover(it.coverUrl, 200)) })
     internal suspend fun mixes() = grids("Faits pour toi", 0xFF6B35F0.toInt(), kept.mixes.take(8).map { Cell(it.title, tap("mix", it.id), cover(it.covers.firstOrNull(), 200)) })
     internal fun shortcuts() = grids(
         "Sona", 0xFF6B35F0.toInt(),

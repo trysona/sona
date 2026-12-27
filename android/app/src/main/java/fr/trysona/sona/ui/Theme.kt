@@ -36,11 +36,17 @@ object Tone {
     val secondary = Color.White.copy(alpha = 0.6f)
     val tertiary = Color.White.copy(alpha = 0.45f)
     val danger = Color(0xFFFF6B6B)
+    /** Le bleu de Sona : onglet choisi, liens. */
+    val accent = Color(0xFF3B9BFF)
 }
 
 object Typo {
     val hero = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
     val largeTitle = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+    /** Grand titre d'un onglet. */
+    val page = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+    val tileTitle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val tileSubtitle = TextStyle(fontSize = 14.sp)
     val title = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold)
     val headline = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     val body = TextStyle(fontSize = 16.sp)

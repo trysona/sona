@@ -41,24 +41,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SmartList(nav: Nav) {
     val state by load(Unit) { SonaApi.smartPlaylists() }
-    val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf<fr.trysona.sona.net.SmartPlaylist?>(null) }
-    val current = open
-    if (current != null) {
-        val tracks by load(current.id) { SonaApi.smartPlaylist(current.id) }
-        Column {
-            TextButton({ open = null }) { Text("‹ Retour", color = Color.White) }
-            Text(current.title, style = Typo.title, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp))
-            Loaded(tracks) { list ->
-                LazyColumn {
-                    item { PillButton("Lecture", { PlayerManager.play(list, 0, current.title) }, Modifier.padding(20.dp)) }
-                    itemsIndexed(list) { i, t -> TrackRow(t, { PlayerManager.play(list, i, current.title) }, onArtist = nav::artist, onAlbum = nav::album) }
-                }
-            }
-        }
-        return
-    }
-    Loaded(state) { list -> LazyColumn { items(list, key = { it.id }) { p -> CardRow(p.title, "${p.subtitle} · ${nb(p.count, "titre")}", p.covers.firstOrNull()) { open = p } } } }
+    Loaded(state) { list -> LazyColumn { items(list, key = { it.id }) { p -> CardRow(p.title, "${p.subtitle} · ${nb(p.count, "titre")}", p.covers.firstOrNull()) { nav.open("smart|${p.id}|${p.title}") } } } }
 }
 
 /** Nouveautés de tes artistes et sorties annoncées. */
@@ -75,7 +58,7 @@ fun DiscoverScreen(nav: Nav) {
             }
             (upcoming as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                 item { SectionTitle("À venir") }
-                items(list) { a -> CardRow(a.title, "${a.artist} · ${a.releaseDate ?: ""}", a.coverUrl) { nav.album(a.source, a.sourceId) } }
+                items(list) { a -> CardRow(a.shownTitle, "${a.artistLine} · ${a.releaseDate ?: ""}", a.coverUrl) { nav.album(a.source, a.sourceId) } }
             }
         }
     }

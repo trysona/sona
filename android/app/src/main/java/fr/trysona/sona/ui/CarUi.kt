@@ -159,9 +159,9 @@ private fun Titles(s: PlayerState, align: TextAlign, size: Int) {
     val track = s.current
     val next = s.queue.getOrNull(s.index + 1)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-        Text(track?.title ?: "Rien en lecture", Modifier.fillMaxWidth(), color = Color.White, fontSize = size.sp, lineHeight = (size * 1.15f).sp, fontWeight = FontWeight.ExtraBold, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(track?.shownTitle ?: "Rien en lecture", Modifier.fillMaxWidth(), color = Color.White, fontSize = size.sp, lineHeight = (size * 1.15f).sp, fontWeight = FontWeight.ExtraBold, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(track?.artistLine ?: "Appuie sur lecture : ton mix du jour démarre.", Modifier.fillMaxWidth(), color = Color.White.copy(alpha = 0.7f), fontSize = (if (track == null) 17f else size * 0.72f).sp, fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = if (track == null) 2 else 1, overflow = TextOverflow.Ellipsis)
-        if (track != null && next != null) Text("Ensuite : ${next.title}", Modifier.fillMaxWidth(), color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (track != null && next != null) Text("Ensuite : ${next.shownTitle}", Modifier.fillMaxWidth(), color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
