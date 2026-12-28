@@ -77,7 +77,7 @@ template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sam
     double worst = 0; for (auto& s : segs) worst = std::max(worst, std::fabs((s.a1 - s.a0) / (s.t1 - s.t0) - 1));
     if (worst < 1e-6 || (worst <= 0.0055 && close)) {
         // Vitesse (presque) d'origine : simple lecture, 9 centièmes de demi-ton d'écart au plus.
-        size_t s = 0; const int fade = (int)(0.012 * sr); double cut = -1e18, old = 0;  // dernier raccord : le fondu peut dépasser le morceau qui le suit
+        size_t s = 0; const int fade = (int)(0.014 * sr); double cut = -1e18, old = 0;  // dernier raccord : le fondu peut dépasser le morceau qui le suit
         size_t last = 0;
         for (long i = 0; i < n; i++) {
             if ((i & 65535) == 0 && stopped()) return false;
@@ -87,7 +87,7 @@ template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sam
         }
     } else {
         // Étirement sans changer la hauteur. Les boucles sont dépliées avant : l'étireur ne voit qu'un signal continu.
-        std::vector<float> flat[2]; std::vector<Seg> line; double u = 0; const long pre = (long)(0.4 * sr); const int fade = (int)(0.012 * sr);
+        std::vector<float> flat[2]; std::vector<Seg> line; double u = 0; const long pre = (long)(0.4 * sr); const int fade = (int)(0.014 * sr);
         double run0 = segs[0].a0 - pre; for (auto& v : flat) v.reserve((size_t)(n * 1.1 + 2 * pre));
         long since = fade, from = 0;  // échantillons depuis le dernier raccord, et suite de ce qu'il quitte : le fondu peut dépasser le morceau
         auto copy = [&](double a0, double a1, bool jump, double old) {
@@ -131,18 +131,22 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
     // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
     const double shift = std::round((plan.map[0].a - origin) * sr) - (plan.map[0].a - origin) * sr; std::vector<Seg> segs;
     for (size_t i = 1; i < plan.map.size(); i++) { auto& p = plan.map[i - 1]; auto& q = plan.map[i]; if (q.t - p.t < 1e-6) continue; segs.push_back({(p.t + plan.lead) * sr, (q.t + plan.lead) * sr, (p.a - origin) * sr + shift, (q.a - origin) * sr + shift, p.jump}); }
+    // Le raccord d'une boucle se fait juste avant son premier coup : l'attaque revient entière, et à l'heure.
+    { const double w = 0.014 * sr; for (size_t i = 1; i < segs.size(); i++) if (segs[i].jump) { Seg& p = segs[i - 1]; Seg& q = segs[i]; const double lp = p.t1 - p.t0, lq = q.t1 - q.t0, vp = (p.a1 - p.a0) / lp, vq = (q.a1 - q.a0) / lq; if (lp < 3 * w || q.a0 < 2 * w) continue; p.t1 -= w; p.a1 -= w * vp; q.t0 -= w; q.a0 -= w * vq; } }
     if (segs.empty() || !follow(segs, sample, n, sr, plan.beatMatched, true, (tail + 0.5) * sr, x, stopped)) return nullptr;
     if (stopped()) return nullptr;
 
     // Filtres, volume et effets.
     Automation au(plan, -plan.lead, plan.length + tail); Biquad low[2], mid[2], high[2], hp[2]; std::unique_ptr<Echo> ec(echo ? new Echo(plan.echoTime > 0.05 ? plan.echoTime : 0.35, sr) : nullptr); std::unique_ptr<Reverb> rv(reverb ? new Reverb(sr, 2.2) : nullptr);
     const bool eL = au.used(aLow), eM = au.used(aMid), eH = au.used(aHigh), eP = au.used(aHighPass); const int step = 64; const long last = (long)((plan.lead + plan.length) * sr);
+    // D'ordinaire l'écho n'écoute plus après le relais ; une sortie en écho plus tardive se ferme elle-même.
+    const bool late = echo && !plan.lanes[aEcho].points.empty() && plan.lanes[aEcho].points.back().v <= kMute + 0.5f;
     float v0 = (float)fromDb(au.at(aVolume, -plan.lead) + au.at(makeUp, -plan.lead));
     for (long i = 0; i < n; i += step) {
         if ((i & 65535) == 0 && stopped()) return nullptr;
         double t = i / sr - plan.lead, t1 = t + step / sr; for (int c = 0; c < 2; c++) { if (eL) low[c].lowShelf(sr, kLowHz, au.at(aLow, t)); if (eM) mid[c].peak(sr, kMidHz, kMidQ, au.at(aMid, t)); if (eH) high[c].highShelf(sr, kHighHz, au.at(aHigh, t)); if (eP) hp[c].highPass(sr, std::max(20.0f, au.at(aHighPass, t))); }
         auto vol = [&](double q) { float d = au.at(aVolume, q); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d + au.at(makeUp, q)); }; float v1 = vol(t1); auto snd = [&](int k) { float d = au.at(k, t); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d); }; float se = ec ? snd(aEcho) : 0, sr2 = rv ? snd(aReverb) : 0;
-        if (t > plan.swap + 0.03) se = sr2 = 0;
+        if (t > plan.swap + 0.03) { sr2 = 0; if (!late) se = 0; }
         for (long j = i; j < std::min(n, i + step); j++) {
             float y[2]; for (int c = 0; c < 2; c++) { float q = x[c][j]; if (eL) q = low[c].run(q); if (eM) q = mid[c].run(q); if (eH) q = high[c].run(q); if (eP) q = hp[c].run(q); y[c] = q; }
             float g = v0 + (v1 - v0) * (float)(j - i) / step, wl = 0, wr = 0; if (!ec && !rv && j >= last) g = 0;

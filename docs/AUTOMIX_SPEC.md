@@ -145,6 +145,17 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
   - 0,03 par seconde de trou après le relais (1,4 fois plus dans les deux premières mesures) - 0,03 par seconde de silence avant la reprise
   - 0,05 et 0,006 par seconde si une partie de l'intro est sautée (dernier recours) - musique perdue.
 
+## 5 ter. « Beat repeat » et sortie filtrée
+
+- **Beat repeat** (`roll`) : juste avant que B tombe, le premier temps des derniers battements de A revient de plus en plus court : `1, 1, ½, ½, ¼, ¼, ¼, ¼` sur une
+  mesure entière quand A est seul, `½, ½, ¼, ¼, ¼, ¼` sur deux temps quand l'intro de B est déjà là. Tempo rapide (temps de moins de 0,44 s) : on s'arrête au ½.
+  Le passe-haut monte de 20 à 520-600 Hz, la dernière frappe part en écho. Il **remplace** de la musique, sans rien décaler : B tombe au même instant.
+- **Conditions** : style normal ou énergique, `ride`, `echoOut` ou boucle avant le relais, mesure à 4 temps, aucune voix dans ce qui est remplacé, une vraie
+  frappe (attaque ≥ 0,9) sur le temps répété, départ à moins de 12 ms d'un temps de A. Jamais sur une intro très douce.
+- **Mesuré** (322 plans d'essai) : chaque frappe à 4,5 ms au plus de sa place, 0,5 ms sans étirement.
+- **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par un passe-haut qui monte à 700 Hz sur ses dernières mesures, puis la dernière
+  frappe de A part en écho sur le temps, au lieu de s'éteindre en fondu.
+
 ## 6. Sans calage
 
 - **Fondu** : 2 à 12 s (8 s souhaitées ; 10 en doux, 6 en énergique), posé sur une mesure si possible, enveloppant la fin de la musique :
@@ -155,12 +166,13 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
 - **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
 - **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,53 à 0,57, temps incertains ; 0,06 de moins sinon) : seulement si A se termine net. B part au temps suivant.
 - **Boucle et écho** (0,50 + 0,06 énergie + 0,08 phrase, +0,06 en boucle, moins la musique perdue ; +0,07 en énergique et +0,02 en normal si B frappe
-  d'entrée) : tempos trop éloignés, temps de A à 0,8 et « 1 » à 0,6. La dernière mesure de A revient deux fois en perdant ses basses, un passe-haut monte
-  à 420 Hz, tout s'arrête et part en écho **sur le premier temps de B**. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
+  d'entrée, 0,03 de moins si les tempos permettaient un calage) : rien à superposer (tempos trop éloignés, ou deux voix), temps de A à 0,8 et « 1 » à 0,6. La dernière mesure de A revient deux fois en perdant ses basses, un passe-haut monte
+  à 420 Hz, tout s'arrête et part en écho **sur le premier temps de B**. L'écho revient sur les temps de B, pas sur ceux de A. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
 
 ## 7. Choix
 
-La meilleure note gagne. Si la technique est celle du mix précédent et qu'une autre est à moins de 0,05, l'autre passe devant : c'est
+La meilleure note gagne, avec une préférence de DJ hors du style doux : une sortie en écho passe devant un fondu à moins de 0,07, et un mix calé devant
+l'un ou l'autre à moins de 0,06. Sur 300 enchaînements d'essai, les fondus passent de 28 à 10 %. Si la technique est celle du mix précédent et qu'une autre est à moins de 0,05, l'autre passe devant : c'est
 la seule règle de variété. Le journal garde la note, les six critères, les raisons et les quatre meilleures autres techniques.
 
 ## 8. Son
@@ -171,7 +183,7 @@ la seule règle de variété. Le journal garde la note, les six critères, les r
   se termine pile sur le « 1 » : jamais deux lignes de basse pleines, et le premier coup de B est entier.
 - Sonie visée : `gain = min(0, -10 - loudness)` dB, la même pour les deux applications. Jamais plus fort que l'original.
 - Chaque coup de batterie étiré est remplacé par l'original, dans la bande où il frappe (grave, plus de 200 Hz ou plus de 2 kHz), sur 30 à 100 ms.
-- La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets. Sous 0,55 % d'écart, simple lecture. Raccord d'une boucle : 12 ms.
+- La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets. Sous 0,55 % d'écart, simple lecture. Raccord d'une boucle : 14 ms, juste avant le premier coup, qui revient entier.
 - **Volume prévu d'avance** (`Guard`) : tout le mix est calculé une fois ; là où il dépasserait, le volume baisse lentement avant. Le limiteur ne sert qu'en
   dernier recours, il ne bat donc pas au rythme des basses (craquements).
 - Le fil audio filtre B, ajoute ces échantillons et applique cette courbe. Ni allocation, ni verrou, ni libération.
