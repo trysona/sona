@@ -122,7 +122,8 @@ class MixPlayerTest {
         val plan = planned.second; val seen = mutableListOf<Pair<Int, Long>>()
         val from = player.currentPosition / 1000.0
         player.play()
-        until { seen += player.currentMediaItemIndex to player.currentPosition; player.currentMediaItemIndex == 1 && player.currentPosition > (plan.origin + plan.length) * 1000 + 3000 }
+        // Le dernier écho dure 3,2 s : on attend qu'il soit éteint.
+        until { seen += player.currentMediaItemIndex to player.currentPosition; player.currentMediaItemIndex == 1 && player.currentPosition > (plan.origin + plan.length) * 1000 + 3600 }
         // Un seul changement de titre, sans saut ni réouverture du haut-parleur.
         assertEquals(listOf("titre 0 raison 3", "titre 1 raison 1"), events)
         assertEquals(1, out.configured); assertEquals(1, out.starts)
