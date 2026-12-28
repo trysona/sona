@@ -3,7 +3,8 @@ name: iOS captures
 # Des vraies captures de l'app dans le simulateur (intro, connexion…), pour voir une refonte sans Mac.
 # Ne tourne que sur demande : ajouter l'étiquette « captures » à une proposition de fusion qui touche `ios/**`, ou, sans
 # proposition de fusion, pousser une branche où `ios/captures/DEMANDE` a changé (première ligne : `connexion` pour
-# l'écran de connexion seul, avec un film de ses animations ; `app` pour tout le reste).
+# l'écran de connexion seul, avec un film de ses animations ; `gestes` pour toucher et glisser vraiment dans l'app,
+# voir ios/Encre/Gestes ; `app` pour tout le reste).
 # Un job macOS coûte 10 minutes de quota par minute : à garder pour quand il y a quelque chose à regarder.
 on:
   pull_request:
@@ -54,7 +55,10 @@ jobs:
           EOF2
 
       - name: Générer le projet Xcode
-        run: xcodegen generate
+        run: |
+          MODE=$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")
+          echo "MODE=$MODE" >> "$GITHUB_ENV"
+          if [ "$MODE" = gestes ]; then xcodegen generate --spec gestes.yml; else xcodegen generate; fi
 
       - name: Choisir un iPhone du simulateur
         run: |
@@ -75,7 +79,26 @@ jobs:
           ")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
+      - name: Toucher et glisser dans l'app
+        if: env.MODE == 'gestes'
+        timeout-minutes: 35
+        env:
+          TEST_RUNNER_CAPTURES: ${{ github.workspace }}/captures
+        run: |
+          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/captures"
+          xcodebuild test \
+            -project Encre.xcodeproj \
+            -scheme Gestes \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+
       - name: Compiler pour le simulateur
+        if: env.MODE != 'gestes'
+        # Une ligne trop compliquée peut bloquer le compilateur des dizaines de minutes : au-delà de 20 s, il la montre.
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build \
@@ -84,9 +107,11 @@ jobs:
             -configuration Debug \
             -destination "id=$UDID" \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-expression-time-threshold=20 -Xfrontend -warn-long-expression-type-checking=3000'
 
       - name: Installer, lancer, capturer
+        if: env.MODE != 'gestes'
         run: |
           set -x
           mkdir -p "$GITHUB_WORKSPACE/captures"
@@ -148,6 +173,33 @@ jobs:
             capture radios -sonaTab search
             capture lecteur -sonaTab home -sonaTrack 1 -sonaScreen player
             capture clip -sonaTab home -sonaTrack 1 -sonaScreen clip
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
+          # La version d'essai, en quelques écrans : le jeu complet de la refonte ne tient pas toujours dans la limite de temps.
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = essai ]; then
+            capture top -sonaTab home -sonaScreen top
+            capture selection -sonaTab home -sonaScreen selection
+            capture mix -sonaTab home -sonaScreen mix
+            capture annee -sonaTab home -sonaScreen annee
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = refonte ]; then
+            capture accueil-1 -sonaTab home
+            for Y in 700 1500 2300 3100 3900 4700; do capture "accueil-$Y" -sonaTab home -sonaScroll "$Y"; done
+            capture nouveautes-1 -sonaTab new
+            capture nouveautes-700 -sonaTab new -sonaScroll 700
+            capture nouveautes-1600 -sonaTab new -sonaScroll 1600
+            capture radio-1 -sonaTab radio -sonaTrack 1
+            capture radio-800 -sonaTab radio -sonaTrack 1 -sonaScroll 800
+            capture bibliotheque -sonaTab library -sonaTrack 1
+            capture recherche -sonaTab search -sonaTrack 1
+            capture compte -sonaTab home -sonaScreen account
+            capture genre -sonaTab home -sonaScreen genre
+            capture album -sonaTab home -sonaScreen album
+            capture lecteur -sonaTab home -sonaTrack 2 -sonaScreen player
+            capture stats -sonaTab home -sonaScreen stats
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi

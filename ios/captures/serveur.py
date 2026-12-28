@@ -6,6 +6,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import urlopen
 
 ICI = Path(__file__).parent
 POCHETTE = "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/1000x1000-000000-80-0-0.jpg"
@@ -28,14 +29,52 @@ COMMUNS = [titre(i, nom, "Premier", artists=[{"name": "Premier", "source_id": "7
            for i, nom, plus in ((5, "Ouverture", []), (6, "À deux", []), (7, "Avec du monde", [{"name": "Invité", "source_id": "79", "role": "featured"}]))]
 
 
+def deezer(chemin, garde={}):
+    """Ce que le vrai serveur prendrait chez Deezer (données publiques), pour des rangées qui ressemblent à la vie."""
+    if chemin not in garde:
+        try:
+            with urlopen(f"https://api.deezer.com/{chemin}", timeout=15) as page:
+                garde[chemin] = json.load(page)
+        except (OSError, ValueError):
+            garde[chemin] = {}
+    return garde[chemin]
+
+
+def titres(liste):
+    return [{"source": "deezer", "source_id": str(t["id"]), "title": t["title"], "artist": t["artist"]["name"], "album": t["album"]["title"],
+             "duration_seconds": t["duration"], "cover_url": t["album"]["cover_xl"], "artist_source_id": str(t["artist"]["id"]),
+             "album_source_id": str(t["album"]["id"])} for t in liste.get("data", [])]
+
+
+def selection(numero):
+    liste = deezer(f"playlist/{numero}?limit=60")
+    return liste and {"source": "deezer", "source_id": numero, "title": liste["title"], "artist": "Deezer", "cover_url": liste["picture_xl"],
+                      "track_count": liste["nb_tracks"], "duration_seconds": liste["duration"], "tracks": titres(liste["tracks"])}
+
+
 def reponse(chemin):
+    if trouve := re.fullmatch(r"/playlists/deezer/(\d+)", chemin):
+        return selection(trouve[1]) or None
+    if chemin == "/plays/recent":
+        return [{**t, "played_at": f"2026-12-26T{20 - i // 4:02}:00:00Z", "origin": "app"} for i, t in enumerate((selection("3272614282") or {}).get("tracks", [])[:30])]
+    if chemin == "/smart/forgotten":
+        return (selection("5175061384") or {}).get("tracks", [])[:30]
+    if trouve := re.fullmatch(r"/artists/deezer/(\d+)/radio", chemin):
+        return titres(deezer(f"artist/{trouve[1]}/radio?limit=25"))
+    if chemin.startswith("/djradio/") or chemin.startswith("/browse/radios/"):
+        return (selection("9087294502") or {}).get("tracks", [])[:30]
+    if chemin == "/releases":
+        return [{"source": "deezer", "source_id": t["album_source_id"], "title": t["album"], "artist": t["artist"], "artist_source_id": t["artist_source_id"],
+                 "cover_url": t["cover_url"], "release_date": "2026-12-25", "kind": "single", "track_count": 1}
+                for t in (selection("1071669561") or {}).get("tracks", [])[:10]]
     if chemin == "/auth/config":
         return {"lastfm_enabled": False, "auth_url": None, "supabase_url": "http://localhost:8900", "supabase_anon_key": "captures"}
     if chemin == "/exclusives":
         return {"tracks": EXCLUS}
     if chemin == "/home/mixes":
-        return [{"id": f"mix{i}", "title": nom, "subtitle": "Artiste, Zecki, Ademo", "covers": [POCHETTE], "tracks": TITRES}
-                for i, nom in enumerate(("Mix du jour", "Découvertes", "Énergie", "Ce soir"))]
+        vrais = (selection("3272614282") or {}).get("tracks") or TITRES
+        return [{"id": cle, "title": nom, "subtitle": "Artiste, Zecki, Ademo", "covers": [t["cover_url"] for t in vrais[i:i + 4]], "tracks": vrais[i:i + 30]}
+                for i, (cle, nom) in enumerate((("daily", "Mix du jour"), ("discoveries", "Découvertes"), ("repeat", "En boucle")))]
     if chemin == "/prefs":
         return {"prefs": {"pins": {"updated_at": 2, "value": [
             {"kind": "playlist", "source": "user", "id": "4", "title": "Soirée", "cover": POCHETTE},
@@ -50,8 +89,8 @@ def reponse(chemin):
                 "cover_url": POCHETTE, "track_count": len(COMMUNS), "duration_seconds": 600, "tracks": COMMUNS,
                 "artists": [{"name": "Premier", "source_id": "77", "role": "main"}, {"name": "Second", "source_id": "78", "role": "main"}]}
     if chemin == "/library/track":
-        return {"total": len(TITRES), "items": [{"source": t["source"], "source_id": t["source_id"], "title": t["title"],
-                                                 "subtitle": t["artist"], "cover_url": POCHETTE, "track": t} for t in TITRES[1:]]}
+        return {"total": len(TITRES), "items": [{"kind": "track", "added_at": "2026-12-20T10:00:00Z", "source": t["source"], "source_id": t["source_id"], "title": t["title"],
+                                                 "subtitle": t["artist"], "cover_url": POCHETTE, "track": t} for t in titres(deezer("artist/5288900/radio?limit=25")) or TITRES[1:]]}
     if chemin == "/search":
         return {"query_id": "q", "provider": "deezer", "total": len(TITRES), "tracks": TITRES}
     if trouve := re.fullmatch(r"/tracks/deezer/(\w+)/clip", chemin):

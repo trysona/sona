@@ -5,3 +5,14 @@ Données tierces
 - app/data/cities_100k.csv : noms et positions des villes de plus de 100 000 habitants, tirés de GeoNames
   (https://www.geonames.org/), fichier cities15000, licence Creative Commons Attribution 4.0
   (https://creativecommons.org/licenses/by/4.0/). Données filtrées et arrondies ; noms de pays traduits.
+
+AutoMix (dossier automix/, compilé dans les applications iOS et Android)
+
+- automix/third_party/signalsmith/signalsmith-stretch.h : Signalsmith Stretch, Copyright (c) 2022 Geraint Luff /
+  Signalsmith Audio Ltd., licence MIT (automix/third_party/signalsmith/LICENSE.txt).
+- automix/third_party/signalsmith/signalsmith-linear : Signalsmith Linear, licence MIT (LICENSE.txt dans son dossier).
+- automix/models/yamnet-voice.bin : poids de YAMNet, Copyright The TensorFlow Authors, licence Apache 2.0
+  (https://www.apache.org/licenses/LICENSE-2.0). Modifié : poids réécrits pour automix/core/voice.cpp, seules les
+  classes de voix sont gardées en sortie.
+
+Leurs textes complets accompagnent les applications : automix/models/licences-automix.txt.

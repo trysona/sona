@@ -13,6 +13,7 @@ struct FullPlayerView: View {
     var onOpenRoute: (Route) -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var artistsCache = TrackArtistsCache.shared
+    @ObservedObject private var mix = MixEngine.shared
 
     private enum Panel: Equatable { case artwork, lyrics, queue, clip }
     @State private var panel: Panel = .artwork
@@ -294,24 +295,17 @@ struct FullPlayerView: View {
             VStack(spacing: 6) {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5)
                 sleepBadge
-                if player.isMixing {
-                    // Enchaînement AutoMix en cours : sa façon (harmonique, filtre, écho) et le
-                    // tempo calé s'il a fallu l'ajuster.
-                    Label(
-                        player.mixTempoRatio == 1
-                            ? player.mixStyle.label
-                            : String(format: "\(player.mixStyle.label) · tempo %+.0f %%", (player.mixTempoRatio - 1) * 100),
-                        systemImage: "arrow.triangle.merge"
-                    )
-                    .font(Typo.caption)
-                    .foregroundStyle(Tone.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.15)))
-                    .transition(.scale.combined(with: .opacity))
+                if let plan = mix.playing {
+                    SonaMixBadge(detail: plan.label)
+                } else if player.isMixing {
+                    // Ancienne version : sa façon (harmonique, filtre, écho) et le tempo calé s'il a fallu l'ajuster.
+                    SonaMixBadge(detail: player.mixTempoRatio == 1
+                        ? player.mixStyle.label
+                        : String(format: "\(player.mixStyle.label) · tempo %+.0f %%", (player.mixTempoRatio - 1) * 100))
                 }
             }
             .animation(Motion.smooth, value: player.isMixing)
+            .animation(Motion.smooth, value: mix.playing)
             Spacer()
             actionsMenu
         }
@@ -1074,19 +1068,26 @@ private struct QueueToggles: View {
                 player.toggleAutoplay()
             }
             .disabled(player.isStation)
-            toggle("arrow.triangle.merge", isOn: player.crossfadeEnabled, label: "AutoMix") {
+            toggle(nil, isOn: player.crossfadeEnabled, label: "SonaMix") {
                 player.toggleCrossfade()
             }
         }
     }
 
-    private func toggle(_ icon: String, isOn: Bool, label: String, action: @escaping () -> Void) -> some View {
+    private func toggle(_ icon: String?, isOn: Bool, label: String, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(Motion.smooth) { action() }
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
+            Group {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                } else {
+                    // Sans symbole donné : celui de SonaMix, qui s'anime.
+                    SonaMixIcon(state: isOn ? .on : .off).frame(width: 24, height: 24)
+                }
+            }
                 .foregroundStyle(isOn ? Color.black : Tone.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)

@@ -1,0 +1,28 @@
+# Le projet de l'app, plus des essais qui touchent et glissent vraiment dans le simulateur (voir ios-captures.yml,
+# demande « gestes »). À part : l'app livrée ne les contient pas.
+include:
+  - project.yml
+targets:
+  # Sans les widgets : le simulateur refuse d'installer l'app avec eux (extension non signée).
+  Encre:
+    dependencies:REPLACE: []
+  Gestes:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Gestes
+    dependencies:
+      - target: Encre
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sona.encre.gestes
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Encre
+schemes:
+  Gestes:
+    build:
+      targets:
+        Encre: all
+        Gestes: [test]
+    test:
+      targets: [Gestes]
