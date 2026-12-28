@@ -145,15 +145,17 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
   - 0,03 par seconde de trou après le relais (1,4 fois plus dans les deux premières mesures) - 0,03 par seconde de silence avant la reprise
   - 0,05 et 0,006 par seconde si une partie de l'intro est sautée (dernier recours) - musique perdue.
 
-## 5 ter. Reprise qui raccourcit et sortie filtrée
+## 5 ter. Règles d'oreille
 
-- **Reprise** (`roll`) : seul juste avant que B tombe, A rejoue le début de ses dernières mesures : quatre temps, puis deux fois deux (2, 1, 1 si un temps dure plus de
-  0,6 s). **Jamais moins de 0,6 s** : les répétitions d'un demi ou d'un quart de temps, essayées d'abord, s'entendent comme un bégaiement et ont été rejetées à
-  l'écoute. Le passe-haut monte de 20 à 350-600 Hz, surtout sur la fin, le volume regagne 3 dB, la dernière frappe part en écho. Elle **remplace** de la musique, sans rien
-  décaler : B tombe au même instant. Sous une intro de B déjà lancée, pas de reprise : la boucle de 4 mesures continue.
-- **Conditions** : style normal ou énergique, `ride` ou `echoOut`, mesure à 4 temps, aucune voix dans ce qui est remplacé ni répété, une vraie frappe (attaque ≥ 0,9)
-  au départ, départ à moins de 12 ms d'un temps de A, et B qui **frappe en arrivant** (son premier temps et la suite à moins de 6 et 5 dB de son niveau).
-- **Mesuré** (120 plans d'essai) : chaque frappe à 4 ms au plus de sa place.
+Tirées des écoutes : elles passent avant les notes.
+
+- **Une boucle ne répète pas un trou** : sur deux tours d'affilée, jamais plus de 1,1 s de basses absentes (7 dB sous leur niveau) ni 0,9 s de musique absente, et des
+  basses à moins de 7 dB de celles qu'on vient d'entendre. Sinon, on croit que le son se coupe.
+- **Une boucle dure 3 s au moins et garde sa longueur** : les répétitions courtes et celles qui raccourcissent ont été rejetées à l'écoute.
+- **La vitesse d'un titre ne change jamais de plus de 16 %**, au lieu de 35 : au-delà, on n'entend plus que le ralenti. On enchaîne alors sur un temps, en écho.
+- **A s'en va quand B chante** : 3 s de battement après la première syllabe de B ou le relais (4,5 s si B chante dès ses quatre premières secondes) ; ensuite la note
+  baisse, et le mix est refusé 2 s plus loin.
+- **Les basses de A tiennent jusqu'à la dernière mesure** ; sous une intro de B déjà lancée, la boucle recule de 4 dB sur ses deux dernières mesures, puis part en écho.
 - **Écho** : trois quarts d'un temps, doublés tant que le retard est sous 0,42 s.
 - **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par 9 s (ou 4 mesures, au plus 80 % de ce qui reste) où A recule de 12 dB et perd ses
   graves (passe-haut jusqu'à 450 Hz), puis sa dernière frappe part en écho, au lieu de s'arrêter d'un coup.
@@ -168,8 +170,8 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
 - **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
 - **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,53 à 0,57, temps incertains ; 0,06 de moins sinon) : seulement si A se termine net. B part au temps suivant.
 - **Boucle et écho** (0,50 + 0,06 énergie + 0,08 phrase, +0,06 en boucle, moins la musique perdue ; +0,07 en énergique et +0,02 en normal si B frappe
-  d'entrée, 0,03 de moins si les tempos permettaient un calage) : rien à superposer (tempos trop éloignés, ou deux voix), temps de A à 0,8 et « 1 » à 0,6. La dernière mesure de A revient deux fois en perdant ses basses, un passe-haut monte
-  à 420 Hz, tout s'arrête et part en écho **sur le premier temps de B**. L'écho revient sur les temps de B, pas sur ceux de A. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
+  d'entrée, 0,03 de moins si les tempos permettaient un calage) : rien à superposer (tempos trop éloignés, ou deux voix), temps de A à 0,8 et « 1 » à 0,6. Les 4, 2 ou 1 dernières mesures de A (3 à 12 s) reviennent une fois ; sur la dernière mesure, un passe-haut
+  monte à 320 Hz, puis tout s'arrête et part en écho **sur le premier temps de B**. L'écho revient sur les temps de B, pas sur ceux de A. Boucle sans voix seulement, et s'il reste assez de fichier ; sinon l'écho seul.
 
 ## 7. Choix
 
