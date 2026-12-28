@@ -331,12 +331,15 @@ static void apart() {
 
 /// Tempos éloignés, fin sans voix : la boucle rejoint le tempo du second titre, et chaque frappe tombe sur la sienne.
 static void ride() {
-    int seen = 0, total = 0, over = 0, far = 0, loops = 0;
-    for (Style s : {Style::normal, Style::energetic}) for (double ta : {92.0, 100.0, 124.0, 146.0}) for (double tb : {76.0, 104.0, 117.0, 131.0}) for (double d : {190.0, 191.3, 193.1}) for (double v1 : {150.0, 172.0, 181.0}) for (double vb : {0.4, 9.0, 25.0}) for (int hole : {0, 1}) {
+    int seen = 0, total = 0, over = 0, far = 0, loops = 0, quiet = 0;
+    for (Style s : {Style::normal, Style::energetic}) for (double ta : {92.0, 100.0, 124.0, 146.0}) for (double tb : {76.0, 104.0, 117.0, 131.0}) for (double d : {190.0, 191.3, 193.1}) for (double v1 : {150.0, 172.0, 181.0, 189.0}) for (double vb : {0.4, 9.0, 25.0}) for (int hole : {0, 1}) {
         Analysis a = ideal(ta, d, 12, v1), b = ideal(tb, 200, vb, 180); Request r; r.style = s;
         if (hole) for (int i = (int)(v1 / kStep); i < (int)a.loud.size(); i++) a.loud[i] = -22;  // la batterie s'arrête avec le chant : la boucle vient d'ailleurs, ou reste légère
         const Plan q = plan(a, b, r); total++; if (q.technique != Technique::ride) continue; seen++;
         const double pa = 60 / ta, pb = 60 / tb; CHECK(q.beatMatched && q.score > 0.5); CHECK(q.aLead + q.lead + 2.3 <= d); NEAR(q.aAt(-q.lead), q.aLead, 1e-6); over += q.swap > 3 * pb; far += std::fabs(q.tempo - 1) > 0.2;
+        // Entrée muette : le second tourne sans s'entendre sur le début de son intro, qui est sans voix, et apparaît sur une mesure.
+        const bool muted = q.lanes[bVolume].at(0) <= kMute && q.lanes[bVolume].at(0.01) <= kMute; double z = 0; if (muted) { while (z < q.swap && q.lanes[bVolume].at(z) <= kMute + 0.5) z += 0.001; quiet++; }
+        if (muted && z > 0.1) { CHECK(q.lead <= 3 || q.aLead + q.lead + 2.5 >= d); CHECK(q.bStart >= 0 && q.bStart + z <= 12.3 && q.lead >= 0.5 - 1e-9); for (double t = 0; t < z - 0.1; t += kStep) CHECK(b.voice[(int)((q.bStart + t) / kStep)] < 0.5); }
         double before = 1; int jumps = 0;
         for (size_t i = 1; i < q.map.size(); i++) {
             auto& m = q.map[i - 1]; auto& n = q.map[i]; CHECK(n.t >= m.t - 1e-9);
@@ -344,21 +347,21 @@ static void ride() {
             if (n.t - m.t < 1e-6) continue;
             const double v = (n.a - m.a) / (n.t - m.t); CHECK(v > 0.71 && v < 1.41); if (n.t <= q.swap + 1e-6) { CHECK(std::fabs(v / before - 1) < 0.075); before = v; }  // jamais d'à-coup
             const double beat = (n.a - 0.2) / pa; if (n.t < q.swap + 0.01) NEAR(2 * beat, std::round(2 * beat), 2e-3);
-            if (n.t >= -1e-6 && n.t < q.swap + 0.01) { const double k = (q.bStart + n.t - 0.2) / pb; NEAR(2 * k, std::round(2 * k), 2e-3); }
+            if (n.t >= z + 0.06 - 1e-6 && n.t < q.swap + 0.01) { const double k = (q.bStart + n.t - 0.2) / pb; NEAR(2 * k, std::round(2 * k), 2e-3); }
         }
         loops += jumps > 0; NEAR(std::fmod((q.bStart + q.swap - 0.2) / pb + 1e-3, 2), 0, 0.01);
         for (double t = 0.1; t < q.swap - pb; t += kStep) if (b.voice[(int)((q.bStart + t) / kStep)] >= 0.5 && t <= q.swap - 1.2) { CHECK(!"voix avant le relais"); if (failures < 9) std::cerr << ta << " " << tb << " " << vb << " swap " << q.swap << " t " << t << "\n"; break; }
         NEAR(q.lanes[aVolume].at(q.swap + 0.02), kMute, 1); NEAR(q.lanes[aVolume].at(q.swap - 0.1), 0, 0.1);
     }
-    std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 20 % d'écart\n"; CHECK(seen > total * 0.3); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
+    std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 20 % d'écart, " << quiet << " à entrée muette\n"; CHECK(quiet > 20); CHECK(seen > total * 0.3); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
     // Le son : un claquement par temps ; après étirement, chacun tombe où le plan le dit, à moins de 5 ms.
-    for (double tb : {104.0, 146.0}) {
-        const double sr = 44100, ta = 124; Request r; r.style = Style::energetic; Plan p = plan(ideal(ta, 200, 20, 165), ideal(tb, 200, 25, 180), r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) continue; for (auto& l : p.lanes) l.points.clear();
+    for (double tb : {104.0, 146.0}) for (double v1 : {165.0, 181.0}) {  // 181 : chant jusqu'au bout, entrée muette
+        const double sr = 44100, ta = 124, d = v1 > 180 ? 189 : 200; Request r; r.style = Style::energetic; Plan p = plan(ideal(ta, d, 20, v1), ideal(tb, 200, 25, 180), r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) continue; for (auto& l : p.lanes) l.points.clear();
         std::vector<float> x((size_t)(200 * sr) * 2, 0); for (double t = 0.2; t < 199; t += 60 / ta) { const size_t c = (size_t)std::lround(t * sr); for (int j = 0; j < 400; j++) for (int ch = 0; ch < 2; ch++) x[(c + j) * 2 + ch] = 0.7f * (float)(std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / sr)); }
         auto st = Stem::render(p, x.data(), (long)x.size() / 2, 0, sr, sr); CHECK(st != nullptr); if (!st) continue; double worst = 0; int hits = 0;
         double ref = 0, rw = 0; for (int j = 0; j < 400; j++) { const double v = std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / sr); ref += v * v * j; rw += v * v; }
         for (size_t i = 2; i + 1 < p.map.size(); i++) { if (p.map[i].jump || p.map[i].t > p.swap - 0.1) continue; const long c = std::lround((p.map[i].t + p.lead) * sr); double cen = 0, w = 0; for (long k = c - (long)(0.03 * sr); k < c + (long)(0.04 * sr); k++) { double v = st->data[k * 2]; v *= v; cen += v * (k - c); w += v; } worst = std::max(worst, std::fabs(cen / w - ref / rw) / sr); hits++; }
-        CHECK(hits > 12); NEAR(worst * 1000, 0, 5);
+        CHECK(hits > 12); NEAR(worst * 1000, 0, 5); if (v1 > 180) CHECK(p.aLead + p.lead + 2.3 <= d);
     }
     // Intro très douce : la boucle, baissée, la porte jusqu'à la batterie, au lieu de s'arrêter dans le vide.
     { int bed = 0; for (double tb : {104.0, 131.0, 146.0}) for (double v1 : {150.0, 172.0}) { Analysis b = ideal(tb, 200, 40, 180); const double drop = 0.2 + 8 * 240 / tb; for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
@@ -381,7 +384,7 @@ static void leave() {
         double out = 0; for (auto& m : q.map) out = std::max(out, m.a); if (!q.beatMatched) out = q.aEntry;
         if (s == Style::soft) { CHECK(q.left == 0 && !q.loopBars); continue; }
         if (q.left > 0.6) {
-            left++; if (!same) fresh++; if (!q.beatMatched || q.technique == Technique::ride) { echo++; CHECK(q.technique == Technique::echoOut || q.technique == Technique::ride); CHECK(same); }
+            left++; if (!same) fresh++; if (!q.beatMatched || q.technique == Technique::ride) { echo++; CHECK(q.technique == Technique::echoOut || q.technique == Technique::ride); CHECK(same || ends.back() <= out + 0.35); }
             CHECK(q.left <= (s == Style::normal ? 50.1 : 75.1)); CHECK(out >= (s == Style::normal ? 0.68 : 0.6) * d - 0.1); NEAR(out + q.left, d, 0.3);
             for (size_t i = 0; i < starts.size(); i++) CHECK(!(starts[i] < out - 0.4 && ends[i] > out + 0.35));  // aucune phrase coupée
         }
