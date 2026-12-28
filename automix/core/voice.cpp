@@ -8,6 +8,15 @@ struct Reader {
     const uint8_t* p; const uint8_t* end; bool ok = true;
     template <class T> bool get(T* out, size_t n) { if ((size_t)(end - p) < n * sizeof(T)) return ok = false; std::memcpy(out, p, n * sizeof(T)); p += n * sizeof(T); return true; }
 };
+/// o += in × w, quatre entrées à la fois : la sortie est lue et écrite quatre fois moins souvent.
+void mix(float* __restrict o, const float* __restrict in, const float* __restrict w, int n, int out) {
+    int c = 0;
+    for (; c + 4 <= n; c += 4, w += 4 * out) {
+        const float a = in[c], b = in[c + 1], d = in[c + 2], e = in[c + 3]; if (a == 0 && b == 0 && d == 0 && e == 0) continue;
+        const float *p = w, *q = w + out, *r = w + 2 * out, *s = w + 3 * out; for (int k = 0; k < out; k++) o[k] += a * p[k] + b * q[k] + d * r[k] + e * s[k];
+    }
+    for (; c < n; c++, w += out) for (int k = 0; k < out; k++) o[k] += in[c] * w[k];
+}
 }
 
 std::unique_ptr<VoiceNet> VoiceNet::load(const void* data, size_t size) {
@@ -56,7 +65,7 @@ std::vector<float> VoiceNet::scores(const float* wave) const {
                 int r = i * l.stride + a - ph, s = j * l.stride + b - pwid; if (r < 0 || s < 0 || r >= H || s >= W) continue;
                 const float* in = &x[((size_t)r * W + s) * l.in];
                 if (l.kind == 1) { const float* wt = &l.weights[(size_t)(a * l.k + b) * l.out]; for (int c = 0; c < l.out; c++) o[c] += in[c] * wt[c]; }
-                else for (int c = 0; c < l.in; c++) { float v = in[c]; if (v == 0) continue; const float* wt = &l.weights[((size_t)(a * l.k + b) * l.in + c) * l.out]; for (int q = 0; q < l.out; q++) o[q] += v * wt[q]; }
+else mix(o, in, &l.weights[(size_t)(a * l.k + b) * l.in * l.out], l.in, l.out);
             }
             for (int c = 0; c < l.out; c++) o[c] = clamp(o[c], 0.0f, 6.0f);
         }
@@ -67,13 +76,19 @@ std::vector<float> VoiceNet::scores(const float* wave) const {
 
 std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps, const std::function<void()>& rest) const {
     std::vector<float> out(steps, 0), wave(kPatch);
-    for (int i = 0; i < steps; i++) {
+    auto look = [&](int i) {
         long s = (long)((i + 0.5) * 8000) - kPatch / 2; float e = 0;
         for (int k = 0; k < kPatch; k++) { long j = s + k; wave[k] = j >= 0 && j < (long)mono.size() ? mono[j] : 0; e = std::max(e, std::fabs(wave[k])); }
-        if (e < 1e-3f) continue;
+        if (e < 1e-3f) return;
         // Ordre des classes : voir automix/tool/models.md. Les huit premières et suivantes sont vocales, la dernière est « Music ».
         auto p = scores(wave.data()); float v = 0; for (int c = 0; c + 1 < classes_; c++) v = std::max(v, p[c]); out[i] = v;
         if (rest) rest();
+    };
+    // Une fenêtre sur deux d'abord. Entre deux réponses franches et semblables, celle du milieu est connue ; ailleurs, on écoute.
+    for (int i = 0; i < steps; i += 2) look(i);
+    for (int i = 1; i < steps; i += 2) {
+        const float a = out[i - 1], b = i + 1 < steps ? out[i + 1] : -1;
+        if (b >= 0 && ((a < 0.08f && b < 0.08f) || (a > 0.85f && b > 0.85f))) out[i] = 0.5f * (a + b); else look(i);
     }
     return out;
 }

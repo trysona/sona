@@ -414,8 +414,37 @@ static void splice() {
     }
 }
 
+static void meet() {
+    // Fondu entre deux tempos : là où les titres se croisent, un temps de l'un tombe sur un temps de l'autre.
+    Request r; r.style = Style::soft; int seen = 0; double worst = 0;
+    for (double x : {92.0, 101.0, 118.0, 127.0}) for (double y : {74.0, 88.0, 109.0, 143.0}) for (double start : {0.0, 0.31}) {
+        Analysis a = ideal(x, 200, 20, 190), b = ideal(y, 210, 32, 180); for (auto& t : b.beats) t += start;
+        const Plan p = plan(a, b, r); if (p.technique != Technique::fade) continue;
+        const double at = 0.45 * p.length; auto near = [](const std::vector<double>& v, double t) { double d = 1e9; for (double z : v) if (std::fabs(z - t) < std::fabs(d)) d = z - t; return d; };
+        const double d = near(b.beats, p.bStart + at), e = near(a.beats, p.aEntry + at + d); seen++; worst = std::max(worst, std::fabs(e)); CHECK(std::fabs(e) < 0.02);
+    }
+    std::cerr << "fondus " << seen << ", écart au croisement " << worst * 1000 << " ms au plus\n"; CHECK(seen >= 8);
+}
+
+static void dsp() {
+    // Le spectre rapide donne celui de la définition, à toutes les tailles utilisées.
+    for (int n : {8, 256, 512, 1024, 8192}) {
+        std::vector<float> x(n), p(n / 2 + 1); unsigned z = 7; for (auto& v : x) { z = z * 1103515245 + 12345; v = (float)((z >> 16 & 32767) / 16384.0 - 1); }
+        RealSpectrum(n).power(x.data(), p.data()); double bad = 0;
+        for (int k = 0; k <= n / 2; k += std::max(1, n / 64)) { std::complex<double> c = 0; for (int i = 0; i < n; i++) c += (double)x[i] * std::polar(1.0, -2 * kPi * k * i / n); bad = std::max(bad, std::fabs(std::norm(c) - p[k])); }
+        CHECK(bad < 2e-3 * n);
+    }
+    // Les filtres préparés d'avance rendent le même son que le calcul au vol, quelle que soit la taille des blocs.
+    for (auto [from, to] : {std::pair(44100.0, 16000.0), std::pair(48000.0, 16000.0), std::pair(44100.0, 48000.0), std::pair(48000.0, 44100.0)}) {
+        Resampler quick(from, to), slow(from + 1e-6, to); std::vector<float> x(60000), a, b; for (size_t i = 0; i < x.size(); i++) x[i] = (float)(0.4 * std::sin(0.05 * i) + 0.2 * std::sin(0.31 * i));
+        for (size_t i = 0, m = 1; i < x.size(); i += m, m = m * 7 % 3001 + 1) quick.push(&x[i], (int)std::min(m, x.size() - i), [&](float v) { a.push_back(v); });
+        slow.push(x.data(), (int)x.size(), [&](float v) { b.push_back(v); }); quick.finish([&](float v) { a.push_back(v); }); slow.finish([&](float v) { b.push_back(v); });
+        CHECK(std::labs((long)a.size() - (long)b.size()) <= 1); double bad = 0; for (size_t i = 0; i < std::min(a.size(), b.size()); i++) bad = std::max(bad, (double)std::fabs(a[i] - b[i])); if (bad > 1e-3) std::cerr << from << " → " << to << " : " << bad << "\n"; CHECK(bad < 1e-3);
+    }
+}
+
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("smooth", smooth); run("splice", splice); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("meet", meet); run("dsp", dsp); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

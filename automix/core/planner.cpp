@@ -429,16 +429,21 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         const double calm = clamp((refA - level(A.loud, meet - 10, meet - 1)) / 8, 0.0, 1.0) + clamp((refB - level(B.loud, B.start, B.start + 8)) / 8, 0.0, 1.0) + (A.ending == Ending::cut ? 0 : 0.5) + (A.bpm > 0 && A.bpm < 90 && B.bpm < 100 ? 0.3 : 0);
         const double wish = (r.style == Style::soft ? 10 : r.style == Style::energetic ? 6 : 8) + clamp(2.5 * calm - 2.5, -2.5, 3.0);
         const bool ga = A.gridUsable(0.6f) && A.downbeatConfidence >= 0.4f; Grid g = ga ? Grid::of(A, 1) : Grid();
+        // Deux batteries qui ne sont pas calées galopent l'une sur l'autre : plus elles se croisent fort, plus le fondu doit être court.
+        const bool gB = B.gridUsable(0.6f);
+        auto hits = [](const Analysis& a, double t, double ref) { const int i = (int)(t / kStep); return i < 0 || i >= (int)a.attack.size() || curve(a.loud, t) < ref - 12 ? 0.0 : clamp((a.attack[i] - 0.9) / 0.8, 0.0, 1.0); };
         for (double L : {2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0}) {
             if (L > wish + 2) continue;
             for (double t = std::max(from, A.end - 60); t <= A.end - std::min(L, 2.0) + 0.01; t += 0.5) {
                 double en = t; if (ga) { double q = 1e9; for (int b = 0; b < g.bars(); b++) { double x = g.time(g.index(b)); if (std::fabs(x - t) < std::fabs(q - t)) q = x; } if (std::fabs(q - t) < 0.26) en = q; }
+                // Là où les deux se croisent, un temps de l'un tombe sur un temps de l'autre : l'écart de tempo ne s'entend qu'après.
+                if (ga && gB) { const double at = bStart + 0.45 * L; double x = 1e9; for (double b : B.beats) { if (std::fabs(b - at) < std::fabs(x - at)) x = b; if (b > at) break; } const double u = en + x - bStart; double y = 1e9; for (auto it = std::lower_bound(A.beats.begin(), A.beats.end(), u - 1); it != A.beats.end() && *it < u + 1; ++it) if (std::fabs(*it - u) < std::fabs(y - u)) y = *it; if (std::fabs(y - u) < 0.5) en += y - u; }
                 const double aEnd = std::min(A.end, en + L), loss = after(lost, aEnd), cut = after(sung, aEnd - 0.4); if (cut > 0.6 || en < from) continue;
-                double both = 0, late = 0, trail = 0; for (double q = 0.25; q < L; q += kStep) { double pA = va.at(en + q), pB = vb.at(bStart + q), x = q / L; both += pA * pB * (1 - 0.6 * std::fabs(2 * x - 1)) * kStep; if (en + q < contentEnd && pA >= 0.5) late += x * kStep; if (en + q > contentEnd) trail += clamp((curve(A.loud, en + q) - refA + 26) / 10, 0.0, 1.0) * kStep; }
+                double both = 0, late = 0, trail = 0, clash = 0; for (double q = 0.25; q < L; q += kStep) { double pA = va.at(en + q), pB = vb.at(bStart + q), x = q / L; both += pA * pB * (1 - 0.6 * std::fabs(2 * x - 1)) * kStep; if (en + q < contentEnd && pA >= 0.5) late += x * kStep; if (en + q > contentEnd) trail += clamp((curve(A.loud, en + q) - refA + 26) / 10, 0.0, 1.0) * kStep; clash += hits(A, en + q, refA) * hits(B, bStart + q, refB) * (1 - std::fabs(2 * x - 1)) * kStep; }
                 const double voice = both > 0.4 * L ? 0 : clamp(1 - 0.14 * both - 0.14 * late, -1.0, 1.0), length = 1 - std::fabs(L - wish) / 14, e = energyScore(contentEnd - 1, B.start, 6);
                 // Placement naturel : le fondu enveloppe la fin de la musique, sans trou derrière elle.
                 const double gap = std::max(0.0, en + (A.ending == Ending::cut ? 0.95 : 0.4) * L - std::min(meet, contentEnd)), early = std::max(0.0, contentEnd - (en + L)); double place = clamp(1 - gap / 3 - early / 25, 0.0, 1.0);
-                double base = 0.17 + 0.10 * e + 0.12 * place + 0.10 * length + 0.16 * voice - loss * perLoss * 0.6;
+                double base = 0.17 + 0.10 * e + 0.12 * place + 0.10 * length + 0.16 * voice - loss * perLoss * 0.6 - 0.02 * clash;
                 Candidate c; c.entry = en; c.length = L; c.swap = L * 0.5; c.s = {0, (float)harm, (float)e, 0, (float)length, (float)voice}; offer(c, Technique::fade, base);
             }
         }

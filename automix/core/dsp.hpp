@@ -15,52 +15,54 @@ inline double fromDb(double db) { return std::pow(10, db / 20); }
 template <class T> T clamp(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
 inline double smoothstep(double x) { x = clamp(x, 0.0, 1.0); return x * x * (3 - 2 * x); }
 
-/// FFT complexe de taille 2^k, sur place.
+/// FFT complexe de taille 2^k, sur place. Réels et imaginaires à part, facteurs rangés étage par étage : les boucles se vectorisent.
 class FFT {
 public:
-    explicit FFT(int n) : n_(n), w_(n / 2), rev_(n) {
-        for (int i = 0; i < n / 2; i++) w_[i] = std::polar(1.0f, (float)(-2 * kPi * i / n));
+    explicit FFT(int n) : n_(n), rev_(n) {
+        for (int len = 4; len <= n; len <<= 1) for (int part = 0; part < 2; part++) for (int j = 0; j < len / 2; j++) { const auto w = std::polar(1.0f, (float)(-2 * kPi * j / len)); w_.push_back(part ? w.imag() : w.real()); }
         int bits = 0; while ((1 << bits) < n) bits++;
         for (int i = 0; i < n; i++) { int r = 0; for (int b = 0; b < bits; b++) if (i >> b & 1) r |= 1 << (bits - 1 - b); rev_[i] = r; }
     }
+    /// Place de l'échantillon `i` avant `run`.
+    int at(int i) const { return rev_[i]; }
+    void run(float* re, float* im) const {
+        for (int i = 0; i + 1 < n_; i += 2) { const float a = re[i], b = re[i + 1], c = im[i], d = im[i + 1]; re[i] = a + b; re[i + 1] = a - b; im[i] = c + d; im[i + 1] = c - d; }
+        const float* w = w_.data();
+        for (int len = 4; len <= n_; w += len, len <<= 1) for (int i = 0; i < n_; i += len) stage(re + i, im + i, re + i + len / 2, im + i + len / 2, w, w + len / 2, len / 2);
+    }
     void run(std::complex<float>* x) const {
-        for (int i = 0; i < n_; i++) if (rev_[i] > i) std::swap(x[i], x[rev_[i]]);
-        for (int len = 2; len <= n_; len <<= 1) {
-            int half = len / 2, step = n_ / len;
-            for (int i = 0; i < n_; i += len) for (int j = 0; j < half; j++) {
-                auto w = w_[j * step], v = x[i + j + half];
-                std::complex<float> t(v.real() * w.real() - v.imag() * w.imag(), v.real() * w.imag() + v.imag() * w.real());
-                x[i + j + half] = x[i + j] - t; x[i + j] += t;
-            }
-        }
+        std::vector<float> re(n_), im(n_); for (int i = 0; i < n_; i++) { re[rev_[i]] = x[i].real(); im[rev_[i]] = x[i].imag(); }
+        run(re.data(), im.data()); for (int i = 0; i < n_; i++) x[i] = {re[i], im[i]};
     }
     int size() const { return n_; }
 private:
-    int n_; std::vector<std::complex<float>> w_; std::vector<int> rev_;
+    static void stage(float* __restrict ar, float* __restrict ai, float* __restrict br, float* __restrict bi, const float* __restrict wr, const float* __restrict wi, int half) {
+        for (int j = 0; j < half; j++) { const float tr = br[j] * wr[j] - bi[j] * wi[j], ti = br[j] * wi[j] + bi[j] * wr[j]; br[j] = ar[j] - tr; bi[j] = ai[j] - ti; ar[j] += tr; ai[j] += ti; }
+    }
+    int n_; std::vector<float> w_; std::vector<int> rev_;
 };
 
 /// Spectre de puissance d'un signal réel de taille 2n par une FFT complexe de taille n.
 class RealSpectrum {
 public:
-    explicit RealSpectrum(int size) : fft_(size / 2), buf_(size / 2), tw_(size / 4 + 1), n_(size) {
+    explicit RealSpectrum(int size) : fft_(size / 2), re_(size / 2), im_(size / 2), tw_(size / 4 + 1), n_(size) {
         for (int i = 0; i <= size / 4; i++) tw_[i] = std::polar(1.0f, (float)(-2 * kPi * i / size));
     }
     /// `out` : size/2 + 1 puissances.
     void power(const float* x, float* out) {
         int h = n_ / 2;
-        for (int i = 0; i < h; i++) buf_[i] = {x[2 * i], x[2 * i + 1]};
-        fft_.run(buf_.data());
-        float r0 = buf_[0].real(), i0 = buf_[0].imag();
+        for (int i = 0; i < h; i++) { const int k = fft_.at(i); re_[k] = x[2 * i]; im_[k] = x[2 * i + 1]; }
+        fft_.run(re_.data(), im_.data());
+        const float r0 = re_[0], i0 = im_[0];
         out[0] = (r0 + i0) * (r0 + i0); out[h] = (r0 - i0) * (r0 - i0);
         for (int k = 1; k <= h / 2; k++) {
-            auto a = buf_[k], b = std::conj(buf_[h - k]);
-            auto e = (a + b) * 0.5f, o = (a - b) * std::complex<float>(0, -0.5f);
-            auto t = o * tw_[k];
-            out[k] = std::norm(e + t); out[h - k] = std::norm(e - t);
+            const float ar = re_[k], ai = im_[k], br = re_[h - k], bi = -im_[h - k], er = (ar + br) * 0.5f, ei = (ai + bi) * 0.5f, or_ = (ai - bi) * 0.5f, oi = (br - ar) * 0.5f;
+            const float wr = tw_[k].real(), wi = tw_[k].imag(), tr = or_ * wr - oi * wi, ti = or_ * wi + oi * wr;
+            out[k] = (er + tr) * (er + tr) + (ei + ti) * (ei + ti); out[h - k] = (er - tr) * (er - tr) + (ei - ti) * (ei - ti);
         }
     }
 private:
-    FFT fft_; std::vector<std::complex<float>> buf_, tw_; int n_;
+    FFT fft_; std::vector<float> re_, im_; std::vector<std::complex<float>> tw_; int n_;
 };
 
 inline std::vector<float> hann(int n) {
@@ -111,9 +113,20 @@ public:
             table_[i] = (float)((a < 1e-9 ? 1 : std::sin(a) / a) * cut_ * w);
         }
         hist_.assign(half_, 0);
+        // Rapport simple (44,1 → 16 kHz : 160 phases) : tous les filtres sont prêts d'avance, il ne reste qu'un produit scalaire.
+        const long a = std::lround(from), b = std::lround(to); if (a > 0 && b > 0 && std::fabs(from - a) < 1e-9 && std::fabs(to - b) < 1e-9) {
+            long x = a, y = b; while (y) { const long z = x % y; x = y; y = z; }
+            if (b / x <= 640) { up_ = (int)(b / x); down_ = (int)(a / x); ready_.resize((size_t)up_ * 2 * half_); for (int p = 0; p < up_; p++) for (int k = -half_ + 1; k <= half_; k++) ready_[(size_t)p * 2 * half_ + k + half_ - 1] = tap(std::fabs(k - (double)p / up_)); }
+        }
     }
     template <class F> void push(const float* x, int n, F&& out) {
         hist_.insert(hist_.end(), x, x + n);
+        if (up_) {
+            const int taps = 2 * half_; size_t i = whole_; const size_t size = hist_.size();
+            for (; i + taps < size; ) { out(dot(&hist_[i + 1], &ready_[(size_t)phase_ * taps], taps)); phase_ += down_; i += phase_ / up_; phase_ %= up_; }
+            whole_ = i; const size_t drop = std::min(i, size); if (drop > 8192) { hist_.erase(hist_.begin(), hist_.begin() + (long)drop); whole_ -= drop; }
+            return;
+        }
         while (pos_ + half_ + 1 < (double)hist_.size() - half_ + half_) {
             int i = (int)pos_; double f = pos_ - i, acc = 0; int c = i + half_;
             if (c + half_ >= (int)hist_.size()) break;
@@ -130,6 +143,12 @@ public:
     template <class F> void finish(F&& out) { std::vector<float> z(half_ + 2, 0); push(z.data(), (int)z.size(), out); }
 private:
     static constexpr int kPhases = 64;
+    float tap(double x) const { const double d = x * kPhases; const int t = (int)d; const float r = (float)(d - t); return t + 1 < (int)table_.size() ? table_[t] + r * (table_[t + 1] - table_[t]) : 0; }
+    static float dot(const float* __restrict x, const float* __restrict h, int n) {
+        float s[8] = {0}; int i = 0; for (; i + 8 <= n; i += 8) for (int k = 0; k < 8; k++) s[k] += x[i + k] * h[i + k];
+        float t = 0; for (; i < n; i++) t += x[i] * h[i]; for (float v : s) t += v; return t;
+    }
+    int up_ = 0, down_ = 0, phase_ = 0; size_t whole_ = 0; std::vector<float> ready_;  // `whole_` : partie entière de la position, `phase_` / `up_` : le reste
     double step_, cut_, pos_ = 0; int half_; std::vector<float> table_, hist_;
 };
 

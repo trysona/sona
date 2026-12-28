@@ -28,6 +28,7 @@ Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Change
 | `beats`, `downbeat`, `meter` | temps, premier « 1 », temps par mesure (3 ou 4), chacun avec sa confiance |
 | `phrase` | première mesure, modulo 8, d'une phrase |
 | `loud`, `bass`, `mid`, `high`, `voice` | une valeur toutes les 0,5 s : dB, sauf `voice` (probabilité donnée par YAMNet) |
+| | `voice` écoute une fenêtre sur deux ; celle du milieu n'est calculée que si ses voisines hésitent (entre 0,08 et 0,85) ou se contredisent |
 | `attack` | force des attaques (batterie, basse frappée), une valeur toutes les 0,5 s |
 | `sections` | changements de partie, avec leur netteté |
 | `ending` | `fade` (déjà fondu dans l'enregistrement), `cut` (net), `tail` (résonance), `silence` (long blanc) |
@@ -144,7 +145,10 @@ Pour les tempos éloignés (jusqu'à 36 % après repli au double ou à la moiti�
 ## 6. Sans calage
 
 - **Fondu** : 2 à 12 s (8 s souhaitées ; 10 en doux, 6 en énergique), posé sur une mesure si possible, enveloppant la fin de la musique :
-  `0,17 + 0,10 énergie + 0,12 place + 0,10 durée + 0,16 voix - musique perdue`. A garde sa place tant qu'il chante.
+  `0,17 + 0,10 énergie + 0,12 place + 0,10 durée + 0,16 voix - musique perdue - 0,02 × secondes de batteries superposées`. A garde sa place tant qu'il chante.
+  Quand les deux grilles sont sûres, l'entrée glisse de moins d'une demi-seconde pour qu'**au croisement (45 % du fondu) un temps de A tombe sur un temps
+  de B**. Les tempos restent les leurs : l'écart ne revient qu'ensuite, quand A s'efface. Mesuré sur 300 enchaînements d'essai : écart médian au
+  croisement de 130 ms à 3 ms.
 - **Enchaînement direct** : 0,42 à 0,50 selon la netteté de la fin (0,08 de moins en énergique).
 - **Écho** (0,53 à 0,59, temps sûrs) ou **réverbération** (0,53 à 0,57, temps incertains ; 0,06 de moins sinon) : seulement si A se termine net. B part au temps suivant.
 - **Boucle et écho** (0,50 + 0,06 énergie + 0,08 phrase, +0,06 en boucle, moins la musique perdue ; +0,07 en énergique et +0,02 en normal si B frappe

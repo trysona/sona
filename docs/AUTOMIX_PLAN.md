@@ -31,7 +31,7 @@ en Kotlin et en Swift à travers les ponts.
 |---|---|---|
 | Hors ligne, titres téléchargés | non | oui |
 | Mise en service | déploiement en production, relance de tout le catalogue | avec l'app |
-| Coût | processeur du serveur, partagé | quelques secondes de calcul par titre, une seule fois |
+| Coût | processeur du serveur, partagé | quelques secondes de calcul par titre, une seule fois (sur le serveur d'essai : 2,9 s pour un titre de 3 min 23, contre 4,9 s avant l'optimisation ; pas mesuré sur téléphone) |
 | Risque pour le web, le bureau, la TV | oui (même route) | aucun |
 
 Le serveur n'est **pas modifié**. Sa sonie sert toujours au volume. L'analyse de l'appareil est écrite sur disque et versionnée.
