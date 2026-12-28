@@ -136,7 +136,7 @@ Pour les tempos éloignés (jusqu'à 36 % après repli au double ou à la moiti�
   (moins de 200 s) placé pareil dans la phrase : la fin du titre est refaite avec sa propre musique. À défaut, une fin plus légère (jusqu'à 12 dB sous le titre).
 - **Tempo** : il glisse en 2, 4, 6 ou 8 mesures, à hauteur constante, sans dépasser 7,5 % par mesure. Il est atteint quand B entre, à la milliseconde du plan.
 - **Entrée de B** : sur son premier temps, ou son intro (jusqu'à 8 mesures) posée sur la boucle. Le relais est net : la boucle perd ses basses et s'éteint en écho léger (-11 dB).
-- **Intro très douce** (9 dB sous le titre) : la boucle baisse de 5 dB et la porte jusqu'à la batterie, même si B y chante, à condition que les tonalités s'accordent.
+- **Intro très douce** (9 dB sous le titre) : la boucle baisse de 5 dB et la porte jusqu'à la batterie, même si B y chante, à condition que les tonalités s'accordent. Si elles jurent et que la boucle a assez de batterie (attaque moyenne ≥ 1,1), **sa batterie seule** la porte : graves à −14 dB, médiums à −9 dB, volume presque inchangé.
 - **Fichier** : avant B, c'est le lecteur de A qui porte la boucle ; il lui faut encore `lead + 2,4 s` de fichier. Un titre chanté jusqu'à la fin n'en a plus :
   **B part alors plus tôt, muet**, et porte la boucle ; il apparaît sur le premier temps d'une mesure. Le temps muet est pris sur le blanc du début de son
   fichier, puis sur son intro : 12 s de musique sautées au plus, jamais une parole, et seulement ce qui manque de fichier à A.

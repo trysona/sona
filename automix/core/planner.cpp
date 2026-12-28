@@ -118,7 +118,7 @@ struct Candidate {
     double entry = 0, length = 0, swap = 0;    // sans calage : position d'entrée dans A, durée, relais
     double factor = 1; int loop = 0;           // battements bouclés
     int pre = 0;                               // boucle jouée avant le relais, sous l'entrée du second (battements)
-    bool bed = false;                          // intro très douce : la boucle, baissée, la porte jusqu'à l'entrée de la batterie
+    bool bed = false, lean = false;            // intro très douce : la boucle, baissée, la porte jusqu'à l'entrée de la batterie ; `lean` : sa batterie seule
     int src = -1, turn = 0;                    // boucle qui change de tempo : premier battement répété, durée du changement (battements)
     bool left = false;                         // part avant la fin du titre
     double open = 0, mute = 0;                 // boucle qui change de tempo : première seconde entendue du second titre, et temps qu'il joue muet avant elle
@@ -399,6 +399,8 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                 if (q < 0) for (int k = qa - 2 * n; k >= 0 && ta - ga.time(ga.index(k)) < 200; k -= n) if (usable(k, n, 2)) { q = k; borrowed = 0.02; break; }
                 if (q < 0) { q = usable(qa, n, 1) ? qa : usable(qa - n, n, 1) ? qa - n : -1; borrowed = 0.04; }
                 if (q < 0) continue;
+                // Assez de batterie pour tenir seule, sans basses ni médiums : rien qui jure avec les accords du second.
+                double snap = 0; { const double t0 = ga.time(ga.index(q)), t1 = ga.time(ga.index(q + n)); int m = 0; for (double t = t0; t < t1; t += kStep, m++) snap += (int)(t / kStep) < (int)A.attack.size() ? A.attack[(int)(t / kStep)] : 0; snap /= std::max(1, m); } const bool crisp = snap >= 1.1;
                 for (int turn : {2, 4, 6, 8}) {
                     if (bend / turn > 0.075) continue;
                     for (int qb = 0; qb < gb.bars(); qb++) {
@@ -413,16 +415,16 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                         if (skipped > 0) { double sung2 = 0; for (double t = bStart; t < b0; t += kStep) sung2 += vb.at(t) >= 0.5 ? kStep : 0; if (sung2 > 0.3) continue; }
                         // Intro très douce : la boucle baisse et la porte, même chantée si les tonalités s'accordent. S'arrêter net dessus ferait un trou.
                         double early = 0, masked = 0, hole = 0, over2 = 0; auto soft = [&](double t) { return clamp((refB - curve(B.loud, b0 + t) - 9) / 6, 0.0, 1.0); };
-                        for (double t = 0.25; t < tb - b0; t += kStep) { const double z = soft(t); masked += z * kStep; if (t < tb - b0 - 0.6 * pb && vb.at(b0 + t) >= 0.5) (z >= 0.5 && harm >= 0.75 ? over2 : early) += kStep; } if (early > 0.6) continue;
+                        for (double t = 0.25; t < tb - b0; t += kStep) { const double z = soft(t); masked += z * kStep; if (t < tb - b0 - 0.6 * pb && vb.at(b0 + t) >= 0.5) (z >= 0.5 && (crisp || harm >= 0.75) ? over2 : early) += kStep; } if (early > 0.6) continue;
                         for (double t = tb - b0 + 0.25; t < tb - b0 + 8; t += kStep) hole += soft(t) * kStep * (t < tb - b0 + 2 * barB ? 1.4 : 1);  // tout de suite après, le vide s'entend le plus
                         // Les mesures qui tournent disent la même chose que la fin instrumentale laissée : on n'en perd que le surplus.
                         const double stay = gone > 1e3 ? 9 : std::max(0.0, gone - last - (tb - b0)) * perLoss * 0.6;
                         const double turns = (double)(spin + in) / (n * M), e = energyScore(ta, tb, 4 * barB), over = clamp(in / (4.0 * M), 0.0, 1.0);
-                        Candidate c; c.ia = ia; c.ib = ib; c.in = in; c.factor = factorUsed; c.loop = n * M; c.src = ga.index(q); c.turn = spin; c.entry = ta; c.swap = tb - b0; c.length = c.swap + pb; c.left = cost < stay; c.open = b0; c.mute = mute; c.bed = masked > 0.5 * (tb - b0) && in >= M;
+                        Candidate c; c.ia = ia; c.ib = ib; c.in = in; c.factor = factorUsed; c.loop = n * M; c.src = ga.index(q); c.turn = spin; c.entry = ta; c.swap = tb - b0; c.length = c.swap + pb; c.left = cost < stay; c.open = b0; c.mute = mute; c.bed = masked > 0.5 * (tb - b0) && in >= M; c.lean = c.bed && harm < 0.75 && crisp;
                         c.s = {(float)clamp(1 - 1.6 * bend, 0.0, 1.0), (float)harm, (float)e, (float)(0.5 * (ba + bb)), (float)over, 1};
                         // Tempos proches : un vrai mélange vaut mieux, la boucle ne sert que s'il n'y en a pas de bon.
                         offer(c, Technique::ride, (tempoGap > lim.tempo ? 0.62 : 0.48) + 0.06 * e + 0.08 * 0.5 * (ba + bb) + 0.10 * (harm - 0.6) * (0.4 + 0.6 * over) + 0.05 * over + (entry1 ? 0.04 : 0) + lively - 0.32 * bend - 0.004 * turn - (n == 4 ? 0 : n == 2 ? 0.01 : 0.03) - borrowed
-                            - 0.012 * std::max(0.0, turns - 3) - (c.bed ? 0.003 : 0.012) * masked - 0.03 * hole - 0.03 * dead - 0.006 * over2 - 0.1 * early - (skipped > 0.3 ? 0.05 + 0.006 * skipped : 0) - std::min(cost, stay));
+                            - 0.012 * std::max(0.0, turns - 3) - (c.lean ? 0.004 : c.bed ? 0.003 : 0.012) * masked - 0.03 * hole - 0.03 * dead - 0.006 * over2 - 0.1 * early - (skipped > 0.3 ? 0.05 + 0.006 * skipped : 0) - std::min(cost, stay));
                         }
                     }
                 }
@@ -602,7 +604,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             const bool ride = c.technique == Technique::ride;
             if (ride && P < 1.5 * bar) { line(L[aHighPass], out.map[1].t, 20); line(L[aHighPass], P, 180); }  // il part d'un coup : la boucle s'allège avant
             else if (c.pre || ride) { line(L[aHighPass], std::max(0.0, P - 2 * bar), 20); line(L[aHighPass], P, 110); }
-            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), -5); } fadeOut(L[aVolume], P - f, ride ? P : std::max(P, D), c.bed ? -5 : 0);
+            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); if (c.lean) { const double w = std::min(bar, P * 0.4); line(L[aLow], -std::min(beat, out.lead), 0); line(L[aLow], 0, -14); line(L[aMid], -std::min(beat, out.lead), 0); line(L[aMid], w, -9); } else { line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); } if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), c.lean ? -0.5f : -5.0f); } fadeOut(L[aVolume], P - f, ride ? P : std::max(P, D), c.lean ? -0.5f : c.bed ? -5.0f : 0.0f);
             // La dernière frappe de la boucle s'éteint en un léger écho sous l'arrivée du second titre.
             if (ride || c.pre) { out.echoTime = beat * 0.75; line(L[aEcho], P - beat, kMute); line(L[aEcho], P - beat * 0.5, -11); }
         }
@@ -654,7 +656,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         out.reasons.push_back(text(std::fabs(out.tempo - 1) > 0.06 ? "Tempos éloignés (%.1f et %.1f) : " : "Tempos proches (%.1f et %.1f) : ", A.bpm, B.bpm) + "la fin du premier titre tourne (" + loop + (c.src < c.ia - c.loop ? ", passage repris plus tôt" : "") + ") et " + way + text(" de %.0f %%.", std::fabs(out.tempo - 1) * 100));
         out.reasons.push_back(c.in < A.meter ? text("Tempo rejoint en %.0f mesures, puis le second titre part sur son premier temps.", c.turn / (double)A.meter) : text("Tempo rejoint en %.0f mesures, puis l'intro du second titre se pose dessus, calée (%.0f mesures).", c.turn / (double)A.meter, c.in / (double)A.meter));
         if (c.open - (B.start > 0.25 ? std::max(0.0, B.start - 0.1) : 0) > 0.3) out.reasons.push_back(text("Intro du second titre raccourcie de %.0f s, sans voix.", c.open - B.start));
-        if (c.bed) out.reasons.push_back("Intro très douce : la boucle baisse et la porte jusqu'à l'entrée de la batterie.");
+        if (c.bed) out.reasons.push_back(c.lean ? "Intro très douce : seule la batterie de la boucle la porte, jusqu'à l'entrée de la sienne." : "Intro très douce : la boucle baisse et la porte jusqu'à l'entrée de la batterie.");
     } else if (!c.left) out.reasons.push_back(text("%.0f s, centré sur la fin de la musique (%.0f s).", out.length, contentEnd));
     if (out.left > 2) out.reasons.push_back(text(voiceEnd <= contentEnd - out.left + 0.5 ? "Départ %.0f s avant la fin : le chant est terminé." : heard.after(contentEnd - out.left) >= 0.6 ? "Départ %.0f s avant la fin, entre deux phrases : la suite a déjà été entendue." : "Départ %.0f s avant la fin, entre deux phrases.", out.left));
     if (A.outroKey.number && B.introKey.number) out.reasons.push_back(text(harm >= 0.75 ? "Tonalités compatibles (%.0f et %.0f sur la roue)." : harm >= 0.5 ? "Tonalités neutres (%.0f et %.0f sur la roue)." : "Tonalités éloignées (%.0f et %.0f sur la roue).", A.outroKey.number, B.introKey.number));

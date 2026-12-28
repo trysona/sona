@@ -345,7 +345,7 @@ static void ride() {
             auto& m = q.map[i - 1]; auto& n = q.map[i]; CHECK(n.t >= m.t - 1e-9);
             if (n.jump) { jumps++; double e = n.a; for (size_t k = i + 1; k < q.map.size() && !q.map[k].jump && q.map[k].t < q.swap + 0.01; k++) e = q.map[k].a; for (double x = n.a + 0.1; x < e - 0.6; x += kStep) CHECK(a.voice[(int)(x / kStep)] < 0.5); continue; }
             if (n.t - m.t < 1e-6) continue;
-            const double v = (n.a - m.a) / (n.t - m.t); CHECK(v > 0.71 && v < 1.41); if (n.t <= q.swap + 1e-6) { CHECK(std::fabs(v / before - 1) < 0.075); before = v; }  // jamais d'à-coup
+            const double v = (n.a - m.a) / (n.t - m.t); CHECK(v > 0.71 && v < 1.41); if (n.t <= q.swap + 1e-6) { CHECK(std::fabs(v / before - 1) < 0.03); before = v; }  // jamais d'à-coup
             const double beat = (n.a - 0.2) / pa; if (n.t < q.swap + 0.01) NEAR(2 * beat, std::round(2 * beat), 2e-3);
             if (n.t >= z + 0.06 - 1e-6 && n.t < q.swap + 0.01) { const double k = (q.bStart + n.t - 0.2) / pb; NEAR(2 * k, std::round(2 * k), 2e-3); }
         }
@@ -367,6 +367,11 @@ static void ride() {
     { int bed = 0; for (double tb : {104.0, 131.0, 146.0}) for (double v1 : {150.0, 172.0}) { Analysis b = ideal(tb, 200, 40, 180); const double drop = 0.2 + 8 * 240 / tb; for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
         const Plan q = plan(ideal(124, 192, 12, v1), b, {}); if (q.technique != Technique::ride) continue; bed++; NEAR(q.bStart + q.swap, drop, 0.05); NEAR(q.lanes[aVolume].at(q.swap - 0.5), -5, 0.2); NEAR(q.lanes[bVolume].at(q.swap * 0.6), 0, 0.1); }
       CHECK(bed >= 3); }
+    // Tonalités qui jurent : la boucle ne garde que sa batterie, ni basses ni médiums, sous l'intro douce, même chantée.
+    { int lean = 0; for (double tb : {104.0, 146.0, 152.0}) for (double v1 : {150.0, 172.0}) { Analysis a = ideal(124, 192, 12, v1), b = ideal(tb, 200, 1.5, 180); const double drop = 0.2 + 4 * 240 / tb; b.sections.insert(b.sections.begin() + 1, {drop, 0.8f}); for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
+        a.attack.assign(a.loud.size(), 2); a.key = a.outroKey = {8, false, 0.9f}; b.key = b.introKey = {2, false, 0.9f}; const Plan q = plan(a, b, {}); if (q.technique != Technique::ride || q.swap < 4) continue; lean++; NEAR(q.bStart + q.swap, drop, 0.05);
+        const double mid = 0.6 * q.swap; CHECK(q.lanes[aLow].at(mid) < -10 && q.lanes[aMid].at(mid) < -7 && q.lanes[aVolume].at(mid) > -1); }
+      CHECK(lean >= 3); }
     // Un écho lancé avec la levée du second titre s'entend bien après le relais.
     { const double sr = 44100; auto X = sine(400, sr, 60, 0.4f); Plan p = straight(30, 0.5, 5, 1); p.technique = Technique::echoOut; p.beatMatched = false; p.swap = 1.5; p.echoTime = 0.36; p.lanes[aEcho].points = {{1.0, kMute}, {1.25, -7}}; p.lanes[aVolume].points = {{1.5, 0}, {1.52, kMute}};
       auto s = Stem::render(p, X.data(), (long)X.size() / 2, 0, sr, sr); double e = 0; for (long i = (long)(2.3 * sr); i < (long)(2.8 * sr); i++) e = std::max(e, std::fabs(s->data[i * 2] / 16384.0)); CHECK(e > 0.02); }

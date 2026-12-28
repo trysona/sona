@@ -39,14 +39,16 @@ Or iOS 27 est décrit comme capable de « remixer des morceaux d'intro ou d'outr
 ([9to5Mac](https://9to5mac.com/2026/07/16/ios-27-makes-one-of-my-favorite-apple-music-features-even-better/)°). D'où la boucle qui rejoint le tempo (SPEC, 5 bis).
 Sur 300 paires fabriquées, avec des fins et des intros de longueur réaliste (71 titres mesurés d'après leurs paroles synchronisées) :
 
-| | Avant | Boucle qui rejoint le tempo | Avec l'entrée muette |
-|---|---|---|---|
-| Mix calés sur les temps | 27 % | 47 % | 52 % |
-| Simples fondus | 51 % | 36 % | 32 % |
+| | Avant | Boucle qui rejoint le tempo | Avec l'entrée muette | Avec la batterie seule |
+|---|---|---|---|---|
+| Mix calés sur les temps | 27 % | 47 % | 52 % | 55 % |
+| Simples fondus | 51 % | 36 % | 32 % | 31 % |
 
 Sur 20 titres libres mêlés entre eux (électro et orchestral, plus de la moitié classés calmes, donc en fondu par choix) : 41 mix calés avant, 51 après, sur 380.
 Écart entre les temps des deux titres pendant la boucle, d'après la vérité du corpus : 2 ms en médiane, moins de 15 ms partout où les deux s'entendent.
-Sur le son rendu : aucun clic aux raccords, aucune saturation ajoutée. Ces chiffres viennent de titres fabriqués, pas d'un téléphone ni de titres du commerce.
+Sur le son rendu : aucun clic aux raccords, aucune saturation ajoutée. La batterie seule sert aussi dans une cinquantaine de boucles déjà choisies : sur dix rendus, le creux moyen est de 6,7 dB.
+Essayé puis retiré : commencer à changer le tempo sous les dernières paroles. Le changement d'un battement au suivant passait de 1,84 à 1,73 % seulement, pour trois fois plus de rendu et une voix étirée.
+Ces chiffres viennent de titres fabriqués, pas d'un téléphone ni de titres du commerce.
 
 ## Spotify Mix
 
