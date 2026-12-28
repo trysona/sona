@@ -125,7 +125,7 @@ void store(Stem& st, std::vector<float> (&x)[2], long n, double sr, double rateO
 std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
     if (!plan.mixes() || plan.map.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
     const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
-    const bool echo = plan.technique == Technique::echoOut || !plan.lanes[aEcho].points.empty(), reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 2.5 : reverb ? 1.5 : 0;
+    const bool echo = plan.technique == Technique::echoOut || !plan.lanes[aEcho].points.empty(), reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 3.2 : reverb ? 1.5 : 0;
     const double total = plan.lead + plan.length + tail; const long n = (long)std::ceil(total * sr); if (n <= 0 || total > 120) return nullptr;
     std::vector<float> x[2]; auto sample = [&](long i, int c) { return i >= 0 && i < frames ? pcm[i * 2 + c] : 0.0f; };
     // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.

@@ -424,26 +424,24 @@ static void leave() {
     Request r; for (double d = 199; d < 204; d += 0.9) { Plan q = plan(ideal(124, d, 20, d), ideal(126, 210, 32, 180), r); CHECK(q.left == 0); }
 }
 
-/// « Beat repeat » : le premier temps de la dernière mesure revient de plus en plus court, pile sur les subdivisions du temps, et jamais une voix.
+/// Reprise qui raccourcit : quatre temps, puis deux fois deux, pile sur les temps, jamais plus court que 0,6 s, et jamais une voix.
 static void roll() {
     int seen = 0, whole = 0, matched = 0; double late = 0, weak = 1e9; const double sr = 48000;
     for (Style s : {Style::soft, Style::normal, Style::energetic}) for (double ta : {92.0, 124.0, 146.0}) for (double tb : {76.0, 104.0, 131.0, 174.0}) for (double d : {188.0, 191.3}) for (double v1 : {150.0, 172.0, 187.0}) for (double vb : {0.4, 9.0, 25.0}) {
         Analysis a = ideal(ta, d, 12, v1), b = ideal(tb, 200, vb, 180); a.attack.assign(a.loud.size(), 2); b.attack.assign(b.loud.size(), 2); Request r; r.style = s;
-        const Plan q = plan(a, b, r); if (!q.roll) continue; CHECK(s != Style::soft); CHECK(q.roll == 4 || q.roll == 2); seen++; whole += q.roll == 4; matched += q.beatMatched;
+        const Plan q = plan(a, b, r); if (!q.roll) continue; CHECK(s != Style::soft); CHECK(q.roll == 4 || q.roll == 8); seen++; whole += q.roll == 8; matched += q.beatMatched;
         const double pa = 60 / ta; const MapPoint* prev = nullptr; double a0 = -1; std::vector<double> hits;
         for (auto& m : q.map) { if (prev) { CHECK(m.t >= prev->t - 1e-9); if (!m.jump) CHECK(m.a >= prev->a - 1e-9); if (m.jump && m.t < q.swap - 1e-6) a0 = m.a; } prev = &m; }
-        for (size_t i = 1; i < q.map.size(); i++) if (q.map[i].jump && q.map[i].t < q.swap - 1e-6 && std::fabs(q.map[i].a - a0) < 1e-3 && q.map[i].t > q.swap - 2.7) hits.push_back(q.map[i].t);
-        // `beat` : un temps du roulement. Le tempo peut finir de glisser juste avant, et la grille d'un titre lent être comptée au double.
-        const double last = q.swap - hits.back(), given = q.beatMatched ? q.echoTime / 0.75 : pa, beat = last * (given < 0.44 ? 2 : 4); NEAR(beat, given, 0.03 * given);
-        const bool quick = given < 0.44; CHECK(last > 0.105); const double t0 = q.swap - q.roll * beat; CHECK(t0 >= -q.lead); CHECK(q.aLead >= 0);
-        const std::vector<double> want = q.roll == 4 ? quick ? std::vector<double>{0, 1, 2, 2.5, 3, 3.5} : std::vector<double>{0, 1, 2, 2.5, 3, 3.25, 3.5, 3.75} : quick ? std::vector<double>{0, 0.5, 1, 1.5} : std::vector<double>{0, 0.5, 1, 1.25, 1.5, 1.75};
-        while (!hits.empty() && hits[0] < t0 - 1e-3) hits.erase(hits.begin());  // une boucle passée par là avant
-        if (hits.empty() || hits[0] > t0 + 1e-3) hits.insert(hits.begin(), t0);  // le premier passage peut continuer la musique, sans raccord
-        CHECK(hits.size() == want.size()); for (size_t i = 0; i < std::min(hits.size(), want.size()); i++) NEAR(hits[i], t0 + want[i] * beat, 1e-3);
-        NEAR(q.aAt(t0 + 1e-6), a0, 1e-3); if (q.bStart > 0 || q.lead > 0.5) NEAR(q.aAt(0), q.aEntry, 1e-6);
-        // La boucle part sur un temps, sans voix ; ensuite le trajet reprend sur un temps.
-        const double on = (a0 - 0.2) / pa * 2, next = (q.aAt(q.swap + 1e-6) - 0.2) / pa; NEAR(on, std::round(on), 0.005); NEAR(next, std::round(next), 0.01); for (double x = a0 + 0.05; x < a0 + pa / 2; x += 0.1) CHECK(a.voice[(int)(x / kStep)] < 0.5);
-        NEAR(q.lanes[aVolume].at(q.swap + 0.05), kMute, 1); CHECK(q.lanes[aHighPass].at(q.swap) >= 500);
+        for (size_t i = 0; i < q.map.size(); i++) if (std::fabs(q.map[i].a - a0) < 1e-3 && q.map[i].t < q.swap - 1e-6 && q.map[i].t > q.swap - 5.5 && (hits.empty() || q.map[i].t > hits.back() + 1e-3)) hits.push_back(q.map[i].t);
+        // `beat` : un temps du roulement, compté depuis la fin. Le tempo peut finir de glisser, et la grille d'un titre lent être comptée au double.
+        const std::vector<double> want = q.roll == 8 ? std::vector<double>{0, 4, 6} : hits.size() >= 3 ? std::vector<double>{0, 2, 3} : std::vector<double>{0, 2};
+        while (hits.size() > want.size()) hits.erase(hits.begin());
+        CHECK(hits.size() == want.size()); if (hits.size() != want.size()) continue;
+        const double beat = (q.swap - hits.back()) / (q.roll - want.back()), t0 = hits[0]; CHECK(q.swap - hits.back() > 0.6); CHECK(t0 >= -q.lead); CHECK(q.aLead >= 0); NEAR(q.aAt(0), q.aEntry, 1e-6);
+        for (size_t i = 0; i < hits.size(); i++) NEAR(hits[i], q.swap - (q.roll - want[i]) * beat, 0.12 * beat * (q.roll - want[i]));  // au glissement de tempo près
+        // Les battements du trajet tombent sur ceux du titre, sans voix ; ensuite il reprend sur un temps.
+        const double on = (a0 - 0.2) / pa * 2, next = (q.aAt(q.swap + 1e-6) - 0.2) / pa; NEAR(on, std::round(on), 0.005); NEAR(next, std::round(next), 0.01); for (double x = a0 + 0.05; x < q.aAt(hits[1] - 1e-4); x += 0.1) CHECK(a.voice[(int)(x / kStep)] < 0.5);
+        NEAR(q.lanes[aVolume].at(q.swap + 0.05), kMute, 1); CHECK(q.lanes[aHighPass].at(q.swap) >= 300);
         // Au son : chaque reprise frappe au bon moment.
         if (d > 190 || vb > 1 || v1 > 160 || s == Style::normal) continue;
         std::vector<float> A((size_t)(sr * d) * 2); std::mt19937 g(3); std::uniform_real_distribution<float> u(-1, 1); for (size_t i = 0; i < A.size() / 2; i++) { const double t = i / sr - 0.2, k = t < 0 ? 9 : std::fmod(t, pa); A[i * 2] = A[i * 2 + 1] = (float)(0.1 * std::sin(2 * kPi * 55 * t) + 0.5 * std::exp(-k * 40) * u(g)); }
@@ -451,7 +449,7 @@ static void roll() {
         Biquad hp; hp.highPass(sr, 2000); std::vector<double> sum(1, 0); for (long i = 0; i < st->frames; i++) { const double y = hp.run(st->data[i * 2] / 16384.0f); sum.push_back(sum.back() + y * y); }
         for (double h : hits) { const long k = std::lround((h + q.lead) * sr), w = (long)(0.006 * sr); double top = 0; long at = 0; for (long j = k - (long)(0.03 * sr); j < k + (long)(0.03 * sr); j += 24) if (j > w && j + w < (long)sum.size()) { const double x = (sum[j + w] - sum[j]) / (sum[j] - sum[j - w] + 1e-6); if (x > top) { top = x; at = j; } } late = std::max(late, std::fabs((at - k) / sr)); weak = std::min(weak, 10 * std::log10(top + 1e-9)); }
     }
-    std::cout << "beat repeat : " << seen << " dont " << whole << " sur une mesure et " << matched << " calés ; frappes à " << late * 1000 << " ms au plus, montée d'au moins " << weak << " dB\n";
+    std::cout << "reprises : " << seen << " dont " << whole << " sur deux mesures et " << matched << " calés ; frappes à " << late * 1000 << " ms au plus, montée d'au moins " << weak << " dB\n";
     CHECK(seen > 30); CHECK(whole > 5); CHECK(whole < seen); CHECK(matched > 5 && matched < seen); CHECK(late < 0.006); CHECK(weak > 25);  // le pire : 40 % de ralenti ; 0,5 ms sans étirement
 }
 

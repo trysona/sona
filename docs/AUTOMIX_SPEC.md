@@ -145,16 +145,18 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
   - 0,03 par seconde de trou après le relais (1,4 fois plus dans les deux premières mesures) - 0,03 par seconde de silence avant la reprise
   - 0,05 et 0,006 par seconde si une partie de l'intro est sautée (dernier recours) - musique perdue.
 
-## 5 ter. « Beat repeat » et sortie filtrée
+## 5 ter. Reprise qui raccourcit et sortie filtrée
 
-- **Beat repeat** (`roll`) : juste avant que B tombe, le premier temps des derniers battements de A revient de plus en plus court : `1, 1, ½, ½, ¼, ¼, ¼, ¼` sur une
-  mesure entière quand A est seul, `½, ½, ¼, ¼, ¼, ¼` sur deux temps quand l'intro de B est déjà là. Tempo rapide (temps de moins de 0,44 s) : on s'arrête au ½.
-  Le passe-haut monte de 20 à 500-600 Hz, surtout sur la fin, le volume regagne 3 dB, la dernière frappe part en écho. Il **remplace** de la musique, sans rien décaler : B tombe au même instant.
-- **Conditions** : style normal ou énergique, `ride`, `echoOut` ou boucle avant le relais, mesure à 4 temps, aucune voix dans ce qui est remplacé, une vraie
-  frappe (attaque ≥ 0,9) sur le temps répété, départ à moins de 12 ms d'un temps de A, et B qui **frappe en arrivant** (son premier temps et la suite à moins de 6 et 5 dB de son niveau).
-- **Mesuré** (322 plans d'essai) : chaque frappe à 4,5 ms au plus de sa place, 0,5 ms sans étirement.
-- **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par un passe-haut qui monte à 700 Hz sur ses dernières mesures, puis la dernière
-  frappe de A part en écho sur le temps, au lieu de s'éteindre en fondu.
+- **Reprise** (`roll`) : seul juste avant que B tombe, A rejoue le début de ses dernières mesures : quatre temps, puis deux fois deux (2, 1, 1 si un temps dure plus de
+  0,6 s). **Jamais moins de 0,6 s** : les répétitions d'un demi ou d'un quart de temps, essayées d'abord, s'entendent comme un bégaiement et ont été rejetées à
+  l'écoute. Le passe-haut monte de 20 à 350-600 Hz, surtout sur la fin, le volume regagne 3 dB, la dernière frappe part en écho. Elle **remplace** de la musique, sans rien
+  décaler : B tombe au même instant. Sous une intro de B déjà lancée, pas de reprise : la boucle de 4 mesures continue.
+- **Conditions** : style normal ou énergique, `ride` ou `echoOut`, mesure à 4 temps, aucune voix dans ce qui est remplacé ni répété, une vraie frappe (attaque ≥ 0,9)
+  au départ, départ à moins de 12 ms d'un temps de A, et B qui **frappe en arrivant** (son premier temps et la suite à moins de 6 et 5 dB de son niveau).
+- **Mesuré** (120 plans d'essai) : chaque frappe à 4 ms au plus de sa place.
+- **Écho** : trois quarts d'un temps, doublés tant que le retard est sous 0,42 s.
+- **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par 9 s (ou 4 mesures, au plus 80 % de ce qui reste) où A recule de 12 dB et perd ses
+  graves (passe-haut jusqu'à 450 Hz), puis sa dernière frappe part en écho, au lieu de s'arrêter d'un coup.
 
 ## 6. Sans calage
 
