@@ -41,8 +41,8 @@ Sur 300 paires fabriquées, avec des fins et des intros de longueur réaliste (7
 
 | | Avant | Boucle qui rejoint le tempo | Avec l'entrée muette |
 |---|---|---|---|
-| Mix calés sur les temps | 27 % | 47 % | 53 % |
-| Simples fondus | 51 % | 36 % | 31 % |
+| Mix calés sur les temps | 27 % | 47 % | 52 % |
+| Simples fondus | 51 % | 36 % | 32 % |
 
 Sur 20 titres libres mêlés entre eux (électro et orchestral, plus de la moitié classés calmes, donc en fondu par choix) : 41 mix calés avant, 51 après, sur 380.
 Écart entre les temps des deux titres pendant la boucle, d'après la vérité du corpus : 2 ms en médiane, moins de 15 ms partout où les deux s'entendent.
