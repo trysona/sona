@@ -53,7 +53,7 @@ import kotlin.coroutines.coroutineContext
 /** Ce que l'app demande au cœur. */
 @Serializable data class MixRequest(
     val style: String, val sameAlbum: Boolean = false, val mixAlbums: Boolean = false, val from: Double = 0.0,
-    val gainA: Double = 0.0, val gainB: Double = 0.0, val last: String = "",
+    val gainA: Double = 0.0, val gainB: Double = 0.0, val last: String = "", val lastLength: Double = 0.0,
     val lyricsA: List<MixLine> = emptyList(), val lyricsB: List<MixLine> = emptyList(),
     val instrumentalA: Boolean = false, val instrumentalB: Boolean = false,
 )

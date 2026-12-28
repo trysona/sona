@@ -98,6 +98,8 @@ object MixEngine {
     private var abandoned: String? = null
     private var retries = "" to 0
     private var last = ""
+    /** Durée du dernier mix : un court et un long alternent. */
+    private var lastLength = 0.0
 
     /** Un mix est prêt et attend son heure (tests). */
     internal val ready: Boolean get() = work?.armed == true
@@ -135,6 +137,7 @@ object MixEngine {
         val mixed = plan?.mixes == true && w.armed && sink?.state.let { it == MixSink.State.MIXING || it == MixSink.State.FINISHED }
         if (plan != null) MixJournal.add(w.scene.a.track, w.scene.b.track, plan, if (mixed) "Joué" else if (plan.mixes) "Pas de mix : le titre a changé avant" else "Enchaîné sans mix")
         last = if (mixed) plan!!.technique else ""
+        if (mixed) lastLength = plan!!.length
         if (mixed) { tail = Tail(w.scene.b.uid, plan!!.origin + plan.length); _playing.value = plan }
     }
 
@@ -188,7 +191,7 @@ object MixEngine {
 
         val lag = calibrate(fileA)
         val request = MixRequest(
-            "auto", w.scene.sameAlbum, mixAlbums, now() + 8, gainA, gainB, last,
+            "auto", w.scene.sameAlbum, mixAlbums, now() + 8, gainA, gainB, last, lastLength,
             studyA.lyrics, studyB.lyrics, studyA.instrumental, studyB.instrumental,
         )
         var native = 0L; var tailPcm = 0L; var headPcm = 0L; var farPcm = 0L; var session = 0L

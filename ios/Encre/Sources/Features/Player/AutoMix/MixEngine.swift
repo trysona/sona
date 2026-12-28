@@ -108,6 +108,8 @@ final class MixEngine: ObservableObject {
     /// Mix en cours après le passage de relais : ce que B porte encore.
     private var tail: (deck: CoreDeck, start: Double, end: Double)?
     private var lastTechnique = ""
+    /// Durée du dernier mix : un court et un long alternent.
+    private var lastLength = 0.0
     private var studying: Task<Void, Never>?
 
     /// B est parti (ou va partir d'ici une fraction de seconde) : la file ne peut plus changer ce titre-là.
@@ -287,6 +289,7 @@ final class MixEngine: ObservableObject {
         request.gainA = scene.gainA
         request.gainB = gainB
         request.last = lastTechnique
+        request.lastLength = lastLength
         request.lyricsA = studyA.lyrics
         request.lyricsB = studyB.lyrics
         request.instrumentalA = studyA.instrumental
@@ -527,6 +530,7 @@ final class MixEngine: ObservableObject {
         }
         MixJournal.shared.add(from: job.scene.a.track, to: job.scene.b.track, plan: info, outcome: info?.mixes == true ? "Joué (écart entre lecteurs : \(Int((abs(shift) * 1000).rounded())) ms)" : reason ?? "Enchaîné sans mix")
         lastTechnique = info?.mixes == true ? info?.technique ?? "" : ""
+        if let info, info.mixes { lastLength = info.length }
         self.job = nil
         self.ready = nil
         plan = nil

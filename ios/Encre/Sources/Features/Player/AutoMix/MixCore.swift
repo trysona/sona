@@ -70,6 +70,7 @@ struct MixRequest: Encodable {
     var gainA = 0.0
     var gainB = 0.0
     var last = ""
+    var lastLength = 0.0
     var lyricsA: [Line] = []
     var lyricsB: [Line] = []
     var instrumentalA = false

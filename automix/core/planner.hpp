@@ -22,6 +22,7 @@ struct Request {
     double from = 0;                             // position déjà atteinte dans le premier titre
     double gainA = 0, gainB = 0;                 // correction de sonie déjà appliquée par le lecteur (dB)
     Technique last = Technique::none;            // technique du mix précédent
+    double lastLength = 0;                       // sa durée, en secondes : un mix court et un long alternent
     std::vector<Lyric> lyricsA, lyricsB;
     bool instrumentalA = false, instrumentalB = false;  // le service de paroles le dit instrumental
 };
@@ -57,6 +58,7 @@ struct Plan {
     std::vector<MapPoint> head;   // `a` : seconde du second titre à jouer à l'instant `t`, de 0 à `hand` ; vide sans tête
     double headTempo = 1;         // vitesse du second titre à son entrée
     int introBars = 0, introTimes = 0;  // mesures d'intro répétées, nombre de passages en plus
+    double ebbFrom = 0, ebbTo = 0; float ebb[3] = {0, 0, 0};  // reflux du passage emprunté vers le vrai début : graves, médiums, aigus (dB)
     int loopBars = 0;             // mesures du premier titre répétées à la sortie
     double left = 0;              // secondes de musique laissées quand le premier titre part avant sa fin
     double aAt(double t) const;   // position entendue du premier titre

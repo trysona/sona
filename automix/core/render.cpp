@@ -125,7 +125,7 @@ void store(Stem& st, std::vector<float> (&x)[2], long n, double sr, double rateO
 std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
     if (!plan.mixes() || plan.map.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
     const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
-    const bool echo = plan.technique == Technique::echoOut || !plan.lanes[aEcho].points.empty(), reverb = plan.technique == Technique::reverbOut; const double tail = echo ? 3.2 : reverb ? 1.5 : 0;
+    const bool echo = plan.technique == Technique::echoOut || !plan.lanes[aEcho].points.empty(), reverb = plan.technique == Technique::reverbOut || !plan.lanes[aReverb].points.empty(); const double tail = echo || plan.technique != Technique::reverbOut && reverb ? 3.2 : reverb ? 1.5 : 0;
     const double total = plan.lead + plan.length + tail; const long n = (long)std::ceil(total * sr); if (n <= 0 || total > 120) return nullptr;
     std::vector<float> x[2]; auto sample = [&](long i, int c) { return i >= 0 && i < frames ? pcm[i * 2 + c] : 0.0f; };
     // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
@@ -202,6 +202,15 @@ std::shared_ptr<Stem> Stem::renderHead(const Plan& plan, const float* pcm, long 
     for (size_t i = plan.head.size() - 1; i > 0; i--) { auto p = plan.head[i - 1]; auto& q = plan.head[i]; if (p.t >= plan.hand - 1e-6) continue; if (q.t - p.t < 1e-6) { jump = true; continue; } segs.push_back({(tEnd - q.t) * sr, (tEnd - p.t) * sr, far - (q.a - origin) * sr, far - (p.a - origin) * sr, jump}); jump = false; }
     std::vector<float> x[2]; if (!follow(segs, sample, n, sr, true, false, 0.5 * sr, x, stopped)) return nullptr;
     for (auto& v : x) std::reverse(v.begin(), v.end());
+    // Reflux du passage emprunté, avec les filtres du mix : ils sont revenus à plat, et vides, au raccord.
+    if (plan.ebbTo > plan.ebbFrom && (plan.ebb[0] < 0 || plan.ebb[1] < 0 || plan.ebb[2] < 0)) {
+        const double t0 = tEnd - n / sr, end = plan.ebbTo - 0.005, back = 0.012; const long i0 = std::max(0L, (long)((plan.ebbFrom - t0) * sr)), i1 = std::min(n, (long)((plan.ebbTo - t0) * sr));
+        for (auto& v : x) { Biquad f[3]; for (long i = i0; i < i1; i += 16) {
+            const double t = t0 + i / sr, u = smoothstep((t - plan.ebbFrom) / (end - back - plan.ebbFrom)) * (1 - smoothstep((t - end + back) / back));
+            f[0].lowShelf(sr, kLowHz, plan.ebb[0] * u); f[1].peak(sr, kMidHz, kMidQ, plan.ebb[1] * u); f[2].highShelf(sr, kHighHz, plan.ebb[2] * u);
+            for (long j = i; j < std::min(i1, i + 16); j++) v[j] = f[2].run(f[1].run(f[0].run(v[j])));
+        } }
+    }
     // Mêmes filtres et même volume que ceux du lecteur du second titre (`Mixer`).
     const double t0 = tEnd - n / sr; Automation au(plan, 0, tEnd); Biquad low[2], mid[2], high[2]; const bool eL = au.used(bLow), eM = au.used(bMid), eH = au.used(bHigh); const int step = 64;
     auto vol = [&](double q) { float d = au.at(bVolume, q); return d <= kMute + 0.5f ? 0.0f : (float)fromDb(d + au.at(makeUp, q)); }; float v0 = vol(t0);

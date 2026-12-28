@@ -166,6 +166,13 @@ Plan planned(const Analysis& A, const Analysis& B, const Request& r);
 /// toujours les mêmes, pour qu'ils surprennent sans devenir une habitude. Les conditions de propreté, elles, ne changent jamais.
 double taste(const Analysis& A, const Analysis& B, Style s, int effect) { const double x = A.duration * (effect ? 5.77 : 7.31) + B.duration * (effect ? 2.39 : 3.17) + A.bpm * 1.93; return x - std::floor(x) < (s == Style::energetic ? 0.8 : 0.65) ? 0.10 : 0; }
 
+/// Durée visée du mix, en secondes : un court, un long, en alternance. Au premier, les deux titres en décident.
+double wanted(const Analysis& A, const Analysis& B, const Request& r) {
+    if (r.style == Style::soft) return 18;
+    const double x = A.duration * 3.71 + B.duration * 5.13 + B.bpm * 0.77; const bool brief = r.lastLength > 0 ? r.lastLength > 12.5 : x - std::floor(x) < 0.5; return brief ? 9 : 17;
+}
+double longest(double wish) { return wish < 12 ? 13 : wish + 5; }
+
 }  // namespace
 
 const char* const kParamNames[kParams] = {"aVolume", "aLow", "aMid", "aHigh", "aHighPass", "aEcho", "aReverb", "bVolume", "bLow", "bMid", "bHigh", "makeUp"};
@@ -259,8 +266,9 @@ Plan planned(const Analysis& A, const Analysis& B, const Request& r) {
         }
     }
     std::stable_sort(loops.begin(), loops.end(), [](auto& a, auto& b) { return a.note > b.note; }); if (loops.size() > 2) loops.resize(2);
-    for (auto& l : loops) for (int total : {4, 8, 16}) {
-        if (total % l.bars || total * bar < 7 || total * bar > 24) continue;
+    const double most = longest(wanted(A, B, r));
+    for (auto& l : loops) for (int total : {2, 4, 8, 16}) {
+        if (total % l.bars || total * bar < 5 || total * bar > most - 1) continue;
         Extended e; e.bars = l.bars; e.times = total / l.bars; e.first = l.first; e.at = at; e.src = B.beats[l.first]; e.length = B.beats[l.first + l.bars * M] - e.src; e.cut = b0 - at; Request q = r;
         const Analysis x = extend(B, e); if (std::fabs(x.beats[std::min((size_t)(total * M), x.beats.size() - 1)] - (b0 + e.added())) > 0.02) continue;
         for (auto& w : q.lyricsB) w.time += e.added();
@@ -341,7 +349,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         // Mesure où le second titre se met à chanter : le premier temps juste après la première syllabe si elle est prise en levée.
         // C'est là qu'on attend le relais : le premier s'efface, la voix du second tombe pile.
         int sings = -1; if (voiceIn < 1e8 && (vb.certain || B.voiceKnown)) { for (int k = 0; k < gb.bars(); k++) { const double x = gb.time(gb.index(k)) - voiceIn, p = gb.period(gb.index(k)); if (x > 1.6 * p) break; if (x > -gb.meter * p + 1.6 * p) sings = k; } }
-        const int M = ga.meter; const double beat = gb.period(gb.index(4)), barB = beat * M; const double ideal = clamp(16 * barB, 16.0, 30.0) / barB, maxBars = std::min(lim.maxBars, 40 / barB);
+        const int M = ga.meter; const double beat = gb.period(gb.index(4)), barB = beat * M; const double wish = wanted(A, B, r), ideal = wish / barB, maxBars = std::min(lim.maxBars, longest(wish) / barB);
         for (int qa = 0; qa < ga.bars(); qa++) {
             const int ia = ga.index(qa); const double ta = ga.time(ia); if (ta < from + 1 || ta > A.end + 0.05) continue;
             const double ba = hinge(ga, qa, ta); if (ba < 0.2 && std::fabs(ta - contentEnd) > barB) continue;
@@ -375,16 +383,16 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                     }
                     const double aEnd = ta + outBars * barB * rate, loss = after(lost, aEnd), cut = after(sung, aEnd - 0.4), leave = leaving(aEnd, boundary(A, ga, qa + (int)std::lround(outBars), aEnd), conf >= 0.8 && bars4 >= 0.6f), stay = loss * perLoss * 0.6; if (cut > 0.6 && leave > 1) continue;
                     const bool left = cut > 0.6 || leave < stay; const double price = left ? leave : stay;
-                    const double length = total <= ideal ? clamp(0.25 + 0.75 * total / ideal, 0.0, 1.0) : clamp(1 - (total - ideal) / (2.2 * ideal), 0.3, 1.0);
+                    const double length = total <= ideal ? clamp(0.25 + 0.75 * total / ideal, 0.0, 1.0) : clamp(1 - (total - ideal) / (0.8 * ideal), 0.0, 1.0);
                     const double voice = clamp(1 - 0.16 * both - 0.25 * early - 0.25 * late, -1.0, 1.0);
                     if (voice < 0.3) continue;
                     const double linger = stays(T, std::min(sw, words)); if (linger > 2) continue;
                     // Au-delà de 8 %, une voix ralentie ou accélérée s'entend : seulement sur de l'instrumental.
                     // Chacun n'est déplacé que d'une part de l'écart : le second au début, le premier à la fin.
                     if (gap > 0.08) { double bent = 0; for (double t = 0; t < std::min(T, reach); t += kStep) { const double k = smoothstep(t / reach); bent += ((1 - k) * gap > 0.08 && vb.at(bStart + t) >= 0.5) || (k * gap > 0.08 && va.at(ta + (t - sw) * rate) >= 0.5) ? kStep : 0; } if (bent > 1.5) continue; }
-                    double base = 0.03 + 0.26 * rhythm + 0.14 * harm + 0.12 * e + 0.20 * phrase + 0.14 * length + 0.16 * voice - price - 0.002 * dense - 0.012 * masked - 0.04 * std::max(0.0, hole - 1) - 0.05 * linger + 0.12 * clamp((std::min(shared, 16.0) - 4) / 12, -0.3, 1.0) + (entry1 ? (vb.certain ? 0.08 : 0.04) : 0);
+                    double base = 0.03 + 0.26 * rhythm + 0.14 * harm + 0.12 * e + 0.20 * phrase + 0.14 * length + 0.16 * voice - price - 0.002 * dense - 0.012 * masked - 0.04 * std::max(0.0, hole - 1) - 0.05 * linger + 0.12 * clamp((std::min(shared, wish - 1) - 3) / (wish - 4), -0.3, 1.0) + (entry1 ? (vb.certain ? 0.08 : 0.04) : 0);
                     // Un échange de basses et de batterie au milieu fait le vrai mix ; une intro trop légère pour ça sonne comme un fondu.
-                    base -= 0.012 * clamp(refB - 9 - level(B.loud, bStart + T, bStart + T + 2 * barB), 0.0, 10.0);  // le premier parti, il doit rester de la musique
+                    base -= (outBars > 1.9 ? 0.006 : 0.02) * clamp(refB - 9 - level(B.loud, bStart + T, bStart + T + 2 * barB), 0.0, 10.0);  // le premier parti, il doit rester de la musique ; sinon il s'en va doucement
                     if (sw > 6) base += level(B.bass, bStart + 0.5 * sw, tb) > fullB ? 0.06 : drop ? 0.12 : -0.02;
                     // Passage emprunté : les basses changent de main au milieu, pas à la toute fin.
                     if (ext.times) base += 0.06 * clamp((std::min(inBars, outBars) * barB - 2) / 5, 0.0, 1.0);
@@ -404,13 +412,13 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                         const double seg = bars * barB * rate, a0 = ta - seg; bool clean = a0 > from; for (double t = a0; t < ta - 0.1 && clean; t += kStep) clean = va.at(t) < 0.5 && curve(A.loud, t) > refA - 8;
                         if (!clean || seg < 3 || stays((inBars + extra) * barB, std::min(sw, words)) > 0.5 || !whole(a0, ta) || std::fabs(level(A.loud, a0, a0 + seg / 2) - level(A.loud, a0 + seg / 2, ta)) > 2.5) continue;
                         double both2 = 0; for (double t = sw; t < sw + extra * barB * 0.6; t += kStep) both2 += vb.at(bStart + t) >= 0.5 && va.at(a0) >= 0.3 ? kStep : 0;
-                        Candidate l = c; l.loop = bars * M; l.out = extra * M; l.length = (inBars + extra) * barB; l.s[4] = (float)(total + extra <= ideal ? 0.25 + 0.75 * (total + extra) / ideal : clamp(1 - (total + extra - ideal) / (2.2 * ideal), 0.3, 1.0));
+                        Candidate l = c; l.loop = bars * M; l.out = extra * M; l.length = (inBars + extra) * barB; l.s[4] = (float)(total + extra <= ideal ? 0.25 + 0.75 * (total + extra) / ideal : clamp(1 - (total + extra - ideal) / (0.8 * ideal), 0.0, 1.0));
                         offer(l, Technique::loopOut, base + 0.14 * (l.s[4] - length) + (bars == 4 ? 0.04 : bars == 2 ? 0 : -0.03) - 0.02 * both2 + mood);
                     }
                     // La même, mais avant le relais : les dernières mesures du premier tournent sous l'intro du second, et s'arrêtent quand il prend la main.
                     // Une phrase chantée entière peut revenir une fois ; sinon la boucle est sans voix.
                     if (lim.loop && conf >= 0.85 && bars4 >= 0.7f && ba >= 0.6 && bb >= 0.7 && A.steady && B.steady && o == 0 && inBars >= 3.8) for (int bars : {4, 2}) for (int extra : {8, 4}) {
-                        if (extra > inBars + 0.2) continue;
+                        if (extra * barB > sw + 1e-3) continue;  // une boucle à cheval sur l'entrée du second ne tournerait pas
                         const double seg = bars * barB * rate, a0 = ta - seg, en = ta - (sw - extra * barB) * rate; if (en < from || a0 < from) continue;
                         bool clean = true, voiced = false; for (double t = a0; t < ta - 0.1 && clean; t += kStep) { voiced |= va.at(t) >= 0.5; clean = curve(A.loud, t) > refA - 8; }
                         if (!clean || seg < 3 || !whole(a0, ta) || std::fabs(level(A.loud, a0, a0 + seg / 2) - level(A.loud, a0 + seg / 2, ta)) > 2.5) continue;
@@ -581,7 +589,9 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             else if (!(L && k == 0)) out.map.push_back({tau(k), ga.time(src)});
         }
         // Premier point exactement à l'entrée du second titre.
-        while (out.map.size() > 1 && out.map[1].t <= 1e-6) out.map.erase(out.map.begin());
+        // Une reprise qui tombe pile dessus garde ses deux côtés.
+        while (out.map.size() > 1 && out.map[1].t <= 1e-6 && !(out.map[1].jump && out.map[1].t > -0.002)) out.map.erase(out.map.begin());
+        if (out.map.size() > 1 && out.map[1].jump && out.map[1].t < 1e-6) out.map[0].t = out.map[1].t = 0;
         if (out.map[0].t < 0) { double f = (0 - out.map[0].t) / (out.map[1].t - out.map[0].t); out.map[0] = {0, out.map[0].a + f * (out.map[1].a - out.map[0].a)}; }
         out.tempo = ga.period(c.ia - c.in / 2) / beat; const double speed = reach > 0 ? 1 : out.tempo; out.swap = tau(0);
         if (reach > 0) {
@@ -597,6 +607,9 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                 x = nx;
             }
             out.bHand = ext.real(bStart + reach); out.introBars = ext.bars; out.introTimes = ext.times;
+            // Le passage reflue vers le niveau du vrai début, bande par bande, sur ses deux dernières mesures : le titre reprend sans marche.
+            if (ext.times) for (auto& m : out.head) if (m.jump) out.ebbTo = m.t;
+            if (ext.times) { const double bar = beat * A.meter, z = ext.end(); out.ebbFrom = out.ebbTo - std::min({2 * bar, out.ebbTo * 0.45, 3.8}); int k = 0; for (auto* v : {&B.bass, &B.mid, &B.high}) { const double low = k ? -14 : -20; out.ebb[k++] = (float)(0.75 * clamp(level(*v, z + 0.6, z + 0.6 + 1.5 * bar) - level(*v, z - 2 * bar, z - 0.5) + 1, low, 0.0)); } }
         }
         out.loopBars = c.loop / ga.meter; if (c.left) out.left = std::max(0.0, contentEnd - out.aAt(out.map.back().t));
         // Glissement progressif, au plus 0,4 % par seconde.
@@ -664,17 +677,17 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         // Le premier n'a déjà plus de basses et celles du second attendent : elles entrent tout de suite, au lieu de laisser le son vide.
         if (H < 0 && !soft && c.technique != Technique::ride && !c.bed && !c.lean && P > std::max(3 * bar, 7.0)) {
             const double low = quantile(A.bass, 0.6) - 12;
-            for (auto& m : out.map) { const double k = (P - m.t) / bar; if (m.t < 2 || P - m.t < 3 || std::fabs(k - std::round(k)) * bar > 0.3 * beat) continue; const double a = level(A.bass, m.a, out.aAt(P - 0.3)); if (a < low && level(B.bass, bx(m.t), bx(P)) + r.gainB > a + r.gainA + 8) { H = m.t; break; } }
+            for (auto& m : out.map) { const double k = (P - m.t) / bar; if (m.t < std::max(3.5, 0.35 * P) || P - m.t < 3 || std::fabs(k - std::round(k)) * bar > 0.3 * beat) continue; const double a = level(A.bass, m.a, out.aAt(P - 0.3)); if (a < low && level(B.bass, bx(m.t), bx(P)) + r.gainB > a + r.gainA + 8) { H = m.t; break; } }
         }
         if (H > 0) late = false;
         double sings = 0; for (double z = std::max(P - 2 * bar, 0.0); z < P; z += kStep) sings += va.at(out.aAt(z)) >= 0.5 ? kStep : 0;
         // Second titre : entre sans basses, prend sa place au relais.
         if (H > 0) {
-            fadeIn(L[bVolume], 0, clamp(H * 0.4, std::min(bar, 2.0), 4.0), -1.5f); line(L[bVolume], H - beat, -1.5f); line(L[bVolume], H, 0);
-            line(L[bLow], H - 0.4 * beat, kill); line(L[bLow], H, 0); line(L[bMid], 0, -12); line(L[bMid], H - beat, -8); line(L[bMid], H, 0);
+            const double in = std::min({H * 0.7, std::max(2 * bar, 4.0), 6.0}), on = std::max(in + 0.1, H - bar); line(L[bVolume], 0, kMute); line(L[bVolume], 0.05, -20); line(L[bVolume], in * 0.55, -7); line(L[bVolume], in, -1.5f); line(L[bVolume], on, -1.5f); line(L[bVolume], H, 0); line(L[bHigh], 0, -8); line(L[bHigh], in, 0);
+            line(L[bLow], H - 0.4 * beat, kill); line(L[bLow], H, 0); line(L[bMid], 0, -10); line(L[bMid], on, -6); line(L[bMid], H, 0);
         }
         else if (c.bed) { fadeIn(L[bVolume], 0, std::min(bar, P * 0.5), 0); }
-        else if (P > 1.5 * bar) { double in = clamp(P * 0.35, bar, std::max(4.0, 2 * bar)); const float v = (float)lift(bStart, bx(P)) - 1.5f; fadeIn(L[bVolume], 0, in, v); line(L[bVolume], std::max(in, P - bar), v); line(L[bVolume], std::max(in + 0.1, P - beat), 0); }
+        else if (P > 1.5 * bar) { double in = clamp(P * 0.45, bar, std::max(5.0, 2 * bar)); const float v = (float)lift(bStart, bx(P)) - 1.5f; fadeIn(L[bVolume], 0, in, v); line(L[bVolume], std::max(in, P - bar), v); line(L[bVolume], std::max(in + 0.1, P - beat), 0); }
         else if (P > 0.3 * bar) fadeIn(L[bVolume], 0, P * 0.8);
         else { line(L[bVolume], 0, 0); }
         if (H > 0) {}
@@ -684,7 +697,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
         // Premier titre : perd ses basses au relais, puis s'efface.
         double voiced = 0; for (double z = std::max(H, 0.0); z < P; z += kStep) voiced += va.at(out.aAt(z)) >= 0.5 ? kStep : 0;
         const float thin = voiced > 0.3 * (P - H) ? -0.5f : -3;  // sa voix reste devant, sur la batterie du second
-        if (H > 0) { line(L[aLow], H - beat, 0); line(L[aLow], H - 0.5 * beat, kill); line(L[aMid], H - 0.3 * beat, 0); line(L[aMid], H, thin); line(L[aHigh], H - 0.3 * beat, 0); line(L[aHigh], H, -8); }
+        if (H > 0) { line(L[aLow], H - beat, 0); line(L[aLow], H - 0.5 * beat, kill); const double w = std::min(bar, 0.6 * (P - H)); line(L[aMid], H - 0.3 * beat, 0); line(L[aMid], H + w, thin); line(L[aHigh], H - 0.3 * beat, 0); line(L[aHigh], H + w, -7); }
         // Montée : filtré de plus en plus haut sur ses deux dernières mesures, il laisse le second tomber avec ses basses et sa batterie.
         const bool rise = H < 0 && !late && !soft && c.technique != Technique::ride && !c.bed && !c.lean && D - P < 1.9 * bar && P > std::max(3.9 * bar, 6.0) && level(B.bass, bx(P), bx(P) + 2 * bar) > fullB && level(B.loud, bx(P), bx(P) + 2 * bar) > refB - 5;
         if (rise) { line(L[aHighPass], P - 2 * bar, 20); line(L[aHighPass], P - bar, 130); line(L[aHighPass], P, 520); if (D > P + 0.6 * bar) line(L[aHighPass], D, 1100); }
@@ -717,11 +730,14 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             // Pas de place après le relais : A s'efface en un temps, ou net pour une coupe.
             const bool ride = c.technique == Technique::ride;
             if (ride && P < 1.5 * bar) { line(L[aHighPass], out.map[1].t, 20); line(L[aHighPass], P, 180); }  // il part d'un coup : la boucle s'allège avant
+            else if (c.pre && !rise && P > 3.5 * bar) { line(L[aHighPass], P - 2 * bar, 20); line(L[aHighPass], P - bar, 110); line(L[aHighPass], P, 480); }
             else if ((c.pre || ride) && !rise) { line(L[aHighPass], std::max(0.0, P - std::max(bar, 1.8)), 20); line(L[aHighPass], P, 200); }  // les basses tiennent jusqu'à la dernière mesure
             // Sous une intro déjà lancée, la boucle recule avant de partir : son arrêt ne fait pas de trou.
-            const float away = (c.pre || ride) && P > 3.5 * bar && !c.bed && !c.lean ? (c.pre ? -7.0f : -4.0f) : 0.0f;
-            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); if (c.lean) { const double w = std::min(bar, P * 0.4); line(L[aLow], -std::min(beat, out.lead), 0); line(L[aLow], 0, -14); line(L[aMid], -std::min(beat, out.lead), 0); line(L[aMid], w, -9); } else { line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); } if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), c.lean ? -0.5f : -5.0f); } if (away < 0) line(L[aVolume], std::max(0.1, P - (c.pre ? std::max(4 * bar, 6.0) : std::max(2 * bar, 4.0))), 0);
+            const float away = (c.pre || ride) && P > 3.5 * bar && !c.bed && !c.lean ? (c.pre ? -5.0f : -4.0f) : 0.0f;
+            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(P > 3.5 * bar ? std::min((rise ? 1.0 : 1.5) * bar, 3.5) : beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); if (c.lean) { const double w = std::min(bar, P * 0.4); line(L[aLow], -std::min(beat, out.lead), 0); line(L[aLow], 0, -14); line(L[aMid], -std::min(beat, out.lead), 0); line(L[aMid], w, -9); } else { line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); } if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), c.lean ? -0.5f : -5.0f); } if (away < 0) line(L[aVolume], std::max(0.1, P - (c.pre ? std::max(4 * bar, 6.0) : std::max(2 * bar, 4.0))), 0);
             fadeOut(L[aVolume], P - f, ride ? P : std::max(P, D), c.lean ? -0.5f : c.bed ? -5.0f : away);
+            // Le second reprend presque à vide : le premier s'y éteint en réverbération, au lieu de laisser un trou.
+            if (!soft && !ride && P > 3.5 * bar && level(B.loud, bx(P + 0.6), bx(P + 0.6 + bar)) + r.gainB < level(A.loud, out.aEntry, out.aAt(P - 0.3)) + r.gainA - 11) { line(L[aReverb], P - 1.5 * bar, kMute); line(L[aReverb], P - 0.75 * bar, -12); line(L[aReverb], P, -5); }
             // La dernière frappe de la boucle s'éteint en écho sous l'arrivée du second titre.
             if (ride || c.pre || (!abrupt && !soft && P > 3.5 * bar)) { out.echoTime = echo(beat); line(L[aEcho], P - beat, kMute); line(L[aEcho], P - beat * 0.5, away < 0 ? -9 : -11); }
         }
@@ -790,7 +806,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
 std::string Plan::json() const {
     JsonWriter w; w.open(); w.str("technique", name(technique)).str("label", label(technique)).str("style", name(style)).flag("beatMatched", beatMatched).num("score", score);
     w.num("aLead", aLead, 4).num("aEntry", aEntry, 4).num("bStart", bStart, 4).num("lead", lead, 4).num("length", length, 4).num("swap", swap, 4).num("tempo", tempo, 5).num("echoTime", echoTime, 4).num("bars", bars, 1);
-    if (!head.empty()) { w.num("hand", hand, 5).num("bHand", bHand, 5).num("headTempo", headTempo, 5).num("introBars", introBars, 0).num("introTimes", introTimes, 0); w.openArray("head"); for (auto& p : head) { w.open().num("t", p.t, 5).num("a", p.a, 5); if (p.jump) w.flag("jump", true); w.close(); } w.closeArray(); }
+    if (!head.empty()) { w.num("hand", hand, 5).num("bHand", bHand, 5).num("headTempo", headTempo, 5).num("introBars", introBars, 0).num("introTimes", introTimes, 0); if (ebb[0] < 0 || ebb[1] < 0 || ebb[2] < 0) w.num("ebbFrom", ebbFrom, 4).num("ebbTo", ebbTo, 4).num("ebbLow", ebb[0], 2).num("ebbMid", ebb[1], 2).num("ebbHigh", ebb[2], 2); w.openArray("head"); for (auto& p : head) { w.open().num("t", p.t, 5).num("a", p.a, 5); if (p.jump) w.flag("jump", true); w.close(); } w.closeArray(); }
     if (loopBars) w.num("loopBars", loopBars, 0);
     if (left > 0) w.num("left", left, 1);
     w.open("scores").num("rhythm", scores[0], 2).num("harmony", scores[1], 2).num("energy", scores[2], 2).num("phrase", scores[3], 2).num("length", scores[4], 2).num("voice", scores[5], 2).close();
@@ -804,7 +820,7 @@ std::string Plan::json() const {
 bool parse(const std::string& t, Request& r) {
     Json j; if (!Json::parse(t, j) || j.type != Json::object) return false;
     auto s = j["style"].str("normal"); r.style = s == "soft" ? Style::soft : s == "energetic" ? Style::energetic : s == "auto" ? Style::automatic : Style::normal;
-    r.sameAlbum = j["sameAlbum"].flag(); r.mixAlbums = j["mixAlbums"].flag(); r.from = j["from"].num(); r.gainA = j["gainA"].num(); r.gainB = j["gainB"].num(); r.last = techniqueNamed(j["last"].str());
+    r.sameAlbum = j["sameAlbum"].flag(); r.mixAlbums = j["mixAlbums"].flag(); r.from = j["from"].num(); r.gainA = j["gainA"].num(); r.gainB = j["gainB"].num(); r.last = techniqueNamed(j["last"].str()); r.lastLength = j["lastLength"].num();
     auto read = [](const Json& l) { std::vector<Lyric> v; for (auto& x : l.a) v.push_back({x["time"].num(), (int)x["length"].num()}); return v; };
     r.lyricsA = read(j["lyricsA"]); r.lyricsB = read(j["lyricsB"]); r.instrumentalA = j["instrumentalA"].flag(); r.instrumentalB = j["instrumentalB"].flag(); return true;
 }

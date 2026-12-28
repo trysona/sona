@@ -15,7 +15,7 @@ func check(_ ok: Bool, _ what: String) {
 struct Pair: Decodable { var name: String; var a: String; var b: String; var request: String }
 struct Lines: Decodable { var time: Double; var length: Double }
 struct Asked: Decodable {
-    var style: String?, sameAlbum: Bool?, mixAlbums: Bool?, from: Double?, gainA: Double?, gainB: Double?, last: String?
+    var style: String?, sameAlbum: Bool?, mixAlbums: Bool?, from: Double?, gainA: Double?, gainB: Double?, last: String?, lastLength: Double?
     var lyricsA: [Lines]?, lyricsB: [Lines]?, instrumentalA: Bool?, instrumentalB: Bool?
 }
 
@@ -38,6 +38,7 @@ for pair in try decoder.decode([Pair].self, from: Data(text("pairs").utf8)) {
     request.gainA = asked.gainA ?? 0
     request.gainB = asked.gainB ?? 0
     request.last = asked.last ?? ""
+    request.lastLength = asked.lastLength ?? 0
     request.lyricsA = (asked.lyricsA ?? []).map { .init(time: $0.time, length: Int($0.length)) }
     request.lyricsB = (asked.lyricsB ?? []).map { .init(time: $0.time, length: Int($0.length)) }
     request.instrumentalA = asked.instrumentalA ?? false

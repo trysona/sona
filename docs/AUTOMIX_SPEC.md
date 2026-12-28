@@ -166,6 +166,12 @@ Tirées des écoutes : elles passent avant les notes.
   ait de vraies basses à cet endroit. Si A n'en a déjà plus, celles de B entrent sans attendre.
 - **Montée** : quand les basses de B tombent pile au relais, A est filtré de plus en plus haut (130 puis 520 Hz) sur ses deux dernières mesures. Quand B n'a pas de basses à
   échanger, ce sont les aigus puis les médiums de A qui cèdent sur les quatre dernières.
+- **Longueurs alternées** : un mix calé vise 9 s (13 au plus) après un mix de plus de 12,5 s, et 17 s (22 au plus) après un court. Pour le premier mix, c'est la paire de
+  titres qui décide, toujours pareil. Le style doux vise 18 s. L'application donne la longueur du mix précédent (`lastLength`).
+- **Reflux du passage** : avant que B reparte de son vrai début, le passage emprunté descend bande par bande vers le niveau de ce début, sur ses deux dernières mesures (3,8 s
+  au plus) ; le raccord ne s'entend plus comme une marche.
+- **Entrées et sorties douces** : B se découvre en quelques secondes au lieu d'arriver d'un coup ; après un long mix, A s'efface sur une mesure et demie (3,5 s au plus), et
+  finit en réverbération si B reprend presque à vide.
 - **Une intro discrète est relevée** de 5 dB au plus sous A, puis revient à son niveau au relais : sinon, le mix sonne comme un vieux fondu enchaîné.
 
 ## 6. Sans calage
