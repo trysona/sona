@@ -149,9 +149,9 @@ Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'é
 
 - **Beat repeat** (`roll`) : juste avant que B tombe, le premier temps des derniers battements de A revient de plus en plus court : `1, 1, ½, ½, ¼, ¼, ¼, ¼` sur une
   mesure entière quand A est seul, `½, ½, ¼, ¼, ¼, ¼` sur deux temps quand l'intro de B est déjà là. Tempo rapide (temps de moins de 0,44 s) : on s'arrête au ½.
-  Le passe-haut monte de 20 à 520-600 Hz, la dernière frappe part en écho. Il **remplace** de la musique, sans rien décaler : B tombe au même instant.
+  Le passe-haut monte de 20 à 500-600 Hz, surtout sur la fin, le volume regagne 3 dB, la dernière frappe part en écho. Il **remplace** de la musique, sans rien décaler : B tombe au même instant.
 - **Conditions** : style normal ou énergique, `ride`, `echoOut` ou boucle avant le relais, mesure à 4 temps, aucune voix dans ce qui est remplacé, une vraie
-  frappe (attaque ≥ 0,9) sur le temps répété, départ à moins de 12 ms d'un temps de A. Jamais sur une intro très douce.
+  frappe (attaque ≥ 0,9) sur le temps répété, départ à moins de 12 ms d'un temps de A, et B qui **frappe en arrivant** (son premier temps et la suite à moins de 6 et 5 dB de son niveau).
 - **Mesuré** (322 plans d'essai) : chaque frappe à 4,5 ms au plus de sa place, 0,5 ms sans étirement.
 - **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par un passe-haut qui monte à 700 Hz sur ses dernières mesures, puis la dernière
   frappe de A part en écho sur le temps, au lieu de s'éteindre en fondu.

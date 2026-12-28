@@ -571,8 +571,10 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
     // « Beat repeat » : juste avant que le second titre tombe, le premier temps de la dernière mesure revient, de plus en plus court. Il remplace
     // de la musique sans voix, à la même place : la durée, le tempo et le premier temps d'après ne bougent pas.
     if (lim.echo && !c.lean && !c.bed && (c.technique == Technique::ride || c.technique == Technique::echoOut || (c.technique == Technique::loopOut && c.pre)) && A.meter == 4) {
+        // La tension monte : il faut que le second titre frappe en arrivant, pas une intro qui chuchote.
+        const double at = c.technique == Technique::echoOut ? bStart + c.swap : gb.time(c.ib); const bool lands = level(B.loud, at, at + 4 * beat) > refB - 6 && level(B.loud, at, at + 8 * beat) > refB - 5;
         const bool alone = c.technique == Technique::echoOut || c.in < 4;  // rien dessous : la mesure entière ; sinon sa moitié, sans couvrir l'intro
-        for (int n : {4, 2}) {
+        if (lands) for (int n : {4, 2}) {
             if (n == 4 && !alone) continue;
             const double P = out.swap; double t0 = P - n * beat;
             // Le tempo peut glisser encore : on part du battement du premier titre, pas de sa place théorique.
@@ -641,18 +643,20 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
             const bool ride = c.technique == Technique::ride;
             if (ride && P < 1.5 * bar) { line(L[aHighPass], out.map[1].t, 20); line(L[aHighPass], P, 180); }  // il part d'un coup : la boucle s'allège avant
             else if (c.pre || ride) { line(L[aHighPass], std::max(0.0, P - 2 * bar), 20); line(L[aHighPass], P, 110); }
-            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); if (c.lean) { const double w = std::min(bar, P * 0.4); line(L[aLow], -std::min(beat, out.lead), 0); line(L[aLow], 0, -14); line(L[aMid], -std::min(beat, out.lead), 0); line(L[aMid], w, -9); } else { line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); } if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), c.lean ? -0.5f : -5.0f); } fadeOut(L[aVolume], P - f, ride ? P : std::max(P, D), c.lean ? -0.5f : c.bed ? -5.0f : 0.0f);
+            double f = abrupt ? 0.03 : ride ? 0.06 : std::min(beat * (c.pre ? 0.5 : 2), std::max(0.05, P)); if (c.lean) { const double w = std::min(bar, P * 0.4); line(L[aLow], -std::min(beat, out.lead), 0); line(L[aLow], 0, -14); line(L[aMid], -std::min(beat, out.lead), 0); line(L[aMid], w, -9); } else { line(L[aLow], ride ? P - beat : std::max(0.0, P - (c.pre ? beat : half * 2)), 0); line(L[aLow], P, abrupt ? 0 : kill); } if (c.bed) { line(L[aVolume], 0, 0); line(L[aVolume], std::min(2 * bar, P * 0.6), c.lean ? -0.5f : -5.0f); } if (out.roll) { line(L[aVolume], P - out.roll * beat * 0.75, 0); line(L[aVolume], P - f - 0.01, 3); }  // le filtre retire de la force : le volume la rend
+            fadeOut(L[aVolume], P - f, ride ? P : std::max(P, D), out.roll ? 3.0f : c.lean ? -0.5f : c.bed ? -5.0f : 0.0f);
             // La dernière frappe de la boucle s'éteint en écho sous l'arrivée du second titre.
             if (ride || c.pre) { out.echoTime = beat * 0.75; line(L[aEcho], P - beat, kMute); line(L[aEcho], P - beat * 0.5, out.roll ? -9 : -11); }
-            if (out.roll) { const double t0 = P - out.roll * beat; auto& h = L[aHighPass].points; h.clear(); h.push_back({t0, 20}); h.push_back({P - out.roll * beat * 0.4, 160}); h.push_back({P, 520}); }
+            if (out.roll) { const double t0 = P - out.roll * beat; auto& h = L[aHighPass].points; h.clear(); h.push_back({t0 + out.roll * beat * 0.25, 20}); h.push_back({P - out.roll * beat * 0.3, 120}); h.push_back({P, 500}); }
         }
         break;
     }
     case Technique::echoOut:
         // L'écho s'entend sous le second titre : il revient sur ses temps à lui, pas sur ceux du premier.
         { double e = B.gridUsable(0.6f) ? 60 / B.bpm : beat; while (e > 1.42 * beat) e /= 2; while (e < 0.7 * beat) e *= 2; out.echoTime = e * 0.75; }
-        line(L[aEcho], P - beat * 1.0, kMute); line(L[aEcho], P - beat * 0.5, -7); line(L[aVolume], P, 0); line(L[aVolume], P + 0.02, kMute); line(L[bVolume], 0, 0);
-        if (out.roll) { line(L[aHighPass], P - out.roll * beat, 20); line(L[aHighPass], P - out.roll * beat * 0.4, 180); line(L[aHighPass], P, 600); line(L[aLow], P - 2 * beat, 0); line(L[aLow], P, -10); }
+        line(L[aEcho], P - beat * 1.0, kMute); line(L[aEcho], P - beat * 0.5, -7); if (out.roll) line(L[aVolume], P - out.roll * beat * 0.75, 0);
+        line(L[aVolume], P, out.roll ? 3 : 0); line(L[aVolume], P + 0.02, kMute); line(L[bVolume], 0, 0);
+        if (out.roll) { line(L[aHighPass], P - out.roll * beat * 0.75, 20); line(L[aHighPass], P - out.roll * beat * 0.3, 140); line(L[aHighPass], P, 600); line(L[aLow], P - beat, 0); line(L[aLow], P, -10); }
         else if (c.pre) { line(L[aHighPass], P - c.pre * beat, 20); line(L[aHighPass], P, 420); line(L[aLow], P - c.loop * beat, 0); line(L[aLow], P, -10); }
         break;
     case Technique::reverbOut:
