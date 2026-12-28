@@ -32,9 +32,45 @@ Automation::Automation(const Plan& p, double from, double to) : from_(from) {
 
 namespace {
 struct Seg { double t0, t1, a0, a1; bool jump; };
+
+/// L'étirement ramollit la batterie : chaque coup s'étale sur les 100 ms de sa fenêtre. Autour de chaque attaque on remet le son
+/// d'origine, à sa vitesse, posé à l'instant exact du coup, et seulement dans la bande où il frappe : une basse tenue sous un
+/// charley n'est pas touchée. `src` : ce que l'étireur a lu ; `segs` : trajet du rendu dans `src`.
+template <class Stop> void sharpen(const std::vector<float> (&src)[2], const std::vector<Seg>& segs, std::vector<float> (&x)[2], long n, double sr, const Stop& stopped) {
+    constexpr int kHop = 64, kSides = 9; const long len = (long)src[0].size(), H = len / kHop; if (H < 4 * kSides) return;
+    // Énergie cumulée par bande : grave, milieu, aigu.
+    std::vector<double> sum[3]; for (auto& v : sum) v.assign(H + 1, 0);
+    { Biquad lp, hp; lp.lowPass(sr, 160); hp.highPass(sr, 2500); for (long h = 0; h < H; h++) { double e[3]{}; for (int j = 0; j < kHop; j++) { const float m = 0.5f * (src[0][h * kHop + j] + src[1][h * kHop + j]), l = lp.run(m), t = hp.run(m), c = m - l - t; e[0] += l * l; e[1] += c * c; e[2] += t * t; } for (int z = 0; z < 3; z++) sum[z][h + 1] = sum[z][h] + e[z]; } }
+    std::vector<float> rise[3], top(H, 0); for (int z = 0; z < 3; z++) { rise[z].assign(H, 0); const double mean = sum[z][H] / H * kSides + 1e-9; for (long h = kSides; h + kSides < H; h++) { const double after = sum[z][h + kSides] - sum[z][h], before = sum[z][h] - sum[z][h - kSides]; if (after < 0.4 * mean) continue; rise[z][h] = (float)(10 * std::log10((after + 0.003 * mean) / (before + 0.003 * mean))); top[h] = std::max(top[h], rise[z][h]); } }
+    struct Hit { long at; int cut; }; std::vector<Hit> hits; const int apart = (int)(0.045 * sr / kHop);
+    for (long h = kSides; h + kSides < H; h++) {
+        if (top[h] < 5) continue; bool best = true; for (long j = std::max(0L, h - apart); j <= std::min(H - 1, h + apart) && best; j++) best = j < h ? top[j] < top[h] : top[j] <= top[h]; if (!best) continue;
+        float low = 0, mid = 0; for (long j = h - 4; j <= h + 4; j++) { low = std::max(low, rise[0][j]); mid = std::max(mid, rise[1][j]); }
+        hits.push_back({h * kHop, low >= 5 ? 0 : mid >= 5 ? 200 : 2000});
+    }
+    // Instant de chaque coup dans le rendu.
+    struct Mark { double t; long at; int cut; bool on; }; std::vector<Mark> marks; { size_t s = 0; for (auto& h : hits) { while (s < segs.size() && h.at >= segs[s].a1) s++; if (s == segs.size()) break; auto& g = segs[s]; if (h.at < g.a0 || g.a1 <= g.a0) continue; const double v = (g.a1 - g.a0) / (g.t1 - g.t0); marks.push_back({g.t0 + (h.at - g.a0) / v, h.at, h.cut, std::fabs(v - 1) > 0.012}); } }
+    const long in = (long)(0.006 * sr), out = (long)(0.022 * sr); double busy = 0;
+    for (size_t k = 0; k < marks.size(); k++) {
+        if (stopped()) return; const auto& m = marks[k]; if (!m.on) continue;
+        const long t = std::lround(m.t); const double room = k + 1 < marks.size() ? marks[k + 1].t - m.t : 1e9;
+        // Là où les deux sons se ressemblent le plus, le passage de l'un à l'autre ne s'entend pas.
+        auto alike = [&](long o, long w) { double ab = 0, aa = 1e-9, bb = 1e-9; for (long j = o; j < o + w; j += 4) { const long p = t + j, q = m.at + j; if (p < 0 || q < 0 || p >= n || q >= len) return -1.0; const double a = x[0][p] + x[1][p], b = src[0][q] + src[1][q]; ab += a * b; aa += a * a; bb += b * b; } return ab / std::sqrt(aa * bb); };
+        auto find = [&](double lo, double hi, long w, double aim) { long best = std::lround(aim * sr); double bv = -9; for (double o = lo; o <= hi + 1e-9; o += 0.0015) { const long i = std::lround(o * sr); const double v = alike(i, w) - 4 * std::fabs(o - aim); if (v > bv) { bv = v; best = i; } } return best; };
+        const double last = clamp(room / sr - 0.034, 0.02, 0.075); long a = find(-0.024, -0.009, in, -0.018), b = find(std::min(0.036, last), last, out, last);
+        a = std::max(a, (long)std::ceil(busy - m.t)); if (a > -(long)(0.002 * sr) - in || b + out <= 0) a = std::min(a, -(long)(0.002 * sr) - in);
+        const long size = b + out - a; Biquad hp[2]; if (m.cut) for (auto& f : hp) f.highPass(sr, m.cut);
+        for (int c = 0; c < 2; c++) for (long j = 0; j < size; j++) {
+            const long p = t + a + j, q = m.at + a + j; if (p < 0 || p >= n || q < 0 || q >= len) continue;
+            const double w = j < in ? smoothstep((j + 0.5) / in) : j > size - out ? smoothstep((size - j - 0.5) / out) : 1; float e = (float)(w * (src[c][q] - x[c][p])); if (m.cut) e = hp[c].run(e); x[c][p] += e;
+        }
+        busy = m.t + b + out;
+    }
+}
+
 /// Lit `sample` en suivant un trajet donné en échantillons, sans changer la hauteur : `n` échantillons dans `x`. Les premiers sont
 /// identiques à la source. `extra` : échantillons lus après la fin du trajet. Faux si abandonné.
-template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sample& sample, long n, double sr, bool close, double extra, std::vector<float> (&x)[2], const Stop& stopped) {
+template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sample& sample, long n, double sr, bool close, bool crisp, double extra, std::vector<float> (&x)[2], const Stop& stopped) {
     for (auto& v : x) v.assign(n, 0);
     auto sinc = [&](double pos, int c) { long i = (long)std::floor(pos); double f = pos - i; if (f < 1e-7) return sample(i, c); if (f > 1 - 1e-7) return sample(i + 1, c); double s = 0, k = std::sin(kPi * f) / kPi; for (int j = -11; j <= 12; j++) { double d = f - j, w = 0.5 + 0.5 * std::cos(kPi * d / 12.5); s += sample(i + j, c) * (j & 1 ? -k : k) / d * w; } return (float)s; };
     auto where = [&](size_t& i, double t) { while (i + 1 < segs.size() && t >= segs[i].t1) i++; while (i > 0 && t < segs[i].t0) i--; auto& s = segs[i]; return s.a0 + (s.a1 - s.a0) * (t - s.t0) / (s.t1 - s.t0); };
@@ -71,6 +107,7 @@ template <class Sample, class Stop> bool follow(std::vector<Seg> segs, const Sam
             at += m; float* a[2] = {ib[0].data(), ib[1].data()}; float* b[2] = {ob[0].data(), ob[1].data()}; st.process(a, m, b, block);
             for (int i = 0; i < block; i++) { long o = t + i - outLat; if (o >= 0 && o < n) { x[0][o] = ob[0][i]; x[1][o] = ob[1][i]; } }
         }
+        if (crisp) { sharpen(flat, segs, x, n, sr, stopped); if (stopped()) return false; }
         // Jonction : le vrai signal, puis l'étiré, en 40 ms (ils disent la même chose au même moment).
         const long join = (long)(0.04 * sr); for (long i = 0; i < join && i < n; i++) { float g = (float)smoothstep((double)i / join); for (int c = 0; c < 2; c++) { size_t k = (size_t)(segs[0].a0 + i); float raw = k < flat[c].size() ? flat[c][k] : 0; x[c][i] = raw + g * (x[c][i] - raw); } }
     }
@@ -94,7 +131,7 @@ std::shared_ptr<Stem> Stem::render(const Plan& plan, const float* pcm, long fram
     // Trajet en échantillons, ramené à une position entière au départ : la jonction avec la lecture normale est exacte.
     const double shift = std::round((plan.map[0].a - origin) * sr) - (plan.map[0].a - origin) * sr; std::vector<Seg> segs;
     for (size_t i = 1; i < plan.map.size(); i++) { auto& p = plan.map[i - 1]; auto& q = plan.map[i]; if (q.t - p.t < 1e-6) continue; segs.push_back({(p.t + plan.lead) * sr, (q.t + plan.lead) * sr, (p.a - origin) * sr + shift, (q.a - origin) * sr + shift, p.jump}); }
-    if (segs.empty() || !follow(segs, sample, n, sr, plan.beatMatched, (tail + 0.5) * sr, x, stopped)) return nullptr;
+    if (segs.empty() || !follow(segs, sample, n, sr, plan.beatMatched, true, (tail + 0.5) * sr, x, stopped)) return nullptr;
     if (stopped()) return nullptr;
 
     // Filtres, volume et effets.
@@ -156,7 +193,7 @@ std::shared_ptr<Stem> Stem::renderHead(const Plan& plan, const float* pcm, long 
     auto sample = [&](long i, int c) { const long k = K - 1 - i; return k >= 0 && k < frames ? pcm[k * 2 + c] : 0.0f; };
     std::vector<Seg> segs; segs.push_back({0, (tEnd - plan.hand) * sr, 0, (tEnd - plan.hand) * sr, false}); bool jump = false;
     for (size_t i = plan.head.size() - 1; i > 0; i--) { auto p = plan.head[i - 1]; auto& q = plan.head[i]; if (p.t >= plan.hand - 1e-6) continue; if (q.t - p.t < 1e-6) { jump = true; continue; } segs.push_back({(tEnd - q.t) * sr, (tEnd - p.t) * sr, K - (q.a - origin) * sr, K - (p.a - origin) * sr, jump}); jump = false; }
-    std::vector<float> x[2]; if (!follow(segs, sample, n, sr, true, 0.5 * sr, x, stopped)) return nullptr;
+    std::vector<float> x[2]; if (!follow(segs, sample, n, sr, true, false, 0.5 * sr, x, stopped)) return nullptr;
     for (auto& v : x) std::reverse(v.begin(), v.end());
     // Mêmes filtres et même volume que ceux du lecteur du second titre (`Mixer`).
     const double t0 = tEnd - n / sr; Automation au(plan, 0, tEnd); Biquad low[2], mid[2], high[2]; const bool eL = au.used(bLow), eM = au.used(bMid), eH = au.used(bHigh); const int step = 64;

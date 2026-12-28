@@ -16,6 +16,8 @@ public:
     std::vector<float> curve(const std::vector<float>& mono, int steps, const std::function<void()>& rest = {}) const;
     /// Notes brutes des classes gardées pour un extrait de 0,975 s (tests).
     std::vector<float> scores(const float* wave) const;
+    /// Une seule note à partir de celles-là (0 : seuil moyen).
+    float weigh(const std::vector<float>& scores) const;
 private:
     struct Layer { int kind, in, out, k, stride; std::vector<float> weights, bias; };
     std::vector<Layer> layers_; std::vector<float> mel_; int classes_ = 0;

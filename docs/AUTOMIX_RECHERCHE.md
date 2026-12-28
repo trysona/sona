@@ -92,6 +92,18 @@ Ces chiffres viennent de titres fabriqués, pas d'un téléphone ni de titres du
 | Sonic (Media3) | Apache 2.0 | Non : domaine temporel, pensé pour la voix |
 | Rubber Band | GPL ou payante | **Interdit** sans accord |
 
+## Réglage sur de vrais titres
+
+Mesuré sur 14 titres du commerce (rap, zouglou, électro ; jamais ajoutés au dépôt) et 185 morceaux instrumentaux libres d'Ubuntu.
+
+- **Voix.** Au seuil d'origine de YAMNet (0,5), 0 à 5 % des passages rappés étaient reconnus : sous une production forte, une voix y vaut 0,01 à 0,08.
+  Deux classes lues en logarithme séparent pourtant bien (aire sous la courbe 0,97). Avec un seuil qui suit le titre : 91 % des passages chantés reconnus,
+  97 % des passages sans voix bien classés, moins de 1 % de fausses voix sur les instrumentaux. Vérité : les paroles synchronisées. Le poids des deux
+  classes vient des mêmes titres ; en écartant à chaque fois le titre testé, on trouve 85 % et 90 %. Seuls trois nombres sont réglés, le modèle est intact.
+- **Grille.** Sur les 12 titres au tempo net, les attaques de la fin tombent à moins de 5 ms de nos temps. Deux titres au jeu libre restent « incertains » : simple fondu.
+- **Batterie étirée.** À vitesse 0,6 à 0,76, une attaque de 17 dB n'en faisait plus que 10 dans l'aigu ; en remettant l'original autour de chaque coup, 12.
+  Dans le milieu, 7 devient 11.
+
 ## Techniques retenues
 
 Priorité aux deux premières ; les autres demandent plus de confiance dans l'analyse (seuils dans `AUTOMIX_SPEC.md`).

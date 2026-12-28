@@ -27,7 +27,7 @@ Faite une fois sur l'appareil, sur le fichier entier, gardée sur disque. Change
 | `loudness` | sonie intégrée, LUFS |
 | `beats`, `downbeat`, `meter` | temps, premier « 1 », temps par mesure (3 ou 4), chacun avec sa confiance |
 | `phrase` | première mesure, modulo 8, d'une phrase |
-| `loud`, `bass`, `mid`, `high`, `voice` | une valeur toutes les 0,5 s : dB, sauf `voice` (probabilité donnée par YAMNet) |
+| `loud`, `bass`, `mid`, `high`, `voice` | une valeur toutes les 0,5 s : dB, sauf `voice` (0 à 1, 0,5 : on chante ; deux classes de YAMNet, seuil réglé sur chaque titre) |
 | | `voice` écoute une fenêtre sur deux ; celle du milieu n'est calculée que si ses voisines hésitent (entre 0,08 et 0,85) ou se contredisent |
 | `attack` | force des attaques (batterie, basse frappée), une valeur toutes les 0,5 s |
 | `sections` | changements de partie, avec leur netteté |
@@ -128,7 +128,7 @@ Note de base, chaque critère allant de 0 à 1 :
 
 ## 5 bis. Boucle qui rejoint le tempo (`ride`)
 
-Pour les tempos éloignés (jusqu'à 36 % après repli au double ou à la moitié), quand aucun des deux ne peut être joué à la vitesse de l'autre.
+Pour les tempos éloignés (tous : après repli au double ou à la moitié, l'écart ne dépasse jamais 41 %), quand aucun des deux ne peut être joué à la vitesse de l'autre.
 
 - **Conditions** : style normal ou énergique, tempos réguliers des deux côtés, confiance d'au moins 0,8, « 1 » d'au moins 0,6. Un tempo régulier vérifié d'un bout à
   l'autre (`trust`) compte pour 0,9 dès 0,7 : sur 114 titres fabriqués au tempo connu, toutes ces grilles étaient justes.
@@ -169,6 +169,7 @@ la seule règle de variété. Le journal garde la note, les six critères, les r
   de A, au plus tard aux 70 % de la fin du mix ; A garde sa place jusque-là, sauf si les deux chantent. Il se fait en un temps (deux en doux) et
   se termine pile sur le « 1 » : jamais deux lignes de basse pleines, et le premier coup de B est entier.
 - Sonie visée : `gain = min(0, -10 - loudness)` dB, la même pour les deux applications. Jamais plus fort que l'original.
+- Chaque coup de batterie étiré est remplacé par l'original, dans la bande où il frappe (grave, plus de 200 Hz ou plus de 2 kHz), sur 30 à 100 ms.
 - La fin de A (`Stem`) est rendue d'avance : étirement sans changer la hauteur, filtres, effets. Sous 0,55 % d'écart, simple lecture. Raccord d'une boucle : 12 ms.
 - **Volume prévu d'avance** (`Guard`) : tout le mix est calculé une fois ; là où il dépasserait, le volume baisse lentement avant. Le limiteur ne sert qu'en
   dernier recours, il ne bat donc pas au rythme des basses (craquements).

@@ -8,7 +8,7 @@
 namespace automix {
 
 /// À augmenter quand le résultat change : les analyses déjà enregistrées sont refaites.
-constexpr int kAnalysisVersion = 3;
+constexpr int kAnalysisVersion = 4;
 /// Pas des courbes (secondes).
 constexpr double kStep = 0.5;
 

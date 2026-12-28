@@ -1,5 +1,6 @@
 #include "voice.hpp"
 #include "dsp.hpp"
+#include <algorithm>
 
 namespace automix {
 namespace {
@@ -75,22 +76,29 @@ else mix(o, in, &l.weights[(size_t)(a * l.k + b) * l.in * l.out], l.in, l.out);
 }
 
 std::vector<float> VoiceNet::curve(const std::vector<float>& mono, int steps, const std::function<void()>& rest) const {
-    std::vector<float> out(steps, 0), wave(kPatch);
+    if (steps <= 0) return {};
+    // YAMNet note des bruits du quotidien : sous une production forte, une voix rappée n'y dépasse guère 0,05, mais un instrumental reste
+    // cent fois plus bas. On lit donc deux classes en logarithme, pesées sur de vrais titres aux paroles synchronisées (AUTOMIX_RECHERCHE).
+    constexpr float kNone = -6; std::vector<float> z(steps, kNone), wave(kPatch);
     auto look = [&](int i) {
         long s = (long)((i + 0.5) * 8000) - kPatch / 2; float e = 0;
         for (int k = 0; k < kPatch; k++) { long j = s + k; wave[k] = j >= 0 && j < (long)mono.size() ? mono[j] : 0; e = std::max(e, std::fabs(wave[k])); }
         if (e < 1e-3f) return;
-        // Ordre des classes : voir automix/tool/models.md. Les huit premières et suivantes sont vocales, la dernière est « Music ».
-        auto p = scores(wave.data()); float v = 0; for (int c = 0; c + 1 < classes_; c++) v = std::max(v, p[c]); out[i] = v;
-        if (rest) rest();
+        const auto p = scores(wave.data()); z[i] = weigh(p); if (rest) rest();
     };
-    // Une fenêtre sur deux d'abord. Entre deux réponses franches et semblables, celle du milieu est connue ; ailleurs, on écoute.
+    // Une fenêtre sur deux d'abord. Entre deux réponses semblables, celle du milieu est connue ; ailleurs, on écoute.
     for (int i = 0; i < steps; i += 2) look(i);
-    for (int i = 1; i < steps; i += 2) {
-        const float a = out[i - 1], b = i + 1 < steps ? out[i + 1] : -1;
-        if (b >= 0 && ((a < 0.08f && b < 0.08f) || (a > 0.85f && b > 0.85f))) out[i] = 0.5f * (a + b); else look(i);
-    }
-    return out;
+    for (int i = 1; i < steps; i += 2) { if (i + 1 < steps && std::fabs(z[i - 1] - z[i + 1]) < 1.5f) z[i] = 0.5f * (z[i - 1] + z[i + 1]); else look(i); }
+    std::vector<float> y(steps); for (int i = 0; i < steps; i++) y[i] = 0.25f * z[std::max(0, i - 1)] + 0.5f * z[i] + 0.25f * z[std::min(steps - 1, i + 1)];
+    // Le niveau d'une voix dépend du mixage : le seuil suit les passages les plus vocaux du titre, sauf s'il n'en a aucun (instrumental).
+    std::vector<float> sorted = y; const size_t top = (size_t)(0.8 * (steps - 1)); std::nth_element(sorted.begin(), sorted.begin() + top, sorted.end()); const float q = sorted[top];
+    float edge = 0.5f * q - 1.8f; if (q < 0) edge *= clamp((q + 1.5f) / 0.7f, 0.0f, 1.0f);
+    for (auto& v : y) v = 1 / (1 + std::exp(edge - v)); return y;
+}
+
+float VoiceNet::weigh(const std::vector<float>& p) const {
+    if (p.size() <= 10) return -6;  // autre modèle
+    return -6.1f + 2.55f * (std::log10(p[4] + 1e-4f) + 4) + 1.89f * (std::log10(p[10] + 1e-4f) + 4);
 }
 
 }  // namespace automix
