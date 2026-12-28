@@ -37,7 +37,7 @@ Open to everyone: create an account with e-mail, Google, Discord or GitHub (or a
 - Audio is checked against the official preview before it plays
 
 ### 🎛️ Mix
-- AutoMix: beat-matched transitions using tempo, bar and key analysis
+- SonaMix (iOS and Android): beat-matched, DJ-style transitions with bass swaps, EQ, loops and tempo changes
 - Radios and daily mix
 
 ### 🤝 Share
