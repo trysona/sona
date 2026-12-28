@@ -43,7 +43,7 @@ n'y arrive pas. Si aucune grille ne tient, on essaie 3/2, 2/3, 4/3 et 3/4 du tem
 ### Où l'on chante
 
 1. Paroles synchronisées (au moins 4 lignes) : elles font foi. Une ligne vide arrête le chant. Une synchro devinée est ignorée.
-2. Sinon YAMNet. Il rate des voix : là où il se tait, un doute reste (0,42 s'il n'a rien entendu du titre, 0,18 s'il a entendu une voix ailleurs).
+2. Sinon YAMNet. Au-dessus de 0,4, on considère qu'on chante. Il rate une voix sur dix : là où il se tait, un doute reste (0,35 s'il n'a rien entendu du titre, 0,15 s'il a entendu une voix ailleurs).
 3. Titre déclaré instrumental par le service de paroles : doute de 0,05.
 
 ## 3. Refus
@@ -79,10 +79,11 @@ A peut quitter la scène avant sa dernière note, sur la charnière d'une partie
 
 - paroles synchronisées, et **aucune ligne en cours** à cet instant (sans paroles, on ne sait pas où finit une phrase : A va au bout) ;
 - charnière à 0,7 au moins, temps à 0,8, « 1 » à 0,6 ; les 6 s précédentes à moins de 4 dB sous le niveau courant de A (jamais sur un pont calme) ;
-- au moins 75 s de A jouées, et 68 % (60 % en énergique) ; au plus 50 s laissées (75 en énergique). Jamais en doux.
+- plus rien à chanter, ou une suite déjà entendue à 60 % au moins : un couplet nouveau ne se quitte jamais ;
+- au moins 75 s de A jouées, et 78 % (75 % en énergique) ; au plus 40 s laissées (50 en énergique). Jamais en doux.
 
 Coût : `0,0015 par seconde laissée + 0,10 × part du chant restant jamais entendue`, moins 0,10 pour deux paires sur trois. « Déjà entendu » : des suites
-d'au moins trois lignes de même longueur et de même rythme que plus tôt, donc un refrain qui revient. Un couplet nouveau ne se quitte presque jamais.
+d'au moins trois lignes de même longueur et de même rythme que plus tôt, donc un refrain qui revient.
 
 Tempos trop éloignés : le même départ existe en boucle et écho (§ 6), seulement si la suite a déjà été entendue à 60 %.
 

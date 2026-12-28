@@ -12,7 +12,7 @@ std::string text(const char* f, double a, double b = 0, double c = 0, double d =
 
 // MARK: - Voix
 
-/// Probabilité de chant par pas. Les paroles synchronisées font foi ; sinon le réseau, qui rate des voix : on garde un doute.
+/// Probabilité de chant par pas. Les paroles synchronisées font foi ; sinon le réseau, qui rate une voix sur dix : on garde un doute.
 struct Voice {
     std::vector<float> p; bool certain = false; std::vector<std::pair<double, double>> z;  // lignes chantées
     Voice(const Analysis& a, const std::vector<Lyric>& lyrics, bool instrumental) : p(a.loud.size(), 0) {
@@ -24,11 +24,11 @@ struct Voice {
         certain = z.size() >= 4;
         double ref = quantile(a.mid, 0.6);
         // Un réseau muet sur tout le titre ne prouve rien (instrumental, ou voix ratée) ; s'il a entendu une voix ailleurs, son silence compte.
-        int heard = 0; for (float v : a.voice) heard += v > 0.1f; const float doubt = instrumental ? 0.05f : heard > 10 ? 0.18f : 0.42f;
+        int heard = 0; for (float v : a.voice) heard += v > 0.5f; const float doubt = instrumental ? 0.05f : heard > 10 ? 0.15f : 0.35f;
         for (size_t i = 0; i < p.size(); i++) {
             float n = i < a.voice.size() ? a.voice[i] : 0, m = i < a.mid.size() ? a.mid[i] : -70;
-            if (certain) p[i] = n > 0.4f ? 0.6f : n > 0.1f ? 0.3f : 0;
-            else p[i] = n > 0.25f ? 0.95f : n > 0.08f ? 0.75f : n > 0.03f ? 0.5f : m > ref - 6 ? doubt : 0.1f;
+            if (certain) p[i] = n > 0.6f ? 0.6f : n > 0.4f ? 0.3f : 0;
+            else p[i] = n > 0.6f ? 0.95f : n > 0.4f ? 0.75f : n > 0.25f ? 0.4f : m > ref - 6 ? doubt : 0.1f;
         }
         if (certain) for (auto& s : z) for (int i = std::max(0, (int)((s.first - 0.1) / kStep)); i <= (int)((s.second - 0.05) / kStep) && i < (int)p.size(); i++) p[i] = 1;
     }
@@ -105,8 +105,8 @@ void line(Lane& l, double t, float v) { l.points.push_back({t, v}); }
 struct Limits { double tempo, wide, minBars, maxBars, minConfidence; bool filter, echo, loop, cut, drop; double leave, share; };
 Limits limits(Style s) {
     if (s == Style::soft) return {0.035, 0.05, 8, 24, 0.6, false, false, false, false, false, 0, 1};
-    if (s == Style::energetic) return {0.06, 0.16, 2, 32, 0.5, true, true, true, true, true, 75, 0.6};
-    return {0.05, 0.12, 4, 32, 0.55, true, true, true, false, false, 50, 0.68};
+    if (s == Style::energetic) return {0.06, 0.16, 2, 32, 0.5, true, true, true, true, true, 50, 0.75};
+    return {0.05, 0.12, 4, 32, 0.55, true, true, true, false, false, 40, 0.78};
 }
 
 /// Une grille fixe est vérifiée sur tout le titre : dès 0,7, elle est juste (aucune erreur sur les titres fabriqués dont on connaît le tempo).
@@ -270,7 +270,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
     // et de préférence quand la suite a déjà été entendue.
     const Heard heard(va.certain && lim.leave > 0 ? r.lyricsA : std::vector<Lyric>()); const double mood = taste(A, B, r.style, 0), early = lim.leave > 0 ? taste(A, B, r.style, 1) : 0;
     auto leaving = [&](double t, double ba, bool sure) {
-        const double rest = contentEnd - t; if (!va.certain || !sure || ba < 0.7 || rest > lim.leave || t - A.start < std::max(75.0, lim.share * lenA) || !va.between(t) || level(A.loud, t - 6, t) < refA - 4) return 9.0;
+        const double rest = contentEnd - t; if (!va.certain || !sure || ba < 0.7 || rest > lim.leave || t - A.start < std::max(75.0, lim.share * lenA) || !va.between(t) || level(A.loud, t - 6, t) < refA - 4 || heard.after(t) < 0.6) return 9.0;
         return 0.0015 * rest + 0.10 * (1 - heard.after(t)) - early;
     };
 

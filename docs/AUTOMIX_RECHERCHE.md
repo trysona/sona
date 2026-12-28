@@ -41,8 +41,8 @@ Sur 300 paires fabriquées, avec des fins et des intros de longueur réaliste (7
 
 | | Avant | Boucle qui rejoint le tempo | Avec l'entrée muette | Avec la batterie seule |
 |---|---|---|---|---|
-| Mix calés sur les temps | 27 % | 47 % | 52 % | 55 % |
-| Simples fondus | 51 % | 36 % | 32 % | 31 % |
+| Mix calés sur les temps | 27 % | 47 % | 52 % | 59 % |
+| Simples fondus | 51 % | 36 % | 32 % | 28 % |
 
 Sur 20 titres libres mêlés entre eux (électro et orchestral, plus de la moitié classés calmes, donc en fondu par choix) : 41 mix calés avant, 51 après, sur 380.
 Écart entre les temps des deux titres pendant la boucle, d'après la vérité du corpus : 2 ms en médiane, moins de 15 ms partout où les deux s'entendent.
@@ -98,11 +98,15 @@ Mesuré sur 14 titres du commerce (rap, zouglou, électro ; jamais ajoutés au d
 
 - **Voix.** Au seuil d'origine de YAMNet (0,5), 0 à 5 % des passages rappés étaient reconnus : sous une production forte, une voix y vaut 0,01 à 0,08.
   Deux classes lues en logarithme séparent pourtant bien (aire sous la courbe 0,97). Avec un seuil qui suit le titre : 91 % des passages chantés reconnus,
-  97 % des passages sans voix bien classés, moins de 1 % de fausses voix sur les instrumentaux. Vérité : les paroles synchronisées. Le poids des deux
+  96 % des passages sans voix bien classés, moins de 1 % de fausses voix sur les instrumentaux. Vérité : les paroles synchronisées. Le poids des deux
   classes vient des mêmes titres ; en écartant à chaque fois le titre testé, on trouve 85 % et 90 %. Seuls trois nombres sont réglés, le modèle est intact.
 - **Grille.** Sur les 12 titres au tempo net, les attaques de la fin tombent à moins de 5 ms de nos temps. Deux titres au jeu libre restent « incertains » : simple fondu.
 - **Batterie étirée.** À vitesse 0,6 à 0,76, une attaque de 17 dB n'en faisait plus que 10 dans l'aigu ; en remettant l'original autour de chaque coup, 12.
   Dans le milieu, 7 devient 11.
+
+- **Résultat** sur les 182 enchaînements possibles entre ces 14 titres : 40 % calés avec les paroles, 30 % sans (37 % et 34 % avant, mais sans paroles les
+  deux voix se couvraient 0,6 s en moyenne, jusqu'à 5 s ; 0,2 s maintenant). Avec les paroles, aucune ligne du titre qui part n'est perdue
+  et les voix ne se croisent jamais plus d'une seconde. Le reste : des titres chantés jusqu'à la dernière mesure suivis d'un titre chanté dès la première.
 
 ## Techniques retenues
 
