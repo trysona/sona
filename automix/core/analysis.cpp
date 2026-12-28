@@ -251,10 +251,11 @@ Grid track(const Frames& f, double start, double end) {
     if (g.steady || g.bpm <= 0) return g;
     // Grosses caisses en 3-3-2 (trap, drill, afro) : la période la plus nette vaut un temps et demi. On garde le rapport dont la grille tient
     // d'un bout à l'autre ; un tempo joué à la main n'en a aucun et reste tel quel.
+    // Elle doit tenir à peu près aussi bien que la première période : sans cela, trois erreurs sur 124 morceaux réels (180 lu pour 120).
     Grid kept = g; for (double ratio : {1.5, 2 / 3.0, 4 / 3.0, 0.75}) {
         const double q = 6000 / (g.bpm * ratio); if (q > u.periods.front() || q < u.periods.back()) continue;
         int best = 0; for (int i = 0; i < P; i++) if (std::fabs(u.periods[i] / q - 1) < 0.03 && (std::fabs(u.periods[best] / q - 1) >= 0.03 || u.total[i] > u.total[best])) best = i;
-        Grid h = follow(f, u, start, end, best); if (h.steady && h.contrast >= 1.4 && h.contrast > (kept.steady ? kept.contrast : 0)) kept = std::move(h);
+        Grid h = follow(f, u, start, end, best); if (h.steady && h.contrast >= 1.4 && h.contrast > (kept.steady ? kept.contrast : 0.85 * g.contrast)) kept = std::move(h);
     }
     return kept;
 }

@@ -101,6 +101,8 @@ Mesuré sur 14 titres du commerce (rap, zouglou, électro ; jamais ajoutés au d
   96 % des passages sans voix bien classés, moins de 1 % de fausses voix sur les instrumentaux. Vérité : les paroles synchronisées. Le poids des deux
   classes vient des mêmes titres ; en écartant à chaque fois le titre testé, on trouve 85 % et 90 %. Seuls trois nombres sont réglés, le modèle est intact.
 - **Grille.** Sur les 12 titres au tempo net, les attaques de la fin tombent à moins de 5 ms de nos temps. Deux titres au jeu libre restent « incertains » : simple fondu.
+  Sur les morceaux libres, 124 grilles se disaient sûres ; trois étaient fausses (180 lu pour 120), toutes venues d'un second essai de tempo moins net
+  que le premier. Il doit maintenant tenir à peu près aussi bien : ces trois morceaux passent en simple fondu, les autres ne changent pas.
 - **Batterie étirée.** À vitesse 0,6 à 0,76, une attaque de 17 dB n'en faisait plus que 10 dans l'aigu ; en remettant l'original autour de chaque coup, 12.
   Dans le milieu, 7 devient 11.
 
