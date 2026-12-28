@@ -164,11 +164,11 @@ actor MixStudio {
     }
 
     /// Les deux rendus de la fin du premier titre (un par cadence de lecteur), le début du second, et la protection du volume.
-    func session(plan: CorePlan, pcm: PCM, pcmB: PCM, rateA: Double, rateB: Double, gainA: Double, gainB: Double) async -> CoreSession? {
+    func session(plan: CorePlan, pcm: PCM, pcmB: PCM, farB: PCM?, rateA: Double, rateB: Double, gainA: Double, gainB: Double) async -> CoreSession? {
         await onQueue {
             guard let out = CoreStem(plan: plan, pcm: pcm, rate: rateA),
                   let into = abs(rateA - rateB) < 1 ? out : CoreStem(plan: plan, pcm: pcm, rate: rateB) else { return nil }
-            if plan.info.headed, !out.addHead(plan: plan, pcm: pcmB, rate: rateA) { return nil }
+            if plan.info.headed, !out.addHead(plan: plan, pcm: pcmB, far: farB, rate: rateA) { return nil }
             guard let session = CoreSession(plan: plan, out: out, into: into, rate: rateB, gainA: gainA, gainB: gainB), session.protect(plan: plan, pcm: pcmB) else { return nil }
             return session
         }

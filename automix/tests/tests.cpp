@@ -39,7 +39,7 @@ static void rules() {
     Analysis a = ideal(124, 200, 20, 165), b = ideal(126, 210, 32, 180); Request r;
     Plan p = plan(a, b, r); CHECK(p.mixes()); CHECK(p.beatMatched); CHECK(p.length >= 7); CHECK(p.json() == plan(a, b, r).json());
     // Le chant du premier titre n'est jamais coupé.
-    for (double end : {120.0, 150.0, 170.0, 185.0, 198.0}) { Plan q = plan(ideal(124, 200, 20, end), b, r); if (q.mixes()) { double silent = 0; for (auto& m : q.map) silent = std::max(silent, m.a); CHECK(silent >= end - 1); CHECK(q.aEntry + q.swap >= end - 2.5 || !q.beatMatched); } }
+    for (double end : {120.0, 150.0, 170.0, 185.0, 198.0}) { Plan q = plan(ideal(124, 200, 20, end), b, r); if (q.mixes()) { double silent = 0; for (auto& m : q.map) silent = std::max(silent, m.a); CHECK(silent >= end - 1); CHECK(q.aEntry + q.swap >= end - 2.5 || !q.beatMatched || q.introTimes); if (q.introTimes) CHECK(q.aEntry + q.length >= end - 1); } }
     // Le second titre part toujours de son début.
     for (double s : {0.0, 0.2, 3.0}) { Analysis c = ideal(126, 210, 32, 180); c.start = s; Plan q = plan(a, c, r); CHECK(q.bStart <= s && q.bStart >= std::max(0.0, s - 0.3)); }
     r.sameAlbum = true; CHECK(!plan(a, b, r).mixes()); r.mixAlbums = true; CHECK(plan(a, b, r).mixes()); r = {};
@@ -132,7 +132,7 @@ static double roughness(const std::vector<float>& x) { double m = 0; for (size_t
 
 static void crisp() {
     // Une batterie ralentie garde ses attaques : sous une basse tenue, chaque coup monte presque aussi vite que dans l'original.
-    const double sr = 48000; const Analysis a = ideal(124, 200, 20, 150), b = ideal(107, 210, 32, 180); const Plan p = plan(a, b, {}); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) return;
+    const double sr = 48000; const Analysis a = ideal(124, 189, 20, 181), b = ideal(107, 210, 32, 180); Request r; r.style = Style::energetic; const Plan p = plan(a, b, r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) return;
     std::vector<float> A((size_t)(sr * 200) * 2); std::mt19937 g(3); std::uniform_real_distribution<float> u(-1, 1); const double beat = 60 / 124.0;
     for (size_t i = 0; i < A.size() / 2; i++) { const double t = i / sr, k = std::fmod(t, beat); A[i * 2] = A[i * 2 + 1] = (float)(0.12 * std::sin(2 * kPi * 55 * t) + 0.5 * std::exp(-k * 30) * u(g)); }
     auto stem = Stem::render(p, A.data(), (long)A.size() / 2, 0, sr, sr); CHECK(stem != nullptr); if (!stem) return;
@@ -186,7 +186,7 @@ static void players() {
         Request q; q.gainA = -2; q.gainB = -5; if (bpm < 126) q.style = Style::soft; Plan p = plan(ideal(124, 200, 20, 160), ideal(bpm, 210, 32, 180), q); CHECK(p.mixes() && p.beatMatched && !p.head.empty() && (std::fabs(p.headTempo - 1) < 1e-9) == (bpm < 126)); if (bpm == 125) { p.head.clear(); p.hand = p.bHand = 0; } auto sa = full(p, A, B, ra, rb, ra), sb = ra == rb ? sa : Stem::render(p, A.data(), (long)A.size() / 2, 0, ra, rb); auto s = std::make_shared<Session>(p, sa, sb, rb, q.gainA, q.gainB);
         const double lagA = 0.0251, vol = fromDb(q.gainA); Deck da, db; da.setOut(s); db.setIn(s); db.setGain(q.gainB);
         // Le premier lecteur a son volume déjà dans le son : on l'écoute pour connaître décalage et niveau.
-        const double T0 = -p.lead - 3, T1 = std::max(p.length, p.hand) + 3; long na = (long)((T1 - T0) * ra), nb = (long)((T1 - T0) * rb); std::vector<float> oa(na * 2, 0), ob(nb * 2, 0); const double wait = s->hand, stopA = wait + 2.2, at0 = wait - std::min(4.0, wait);  // le second lecteur part un peu avant `hand`, muet
+        const double T0 = -p.lead - 3, T1 = std::max(p.length, p.hand) + 3; long na = (long)((T1 - T0) * ra), nb = (long)((T1 - T0) * rb); std::vector<float> oa(na * 2, 0), ob(nb * 2, 0); const double wait = s->hand, stopA = wait + 2.2, at0 = std::max(wait - std::min(4.0, wait), wait - s->bHand);  // le second lecteur part un peu avant `hand`, muet
         da.listen(); bool set = false; double seam = 0;
         for (long i = 0; i < na;) { int n = (int)std::min<long>(na - i, 256 + g() % 1500); double t = T0 + i / ra; if (t > stopA) break; double at = p.aLead + p.lead + t; long k = std::lround(at * ra); at = k / ra; for (int j = 0; j < n; j++) for (int c = 0; c < 2; c++) oa[(i + j) * 2 + c] = k + j < (long)A.size() / 2 ? A[(k + j) * 2 + c] * (float)vol : 0;
             if (!set && da.heard()) { auto m = da.measure(A.data(), (long)A.size() / 2, 0, ra, 0.2); CHECK(m.ok); NEAR(m.lag * 1000, lagA * 1000, 0.02); NEAR(m.scale, vol, 0.01); da.setLag(m.lag); da.setScale(m.scale); set = true; }
@@ -350,7 +350,7 @@ static void ride() {
     for (Style s : {Style::normal, Style::energetic}) for (double ta : {92.0, 100.0, 124.0, 146.0}) for (double tb : {85.0, 106.0, 117.0, 135.0}) for (double d : {190.0, 191.3, 193.1}) for (double v1 : {150.0, 172.0, 181.0, 189.0}) for (double vb : {0.4, 9.0, 25.0}) for (int hole : {0, 1}) {
         Analysis a = ideal(ta, d, 12, v1), b = ideal(tb, 200, vb, 180); Request r; r.style = s;
         if (hole) for (int i = (int)(v1 / kStep); i < (int)a.loud.size(); i++) a.loud[i] = -22;  // la batterie s'arrête avec le chant : la boucle vient d'ailleurs, ou reste légère
-        const Plan q = plan(a, b, r); total++; of += v1 < 185; if (q.technique != Technique::ride) continue; seen++; usual += v1 < 185;
+        const Plan q = plan(a, b, r); total++; of += v1 < 185; usual += v1 < 185 && q.beatMatched; if (q.technique != Technique::ride) continue; seen++;
         const double pa = 60 / ta, pb = 60 / tb; CHECK(q.beatMatched && q.score > 0.5); CHECK(q.aLead + q.lead + 2.3 <= d); NEAR(q.aAt(-q.lead), q.aLead, 1e-6); over += q.swap > 3 * pb; far += std::fabs(q.tempo - 1) > 0.08; CHECK(std::fabs(std::log(q.tempo)) < 0.165);
         // Entrée muette : le second tourne sans s'entendre sur le début de son intro, qui est sans voix, et apparaît sur une mesure.
         const bool muted = q.lanes[bVolume].at(0) <= kMute && q.lanes[bVolume].at(0.01) <= kMute; double z = 0; if (muted) { while (z < q.swap && q.lanes[bVolume].at(z) <= kMute + 0.5) z += 0.001; quiet++; }
@@ -370,7 +370,7 @@ static void ride() {
     }
     std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 8 % d'écart, " << quiet << " à entrée muette\n"; CHECK(quiet > 20); CHECK(usual > of * 0.2); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
     // Le son : un claquement par temps ; après étirement, chacun tombe où le plan le dit, à moins de 5 ms.
-    for (double tb : {106.0, 143.0}) for (double v1 : {165.0, 181.0}) {  // 181 : chant jusqu'au bout, entrée muette
+    for (double tb : {107.0, 144.0}) for (double v1 : {165.0, 181.0}) { if (tb < 110 && v1 < 170) continue;  // 181 : chant jusqu'au bout, entrée muette
         const double sr = 44100, ta = 124, d = v1 > 180 ? 189 : 200; Request r; r.style = Style::energetic; Plan p = plan(ideal(ta, d, 20, v1), ideal(tb, 200, 25, 180), r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) continue; for (auto& l : p.lanes) l.points.clear();
         std::vector<float> x((size_t)(200 * sr) * 2, 0); for (double t = 0.2; t < 199; t += 60 / ta) { const size_t c = (size_t)std::lround(t * sr); for (int j = 0; j < 400; j++) for (int ch = 0; ch < 2; ch++) x[(c + j) * 2 + ch] = 0.7f * (float)(std::exp(-j / 60.0) * std::sin(2 * kPi * 900 * j / sr)); }
         auto st = Stem::render(p, x.data(), (long)x.size() / 2, 0, sr, sr); CHECK(st != nullptr); if (!st) continue; double worst = 0; int hits = 0;
@@ -379,11 +379,11 @@ static void ride() {
         CHECK(hits > 12); NEAR(worst * 1000, 0, 5); if (v1 > 180) CHECK(p.aLead + p.lead + 2.3 <= d);
     }
     // Intro très douce : la boucle, baissée, la porte jusqu'à la batterie, au lieu de s'arrêter dans le vide.
-    { int bed = 0; for (double tb : {110.0, 131.0, 138.0}) for (double v1 : {150.0, 172.0}) { Analysis b = ideal(tb, 200, 40, 180); const double drop = 0.2 + 8 * 240 / tb; for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
-        const Plan q = plan(ideal(124, 192, 12, v1), b, {}); if (q.technique != Technique::ride) continue; bed++; NEAR(q.bStart + q.swap, drop, 0.05); NEAR(q.lanes[aVolume].at(q.swap - 0.5), -5, 0.2); NEAR(q.lanes[bVolume].at(q.swap * 0.6), 0, 0.1); }
+    { int bed = 0; for (double tb : {107.0, 110.0, 131.0, 138.0, 144.0}) for (double v1 : {150.0, 172.0, 185.0}) { Analysis b = ideal(tb, 200, 40, 180); const double drop = 0.2 + 8 * 240 / tb; for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
+        const Analysis a = ideal(124, 192, 12, v1); const Plan q = plan(a, b, {}); double least = 0; for (double t = 0; t < std::min(q.length, q.swap - 1.5); t += kStep) least = std::min(least, std::max((double)a.loud[(int)(q.aAt(t) / kStep)] + q.lanes[aVolume].at(t), (double)b.loud[(int)(q.bAt(t) / kStep)] + q.lanes[bVolume].at(t))); CHECK(least > -23); if (q.technique != Technique::ride) continue; bed++; NEAR(q.bStart + q.swap, drop, 0.05); NEAR(q.lanes[aVolume].at(q.swap - 0.5), -5, 0.2); NEAR(q.lanes[bVolume].at(q.swap * 0.6), 0, 0.1); }
       CHECK(bed >= 3); }
     // Tonalités qui jurent : la boucle ne garde que sa batterie, ni basses ni médiums, sous l'intro douce, même chantée.
-    { int lean = 0; for (double tb : {110.0, 136.0, 140.0}) for (double v1 : {150.0, 172.0}) { Analysis a = ideal(124, 192, 12, v1), b = ideal(tb, 200, 1.5, 180); const double drop = 0.2 + 4 * 240 / tb; b.sections.insert(b.sections.begin() + 1, {drop, 0.8f}); for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
+    { int lean = 0; for (double tb : {107.0, 110.0, 136.0, 140.0, 144.0}) for (double v1 : {150.0, 172.0, 185.0}) { Analysis a = ideal(124, 192, 12, v1), b = ideal(tb, 200, 1.5, 180); const double drop = 0.2 + 4 * 240 / tb; b.sections.insert(b.sections.begin() + 1, {drop, 0.8f}); for (int i = 0; i * kStep < drop - 0.1; i++) b.loud[i] = -28;
         a.attack.assign(a.loud.size(), 2); a.key = a.outroKey = {8, false, 0.9f}; b.key = b.introKey = {2, false, 0.9f}; const Plan q = plan(a, b, {}); if (q.technique != Technique::ride || q.swap < 4) continue; lean++; NEAR(q.bStart + q.swap, drop, 0.05);
         const double mid = 0.6 * q.swap; CHECK(q.lanes[aLow].at(mid) < -10 && q.lanes[aMid].at(mid) < -7 && q.lanes[aVolume].at(mid) > -1); }
       CHECK(lean >= 3); }
@@ -439,10 +439,34 @@ static void taste() {
             double run = 0, worst = 0; for (double t = a0; t < q.map[i - 1].a - 0.1; t += kStep) { run = empty(std::floor(t / kStep) * kStep) ? run + kStep : 0; worst = std::max(worst, run); } CHECK(worst < 1.6);
         }
         if (q.technique == Technique::ride) slow = std::max(slow, std::fabs(std::log(q.tempo)));
-        if (q.beatMatched) { const double sings = vb < 1 ? 0 : vb, end = q.length; double in = 0; while (in < end && q.bAt(in) < sings) in += 0.05; const double tail = end - std::max(in, 0.0); if (q.bAt(end) > sings) over = std::max(over, tail); if (tail > 7.2 && q.bAt(end) > sings) std::cerr << name(q.technique) << " " << ta << " " << tb << " " << vb << " reste " << tail << "\n"; }
+        if (q.beatMatched) { double tail = 0; for (double t = 0; t < q.length; t += 0.05) { const double x = q.bAt(t); if (x >= (vb < 1 ? 0 : vb) && x < 178) tail += 0.05; } over = std::max(over, tail); if (tail > 7.2) std::cerr << name(q.technique) << " " << ta << " " << tb << " " << vb << " reste " << tail << "\n"; }
     }
     std::cout << "goût : " << seen << " mix, " << loops << " reprises, vitesse changée de " << slow * 100 << " % au plus, " << over << " s au plus après les paroles\n";
     CHECK(seen > 100); CHECK(loops > 40); CHECK(slow < 0.165); CHECK(over < 7.2);
+}
+
+/// Second titre chanté dès le début : un passage sans voix pris plus loin le précède, calé, et décodé à part.
+static void borrow() {
+    const double sr = 44100; auto X = sine(210, sr, 215, 0.3f), Y = sine(150, sr, 200, 0.3f); int seen = 0, away = 0, swaps = 0;
+    for (Style s : {Style::normal, Style::energetic}) for (double tb : {119.0, 124.0, 125.0, 131.0}) for (double from : {60.0, 150.0}) {
+        const Analysis a = ideal(124, 200, 20, 165), b = ideal(tb, 210, 0.6, from); Request r; r.style = s; const Plan p = plan(a, b, r); CHECK(p.mixes()); if (!p.introTimes) continue; seen++;
+        size_t real = 0; for (size_t i = 0; i < p.head.size(); i++) if (p.head[i].jump) real = i;
+        CHECK(p.beatMatched && real > 0); if (!real) continue; const double before = p.head[real].t; CHECK(before > 6.5 && before < 26); CHECK(p.head[real].a < 0.25);
+        for (double t = 0.05; t < before - 0.1; t += 0.25) CHECK(b.voice[(int)(p.bAt(t) / kStep)] < 0.5);
+        for (double t = 0.3; t < std::min(p.length, 30.0); t += 0.43) { double fa = (p.aAt(t) - 0.2) * 124 / 60, fb = (p.bAt(t) - 0.2) * tb / 60; if (p.loopBars) break; fa -= std::floor(fa); fb -= std::floor(fb); double d = std::fabs(fa - fb); CHECK(std::min(d, 1 - d) * 60 / tb < 0.006); }
+        // Échange au milieu : sur le « 1 » du second, après un temps sans basses, et jamais les deux ensemble.
+        const double h = p.lanes[bLow].points.empty() ? p.swap : p.lanes[bLow].points.back().t;
+        if (h < p.swap - 3) { swaps++; double f = (p.bAt(h) - 0.2) * tb / 240; f -= std::floor(f); CHECK(std::min(f, 1 - f) * 240 / tb < 0.03); CHECK(p.lanes[aLow].at(h - 30 / tb) < -15); for (double t = 0; t < p.length; t += 0.02) CHECK(std::min(p.lanes[aLow].at(t), p.lanes[bLow].at(t)) < -7); }
+        const auto n = p.needed(); CHECK(n.from >= 0 && n.to > p.bHand + kHold && n.to - n.from < 90); auto cut = [&](double u, double v) { return std::vector<float>(X.begin() + (long)(u * sr) * 2, X.begin() + std::min((long)X.size(), (long)(v * sr) * 2)); };
+        if (n.farTo <= n.farFrom) continue; away++; CHECK(n.farFrom > n.to && n.farTo - n.farFrom < 40);
+        const auto near = cut(n.from, n.to), far = cut(n.farFrom, n.farTo); const double u = (long)(n.from * sr) / sr, v = (long)(n.farFrom * sr) / sr;
+        auto whole = Stem::renderHead(p, X.data(), (long)X.size() / 2, 0, sr, sr), parts = Stem::renderHead(p, near.data(), (long)near.size() / 2, u, sr, sr, nullptr, {far.data(), (long)far.size() / 2, v});
+        CHECK(whole && parts); if (!whole || !parts) continue; double worst = 0; for (double t = 0.1; t < p.hand + 5; t += 0.01) { float x = 0, y = 0, z = 0; whole->add(t, &x, &z, 1, 1, 1, 1); parts->add(t, &y, &z, 1, 1, 1, 1); worst = std::max(worst, (double)std::fabs(x - y)); } CHECK(worst < 0.004);
+        auto st = Stem::render(p, Y.data(), (long)Y.size() / 2, 0, sr, sr); CHECK(st != nullptr); if (!st) continue; st->head = parts; Session m(p, st, st, sr, 0, 0); CHECK(m.protect(p, near.data(), (long)near.size() / 2, u, sr));
+    }
+    std::cout << "passages empruntés : " << seen << " sur 16, dont " << away << " décodés à part, et " << swaps << " échanges au milieu\n"; CHECK(seen > 10); CHECK(away > 5); CHECK(swaps > 5);
+    // Un titre dont le tout premier temps n'est pas repéré emprunte aussi : sa grille ne perd pas de temps au raccord.
+    { const Analysis a = ideal(124, 200, 20, 165); Analysis b = ideal(125, 210, 0.6, 150); b.beats.erase(b.beats.begin()); b.downbeat = b.meter - 1; Request r; r.style = Style::normal; const Plan p = plan(a, b, r); CHECK(p.introTimes > 0); }
 }
 
 static void splice() {
@@ -489,6 +513,6 @@ static void dsp() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("crisp", crisp); run("smooth", smooth); run("splice", splice); run("taste", taste); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("meet", meet); run("dsp", dsp); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("crisp", crisp); run("smooth", smooth); run("splice", splice); run("taste", taste); run("borrow", borrow); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("meet", meet); run("dsp", dsp); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

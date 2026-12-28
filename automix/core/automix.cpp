@@ -50,11 +50,13 @@ am_stem* am_stem_render(const am_plan* p, const float* pcm, long n, double origi
 bool am_plan_headed(const am_plan* p) { return p && !p->p.head.empty(); }
 double am_plan_hand(const am_plan* p) { return p->p.head.empty() ? 0 : p->p.hand; }
 double am_plan_b_hand(const am_plan* p) { return p->p.head.empty() ? p->p.bStart : p->p.bHand; }
-double am_plan_b_need_from(const am_plan* p) { double e = p->p.bStart; for (auto& m : p->p.head) e = std::min(e, m.a); return std::max(0.0, e - 0.6); }
-double am_plan_b_need_to(const am_plan* p) { return std::max(Guard::needed(p->p), p->p.head.empty() ? 0 : p->p.bHand + kHold + 0.6); }
+double am_plan_b_need_from(const am_plan* p) { return p->p.needed().from; }
+double am_plan_b_need_to(const am_plan* p) { return p->p.needed().to; }
+double am_plan_b_far_from(const am_plan* p) { return p->p.needed().farFrom; }
+double am_plan_b_far_to(const am_plan* p) { return p->p.needed().farTo; }
 double am_plan_a_at(const am_plan* p, double t) { return p->p.aAt(t); }
 double am_plan_b_at(const am_plan* p, double t) { return p->p.bAt(t); }
-bool am_stem_add_head(am_stem* s, const am_plan* p, const float* pcm, long n, double origin, double in, double out, const int32_t* cancel) { return s && p && pcm && guard(false, [&] { auto h = Stem::renderHead(p->p, pcm, n, origin, in, out, reinterpret_cast<const std::atomic<int32_t>*>(cancel)); s->s->head = h; return h != nullptr; }); }
+bool am_stem_add_head(am_stem* s, const am_plan* p, const float* pcm, long n, double origin, const float* far, long nFar, double farOrigin, double in, double out, const int32_t* cancel) { return s && p && pcm && guard(false, [&] { auto h = Stem::renderHead(p->p, pcm, n, origin, in, out, reinterpret_cast<const std::atomic<int32_t>*>(cancel), {nFar > 0 ? far : nullptr, nFar, farOrigin}); s->s->head = h; return h != nullptr; }); }
 void am_stem_free(am_stem* s) { delete s; }
 double am_stem_end(const am_stem* s) { return s ? s->s->end() : 0; }
 void am_stem_add(const am_stem* s, double t, float* l, float* r, int stride, int n, float g0, float g1) { if (s && n > 0) s->s->add(t, l, r, stride, n, g0, g1); }

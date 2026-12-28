@@ -50,10 +50,13 @@ double am_plan_hand(const am_plan *);            /* instant du mix où le lecteu
 double am_plan_b_hand(const am_plan *);          /* sa position à cet instant ; `b_start` sans tête */
 double am_plan_b_need_from(const am_plan *);     /* passage du second titre à décoder pour la tête et la protection */
 double am_plan_b_need_to(const am_plan *);
+double am_plan_b_far_from(const am_plan *);      /* passage emprunté plus loin dans le titre, à décoder à part ; 0 et 0 sans lui */
+double am_plan_b_far_to(const am_plan *);
 double am_plan_a_at(const am_plan *, double t);  /* positions entendues des deux titres à l'instant `t` */
 double am_plan_b_at(const am_plan *, double t);
-/* Ajoute la tête au rendu du premier titre, à la même cadence `rate_out`. Faux si abandonné ou impossible. */
-bool am_stem_add_head(am_stem *, const am_plan *, const float *pcm_b, long frames, double origin, double rate_in, double rate_out, const int32_t *cancel_or_null);
+/* Ajoute la tête au rendu du premier titre, à la même cadence `rate_out`. `far_pcm` : le passage emprunté, s'il y en a un, à la cadence
+   `rate_in` lui aussi (NULL et 0 sinon). Faux si abandonné ou impossible. */
+bool am_stem_add_head(am_stem *, const am_plan *, const float *pcm_b, long frames, double origin, const float *far_pcm, long far_frames, double far_origin, double rate_in, double rate_out, const int32_t *cancel_or_null);
 void am_stem_free(am_stem *);
 double am_stem_end(const am_stem *);
 /* Fil audio : additionne le premier titre à l'instant `t` du mix. */

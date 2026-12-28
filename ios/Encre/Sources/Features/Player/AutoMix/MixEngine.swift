@@ -320,8 +320,13 @@ final class MixEngine: ObservableObject {
             guard let pcm = await studio.pcm(fileA, rate: rateA, from: chosen.firstNeeded - 1, to: min(chosen.lastNeeded + 1, studyA.duration)) else { throw Stop.because("fin du titre illisible") }
             let need = chosen.neededB
             guard let pcmB = await studio.pcm(fileB, rate: rateB, from: need.from, to: min(need.to, studyB.duration)) else { throw Stop.because("début du titre suivant illisible") }
+            var farB: PCM?
+            if let far = chosen.farB {
+                farB = await studio.pcm(fileB, rate: rateB, from: far.from, to: min(far.to, studyB.duration))
+                guard farB != nil else { throw Stop.because("passage du titre suivant illisible") }
+            }
             try alive(job)
-            guard let session = await studio.session(plan: chosen, pcm: pcm, pcmB: pcmB, rateA: rateA, rateB: rateB, gainA: scene.gainA, gainB: gainB) else { throw Stop.because("rendu impossible") }
+            guard let session = await studio.session(plan: chosen, pcm: pcm, pcmB: pcmB, farB: farB, rateA: rateA, rateB: rateB, gainA: scene.gainA, gainB: gainB) else { throw Stop.because("rendu impossible") }
             try alive(job)
             // Trop tard pour une jonction propre : on ne force pas.
             guard player.currentTime().seconds < info.aLead + lagA - 0.6 else { throw Stop.again }

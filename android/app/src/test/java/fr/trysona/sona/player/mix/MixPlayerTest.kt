@@ -110,7 +110,10 @@ class MixPlayerTest {
         assertTrue(runBlocking { MixStudio.passage(songA, MixCore.planStart(planned.first) - 1, MixCore.planEnd(planned.first) + 1, rate) { tail = it } })
         var head = 0L
         assertTrue(runBlocking { MixStudio.passage(songB, MixCore.planFromB(planned.first), MixCore.planToB(planned.first), rate) { head = it } })
-        val session = MixCore.session(planned.first, tail, head, rate.toDouble(), 0.0, 0.0)
+        var far = 0L
+        val farFrom = MixCore.planFarFromB(planned.first); val farTo = MixCore.planFarToB(planned.first)
+        if (farTo > farFrom) assertTrue(runBlocking { MixStudio.passage(songB, farFrom, farTo, rate) { far = it } })
+        val session = MixCore.session(planned.first, tail, head, far, rate.toDouble(), 0.0, 0.0)
         assertNotEquals(0L, session)
         val a = MixEngine.uid(player, 0)!!; val b = MixEngine.uid(player, 1)!!
         assertTrue(playback { it.arm(session, planned.first, a, b, 0.0, rate) })

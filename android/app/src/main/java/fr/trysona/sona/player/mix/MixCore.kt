@@ -32,8 +32,10 @@ internal object MixCore {
 
     external fun planFromB(plan: Long): Double
     external fun planToB(plan: Long): Double
+    external fun planFarFromB(plan: Long): Double
+    external fun planFarToB(plan: Long): Double
 
-    external fun session(plan: Long, tail: Long, head: Long, rate: Double, gainA: Double, gainB: Double): Long
+    external fun session(plan: Long, tail: Long, head: Long, far: Long, rate: Double, gainA: Double, gainB: Double): Long
     external fun sessionFree(session: Long)
 
     external fun lineNew(rate: Double): Long

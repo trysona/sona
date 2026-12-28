@@ -159,6 +159,14 @@ Tirées des écoutes : elles passent avant les notes.
 - **Écho** : trois quarts d'un temps, doublés tant que le retard est sous 0,42 s.
 - **Sortie filtrée** : un long mix calé (au moins deux mesures après le relais) finit par 9 s (ou 4 mesures, au plus 80 % de ce qui reste) où A recule de 12 dB et perd ses
   graves (passe-haut jusqu'à 450 Hz), puis sa dernière frappe part en écho, au lieu de s'arrêter d'un coup.
+- **Passage emprunté** : si B n'a pas assez d'instrumental au début, un de ses passages sans voix (4, 2 ou 1 mesures, 7 à 24 s en tout) tourne sous la fin de A, puis B
+  démarre, entier. Le passage peut être loin dans le titre : l'application le décode à part.
+- **Échange au milieu** : dans un mix calé de plus de 3 mesures (7 s au moins), B arrive sans basses et en retrait dans les médiums ; vers le milieu, sur un « 1 », après un temps sans basses, basses et
+  batterie changent de main d'un coup. A ne garde que sa voix et ses mélodies (aigus -8 dB), puis part filtré (passe-haut jusqu'à 1 100 Hz) ou en écho. Il faut que B
+  ait de vraies basses à cet endroit. Si A n'en a déjà plus, celles de B entrent sans attendre.
+- **Montée** : quand les basses de B tombent pile au relais, A est filtré de plus en plus haut (130 puis 520 Hz) sur ses deux dernières mesures. Quand B n'a pas de basses à
+  échanger, ce sont les aigus puis les médiums de A qui cèdent sur les quatre dernières.
+- **Une intro discrète est relevée** de 5 dB au plus sous A, puis revient à son niveau au relais : sinon, le mix sonne comme un vieux fondu enchaîné.
 
 ## 6. Sans calage
 

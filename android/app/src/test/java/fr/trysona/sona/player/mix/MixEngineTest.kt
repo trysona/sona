@@ -79,7 +79,8 @@ class MixEngineTest {
 
     @Test fun wholeChain() {
         var shown = false
-        until { shown = shown || MixEngine.playing.value != null; player.currentMediaItemIndex == 1 && player.currentPosition > 26_000 }
+        until { shown = shown || MixEngine.playing.value != null; player.currentMediaItemIndex == 1 && player.currentPosition > 26_000 && MixEngine.playing.value == null }
+        assertTrue("indicateur resté allumé", player.currentPosition < 45_000)  // le mix peut durer trente secondes
         val entry = MixJournal.entries.value!!.first()
         assertEquals(MixJournal.text, "Joué", entry.outcome)
         val plan = entry.plan!!

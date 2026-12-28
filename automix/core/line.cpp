@@ -96,11 +96,11 @@ void Line::emit(const float* x, long n) {
         if (place >= cut_) { state_ = dropped; session_.reset(); }  // on a sauté au-delà du point de mix : le titre finit normalement
         else {
             leveled = true; ear_.process(at, p, p + 1, 2, (int)n, rate_);
-            const double t = place - entry_; long keep = std::min(n, (long)std::ceil((cut_ - place) * rate_ - 1e-6)); if (releasing_) keep = n;
+            const double t = place - entry_; const long left = (long)std::ceil((cut_ - place) * rate_ - 1e-6), keep = releasing_ ? n : std::min(n, left);
             if (t + n / rate_ > -session_->lead) { state_ = gliding; glide = !releasing_; touched = true; }
             float target = 1; for (auto& g : gains_) if (g.first == id_) target = g.second; const float step = (float)(1 / (10 * rate_)), from = gain_; for (long i = 0; i < n; i++) { gain_ += clamp(target - gain_, -step, step); p[2 * i] *= gain_; p[2 * i + 1] *= gain_; }
             session_->processOut(t, p, p + 1, 2, (int)std::max(0L, keep), rate_, 0.5f * (from + gain_)); touched |= gain_ != 1;
-            if (keep < n) { n = std::max(0L, keep); atCut_ = true; }
+            if (!releasing_ && left <= n) { n = std::max(0L, keep); atCut_ = true; }  // y compris quand le bloc finit pile sur le relais
             if (releasing_ && t > 0.2 && session_->returned()) { releasing_ = false; session_.reset(); state_ = dropped; }
         }
     } else ear_.process(at, p, p + 1, 2, (int)n, rate_);

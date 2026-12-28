@@ -131,6 +131,11 @@ final class CorePlan: @unchecked Sendable {
     var lastNeeded: Double { am_plan_end_position(pointer) }
     /// Passage du second titre à décoder : sa tête, et de quoi prévoir le volume du mix.
     var neededB: (from: Double, to: Double) { (am_plan_b_need_from(pointer), am_plan_b_need_to(pointer)) }
+    /// Passage emprunté plus loin dans le second titre, à décoder à part.
+    var farB: (from: Double, to: Double)? {
+        let from = am_plan_b_far_from(pointer), to = am_plan_b_far_to(pointer)
+        return to > from ? (from, to) : nil
+    }
 }
 
 /// Un morceau de son décodé : stéréo entrelacée, premier échantillon à `origin` secondes.
@@ -151,8 +156,11 @@ final class CoreStem: @unchecked Sendable {
     }
     deinit { am_stem_free(pointer) }
     /// Ajoute le début du second titre. À faire avant de créer la session.
-    func addHead(plan: CorePlan, pcm: PCM, rate: Double) -> Bool {
-        pcm.samples.withUnsafeBufferPointer { am_stem_add_head(pointer, plan.pointer, $0.baseAddress, $0.count / 2, pcm.origin, pcm.rate, rate, nil) }
+    func addHead(plan: CorePlan, pcm: PCM, far: PCM? = nil, rate: Double) -> Bool {
+        let other = far?.samples ?? []
+        return pcm.samples.withUnsafeBufferPointer { near in
+            other.withUnsafeBufferPointer { am_stem_add_head(pointer, plan.pointer, near.baseAddress, near.count / 2, pcm.origin, $0.baseAddress, $0.count / 2, far?.origin ?? 0, pcm.rate, rate, nil) }
+        }
     }
 }
 

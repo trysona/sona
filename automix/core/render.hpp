@@ -26,7 +26,9 @@ public:
     /// `cancelled` est consulté régulièrement ; renvoie nul si le rendu est abandonné ou impossible.
     static std::shared_ptr<Stem> render(const Plan&, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled = nullptr);
     /// La tête du second titre (`Plan::head`), filtres et volume compris, jusqu'à `kHold` après `hand`. `pcm` : le second titre.
-    static std::shared_ptr<Stem> renderHead(const Plan&, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled = nullptr);
+    /// `far` : le passage emprunté, décodé à part quand il est loin de la suite (`Plan::needed`), à la même cadence.
+    struct Far { const float* pcm; long frames; double origin; };
+    static std::shared_ptr<Stem> renderHead(const Plan&, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled = nullptr, Far far = {nullptr, 0, 0});
     double rate = 0, lead = 0; long frames = 0;
     std::shared_ptr<const Stem> head;  // tête du second titre, jouée par le lecteur du premier
     std::vector<int16_t> data;

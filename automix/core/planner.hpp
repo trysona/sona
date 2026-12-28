@@ -68,6 +68,9 @@ struct Plan {
     std::vector<std::pair<std::string, double>> others;  // meilleures notes des autres techniques
     bool mixes() const { return technique != Technique::none; }
     std::string json() const;
+    /// Passages du second titre à décoder : la suite normale (`from`, `to`), et le passage emprunté quand il est loin d'elle (sinon 0, 0).
+    struct Needed { double from = 0, to = 0, farFrom = 0, farTo = 0; };
+    Needed needed() const;
 };
 
 /// Demande lue depuis du JSON (ponts Swift et Kotlin, vecteurs de test).

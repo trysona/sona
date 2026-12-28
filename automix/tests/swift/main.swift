@@ -23,7 +23,7 @@ let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 func text(_ name: String) throws -> String { try String(contentsOf: folder.appendingPathComponent("\(name).json"), encoding: .utf8) }
 let decoder = JSONDecoder()
 typealias T = MixTiming
-var heads = 0
+var heads = 0, borrowed = 0
 func tone(_ hertz: Double, from: Double, to: Double, _ rate: Double) -> PCM {
     let start = max(0, from)
     return PCM(samples: (0..<Int((to - start) * rate)).flatMap { i -> [Float] in let v = Float(0.4 * sin(2 * .pi * hertz * Double(i) / rate)); return [v, v] }, origin: start, rate: rate)
@@ -64,7 +64,9 @@ for pair in try decoder.decode([Pair].self, from: Data(text("pairs").utf8)) {
     check(need.from <= max(0, info.bStart) + 1e-6 && need.to > info.bOrigin + info.length, "\(pair.name) : passage du second titre")
     let rate = 8000.0, a = tone(150, from: plan.firstNeeded - 1, to: plan.lastNeeded + 1, rate), b = tone(210, from: need.from, to: need.to, rate)
     if let stem = CoreStem(plan: plan, pcm: a, rate: rate) {
-        check(!info.headed || stem.addHead(plan: plan, pcm: b, rate: rate), "\(pair.name) : tête")
+        let far = plan.farB.map { tone(210, from: $0.from, to: $0.to, rate) }
+        if let far = plan.farB { check(far.from > need.to && far.to - far.from < 40, "\(pair.name) : passage emprunté"); borrowed += 1 }
+        check(!info.headed || stem.addHead(plan: plan, pcm: b, far: far, rate: rate), "\(pair.name) : tête")
         let session = CoreSession(plan: plan, out: stem, into: stem, rate: rate, gainA: 0, gainB: 0)
         check(session?.protect(plan: plan, pcm: b) == true, "\(pair.name) : protection")
     } else { check(false, "\(pair.name) : rendu") }
@@ -72,6 +74,7 @@ for pair in try decoder.decode([Pair].self, from: Data(text("pairs").utf8)) {
 check(CorePlan("{", "{}", MixRequest(style: "normal")) == nil, "analyse illisible refusée")
 
 check(heads > 10, "têtes : \(heads)")
+print("passages empruntés plus loin dans le titre : \(borrowed)")
 
 // Passage de relais.
 check(T.next(left: 60, dirty: false) == .wait(2), "loin : on attend")

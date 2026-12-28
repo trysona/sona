@@ -79,14 +79,18 @@ SONA(jdouble, planEnd)(JNIEnv*, jobject, jlong p) { return am_plan_end_position(
 /// Passage du second titre à décoder pour préparer le mix.
 SONA(jdouble, planFromB)(JNIEnv*, jobject, jlong p) { return am_plan_b_need_from(at<PlanBox>(p)->api); }
 SONA(jdouble, planToB)(JNIEnv*, jobject, jlong p) { return am_plan_b_need_to(at<PlanBox>(p)->api); }
+/// Passage emprunté plus loin dans le second titre, à décoder à part ; 0 et 0 sans lui.
+SONA(jdouble, planFarFromB)(JNIEnv*, jobject, jlong p) { return am_plan_b_far_from(at<PlanBox>(p)->api); }
+SONA(jdouble, planFarToB)(JNIEnv*, jobject, jlong p) { return am_plan_b_far_to(at<PlanBox>(p)->api); }
 
 /// Rend la fin du premier titre (`tail`) et le début du second (`head`), lus par des Reader, à la cadence de la sortie, et prépare
 /// le mix : volume prévu d'avance, rien ne sature.
-SONA(jlong, session)(JNIEnv*, jobject, jlong plan, jlong tail, jlong head, jdouble rate, jdouble gainA, jdouble gainB) {
+SONA(jlong, session)(JNIEnv*, jobject, jlong plan, jlong tail, jlong head, jlong far, jdouble rate, jdouble gainA, jdouble gainB) {
     return guard((jlong)0, [&]() -> jlong {
         auto b = at<PlanBox>(plan); auto r = at<Reader>(tail); auto h = at<Reader>(head); if (r->pcm.empty() || r->origin < 0 || h->pcm.empty() || h->origin < 0) return 0;
         auto stem = Stem::render(b->plan, r->pcm.data(), (long)r->pcm.size() / 2, r->origin, r->rate, rate); if (!stem) return 0;
-        const long n = (long)h->pcm.size() / 2; if (!b->plan.head.empty() && !(stem->head = Stem::renderHead(b->plan, h->pcm.data(), n, h->origin, h->rate, rate))) return 0;
+        Stem::Far other{nullptr, 0, 0}; if (far) { auto f = at<Reader>(far); if (f->pcm.empty() || f->origin < 0 || std::fabs(f->rate - h->rate) > 0.5) return 0; other = {f->pcm.data(), (long)f->pcm.size() / 2, f->origin}; }
+        const long n = (long)h->pcm.size() / 2; if (!b->plan.head.empty() && !(stem->head = Stem::renderHead(b->plan, h->pcm.data(), n, h->origin, h->rate, rate, nullptr, other))) return 0;
         auto s = std::make_shared<Session>(b->plan, stem, stem, rate, gainA, gainB); if (!s->protect(b->plan, h->pcm.data(), n, h->origin, h->rate)) return 0;
         return (jlong) new std::shared_ptr<Session>(std::move(s));
     });

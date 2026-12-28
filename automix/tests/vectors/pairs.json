@@ -202,5 +202,17 @@
 "a": "waltz1",
 "b": "pop1",
 "request": "waltz1-pop1-auto.request"
+},
+{
+"name": "house1-house4-normal",
+"a": "house1",
+"b": "house4",
+"request": "house1-house4-normal.request"
+},
+{
+"name": "house1-house4-energetic",
+"a": "house1",
+"b": "house4",
+"request": "house1-house4-energetic.request"
 }
 ]

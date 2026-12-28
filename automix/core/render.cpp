@@ -188,15 +188,18 @@ std::shared_ptr<Guard> Guard::make(const Plan& plan, const Stem& stem, const flo
     return g;
 }
 
-std::shared_ptr<Stem> Stem::renderHead(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled) {
+std::shared_ptr<Stem> Stem::renderHead(const Plan& plan, const float* pcm, long frames, double origin, double rateIn, double rateOut, const std::atomic<int32_t>* cancelled, Far other) {
     if (plan.head.size() < 2 || frames <= 0 || rateIn < 8000 || rateOut < 8000) return nullptr;
     const double sr = rateIn; auto stopped = [&] { return cancelled && cancelled->load(std::memory_order_relaxed); };
     // Rendu à rebours, depuis la fin : c'est là, à vitesse d'origine, que le son doit être identique à celui du lecteur.
-    const long K = std::min(frames, (long)std::ceil((plan.bHand + kHold - origin) * sr)); const double tEnd = plan.hand + K / sr + origin - plan.bHand; const long n = (long)std::ceil(tEnd * sr);
+    const long K = std::min(frames, (long)std::ceil((plan.bHand + kHold - origin) * sr)); const double tEnd = plan.hand + K / sr + origin - plan.bHand;
+    // Un passage emprunté peut venir de plus loin que la suite du titre.
+    const long at = std::lround((other.origin - origin) * sr), last = other.pcm ? std::max(frames, at + other.frames) : frames;
+    long far = K; for (auto& p : plan.head) far = std::max(far, std::min(last, (long)std::ceil((p.a + 0.6 - origin) * sr))); const long off = far - K; const long n = (long)std::ceil(tEnd * sr);
     if (n <= 0 || tEnd <= plan.hand || tEnd > 90) return nullptr;
-    auto sample = [&](long i, int c) { const long k = K - 1 - i; return k >= 0 && k < frames ? pcm[k * 2 + c] : 0.0f; };
-    std::vector<Seg> segs; segs.push_back({0, (tEnd - plan.hand) * sr, 0, (tEnd - plan.hand) * sr, false}); bool jump = false;
-    for (size_t i = plan.head.size() - 1; i > 0; i--) { auto p = plan.head[i - 1]; auto& q = plan.head[i]; if (p.t >= plan.hand - 1e-6) continue; if (q.t - p.t < 1e-6) { jump = true; continue; } segs.push_back({(tEnd - q.t) * sr, (tEnd - p.t) * sr, K - (q.a - origin) * sr, K - (p.a - origin) * sr, jump}); jump = false; }
+    auto sample = [&](long i, int c) { const long k = far - 1 - i, j = k - at; return k >= 0 && k < frames ? pcm[k * 2 + c] : other.pcm && j >= 0 && j < other.frames ? other.pcm[j * 2 + c] : 0.0f; };
+    std::vector<Seg> segs; segs.push_back({0, (tEnd - plan.hand) * sr, (double)off, off + (tEnd - plan.hand) * sr, false}); bool jump = false;
+    for (size_t i = plan.head.size() - 1; i > 0; i--) { auto p = plan.head[i - 1]; auto& q = plan.head[i]; if (p.t >= plan.hand - 1e-6) continue; if (q.t - p.t < 1e-6) { jump = true; continue; } segs.push_back({(tEnd - q.t) * sr, (tEnd - p.t) * sr, far - (q.a - origin) * sr, far - (p.a - origin) * sr, jump}); jump = false; }
     std::vector<float> x[2]; if (!follow(segs, sample, n, sr, true, false, 0.5 * sr, x, stopped)) return nullptr;
     for (auto& v : x) std::reverse(v.begin(), v.end());
     // Mêmes filtres et même volume que ceux du lecteur du second titre (`Mixer`).
