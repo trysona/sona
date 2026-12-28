@@ -142,7 +142,7 @@ Pour les tempos éloignés (jusqu'à 36 % après repli au double ou à la moiti�
   fichier, puis sur son intro : 12 s de musique sautées au plus, jamais une parole, et seulement ce qui manque de fichier à A.
 - **Note** : 0,62 (0,48 si les tempos sont proches : un vrai mélange vaut mieux) + 0,06 énergie + 0,08 phrase + tonalité + 0,05 superposition - 0,32 écart de tempo
   - 0,03 par seconde de trou après le relais (1,4 fois plus dans les deux premières mesures) - 0,03 par seconde de silence avant la reprise
-  - 0,006 par seconde d'intro sautée - musique perdue.
+  - 0,05 et 0,006 par seconde si une partie de l'intro est sautée (dernier recours) - musique perdue.
 
 ## 6. Sans calage
 

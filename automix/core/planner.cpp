@@ -422,7 +422,7 @@ Plan solve(const Analysis& A, const Analysis& B, const Request& r, const Extende
                         c.s = {(float)clamp(1 - 1.6 * bend, 0.0, 1.0), (float)harm, (float)e, (float)(0.5 * (ba + bb)), (float)over, 1};
                         // Tempos proches : un vrai mélange vaut mieux, la boucle ne sert que s'il n'y en a pas de bon.
                         offer(c, Technique::ride, (tempoGap > lim.tempo ? 0.62 : 0.48) + 0.06 * e + 0.08 * 0.5 * (ba + bb) + 0.10 * (harm - 0.6) * (0.4 + 0.6 * over) + 0.05 * over + (entry1 ? 0.04 : 0) + lively - 0.32 * bend - 0.004 * turn - (n == 4 ? 0 : n == 2 ? 0.01 : 0.03) - borrowed
-                            - 0.012 * std::max(0.0, turns - 3) - (c.bed ? 0.003 : 0.012) * masked - 0.03 * hole - 0.03 * dead - 0.006 * over2 - 0.1 * early - 0.006 * skipped - std::min(cost, stay));
+                            - 0.012 * std::max(0.0, turns - 3) - (c.bed ? 0.003 : 0.012) * masked - 0.03 * hole - 0.03 * dead - 0.006 * over2 - 0.1 * early - (skipped > 0.3 ? 0.05 + 0.006 * skipped : 0) - std::min(cost, stay));
                         }
                     }
                 }

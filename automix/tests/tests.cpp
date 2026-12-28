@@ -331,11 +331,11 @@ static void apart() {
 
 /// Tempos éloignés, fin sans voix : la boucle rejoint le tempo du second titre, et chaque frappe tombe sur la sienne.
 static void ride() {
-    int seen = 0, total = 0, over = 0, far = 0, loops = 0, quiet = 0;
+    int seen = 0, total = 0, over = 0, far = 0, loops = 0, quiet = 0, usual = 0, of = 0;
     for (Style s : {Style::normal, Style::energetic}) for (double ta : {92.0, 100.0, 124.0, 146.0}) for (double tb : {76.0, 104.0, 117.0, 131.0}) for (double d : {190.0, 191.3, 193.1}) for (double v1 : {150.0, 172.0, 181.0, 189.0}) for (double vb : {0.4, 9.0, 25.0}) for (int hole : {0, 1}) {
         Analysis a = ideal(ta, d, 12, v1), b = ideal(tb, 200, vb, 180); Request r; r.style = s;
         if (hole) for (int i = (int)(v1 / kStep); i < (int)a.loud.size(); i++) a.loud[i] = -22;  // la batterie s'arrête avec le chant : la boucle vient d'ailleurs, ou reste légère
-        const Plan q = plan(a, b, r); total++; if (q.technique != Technique::ride) continue; seen++;
+        const Plan q = plan(a, b, r); total++; of += v1 < 185; if (q.technique != Technique::ride) continue; seen++; usual += v1 < 185;
         const double pa = 60 / ta, pb = 60 / tb; CHECK(q.beatMatched && q.score > 0.5); CHECK(q.aLead + q.lead + 2.3 <= d); NEAR(q.aAt(-q.lead), q.aLead, 1e-6); over += q.swap > 3 * pb; far += std::fabs(q.tempo - 1) > 0.2;
         // Entrée muette : le second tourne sans s'entendre sur le début de son intro, qui est sans voix, et apparaît sur une mesure.
         const bool muted = q.lanes[bVolume].at(0) <= kMute && q.lanes[bVolume].at(0.01) <= kMute; double z = 0; if (muted) { while (z < q.swap && q.lanes[bVolume].at(z) <= kMute + 0.5) z += 0.001; quiet++; }
@@ -353,7 +353,7 @@ static void ride() {
         for (double t = 0.1; t < q.swap - pb; t += kStep) if (b.voice[(int)((q.bStart + t) / kStep)] >= 0.5 && t <= q.swap - 1.2) { CHECK(!"voix avant le relais"); if (failures < 9) std::cerr << ta << " " << tb << " " << vb << " swap " << q.swap << " t " << t << "\n"; break; }
         NEAR(q.lanes[aVolume].at(q.swap + 0.02), kMute, 1); NEAR(q.lanes[aVolume].at(q.swap - 0.1), 0, 0.1);
     }
-    std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 20 % d'écart, " << quiet << " à entrée muette\n"; CHECK(quiet > 20); CHECK(seen > total * 0.3); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
+    std::cout << "boucles qui rejoignent le tempo : " << seen << " sur " << total << ", dont " << over << " avec l'intro dessus et " << far << " à plus de 20 % d'écart, " << quiet << " à entrée muette\n"; CHECK(quiet > 20); CHECK(usual > of * 0.3); CHECK(over > seen * 0.3); CHECK(far > 20); CHECK(loops > seen * 0.8);
     // Le son : un claquement par temps ; après étirement, chacun tombe où le plan le dit, à moins de 5 ms.
     for (double tb : {104.0, 146.0}) for (double v1 : {165.0, 181.0}) {  // 181 : chant jusqu'au bout, entrée muette
         const double sr = 44100, ta = 124, d = v1 > 180 ? 189 : 200; Request r; r.style = Style::energetic; Plan p = plan(ideal(ta, d, 20, v1), ideal(tb, 200, 25, 180), r); CHECK(p.technique == Technique::ride); if (p.technique != Technique::ride) continue; for (auto& l : p.lanes) l.points.clear();
