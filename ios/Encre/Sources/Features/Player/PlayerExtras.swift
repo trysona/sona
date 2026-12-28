@@ -157,7 +157,7 @@ struct SoundSettingsSheet: View {
                     }
                     Toggle(isOn: Binding(get: { player.crossfadeEnabled }, set: { _ in player.toggleCrossfade() })) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("AutoMix", systemImage: "arrow.triangle.merge")
+                            Label { Text("SonaMix") } icon: { SonaMixIcon(state: player.crossfadeEnabled ? .on : .off).frame(width: 26, height: 26) }
                             Text("Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.")
                                 .font(Typo.caption).foregroundStyle(Tone.secondary)
                         }
@@ -192,15 +192,15 @@ struct SoundSettingsSheet: View {
                             }
                         }
                         Toggle(isOn: Binding(get: { !mix.enabled }, set: { player.useOldMix($0) })) {
-                            Label("Ancien AutoMix", systemImage: "clock.arrow.circlepath")
+                            Label("Ancien SonaMix", systemImage: "clock.arrow.circlepath")
                         }
                     }
                 } header: {
                     Text("Enchaînement")
                 } footer: {
                     Text(!player.crossfadeEnabled || mix.enabled
-                         ? "AutoMix n'agit pas pendant le karaoké, la répétition d'un titre, l'écoute à plusieurs ou en AirPlay."
-                         : "Ancien AutoMix : Sona mesure le tempo et la tonalité de chaque titre, cale les deux sur les mêmes temps et choisit la meilleure façon de les enchaîner.")
+                         ? "SonaMix n'agit pas pendant le karaoké, la répétition d'un titre, l'écoute à plusieurs ou en AirPlay."
+                         : "Ancien SonaMix : Sona mesure le tempo et la tonalité de chaque titre, cale les deux sur les mêmes temps et choisit la meilleure façon de les enchaîner.")
                 }
 
                 Section {

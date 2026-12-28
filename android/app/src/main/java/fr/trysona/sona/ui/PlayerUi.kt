@@ -333,7 +333,7 @@ fun FullPlayer(
             TrackMenu(
                 track, onArtist = { onClose(); onOpenArtist(it) }, onAlbum = { onClose(); onOpenAlbum(it) },
                 extras = listOf(
-                    MenuExtra(Icons.Rounded.Tune, "Son : AutoMix et mode chant") { showSound = true },
+                    MenuExtra(Icons.Rounded.Tune, "Son : SonaMix et mode chant") { showSound = true },
                     MenuExtra(Icons.Rounded.Bedtime, if (s.sleep == null) "Minuteur de sommeil" else "Minuteur activé") { showSleep = true },
                     MenuExtra(Icons.Rounded.AddReaction, "Réagir à ce moment") { onClose(); onOpenMoments() },
                     MenuExtra(Icons.Rounded.DirectionsCar, "Mode voiture") { onClose(); onOpenCar() },
@@ -519,7 +519,7 @@ private fun VolumeBar() {
 
 private fun fmt(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
-/** Le temps d'une transition AutoMix : sa façon, en petit. */
+/** Le temps d'une transition SonaMix : sa façon, en petit. */
 @Composable
 private fun MixBadge() {
     val plan by MixEngine.playing.collectAsStateCompat()
@@ -527,11 +527,7 @@ private fun MixBadge() {
     var label by remember { mutableStateOf("") }
     plan?.let { label = it.label }
     AnimatedVisibility(plan != null, enter = scaleIn(Motion.smooth()) + fadeIn(), exit = scaleOut(tween(300)) + fadeOut(tween(300))) {
-        Text(
-            label, style = Typo.caption, color = Color.White, maxLines = 1,
-            modifier = Modifier.padding(top = 4.dp).background(Color.White.copy(alpha = 0.15f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)
-                .semantics { contentDescription = "AutoMix, $label" },
-        )
+        SonaMixPill(label, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -574,7 +570,7 @@ private fun QueuePage() {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
             QueueToggle(Icons.Rounded.Shuffle, "Aléatoire", s.shuffle, Modifier.weight(1f)) { haptic(); PlayerManager.toggleShuffle() }
             QueueToggle(if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Répéter", s.repeat != Player.REPEAT_MODE_OFF, Modifier.weight(1f)) { haptic(); PlayerManager.cycleRepeat() }
-            if (MixEngine.available) QueueToggle(Icons.Rounded.Waves, "AutoMix", mix, Modifier.weight(1f)) { haptic(); MixEngine.setOn(!mix) }
+            if (MixEngine.available) QueueToggle(null, "SonaMix", mix, Modifier.weight(1f)) { haptic(); MixEngine.setOn(!mix) }
             else QueueToggle(Icons.Rounded.Waves, "Fondu enchaîné", fade > 0, Modifier.weight(1f)) { haptic(); fade = if (fade > 0) 0 else 6; PlayerManager.fadeSeconds = fade }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadingEdges(), state = listState) {
@@ -606,9 +602,12 @@ private fun QueuePage() {
 }
 
 @Composable
-private fun QueueToggle(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun QueueToggle(icon: ImageVector?, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val back by animateColorAsState(if (on) Color.White else Color.White.copy(alpha = 0.12f), label = "queueToggle")
     Box(modifier.height(38.dp).pressable(scale = 0.9f, onClick = onClick).clip(CircleShape).background(back), Alignment.Center) {
-        Icon(icon, if (on) "$label, activé" else label, Modifier.size(20.dp), tint = if (on) Color.Black else Color.White)
+        val name = if (on) "$label, activé" else label; val tint = if (on) Color.Black else Color.White
+        // Sans pictogramme donné : celui de SonaMix, qui s'anime.
+        if (icon != null) Icon(icon, name, Modifier.size(20.dp), tint = tint)
+        else SonaMixIcon(if (on) SonaMixState.On else SonaMixState.Off, Modifier.size(24.dp).semantics { contentDescription = name }, tint)
     }
 }

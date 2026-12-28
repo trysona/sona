@@ -46,10 +46,10 @@ enum MixStyle: Equatable {
 
     var label: String {
         switch self {
-        case .plain: "AutoMix"
-        case .blend: "AutoMix · harmonique"
-        case .filter: "AutoMix · filtre"
-        case .echo: "AutoMix · écho"
+        case .plain: "Fondu"
+        case .blend: "Harmonique"
+        case .filter: "Filtre"
+        case .echo: "Écho"
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -41,7 +42,7 @@ import fr.trysona.sona.player.Separation
 import fr.trysona.sona.player.mix.MixEngine
 import fr.trysona.sona.player.mix.MixJournal
 
-/** Réglages du son (⋯ « Son » du lecteur iOS) : AutoMix, ancien fondu et mode chant. */
+/** Réglages du son (⋯ « Son » du lecteur iOS) : SonaMix, ancien fondu et mode chant. */
 @Composable
 fun SoundDialog(onDismiss: () -> Unit) {
     var fade by remember { mutableStateOf(PlayerManager.fadeSeconds) }
@@ -57,11 +58,11 @@ fun SoundDialog(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = Color(0xFF1C1C1E), title = { Text("Son", color = Color.White) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (MixEngine.available) Setting("AutoMix", "Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.", mix) { MixEngine.setOn(it) }
+                if (MixEngine.available) Setting("SonaMix", "Les titres se mêlent comme sur une platine, en douceur ou avec plus d'énergie selon la musique.", mix, icon = { SonaMixIcon(if (mix) SonaMixState.On else SonaMixState.Off, Modifier.padding(end = 10.dp).size(28.dp)) }) { MixEngine.setOn(it) }
                 if (mix) {
                     Setting("Mixer aussi les albums", "Sinon, un album écouté dans l'ordre s'enchaîne tel qu'il a été fait.", albums, Modifier.padding(top = 12.dp)) { albums = it; MixEngine.mixAlbums = it }
                     Text("Journal de mix ›", style = Typo.rowTitle, color = Color.White, modifier = Modifier.fillMaxWidth().clickable { journal = true }.padding(vertical = 12.dp))
-                    Text("AutoMix n'agit pas pendant le mode chant, la répétition d'un titre ou l'écoute à plusieurs.", style = Typo.rowSubtitle, color = Tone.tertiary)
+                    Text("SonaMix n'agit pas pendant le mode chant, la répétition d'un titre ou l'écoute à plusieurs.", style = Typo.rowSubtitle, color = Tone.tertiary)
                 } else {
                     Text(if (MixEngine.available) "Ancien fondu" else "Fondu enchaîné", style = Typo.headline, color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     Text("Le titre s'efface et le suivant monte, sur la durée choisie.", style = Typo.rowSubtitle, color = Tone.secondary)
@@ -88,8 +89,9 @@ fun SoundDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Setting(title: String, detail: String, on: Boolean, modifier: Modifier = Modifier, change: (Boolean) -> Unit) {
+private fun Setting(title: String, detail: String, on: Boolean, modifier: Modifier = Modifier, icon: (@Composable () -> Unit)? = null, change: (Boolean) -> Unit) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        icon?.invoke()
         Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(title, style = Typo.headline, color = Color.White); Text(detail, style = Typo.rowSubtitle, color = Tone.secondary) }
         Switch(on, change, colors = SwitchDefaults.colors(checkedTrackColor = Color.White, checkedThumbColor = Color.Black))
     }
