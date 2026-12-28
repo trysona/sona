@@ -22,7 +22,6 @@ struct Request {
     double from = 0;                             // position déjà atteinte dans le premier titre
     double gainA = 0, gainB = 0;                 // correction de sonie déjà appliquée par le lecteur (dB)
     Technique last = Technique::none;            // technique du mix précédent
-    double pad = 0;                              // secondes pendant lesquelles le premier lecteur tourne encore après la fin de son fichier, en silence
     std::vector<Lyric> lyricsA, lyricsB;
     bool instrumentalA = false, instrumentalB = false;  // le service de paroles le dit instrumental
 };
