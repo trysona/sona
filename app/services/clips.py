@@ -26,7 +26,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import httpx
 import yt_dlp
 
 from app.logging_config import ytdlp_logger

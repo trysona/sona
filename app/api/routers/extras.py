@@ -13,7 +13,6 @@ from app.api.state import ApiDeps
 from app.services import lookup
 from app.providers.base import TrackInfo
 from app.services import social, discover, query_cache, recognize, instrumental, listening_map, releases, smart_playlists
-from app.services import stats as stats_service
 
 router = APIRouter(tags=["extras"])
 

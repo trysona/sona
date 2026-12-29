@@ -3,7 +3,6 @@ jetons Supabase — sans réseau. La vraie règle de visibilité est testée cô
 
 from __future__ import annotations
 
-import asyncio
 
 from app.services.sona_accounts import Identity, InvalidToken, Relation, Sanctioned
 

@@ -21,7 +21,6 @@ affichées pendant qu'on en cherche de meilleures, en arrière-plan.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import re
 import unicodedata

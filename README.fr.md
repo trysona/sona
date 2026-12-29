@@ -15,7 +15,7 @@ Recherche, écoute instantanée, paroles synchronisées, karaoké, mix automatiq
 ![Python](https://img.shields.io/badge/python-3.11–3.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-iOS_26-F05138?logo=swift&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron-Windows-47848F?logo=electron&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-Windows-24C8DB?logo=tauri&logoColor=white)
 
 </div>
 
@@ -61,7 +61,7 @@ Une seule API, un seul compte, et le même catalogue partout : sur iPhone, sur l
 | **iPhone** — `ios/` | App SwiftUI native : widgets, Live Activities, Siri et bouton Action, mode voiture, téléchargements hors ligne, notifications. Compilée par GitHub Actions. |
 | **Web** — `web/` | Le même Sona dans le navigateur, sur ordinateur et téléphone. Installable (PWA). |
 | **Android TV** — `tv/` | App native pour la télé (Android TV, Google TV, Fire TV), pilotée à la télécommande, avec Sona Connect et les paroles en grand. [Guide d'installation](https://trysona.fr/tv). |
-| **Windows** — `desktop/` | Le site dans une vraie fenêtre « verre liquide » (Electron), avec Sona Connect. |
+| **Windows** — `desktop-rs/` | Le site dans une vraie fenêtre « verre liquide » (Tauri, en Rust), avec Sona Connect. |
 | **Telegram** — `app/bot/` | Le bot d'origine : cherche et envoie les morceaux dans la conversation, avec une interface en écrans plutôt qu'en commandes. |
 
 ## Architecture

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import random
 from datetime import datetime, timedelta, timezone
 
-from app.providers.base import TrackInfo
-from app.providers.lrclib import Lyrics, LyricsLine
+from app.providers.lrclib import LyricsLine
 from tests.test_party import client, login  # noqa: F401
 
 

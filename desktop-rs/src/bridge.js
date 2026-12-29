@@ -1,4 +1,4 @@
-/* Pont `window.sonaDesktop`, à l'identique de desktop/src/preload.js : web/ ne change pas. */
+/* Pont `window.sonaDesktop` entre la page (web/) et l'app. */
 (() => {
   // Seulement pour la page de l'app, jamais pour une page d'Internet.
   if (location.host !== "tauri.localhost") return;

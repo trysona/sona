@@ -349,7 +349,7 @@ Activities.
 
 ## Sona pour Windows
 
-Le dossier `desktop/` est l'app d'ordinateur : Sona web dans une vraie
+Le dossier `desktop-rs/` est l'app d'ordinateur : Sona web dans une vraie
 fenêtre Windows, habillée en verre liquide (la pochette en cours en fond,
 panneaux translucides). En plus du site :
 

@@ -1,5 +1,5 @@
 /* Lien avec Sona pour Windows, par sa télécommande du réseau local
-   (desktop/src/remote-server.js), en local sur le PC : 127.0.0.1.
+   (desktop-rs/src/remote.rs), en local sur le PC : 127.0.0.1.
 
    Rien à configurer : la clé d'association et le port sont lus dans les
    réglages de l'app (`%APPDATA%\Sona\settings.json`), sur le même PC et pour

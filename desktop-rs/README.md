@@ -1,6 +1,6 @@
 # Sona pour Windows, en Rust (Tauri)
 
-A remplacé `desktop/` (Electron). L'interface reste `web/`, sans modification : seul le programme autour change.
+A remplacé l'app Electron. L'interface reste `web/`, sans modification : seul le programme autour change.
 Ce que fait l'appli : voir `desktop/README.md`.
 
 ```powershell
@@ -24,7 +24,7 @@ Avec `--features inspect` : `SONA_CDP_PORT` ouvre l'inspection de la page, `SONA
 |---|---|
 | `src/main.rs` | Démarrage, pont avec la page, liens `sona://`, verrouillage |
 | `src/shell.rs` | Fenêtre, zone de notification, barre des tâches, mini-lecteur, raccourcis |
-| `src/bridge.js` | `window.sonaDesktop`, comme `desktop/src/preload.js` |
+| `src/bridge.js` | Pont `window.sonaDesktop` (seulement pour la page de l'app) |
 | `src/win.rs`, `src/wallpaper.rs` | Appels directs à Windows (plus de scripts PowerShell) |
 | `src/remote.rs`, `src/discord.rs` | Plugin Stream Deck, statut Discord |
 | `src/iphone.rs`, `src/updater.rs` | Onglet iPhone (pilote `desktop/iphone`), mises à jour |

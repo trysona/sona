@@ -3,12 +3,11 @@
 import asyncio
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import aiosqlite
 
 from app.db.database import Database
-from app.db.repository import Repository, UserSettings
+from app.db.repository import Repository
 
 USER = 7
 

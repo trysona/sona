@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from app.api.routers import share as share_router
 from app.services import lookup
 from app.providers.base import AlbumInfo, TrackInfo
-from app.services import share
 
 AUTH = {"Authorization": "Bearer test-token"}
 

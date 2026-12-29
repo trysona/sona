@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 from app.providers.base import AlbumInfo

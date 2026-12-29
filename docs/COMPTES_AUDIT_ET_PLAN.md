@@ -57,7 +57,7 @@ Le cahier des charges suppose Supabase partout (Auth, Postgres + RLS, Edge Funct
 1. Base : migrations SQL, RLS, tests Postgres 16 locaux (écrits en Rust)
 2. `sona-accounts` : JWT, ban à chaque requête, Last.fm, admin, compte, passkeys, hook, alertes, relations, sessions
 3. Web : écran unique, invité, onboarding, réglages, amis, signalements, `/admin`, pages légales
-4. Sidebar (3 variantes dans `docs/sidebar-variants/`, choix motivé, implémentation, tests navigateur)
+4. Sidebar (3 variantes, choix motivé, implémentation, tests navigateur)
 5. Docs (`docs/AUTH_SETUP.md`), `.env.example`, CI, résumé final
 
 ## 4. Bilan
@@ -71,7 +71,7 @@ Le cahier des charges suppose Supabase partout (Auth, Postgres + RLS, Edge Funct
 - **Site / PWA** : écran unique de connexion et d'inscription, mode invité, parcours de bienvenue, écran de sanction avec contestation, réglages (compte, confidentialité,
   services connectés), amis (demandes, lien, QR), signalements, panneau `/admin` utilisable sur iPhone, pages légales, **nouvelle sidebar** + barre mobile. 92 contrôles navigateur.
 - **App Windows** : lien profond `sona://auth/callback`.
-- **Docs** : `AUTH_SETUP.md`, `INTEGRATION_SERVEUR_MUSIQUE.md`, `docs/sidebar-variants/`.
+- **Docs** : `AUTH_SETUP.md`, `INTEGRATION_SERVEUR_MUSIQUE.md`.
 
 ### Choix faits à ta place
 1. **Rust partout côté serveur** (suite à ta demande) : aucune Edge Function TypeScript, aucun nouveau code Python.
@@ -83,7 +83,7 @@ Le cahier des charges suppose Supabase partout (Auth, Postgres + RLS, Edge Funct
 6. **Visibilité du profil à 4 niveaux** (public, minimal par défaut, amis, privé) pour tenir « pseudo + photo seulement » par défaut.
 7. **Modérateur** : avertit, suspend 7 jours au plus, traite les signalements ; **ban, rôles, suppression, listes de blocage : admins**. Un rôle ne peut agir que sur un rôle inférieur.
 8. **Mots interdits** : liste de départ volontairement courte (évite les faux positifs sur des prénoms), à compléter depuis `/admin › Règles`.
-9. **Sidebar** : variante B « Flottante », choisie par Lunatix après que j'avais retenu A (voir `docs/sidebar-variants/README.md`) ; raccourcis Ctrl/⌘+B et Alt+1…7 (les lettres seules sont déjà prises par le lecteur).
+9. **Sidebar** : variante B « Flottante », choisie par Lunatix après que j'avais retenu A ; raccourcis Ctrl/⌘+B et Alt+1…7 (les lettres seules sont déjà prises par le lecteur).
 10. `library`, `playlists`, `playlist_tracks`, `listening_history` **restent dans le serveur musique** (écart avec la section 4 du cahier des charges, expliqué plus haut).
 
 ### Fait ensuite (serveur musique, anciens comptes, iPhone)

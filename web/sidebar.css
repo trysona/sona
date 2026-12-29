@@ -1,4 +1,4 @@
-/* Sona : menu latéral « Rail ↔ Panneau » (variante B « Flottante », voir docs/sidebar-variants/).
+/* Sona : menu latéral « Rail ↔ Panneau » (carte « Flottante »).
 
    Carte arrondie flottante, à 12 px des bords. Fermé : rail de 72 px, icônes de 24 px dans des zones
    de 48 × 48. Ouvert : panneau de 264 px. Le panneau a TOUJOURS sa largeur ouverte ; ce qu'on voit est découpé par

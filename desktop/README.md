@@ -92,7 +92,7 @@ ce qu'un navigateur ne sait pas faire.
 
 ## Installer
 
-Chaque fusion sur `master` qui touche `desktop/` ou `web/` fabrique
+Chaque fusion sur `master` qui touche `desktop-rs/`, `desktop/` ou `web/` fabrique
 l'installateur sur GitHub Actions (workflow **Windows**) et le publie dans la
 version **« Sona pour Windows »** du dépôt (onglet *Releases*) :
 
@@ -218,34 +218,13 @@ rien depuis le réseau. Désactivable dans Réglages → Plugin Stream Deck.
 
 ## Développer
 
-Node 22, depuis ce dossier :
+L'app elle-même est en Rust (Tauri), dans [`desktop-rs/`](../desktop-rs/README.md). Ce dossier garde ce qu'elle embarque ou livre avec elle :
 
-```bash
-npm install
-npm start          # lance l'app (Sona web du dossier ../web, rechargé à chaque lancement)
-cd iphone && cargo build --release   # module iPhone (trouvé tout seul par `npm start`)
-npm test           # tests de l'app (node --test, sans Electron)
-npm run check      # syntaxe de tous les scripts
-npm run dist       # installateur + portable Windows dans dist/ (à lancer sous Windows)
-```
-
-`Ctrl+Maj+I` ouvre les outils de développement, `F5` recharge la page.
-
-Organisation :
-
-| Fichier | Rôle |
+| Dossier | Rôle |
 |---|---|
-| `src/main.js` | Processus principal : fenêtre, zone de notification, barre des tâches, mini-lecteur, protocole `app://sona/` qui sert `web/` |
-| `src/preload.js` | Pont `window.sonaDesktop` (seulement pour la page de l'app) |
-| `src/remote-server.js` | Lien avec le plugin Stream Deck (ce PC seulement) |
-| `src/settings.js` | Réglages de l'app (`%APPDATA%\Sona\settings.json`) |
-| `src/glyphs.js` | Icônes de la barre des tâches, dessinées en mémoire |
-| `src/iphone.js` | Onglet iPhone : pilote `sona-iphone`, mode automatique, rappels |
-| `src/updater.js` | Mises à jour de l'app (latest.json, SHA-256, installation silencieuse) |
 | `iphone/` | `sona-iphone` (Rust) : compte Apple, signature, envoi câble/Wi-Fi |
 | `streamdeck/` | Plugin Stream Deck |
-| `src/mini/` | Mini-lecteur |
-| `../web/desktop.css` | Habillage verre liquide de Sona web dans l'app |
+| `icons/` | Icône de l'app |
 
-Côté page, tout passe par la section « Sona pour Windows » de `web/app.js` :
+Côté page, tout passe par la section « Sona pour Windows » de `web/app.js` et l'habillage de `web/desktop.css` :
 sans `window.sonaDesktop` (un navigateur), rien ne change.

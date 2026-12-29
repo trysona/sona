@@ -9327,7 +9327,7 @@ async function shortcutsSheet() {
 // Comme CordLauncher : Sona s'installe sur l'iPhone depuis le PC, signée
 // avec le compte Apple de l'utilisateur, par câble ou en Wi-Fi, puis elle est
 // renouvelée avant d'expirer et mise à jour toute seule (mode automatique).
-// Le travail est fait par l'app (desktop/src/iphone.js + sona-iphone).
+// Le travail est fait par l'app (desktop-rs/src/iphone.rs + sona-iphone).
 
 const iph = { state: null, target: null, twoFactorSheet: null, cleanup: null };
 const deskErr = (e) => String(e?.message || e || "Erreur").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");

@@ -1,5 +1,5 @@
 /* Le client du plugin contre le vrai serveur de télécommande de l'app
-   (desktop/src/remote-server.js) : découverte, état en direct, commandes. */
+   (remote-server.cjs, même protocole que desktop-rs/src/remote.rs) : découverte, état en direct, commandes. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import os from "node:os";
 import { SonaClient, readSonaSettings } from "../src/sona.js";
 
 const require = createRequire(import.meta.url);
-const { RemoteServer } = require("../../src/remote-server.js");
+const { RemoteServer } = require("./remote-server.cjs");
 
 const until = async (fn, ms = 3000) => {
   const end = Date.now() + ms;

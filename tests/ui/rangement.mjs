@@ -1,12 +1,11 @@
 /* Le site (web/app.js) n'a pas de build ni de module : on en extrait les deux fonctions pures qui rangent les exclus
    (splitFeat, exclusiveGroups) et on les essaie ici. */
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
-const src = fs.readFileSync(path.join(__dirname, "../../web/app.js"), "utf8").replace(/\r\n/g, "\n");
+const src = readFileSync(new URL("../../web/app.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const take = (re) => { const m = src.match(re); assert.ok(m, `introuvable dans app.js : ${re}`); return m[0]; };
 const { splitFeat, exclusiveGroups, pnlMember } = new Function(`
   ${take(/^const words = .*$/m)}

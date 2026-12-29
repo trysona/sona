@@ -6,7 +6,6 @@ sans que personne sache pourquoi.
 """
 
 import asyncio
-import inspect
 import logging
 from types import SimpleNamespace
 

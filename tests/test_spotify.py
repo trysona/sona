@@ -13,8 +13,7 @@ import httpx
 import pytest
 
 from app.providers import spotify
-from app.providers.deezer import DeezerError
-from app.providers.spotify import SpotifyClient, SpotifyError, SpotifyNotConfigured, SpotifyRefused
+from app.providers.spotify import SpotifyClient, SpotifyError
 from app.services import preview
 
 TRACK_ID = "0VjIjW4GlUZAMYd2vXMi3b"
