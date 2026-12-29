@@ -329,6 +329,28 @@ static void styles() {
     CHECK(parse("{\"style\":\"auto\"}", r) && r.style == Style::automatic); CHECK(parse("{}", r) && r.style == Style::normal);
 }
 
+/// Passage de relais : le second part de son vrai début sous les dernières phrases, prend les basses quand le vrai chant s'arrête (pas aux mots isolés
+/// qui suivent), et la batterie du premier porte son passage calme jusqu'à la reprise.
+static void relay() {
+    const double barA = 240.0 / 130, barB = 2; auto at = [](std::vector<float>& c, double t0, double t1, float v) { for (int i = (int)std::lround(t0 / kStep); i < (int)std::lround(t1 / kStep) && i < (int)c.size(); i++) c[i] = v; };
+    auto first = [&](double adlib) {
+        Analysis a = ideal(130, 150, 20, 64 * barA, 8, 0.05); a.attack.assign(a.loud.size(), 1.8f); const double x = 64 * barA, y = 68 * barA; at(a.loud, x, y, -17); at(a.bass, x, y, -25); at(a.high, x, y, -40); at(a.attack, x, y, 0.9f); at(a.voice, x, 150, 0.1f); at(a.loud, 72 * barA, 150, -22); at(a.bass, 72 * barA, 150, -32); at(a.attack, 72 * barA, 150, 0.7f);  // refrain, creux, batterie seule, puis plus rien
+        Request r; r.style = Style::energetic; r.lastLength = 9; for (double t = 20; t < x - 1.5; t += 2) r.lyricsA.push_back({t, 28}); for (double t = x + 4; adlib > 0 && t < x + 14; t += 3) r.lyricsA.push_back({t, (int)adlib}); return std::make_pair(a, r);
+    };
+    Analysis b = ideal(120, 170, 14, 160, 8, 0.05); b.attack.assign(b.loud.size(), 2.4f); at(b.attack, 0, 8, 3); at(b.attack, 8, 16, 1); at(b.loud, 8, 16, -15); at(b.high, 8, 16, -36); at(b.voice, 2.5, 4, 0.85f);  // un son martelé, pris pour une voix
+    for (int adlib : {4, 8}) {
+        auto [a, r] = first(adlib); const Plan p = plan(a, b, r); const double end = p.aAt(p.length);
+        CHECK(p.beatMatched && p.bStart < 0.1 && !p.loopBars && !p.introTimes); CHECK(p.aEntry < 63 * barA && p.aEntry > 59 * barA); NEAR(end, p.aEntry + 8 * barA, 0.1); NEAR(p.bAt(p.length), 8 * barB, 0.15);  // rien de coupé ni de bouclé
+        double takes = 0; while (takes < p.length && p.lanes[bLow].at(takes) < -1) takes += 0.05; NEAR(p.aAt(takes), 64 * barA, 0.5); CHECK(p.lanes[aLow].at(takes + 0.3) < -20);  // les basses changent de main à la fin du chant
+        CHECK(p.lanes[aVolume].at(p.length - 1.2) > 0 && p.lanes[aVolume].at(p.length) < -60);  // la batterie tient, puis s'arrête net
+        CHECK(std::any_of(p.reasons.begin(), p.reasons.end(), [](auto& s) { return s.find("dernières phrases") != std::string::npos; })); CHECK(std::any_of(p.reasons.begin(), p.reasons.end(), [](auto& s) { return s.find("passage calme") != std::string::npos; }));
+    }
+    // De vraies phrases jusqu'au bout : on ne prend pas leur début pour la fin du chant.
+    { auto [a, r] = first(0); at(a.voice, 64 * barA, 150, 0.9f); for (double t = 64 * barA + 1; t < 146; t += 2) r.lyricsA.push_back({t, 28}); const Plan p = plan(a, b, r); CHECK(std::none_of(p.reasons.begin(), p.reasons.end(), [](auto& s) { return s.find("dernières phrases") != std::string::npos && s.find("second titre part") != std::string::npos; }) || p.aAt(p.length) > 140); }
+    // Le second ne repart pas vraiment : la batterie n'est pas gardée, son arrêt ferait un trou.
+    { auto [a, r] = first(8); Analysis c = b; at(c.loud, 16, 40, -24); at(c.high, 16, 40, -30); const Plan p = plan(a, c, r); CHECK(std::none_of(p.reasons.begin(), p.reasons.end(), [](auto& s) { return s.find("passage calme") != std::string::npos; })); }
+}
+
 /// Tempos trop éloignés : les dernières mesures tournent une fois, sans voix, puis le second titre tombe sur son premier temps.
 static void apart() {
     int echo = 0, looped = 0, total = 0;
@@ -521,6 +543,6 @@ static void dsp() {
 
 int main(int argc, char** argv) {
     const char* only = std::getenv("ONLY"); auto run = [&](const char* n, auto f) { if (!only || std::string(only) == n) f(); };
-    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("crisp", crisp); run("smooth", smooth); run("splice", splice); run("taste", taste); run("borrow", borrow); run("leave", leave); run("styles", styles); run("apart", apart); run("ride", ride); run("meet", meet); run("dsp", dsp); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
+    run("json", json); run("rules", rules); run("raw", raw); run("stretched", stretched); run("head", head); run("crisp", crisp); run("smooth", smooth); run("splice", splice); run("taste", taste); run("borrow", borrow); run("leave", leave); run("styles", styles); run("relay", relay); run("apart", apart); run("ride", ride); run("meet", meet); run("dsp", dsp); run("resume", resume); run("players", players); run("hot", hot); run("race", race); run("line", line); run("analyzer", analyzer); run("trap", trap); run("vectors", [&] { if (argc > 1) vectors(argv[1], argc > 2); });
     std::cout << checks << " vérifications, " << failures << " échec(s)\n"; return failures ? 1 : 0;
 }

@@ -172,6 +172,11 @@ Tirées des écoutes : elles passent avant les notes.
   au plus) ; le raccord ne s'entend plus comme une marche.
 - **Entrées et sorties douces** : B se découvre en quelques secondes au lieu d'arriver d'un coup ; après un long mix, A s'efface sur une mesure et demie (3,5 s au plus), et
   finit en réverbération si B reprend presque à vide.
+- **Passage de relais** : quand le vrai chant de A s'arrête sur une charnière, B part de son vrai début 2 ou 4 mesures plus tôt, sans ses basses, sous les dernières phrases, et les prend à cet endroit.
+  B doit déjà avoir une intro pleine, et ne pas encore chanter vraiment (voix tenue 4 s). Rien n'est coupé ni bouclé. La fin du vrai chant ignore les mots isolés qui suivent (lignes d'au plus 26 signes, moitié
+  moins denses que le reste, voix moyenne sous 0,45) ; sans paroles, elle se lit sur la voix entendue. Note : +0,08.
+- **Batterie gardée** : si B a un passage calme puis repart (aigus +3,5 dB ou niveau +2,5 dB, à moins de 4 dB de son plein), A garde sa batterie (sans basses, médiums -9 dB, +1,5 dB) jusqu'à la reprise, où elle
+  s'arrête net, filtrée et en écho. Refusé si le passage de B est presque muet (9 dB sous son niveau) : on entendrait un trou. Note : +0,05.
 - **Une intro discrète est relevée** de 5 dB au plus sous A, puis revient à son niveau au relais : sinon, le mix sonne comme un vieux fondu enchaîné.
 
 ## 6. Sans calage

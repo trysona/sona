@@ -91,7 +91,20 @@ reprend donc le dernier morceau écouté ("Reprendre l'écoute") et la
 bibliothèque plutôt que d'inventer des données qui n'existent pas côté
 serveur.
 
-## Installer sans Mac (Sideloadly / AltStore)
+## Installer avec AltStore (mises à jour en un geste)
+
+Chaque version publiée sur `master` ajoute une release avec `Sona.ipa` et une
+« source » AltStore/SideStore. À ajouter une seule fois, depuis l'iPhone :
+
+- ouvre `altstore://source?url=https://github.com/trysona/sona/releases/latest/download/source.json` dans Safari ;
+- ou, dans AltStore, **Sources** → **+** et colle `https://github.com/trysona/sona/releases/latest/download/source.json`.
+
+Ouvre ensuite **Sona** dans la source et appuie sur **Gratuit**. Les nouvelles
+versions apparaissent dans l'onglet **Mises à jour**. Avec un identifiant Apple
+gratuit, AltStore renouvelle l'app tout seul avant les 7 jours tant que
+AltServer tourne sur ton PC.
+
+## Installer à la main (Sideloadly)
 
 `.github/workflows/ios.yml` compile l'app sur un runner macOS et publie un
 `.ipa` non signé en artefact à chaque exécution — inutile d'avoir Xcode ou
