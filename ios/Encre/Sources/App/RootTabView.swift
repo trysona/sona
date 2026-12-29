@@ -197,6 +197,7 @@ struct RootTabView: View {
             case "account": showingAccount = true
             case "top": homePath.append(DiscoverCatalog.topFrance.route)
             case "mix": homePath.append(Route.mix(id: "daily"))
+            case "annee": homePath.append(DiscoverCatalog.bestOfYear.selection.route)
             case "selection": homePath.append(DiscoverCatalog.actuRap.route)
             case "genre": homePath.append(Route.genre(id: "rapfr"))
             case "friends": homePath.append(Route.friends)

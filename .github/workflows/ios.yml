@@ -8,11 +8,17 @@ on:
   pull_request:
     paths:
       - "ios/**"
+      - "automix/core/**"
+      - "automix/models/**"
+      - "automix/third_party/**"
       - ".github/workflows/ios.yml"
   push:
     branches: [master]
     paths:
       - "ios/**"
+      - "automix/core/**"
+      - "automix/models/**"
+      - "automix/third_party/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
@@ -79,6 +83,35 @@ class Database:
     def __init__(self, path: Path) -> None:
         self._path = path
         self._conn: aiosqlite.Connection | None = None
+        self._writing = asyncio.Lock()
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[aiosqlite.Connection]:
+        """Écriture en plusieurs étapes : tout est enregistré, ou rien. Sur une connexion à part, car sur la
+        connexion partagée le `commit` d'une autre requête validerait une opération à moitié faite."""
+        async with self._writing, aiosqlite.connect(self._path, timeout=15) as conn:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA foreign_keys = ON")
+            await self._begin(conn)
+            try:
+                yield conn
+            except BaseException:
+                await conn.rollback()
+                raise
+            await conn.commit()
+
+    async def _begin(self, conn: aiosqlite.Connection) -> None:
+        """Réserve la base. Une requête interrompue ou refusée avant son `commit` peut la laisser réservée par la
+        connexion partagée : passé une seconde, on valide ce qui y traîne, comme le ferait la requête suivante."""
+        await conn.execute("PRAGMA busy_timeout = 1000")
+        try:
+            await conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+            if self._conn is not None and self._conn.in_transaction:
+                await self._conn.commit()
+            await conn.execute("PRAGMA busy_timeout = 15000")
+            await conn.execute("BEGIN IMMEDIATE")
+        await conn.execute("PRAGMA busy_timeout = 15000")
 
     async def connect(self) -> None:
         self._conn = await aiosqlite.connect(self._path)

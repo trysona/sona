@@ -176,6 +176,15 @@ jobs:
             cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
             exit 0
           fi
+          # La version d'essai, en quelques écrans : le jeu complet de la refonte ne tient pas toujours dans la limite de temps.
+          if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = essai ]; then
+            capture top -sonaTab home -sonaScreen top
+            capture selection -sonaTab home -sonaScreen selection
+            capture mix -sonaTab home -sonaScreen mix
+            capture annee -sonaTab home -sonaScreen annee
+            cp "$RUNNER_TEMP/serveur.log" "$GITHUB_WORKSPACE/captures/serveur.log"
+            exit 0
+          fi
           if [ "${{ github.event_name }}" = push ] && [ "$(head -n 1 "$GITHUB_WORKSPACE/ios/captures/DEMANDE")" = refonte ]; then
             capture accueil-1 -sonaTab home
             for Y in 700 1500 2300 3100 3900 4700; do capture "accueil-$Y" -sonaTab home -sonaScroll "$Y"; done

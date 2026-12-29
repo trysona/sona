@@ -46,6 +46,8 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${pro
   ok("pas de réglage pour un compte ordinaire", !t.calls.some((c) => c.path === "/exclusives/privacy"));
   await t.page.locator(".xa", { hasText: "Ziak" }).click();
   await t.page.waitForSelector(".section.exclusives");
+  // `innerText` ignore les lignes pas encore dessinées (content-visibility) : on attend la première.
+  await t.page.waitForFunction(() => /Pression/.test(document.querySelector(".section.exclusives")?.innerText || ""), null, { timeout: 5000 }).catch(() => {});
   const body = await t.page.locator(".section.exclusives").innerText();
   ok("tous ses titres s'ouvrent depuis sa page", /Pression/.test(body) && /Détour/.test(body), body);
   ok("aucune erreur", !t.errors.length, t.errors.join(" / "));

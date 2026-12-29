@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.18)
+project(sona_automix CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Le cœur AutoMix commun à iOS, Android et l'outil hors ligne (dossier automix/ à la racine du dépôt).
+set(CORE ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../automix)
+file(GLOB SOURCES CONFIGURE_DEPENDS ${CORE}/core/*.cpp)
+add_library(sona_automix SHARED bridge.cpp ${SOURCES})
+target_include_directories(sona_automix PRIVATE ${CORE}/core ${CORE}/third_party/signalsmith)
+target_compile_options(sona_automix PRIVATE -O3 -fvisibility=hidden)
+if(ANDROID)
+  # Pages de 16 Ko : exigées par les téléphones récents.
+  target_link_options(sona_automix PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections)
+else()
+  # Tests sur ordinateur : même pont, chargé par la JVM.
+  find_package(JNI REQUIRED)
+  find_package(Threads REQUIRED)
+  target_include_directories(sona_automix PRIVATE ${JNI_INCLUDE_DIRS})
+  target_link_libraries(sona_automix PRIVATE Threads::Threads)
+endif()

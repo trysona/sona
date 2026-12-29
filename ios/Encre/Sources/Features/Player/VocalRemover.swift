@@ -77,9 +77,9 @@ enum AudioEffects {
         case normal = 0, stemInstrumental = 1, stemVocals = 2
     }
 
-    private static func makeTap(_ role: Role, control: MixControl? = nil) -> MTAudioProcessingTap? {
+    private static func makeTap(_ role: Role, control: MixControl? = nil, deck: CoreDeck? = nil) -> MTAudioProcessingTap? {
         // Remis au traitement à sa création (`tapInit`), qui libère cette référence.
-        let config = Unmanaged.passRetained(TapConfig(role: role, control: control))
+        let config = Unmanaged.passRetained(TapConfig(role: role, control: control, deck: deck))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: config.toOpaque(),
@@ -111,9 +111,10 @@ enum AudioEffects {
 
     /// Mixage à poser sur l'item (`item.audioMix`), ou nil si l'item n'a
     /// pas encore de piste audio. `control` : effets d'enchaînement AutoMix.
-    static func audioMix(for item: AVPlayerItem, control: MixControl? = nil) async -> AVAudioMix? {
+    /// `deck` : branchement du nouvel AutoMix.
+    static func audioMix(for item: AVPlayerItem, control: MixControl? = nil, deck: CoreDeck? = nil) async -> AVAudioMix? {
         guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
-              let tap = makeTap(.normal, control: control) else { return nil }
+              let tap = makeTap(.normal, control: control, deck: deck) else { return nil }
         let parameters = AVMutableAudioMixInputParameters(track: track)
         parameters.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
@@ -187,10 +188,12 @@ private struct Biquad {
 private final class TapConfig {
     let role: AudioEffects.Role
     let control: MixControl?
+    let deck: CoreDeck?
 
-    init(role: AudioEffects.Role, control: MixControl?) {
+    init(role: AudioEffects.Role, control: MixControl?, deck: CoreDeck?) {
         self.role = role
         self.control = control
+        self.deck = deck
     }
 }
 
@@ -199,6 +202,8 @@ private final class TapState {
     var role: AudioEffects.Role = .normal
     // Effets d'enchaînement AutoMix (passe-haut / passe-bas, écho).
     var control: MixControl?
+    /// Nouvel AutoMix : le cœur remplace ou complète le son d'après sa position (voir `CoreDeck`).
+    var deck: CoreDeck?
     var fx = MixFXState()
     var usable = false
     // Karaoké séparé : volume appliqué à la voix (suit `vocalGain`).
@@ -241,6 +246,7 @@ private let tapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storage
         let config = Unmanaged<TapConfig>.fromOpaque(clientInfo).takeRetainedValue()
         state.role = config.role
         state.control = config.control
+        state.deck = config.deck
     }
     state.gain = AudioEffects.vocalGain
     storageOut.pointee = Unmanaged.passRetained(state).toOpaque()
@@ -260,6 +266,7 @@ private let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format i
     state.usable = isFloat && nonInterleaved && asbd.mBitsPerChannel == 32 && asbd.mChannelsPerFrame == 2
     state.sampleRate = Float(asbd.mSampleRate)
     state.eqVersion = -1
+    if state.usable { state.deck?.prepare(rate: asbd.mSampleRate) }
     if let control = state.control {
         state.fx.prepare(sampleRate: state.sampleRate)
         control.isAttached = state.usable
@@ -267,7 +274,8 @@ private let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format i
 }
 
 private let tapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, buffers, framesOut, flagsOut in
-    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, nil, framesOut)
+    var range = CMTimeRange.invalid
+    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, &range, framesOut)
     guard status == noErr else { return }
     let state = Unmanaged<TapState>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
     guard state.usable else { return }
@@ -280,13 +288,18 @@ private let tapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, 
     let measuring = AudioEffects.reactiveBackground
     // Enchaînement AutoMix en cours sur ce titre : filtres et écho.
     let mixing = state.control?.isActive == true
-    guard isVocals || singing || state.eqOn || measuring || mixing else { return }
+    guard state.deck != nil || isVocals || singing || state.eqOn || measuring || mixing else { return }
 
     let list = UnsafeMutableAudioBufferListPointer(buffers)
     guard list.count >= 2,
           let left = list[0].mData?.assumingMemoryBound(to: Float.self),
           let right = list[1].mData?.assumingMemoryBound(to: Float.self) else { return }
     let count = Int(framesOut.pointee)
+
+    // Avant le reste : l'égaliseur et le fond qui bat s'appliquent aussi à la fin du titre précédent.
+    if let deck = state.deck {
+        deck.process(at: range.start.isNumeric ? CMTimeGetSeconds(range.start) : .nan, left: left, right: right, frames: count, rate: Double(state.sampleRate))
+    }
 
     if isVocals {
         // Volume de la voix : suit le curseur en ~80 ms, sans claquement.
