@@ -37,6 +37,10 @@ actor MixStudio {
     private var trouble: [URL: String] = [:]
     func why(_ file: URL) -> String { trouble[file].map { " (\($0))" } ?? "" }
 
+    /// Lectures ratées par fichier. Deux suffisent : sinon on relirait tout le titre en boucle, pour rien.
+    private var spoiled: [URL: Int] = [:]
+    func isSpoiled(_ file: URL) -> Bool { spoiled[file, default: 0] > 1 }
+
     /// Analyse déjà faite, sinon la fait. Deux demandes pour le même titre n'en font qu'une.
     func study(_ track: Track, key: String, file: URL) async -> Study? {
         if let known = studies[key] { return known }
@@ -58,8 +62,14 @@ actor MixStudio {
         let wordsFile = directory.appendingPathComponent("\(name).paroles.json")
         var json = try? String(contentsOf: analysisFile, encoding: .utf8)
         if json == nil {
+            guard !isSpoiled(file) else { return nil }
             json = await analyze(file)
-            guard let json else { return nil }
+            guard let json else {
+                // iOS coupe parfois la lecture quand l'app quitte l'écran : le fichier n'y est pour rien.
+                if !interrupted.contains(file) { spoiled[file, default: 0] += 1 }
+                return nil
+            }
+            spoiled[file] = nil
             try? json.write(to: analysisFile, atomically: true, encoding: .utf8)
             prune()
         }
@@ -121,7 +131,8 @@ actor MixStudio {
     }
 
     private func analyze(_ file: URL) async -> String? {
-        await decode(file, rate: 44_100, from: 0, to: nil, on: slow) { reader in
+        let length = await length(file) ?? .infinity
+        return await decode(file, rate: 44_100, from: 0, to: nil, on: slow) { reader in
             let pace = Pace()
             guard let analyzer = CoreAnalyzer(rate: 44_100, channels: 2, voice: CoreVoice.shared) else { return nil }
             var at = 0.0
@@ -135,7 +146,8 @@ actor MixStudio {
                 analyzer.push(samples, frames: frames)
                 pace.rest()
             }
-            return complete ? analyzer.finish(pace) : nil
+            // Un défaut dans les toutes dernières secondes ne prive pas le titre de son mix.
+            return complete || (at > 30 && at > length - 5) ? analyzer.finish(pace) : nil
         }
     }
 
@@ -219,8 +231,12 @@ actor MixStudio {
             }
         }
         trouble[file] = result == nil ? box.reader.error.map(Self.brief) : nil
+        if result == nil, (box.reader.error as? AVError)?.code == .operationInterrupted { interrupted.insert(file) } else { interrupted.remove(file) }
         return result
     }
+
+    /// Lectures coupées par iOS, pas par un défaut du fichier.
+    private var interrupted: Set<URL> = []
 
     private static func brief(_ error: Error) -> String {
         let error = error as NSError, inner = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { ", \($0.code)" } ?? ""

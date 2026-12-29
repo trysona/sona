@@ -102,17 +102,37 @@ final class UpcomingStore {
                 try? FileManager.default.removeItem(at: temporary)
                 return nil
             }
-            let ext = switch http.mimeType ?? "" {
-            case "audio/mpeg", "audio/mp3": "mp3"
-            case "audio/flac", "audio/x-flac": "flac"
-            case "audio/wav", "audio/x-wav": "wav"
-            default: "m4a"
-            }
+            let ext = AudioKind.suffix(of: temporary, mime: http.mimeType)
             let destination = directory.appendingPathComponent("\(UUID().uuidString).\(ext)")
             try FileManager.default.moveItem(at: temporary, to: destination)
             return destination
         } catch {
             return nil
+        }
+    }
+}
+
+/// iOS choisit son décodeur d'après l'extension : un FLAC rangé en « .m4a » ne s'ouvre pas. On regarde donc les premiers octets.
+enum AudioKind {
+    static func suffix(of file: URL, mime: String?) -> String {
+        let head = (try? FileHandle(forReadingFrom: file)).flatMap { handle -> Data? in
+            defer { try? handle.close() }
+            return try? handle.read(upToCount: 12)
+        } ?? Data()
+        let b = [UInt8](head)
+        func has(_ text: String, at offset: Int = 0) -> Bool { b.count >= offset + text.utf8.count && Array(b[offset..<offset + text.utf8.count]) == Array(text.utf8) }
+        if has("ftyp", at: 4) { return "m4a" }
+        if has("fLaC") { return "flac" }
+        if has("RIFF"), has("WAVE", at: 8) { return "wav" }
+        if has("FORM") { return "aif" }
+        if has("ID3") { return mime == "audio/flac" || mime == "audio/x-flac" ? "flac" : "mp3" }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xF6 == 0xF0 { return "aac" }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xE0 == 0xE0 { return "mp3" }
+        switch mime ?? "" {
+        case "audio/mpeg", "audio/mp3": return "mp3"
+        case "audio/flac", "audio/x-flac": return "flac"
+        case "audio/wav", "audio/x-wav": return "wav"
+        default: return "m4a"
         }
     }
 }

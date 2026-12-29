@@ -130,12 +130,21 @@ internal object MixStudio {
         if (files.size > MAX_FILES) files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES * 3 / 4).forEach { it.delete() }
     }
 
+    private fun duration(file: File): Double? = runCatching {
+        val r = android.media.MediaMetadataRetriever()
+        try { r.setDataSource(file.path); r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDouble()?.div(1000) } finally { r.release() }
+    }.getOrNull()
+
     private suspend fun analyze(file: File): ByteArray? {
         val reader = MixCore.readerNew(voice, true, 0.0)
         if (reader == 0L) return null
         try {
-            if (!decode(file, reader, 0.0, Double.POSITIVE_INFINITY)) return null
-            return MixCore.readerFinish(reader, false)
+            if (decode(file, reader, 0.0, Double.POSITIVE_INFINITY)) return MixCore.readerFinish(reader, false)
+            // Un défaut dans les toutes dernières secondes ne prive pas le titre de son mix.
+            val length = duration(file) ?: return null
+            val json = MixCore.readerFinish(reader, false) ?: return null
+            val end = Api.json.decodeFromString<Summary>(json.decodeToString()).duration
+            return json.takeIf { end > 30 && end > length - 5 }
         } finally { MixCore.readerFree(reader) }
     }
 

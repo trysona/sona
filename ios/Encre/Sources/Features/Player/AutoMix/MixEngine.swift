@@ -98,6 +98,8 @@ final class MixEngine: ObservableObject {
     private var retries = (key: "", count: 0)
     /// Mix impossible : on enchaîne au moins les deux titres sans blanc (l'enchaînement, et pourquoi).
     private var plain: (key: String, reason: String)?
+    /// Enchaînement dont le titre suivant a déjà été rechargé.
+    private var reloaded = ""
     /// Titres dont le fichier n'est pas encore sur l'iPhone (pour le journal).
     private var missing: (from: Track, to: Track, reason: String)?
     /// Veille sur le titre qui vient de prendre la suite : personne d'autre ne sait encore qu'il doit jouer.
@@ -250,6 +252,16 @@ final class MixEngine: ObservableObject {
             // Un raté passager (fichier occupé, son pas encore là) mérite un second essai s'il reste du temps.
             retries = retries.key == job.key ? (job.key, retries.count + 1) : (job.key, 1)
             let player = job.scene.player, left = (player.currentItem?.duration.seconds ?? 0) - player.currentTime().seconds
+            // Fichier abîmé : on le recharge une fois, s'il reste largement le temps.
+            let spoiled = if let file = job.scene.b.file { await MixStudio.shared.isSpoiled(file) } else { false }
+            guard self.job?.id == job.id else { return }
+            if spoiled, left > 90, reloaded != job.key, !DownloadManager.shared.isDownloaded(job.scene.b.track) {
+                reloaded = job.key
+                retries = (job.key, 0)
+                cancel()
+                UpcomingStore.shared.forget(job.scene.b.track)
+                return
+            }
             if retries.count < 3, left > 40 {
                 cancel()
                 return

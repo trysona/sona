@@ -253,7 +253,7 @@ final class DownloadManager: ObservableObject {
             let body = (try? Data(contentsOf: temporary)) ?? Data()
             throw APIError.server(status: http.statusCode, message: APIError.serverMessage(from: body))
         }
-        let ext = (http.mimeType == "audio/mpeg") ? "mp3" : "m4a"
+        let ext = AudioKind.suffix(of: temporary, mime: http.mimeType)
         let safeId = track.sourceId.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
         let fileName = "\(track.source)_\(safeId).\(ext)"
         let destination = directory.appendingPathComponent(fileName)
