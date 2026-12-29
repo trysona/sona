@@ -129,7 +129,7 @@ function feteCiel() {
     if (simple) {
       const r = Math.max(0, Math.ceil(s)), deux = (n) => String(n).padStart(2, "0"), heures = Math.floor(r / 3600);
       const mot = s <= 0 ? "Bonne année." : `${an} dans ${heures ? `${heures}:${deux(Math.floor(r / 60) % 60)}` : Math.floor(r / 60)}:${deux(r % 60)}`;
-      if (simple.textContent !== mot) { simple.textContent = mot; Object.assign(simple.style, { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", fontSize: simple.closest(".ph-top") ? "min(30px, 7.4vw)" : "" }); }
+      if (simple.textContent !== mot) { simple.textContent = mot; Object.assign(simple.style, { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", fontSize: simple.closest(".ph-top") ? "min(30px, calc(11vw - 15px))" : "" }); }
     }
     const p = passe != null && passe > 0 && s <= 0; // minuit vient de sonner, l'app ouverte
     if (p) { fete.minuit = now; fete.bouchon = true; }

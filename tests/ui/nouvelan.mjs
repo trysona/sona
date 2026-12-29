@@ -50,8 +50,8 @@ for (const [name, phone, desktop] of [["windows", false, true], ["navigateur", f
   const { page, ctx } = await open("2026-12-31T10:00:00", true);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.waitForFunction((sel) => /^2027 dans 1[34]:/.test(document.querySelector(sel)?.textContent || ""), title, { timeout: 10000 });
-  const libre = await page.$eval(title, (h) => { const r = document.createRange(); r.selectNodeContents(h); const t = r.getBoundingClientRect(); return h.nextElementSibling.getBoundingClientRect().left - t.right; });
-  assert.ok(libre > 4, `place à droite du compte : ${libre}`);
+  const libre = await page.$eval(title, (h) => { h.style.fontFamily = "DejaVu Sans, sans-serif"; const r = document.createRange(); r.selectNodeContents(h); const t = r.getBoundingClientRect(); return h.nextElementSibling.getBoundingClientRect().left - t.right; });
+  if (process.env.VOIR) console.log("place", libre); assert.ok(libre > 4, `place à droite du compte : ${libre}`);
   await ctx.close();
 }
 for (const date of ["2026-12-30T22:00:00", "2027-01-02T10:00:00"]) {
