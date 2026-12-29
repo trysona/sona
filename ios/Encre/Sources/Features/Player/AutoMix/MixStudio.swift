@@ -231,11 +231,11 @@ actor MixStudio {
             }
         }
         trouble[file] = result == nil ? box.reader.error.map(Self.brief) : nil
-        if result == nil, (box.reader.error as? AVError)?.code == .operationInterrupted { interrupted.insert(file) } else { interrupted.remove(file) }
+        if result == nil, (box.reader.error as NSError?)?.code == -11847 { interrupted.insert(file) } else { interrupted.remove(file) }
         return result
     }
 
-    /// Lectures coupées par iOS, pas par un défaut du fichier.
+    /// Lectures coupées par iOS (`operationInterrupted`, -11847), pas par un défaut du fichier.
     private var interrupted: Set<URL> = []
 
     private static func brief(_ error: Error) -> String {

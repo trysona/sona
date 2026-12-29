@@ -478,7 +478,12 @@ final class PlayerManager: ObservableObject {
                     return min(0, self.targetLoudness - (self.analysis(of: track)?.loudness ?? measured))
                 },
                 take: { [weak self] player, track, _, gain in self?.takeMixed(player, track: track, gain: gain) },
-                mixing: { [weak self] in self?.isMixing = $0 }
+                mixing: { [weak self] in self?.isMixing = $0 },
+                reload: { track in
+                    guard !DownloadManager.shared.isDownloaded(track) else { return false }
+                    UpcomingStore.shared.forget(track)
+                    return true
+                }
             )
         }
         var scene: MixEngine.Scene?

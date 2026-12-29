@@ -52,6 +52,8 @@ final class MixEngine: ObservableObject {
         var take: (AVPlayer, Track, CoreDeck, Double) -> Void
         /// La fin de A s'entend encore (vrai), ou plus rien n'en reste (faux).
         var mixing: (Bool) -> Void
+        /// Recharge le fichier d'un titre abîmé. Faux s'il n'y a rien à recharger.
+        var reload: (Track) -> Bool = { _ in false }
     }
     var host: Host?
 
@@ -255,11 +257,10 @@ final class MixEngine: ObservableObject {
             // Fichier abîmé : on le recharge une fois, s'il reste largement le temps.
             let spoiled = if let file = job.scene.b.file { await MixStudio.shared.isSpoiled(file) } else { false }
             guard self.job?.id == job.id else { return }
-            if spoiled, left > 90, reloaded != job.key, !DownloadManager.shared.isDownloaded(job.scene.b.track) {
+            if spoiled, left > 90, reloaded != job.key, host?.reload(job.scene.b.track) == true {
                 reloaded = job.key
                 retries = (job.key, 0)
                 cancel()
-                UpcomingStore.shared.forget(job.scene.b.track)
                 return
             }
             if retries.count < 3, left > 40 {
